@@ -114,7 +114,7 @@ class Popisi(Base):
             body = page.page({})[1]
         finally:
             store.DB, run.config = old_db, old_cfg
-        bud = body[body.index("<h2>Bude se</h2>"):body.index("<h2>Uzori")]
+        bud = body[body.index("<h2>Bude se</h2>"):body.index("<h2 id=simianx>")]
         self.assertIn("Volumen 24 h", bud)
         self.assertIn("WAKE", bud)
         for gone in ("OWNR", "THIN", "QUIET"):

@@ -144,23 +144,27 @@ def block(st, acc, cl, R=MOOD_RULES):
 
 def flips(cs, t, R=MOOD_RULES, limit=30):
     """Accounts whose newest call in the last 7 days points the other way than their call before (same asset group,
-    the earlier one within flip_lookback_d)."""
+    the earlier one within flip_lookback_d). od_ts: his first post of the direction he holds now, without a break since
+    (25.12.: posts read late must not look like a change of today)."""
     win = cs.window(t - 7 * D, t)
     before = cs.window(t - (7 + R["flip_lookback_d"]) * D, t - 7 * D)
     last_before = {}
     for c in before:
         if countable(c) and rules.SIGN.get(c["direction"], 0):
             last_before[(c["handle"], GROUP[c["asset"]])] = c
-    newest = {}
+    newest, od = {}, {}
     for c in win:
         if countable(c) and rules.SIGN.get(c["direction"], 0):
-            newest[(c["handle"], GROUP[c["asset"]])] = c
+            k = (c["handle"], GROUP[c["asset"]])
+            if k not in newest or rules.SIGN[newest[k]["direction"]] != rules.SIGN[c["direction"]]:
+                od[k] = c["ts"]
+            newest[k] = c
     out = []
     for key, c in newest.items():
         p = last_before.get(key)
         if p and rules.SIGN[p["direction"]] != rules.SIGN[c["direction"]]:
             out.append({"h": key[0], "asset": key[1], "prije": p["direction"], "prije_ts": p["ts"],
-                        "prije_id": str(p["id"]), "sada": c["direction"], "sada_ts": c["ts"], "sada_id": str(c["id"])})
+                        "prije_id": str(p["id"]), "sada": c["direction"], "sada_ts": c["ts"], "sada_id": str(c["id"]), "od_ts": od[key]})
     out.sort(key=lambda x: -x["sada_ts"])
     return out[:limit]
 

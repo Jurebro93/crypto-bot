@@ -1,10 +1,13 @@
 """/dugorocno: the safer layer. Older Solana tokens that survived and recover from dips (Fartcoin/Useless style), and
-older tokens that fell hard and are waking up. Everything from dugo.db (run_dugo.py)."""
+older tokens that fell hard and are waking up. The lists are dugo.db's (run_dugo.py).
+25.12. (vlasnik: one score, described, the list sorted by it): the score here is the one of /tokens (kvaliteta/ocjena.py
+through ui/ocjenastr), with its reasons. dugo's own score, rank and weights are not shown any more; they still choose
+what the demo book buys (dugo/run.book), which does not read the new score."""
 import json
 import os
 import time
 
-from dugo import score as sc, store
+from dugo import store
 from ui.html import ago, badge, esc, num, signed, table, tdesc, tlink, usd
 
 D = 86400
@@ -36,11 +39,32 @@ def _bez_nezdravih(rows, key=lambda r: r[0]):
     return [r for r in rows if key(r) not in lose]
 
 
-def _rows(con, kind, day, n=40):
-    rows = con.execute("""SELECT s.mint, t.symbol, s.score, s.rank, s.price, s.liquidity, s.mcap, s.features, s.why
-        FROM snap s JOIN tokens t ON t.mint=s.mint WHERE s.kind=? AND s.day=? AND COALESCE(t.status,'')!='sumnjivo'
-        ORDER BY s.rank LIMIT ?""", (kind, day, 5 * n)).fetchall()
-    return _bez_nezdravih(rows)[:n]
+def _rows(con, kind, day, zm=None, ocj=None, n=40, fdv=()):
+    """[(mint, symbol, liquidity, value, features, the score of the row)] of the day's list: every token of the list is
+    read first, then sorted by the quality score, so the old rank does not decide who is among the n shown. Without a
+    score: last, by value."""
+    from tokenstranice import podaci
+    from ui import ocjenastr as S
+    ocj = S.stanje() if ocj is None else ocj
+    out = []
+    for m, sym, liq, mc, f in _bez_nezdravih(con.execute(
+            """SELECT s.mint, t.symbol, s.liquidity, s.mcap, s.features FROM snap s JOIN tokens t ON t.mint=s.mint
+            WHERE s.kind=? AND s.day=? AND COALESCE(t.status,'')!='sumnjivo'""", (kind, day)).fetchall()):
+        v = podaci.list_view((zm or {}).get(m), mcap=mc, fdv_only=m in fdv)       # a stale record gives no liquidity to compare
+        t = {"mint": m, "mcap": v["mcap"], "liq": v["liq"], "liq_kind": v["liq_kind"], "fdv_only": v["fdv_only"]}
+        out.append((t, (m, sym, liq, mc, f, S.za_redak(t, ocj) if ocj["svjeze"] else None)))
+    out.sort(key=lambda x: S.kljuc(x[0], x[1][5]) if x[1][5] else (0, 0, 0, -(x[0]["mcap"] or 0)))
+    return [x for _t, x in out[:n]]
+
+
+def _ocj(o):
+    """The cells "Ocjena kvalitete" and "Razlozi" of a row."""
+    if o is None:
+        return [("–", -1, "n"), "–"]
+    if o["n"] is None:
+        return [("–", -1, "n"), f"<span class=mut>{esc(o['bez'])}</span>"]
+    nep = " <span class=mut>nepotpuno</span>" if o["nepotpuno"] else ""
+    return [(f"<b>{o['n']}</b>{nep}", o["n"], "n"), " · ".join(f"<span>{esc(x)}</span>" for x in o["razlozi"])]
 
 
 def _val(mc, fdv=False):
@@ -123,20 +147,6 @@ def _book(con):
     return out, inv, tot, tot_sol
 
 
-def _uzori(con, day, cfg_uzori, fdv=None, zm=None):
-    out = []
-    for name, m in cfg_uzori.items():
-        r = con.execute("SELECT features, mcap, liquidity FROM snap WHERE mint=? AND day=? LIMIT 1", (m, day)).fetchone()
-        if not r:
-            continue
-        f = json.loads(r["features"])
-        mc, _lq, _v, fd = _rv(zm, m, r["mcap"], r["liquidity"], None, m in (fdv or ()))
-        out.append([tlink(m, name), _val(mc, fd), _pct(f.get("pad_od_vrha")),
-                    num(f.get("oporavaka"), "{:.0f}"), _share(f.get("udio_oporavaka")), _f(f.get("korelacija_btc")),
-                    _f(f.get("beta_btc")), _pct(f.get("povrat_30d"))])
-    return out
-
-
 def page(qs):
     from dugo import run
     cfg = run.config()
@@ -155,66 +165,59 @@ def page(qs):
         n_tok = con.execute("SELECT COUNT(*) FROM tokens WHERE candles_ts IS NOT NULL").fetchone()[0]
         n_all = con.execute("SELECT COUNT(*) FROM tokens").fetchone()[0]
         n_dead = con.execute("SELECT COUNT(*) FROM tokens WHERE status='mrtav'").fetchone()[0]
-        dug, bud, jak = _rows(con, "dugorocni", day), _rows(con, "budjenje", day), _rows(con, "jaki", day)
+        zm = _zapisi([m for (m,) in con.execute("SELECT DISTINCT mint FROM snap WHERE day=?", (day,))])
+        from ui import ocjenastr as S
+        ocj = S.stanje()
         fdv, vol24 = store.fdv_only(con), _vol24(con)
-        zm = _zapisi([r[0] for r in list(dug) + list(jak) + list(bud)] + list(cfg["uzori"].values()))
+        dug, bud, jak = (_rows(con, k, day, zm, ocj, fdv=fdv) for k in ("dugorocni", "budjenje", "jaki"))
         from ui import simianx as sxui
         sx_ops, sx_ins, sx_con = sxui.load()
         brows, inv, tot, tot_sol = _book(con)
-        b.append("<h2>Dugoročni kandidati</h2>" + tdesc(
-            f"Stariji od {cfg['dugorocni']['min_starost_d']} dana, likvidnost barem "
-            f"${cfg['dugorocni']['min_likvidnost'] / 1e3:.0f}k, vrijednost barem ${cfg['dugorocni']['min_mcap'] / 1e6:.0f}M. "
-            "Ocjena 0-100 je usporedba s ostalim preživjelima danas: 100 = najbolji na svim mjerilima.")
+        b.append((f"<p>{' '.join(f'<span>{esc(x)}</span>' for x in S.UVOD)} {S.KAKO}</p>" if ocj["svjeze"] else
+                  f"<p class=mut>{S.NEMA_IZRACUNA}</p>")
+                 + "<h2>Dugoročni kandidati</h2>" + tdesc("Tokeni koji postoje mjesecima, imaju dobru likvidnost i nisu mali.")
             + _flagged_note(con) + _gate_note(con))
-        rows, mints = [], []
-        for m, sym, s, rk, px, liq, mc, fj, why in dug:
+        rows = []
+        for m, sym, liq, mc, fj, o in dug:
             f = json.loads(fj)
             mc, liq, _v, fd = _rv(zm, m, mc, liq, None, m in fdv)
-            rows.append([num(rk, "{:.0f}"), tlink(m, sym), num(s, "{:.0f}"), _share(f.get("slicnost_uzoru")),
-                         num(f.get("starost_d"), "{:.0f} d"), usd(liq), _val(mc, fd), _pct(f.get("pad_od_vrha")),
+            rows.append([tlink(m, sym), *_ocj(o), num(f.get("starost_d"), "{:.0f} d"), usd(liq), _val(mc, fd), _pct(f.get("pad_od_vrha")),
                          num(f.get("oporavaka"), "{:.0f}"), _pct(f.get("povrat_30d")), _f(f.get("korelacija_btc")),
                          num(f.get("kol_tjedana_60d"), "{:.0f}"), num(f.get("holderi")), _pct(f.get("holderi_30d")),
                          num(f.get("burze_velike"), "{:.0f}"), num(f.get("veliki_kupuju"), "{:.0f}"),
-                         sxui.cell(sx_ops, sx_ins, m), esc(why)])
-            mints.append(m)
-        b.append(table(["#", "Token", "Ocjena", "Sličnost uzoru", "Starost", "Likvidnost", "Vrijednost", "Od vrha",
+                         sxui.cell(sx_ops, sx_ins, m)])
+        b.append(table(["Token", "Ocjena kvalitete", "Razlozi", "Starost", "Likvidnost", "Vrijednost", "Od vrha",
                         "Oporavaka", "30 dana", "Korelacija s BTC", "Tjedana s KOL pozivima", "Holderi", "Rast holdera 30 d",
-                        "Velike burze", "Kupuje ga velikih holdera", "SimianX", "Zašto"], rows, tid="dug"))
+                        "Velike burze", "Kupuje ga velikih holdera", "SimianX"], rows, tid="dug"))
 
-        g = cfg["jaki"]
         b.append("<h2 id=jaki>Jaki tokeni: veća vrijednost, stalan volumen, rast holdera</h2>" + tdesc(
-            f"Stariji od {g['min_starost_d']} dana, vrijednost barem ${g['min_mcap'] / 1e6:.0f}M, likvidnost barem "
-            f"${g['min_likvidnost'] / 1e3:.0f}k, prosječno barem ${g['min_volumen_dan'] / 1e3:.0f}k volumena dnevno u zadnja "
-            "2 tjedna i to ravnomjerno (bez dana kad trgovanje stane), nisu pali više od "
-            f"{-g['min_pad_od_vrha']:.0%} od vrha i broj holdera im ne pada. Najviše vrijede stalnost volumena i rast holdera; "
-            "težine bot sam podešava jednom tjedno na povijesti."))
+            "Veći tokeni kojima se trguje svaki dan, nisu se urušili s vrha i broj holdera im ne pada."))
         rows = []
-        for m, sym, s_, rk, px, liq, mc, fj, why in jak:
+        for m, sym, liq, mc, fj, o in jak:
             f = json.loads(fj)
             mc, liq, _v, fd = _rv(zm, m, mc, liq, None, m in fdv)
-            rows.append([num(rk, "{:.0f}"), tlink(m, sym), num(s_, "{:.0f}"), num(f.get("starost_d"), "{:.0f} d"),
+            rows.append([tlink(m, sym), *_ocj(o), num(f.get("starost_d"), "{:.0f} d"),
                          _val(mc, fd), usd(liq), usd(f.get("volumen_dan")), _share(f.get("stalnost_volumena")), num(f.get("holderi")),
                          _pct(f.get("holderi_30d")), _pct(f.get("povrat_30d")), _pct(f.get("pad_od_vrha")),
-                         sxui.cell(sx_ops, sx_ins, m), esc(why)])
-        b.append(table(["#", "Token", "Ocjena", "Starost", "Vrijednost", "Likvidnost", "Volumen dnevno (14 d)",
-                        "Stalnost volumena", "Holderi", "Rast holdera 30 d", "30 dana", "Od vrha", "SimianX", "Zašto"], rows, tid="jak",
+                         sxui.cell(sx_ops, sx_ins, m)])
+        b.append(table(["Token", "Ocjena kvalitete", "Razlozi", "Starost", "Vrijednost", "Likvidnost", "Volumen dnevno (14 d)",
+                        "Stalnost volumena", "Holderi", "Rast holdera 30 d", "30 dana", "Od vrha", "SimianX"], rows, tid="jak",
                        empty="Još nijedan token ne zadovoljava sve uvjete; popis se puni kako stižu dnevne cijene."))
 
         b.append("<h2>Bude se</h2>" + tdesc(
-            f"Stariji od {cfg['budjenje']['min_starost_d']} dana, pali barem {-cfg['budjenje']['max_pad_od_vrha']:.0%} od vrha, "
-            f"a od dna u zadnjih 30 dana opet gore barem {cfg['budjenje']['min_od_dna_30d']:.0%}. Rizičnije od dugoročnih: "
-            "dio ovoga je samo mrtvi skok."))
+            "Stariji tokeni koji su jako pali, a zadnjih se tjedana opet dižu. Rizičnije od dugoročnih: dio ovoga je samo mrtvi "
+            "skok."))
         rows = []
-        for m, sym, s, rk, px, liq, mc, fj, why in bud:
+        for m, sym, liq, mc, fj, o in bud:
             f = json.loads(fj)
             mc, liq, vol, fd = _rv(zm, m, mc, liq, vol24.get(m), m in fdv)
             # 8.12.: the 24 h volume is on the row (a real zero reads "$0", a dash only when the source gave none)
-            rows.append([num(rk, "{:.0f}"), tlink(m, sym), num(s, "{:.0f}"), num(f.get("starost_d"), "{:.0f} d"), usd(liq),
+            rows.append([tlink(m, sym), *_ocj(o), num(f.get("starost_d"), "{:.0f} d"), usd(liq),
                          usd(vol), _val(mc, fd), _pct(f.get("pad_od_vrha")), _pct(f.get("od_dna_30d")),
                          num(f.get("volumen_trend"), "{:.1f}×"), _pct(f.get("povrat_7d")),
-                         num(f.get("kol_7d"), "{:.0f}"), sxui.cell(sx_ops, sx_ins, m), esc(why)])
-        b.append(table(["#", "Token", "Ocjena", "Starost", "Likvidnost", "Volumen 24 h", "Vrijednost", "Od vrha", "Od dna 30 d",
-                        "Volumen tjedan / prije", "7 dana", "KOL pozivi 7 d", "SimianX", "Zašto"], rows, tid="bud"))
+                         num(f.get("kol_7d"), "{:.0f}"), sxui.cell(sx_ops, sx_ins, m)])
+        b.append(table(["Token", "Ocjena kvalitete", "Razlozi", "Starost", "Likvidnost", "Volumen 24 h", "Vrijednost", "Od vrha", "Od dna 30 d",
+                        "Volumen tjedan / prije", "7 dana", "KOL pozivi 7 d", "SimianX"], rows, tid="bud"))
 
         stats = ("<div class=grid>" + "".join([
             _stat(f"{n_all:,}", "tokena provjereno"), _stat(n_tok, "preživjelih s poviješću cijena"),
@@ -226,12 +229,6 @@ def page(qs):
             _stat(f"{tot - tot_sol:+,.0f} $" if inv else "–", "bolje/lošije od držanja SOL-a"),
         ]) + "</div>")
 
-        b.append("<h2>Uzori: Fartcoin i Useless</h2>" + tdesc(
-            "Kako izgledaju tokeni koje želimo naći. Sličnost uzoru na popisu ispod mjeri koliko je token blizu ovom "
-            "profilu (pad od vrha, koliko se puta oporavio, kretanje s BTC-om, volatilnost, likvidnost)."))
-        b.append(table(["Token", "Tržišna vrijednost", "Od vrha (6 mj.)", "Oporavaka", "Udio oporavaka", "Korelacija s BTC",
-                        "Beta BTC", "30 dana"], _uzori(con, day, cfg["uzori"], fdv, zm), empty="Uzori još nemaju povijest."))
-
         try:
             b.append(sxui.section(sx_con, sx_ops, sx_ins))
         finally:
@@ -240,13 +237,9 @@ def page(qs):
         b.append("<h2>Brojke</h2>" + stats)
         b.append(_whales(con, cfg))
         b.append(_listings(con, day))
-        mx = cfg["mix"]
         b.append("<h2>Demo dugoročni portfelj</h2>" + tdesc(
-            f"Bez pravog novca i odvojeno od demo tradinga. Svakih {cfg['knjiga']['svaki_d']} dana bot uloži "
-            f"${cfg['knjiga']['usd']} po tokenu u zdravi mix s dugoročnog popisa: {mx['veliki']} velika (iznad "
-            f"${mx['veliki_mcap'] / 1e6:.0f}M), {mx['srednji']} srednja (${mx['srednji_mcap'] / 1e6:.0f}-"
-            f"{mx['veliki_mcap'] / 1e6:.0f}M) i {mx['mali']} mali, plus prvih {cfg['knjiga']['top']} jakih i prvih {cfg['knjiga']['top']} koji se bude. Drži dok token ne ispadne iz prvih 15 "
-            f"na {cfg['knjiga']['drzi_izvan_top_d']} dana (buđenje ima i stop na {cfg['knjiga']['stop_budjenje']:.0%}). "
+            "Bez pravog novca i odvojeno od demo tradinga. Bot povremeno kupi nekoliko velikih, srednjih i malih tokena s ovih "
+            "popisa i drži ih dok ne ispadnu. Kupuje po svom starijem poretku, ne po ocjeni kvalitete. "
             "Stupac \"Bolje od SOL-a\" kaže je li izbor bio bolji od jednostavnog držanja SOL-a u istom razdoblju."))
         b.append(table(["Token", "Popis", "Ulaz", "Uloženo", "Rezultat", "SOL u isto vrijeme", "Bolje od SOL-a", "Stanje"],
                        brows, empty="Prvi ulazi nakon prvog prolaza."))
@@ -256,11 +249,11 @@ def page(qs):
                badge({1: "primijenjeno", -1: "vraćeno", 0: "bez promjene"}[r["applied"]],
                      {1: "good", -1: "warn", 0: ""}[r["applied"]]), esc(r["note"])] for r in runs]
         b.append("<details><summary>Što je bot naučio i odakle su podaci</summary>" + tdesc(
-            "Jednom tjedno bot uzme povijest cijena svih preživjelih i pogleda: da smo prije 30 dana birali po ovim "
-            "mjerilima, bi li izbor bio bolji od SOL-a? Težine se pomiču najviše 20% odjednom, samo ako je nova verzija "
-            "bolja i u starijoj i u novijoj polovici povijesti, a stara se vraća ako se pokaže boljom.")
+            "Ovo uči samo demo portfelj iznad, ne ocjenu kvalitete. Jednom tjedno bot uzme povijest cijena svih preživjelih i "
+            "pogleda bi li izbor od prije mjesec dana bio bolji od SOL-a. Mijenja se malo po malo i samo kad je nova verzija bolja i u "
+            "starijoj i u novijoj polovici povijesti, a stara se vraća ako se pokaže boljom.")
                  + table(["Kada", "Popis", "Primjera", "Ishod", "Napomena"], lr, empty="Prvo učenje nakon prvog prolaza.")
-                 + _weights(con) + _sources() + "</details>")
+                 + _sources() + "</details>")
         if n_dead:
             b.append(f"<p class=mut>{n_dead} tokena je u međuvremenu umrlo (likvidnost nestala ili pad 70%+ u danu) i "
                      "maknuto je s popisa.</p>")
@@ -328,16 +321,6 @@ def _listings(con, day):
         "ne sigurnost: isto izgleda i kad netko prebaci tokene na burzu da ih proda.")
             + table(["Token", "Vrijednost", "Drže burze", "Promjena (tjedan+)", "Velike burze", "Sve burze"],
                     [r for r, _ in rows], empty="Prvo mjerenje top holdera je u tijeku."))
-
-
-def _weights(con):
-    from dugo import learn, run
-    W = learn.current(run.config())
-    rows = []
-    for kind, w in W.items():
-        for c, v in sorted(w.items(), key=lambda x: -abs(x[1])):
-            rows.append([KIND_HR.get(kind, kind), esc(sc.NAMES.get(c, c)), num(v, "{:+.2f}")])
-    return "<h3>Težine sada</h3>" + table(["Popis", "Mjerilo", "Težina"], rows, limit=60)
 
 
 def _sources():

@@ -107,5 +107,27 @@ class OwnerFlash(Base):
         self.assertTrue(any("nije u bazi" in t for t in self.log))
 
 
+class OdgovorenaGreska(unittest.TestCase):
+    def test_an_answered_error_is_not_a_deleted_post(self):
+        """25.12.: HTTP 200 with status "error" used to read as "all of these posts are gone"."""
+        from unittest import mock
+        from kol import twapi
+        from makroinf import store as mstore, xapi
+        with tempfile.TemporaryDirectory() as d, mock.patch("kol.xprekid.STATE", os.path.join(d, "x.json")):
+            con = store.connect(os.path.join(d, "kol.db"))
+            self.addCleanup(con.close)
+            con.execute("INSERT INTO calls (tweet_id, token, handle, ts, kind) VALUES ('77','T','a',?,'call')", (NOW - 60,))
+            con.commit()
+            for odg in ({"status": "error", "msg": "x"}, {}, {"status": "error", "tweets": []}):
+                with mock.patch.dict(os.environ, {"TWITTERAPI_IO_KEY": "x"}), \
+                        mock.patch.object(twapi, "_get_url", lambda *a, **k: odg):
+                    self.assertEqual(deleted.flash_check(con, {}, now=NOW, log=lambda *a, **k: None), (0, 0))
+                self.assertEqual(con.execute("SELECT kind, deleted_ts FROM calls").fetchone(), ("call", None))
+                m = mstore.connect(os.path.join(d, "m.db"))
+                with self.assertRaises(RuntimeError):
+                    xapi.by_ids(m, ["1"], "stalno", mstore.config(), NOW, lambda u, p: odg)
+                m.close()
+
+
 if __name__ == "__main__":
     unittest.main()

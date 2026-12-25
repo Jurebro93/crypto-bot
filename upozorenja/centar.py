@@ -29,7 +29,7 @@ KATEGORIJE = ("influenceri", "veliki", "trziste", "moji", "nalazi", "novo")
 TRAJE = {"trziste": 3 * D, "veliki": 3 * D, "influenceri": 7 * D, "moji": 7 * D, "nalazi": 14 * D, "novo": 14 * D}
 STROP = {"btc": 2, "zak": 1, "kit": 2, "poziv": 2, "promjena": 1, "nalaz": 1, "novo": 1, "nov": 1, "poziv_moj": 3, "token": 3}
 STROP_SVI, STROP_MOJI = 6, 5          # a day: the rows for everyone (without "nov", which few see), one user's own rows
-KASNO = {"promjena": 2 * D}           # an event older than this when we learn of it is recorded, not shown (else a day)
+KASNO = D                             # an event older than this when we learn of it is recorded, not shown
 SPAJA = {"novo": 2 * D}               # events of one group join the row that is at most this old (else a day)
 BEZ_REDA_S = 2 * D                    # a user who never opened the page: only rows younger than this count as new
 BROJ_KES_S = 60
@@ -153,7 +153,7 @@ def pripremi(con, now, rok=None):
                 continue
             red = {**{x: k[x] for x in ("kat", "vrsta", "user", "kljuc", "skupina", "hr", "en", "href", "data")},
                    "ts": now, "dan": danas, "n": 1, "istek": 0}
-            tiho = (prvi and ime != "novo") or now - k["ts"] > KASNO.get(k["vrsta"], D)
+            tiho = (prvi and ime != "novo") or now - k["ts"] > KASNO
             if not tiho and k["skupina"]:
                 star = novi_redovi.get((user.lower(), k["skupina"])) or _skupina(con, user, k, now)
                 if star and not any(p[0] == "kraj" and p[1] == star.get("id") for p in plan):

@@ -332,7 +332,7 @@ def _tokens(ps):
         t = p.get("token")
         if not t:
             continue
-        big = p.get("tier") == "pumpa15"
+        big = p.get("tier15", p.get("tier") == "pumpa15")
         if t not in seen or big:
             seen[t] = (p.get("symbol") or K.short(t), big or (seen.get(t, (None, False))[1]))
     return sorted(seen.values(), key=lambda x: (not x[1], str(x[0])))
@@ -400,7 +400,7 @@ def _pump_lines(ps):
         when = when_lead(lead / 60) + " prije skoka" if lead is not None and lead >= 0 else "nakon početka skoka"
         sold = ("prodao u rastu" if p.get("sold_into") else "nije prodao u rastu")
         put = f", uložio {rd.h(rd.sol(p.get('sol_in'), 2))}" if p.get("sol_in") is not None else ""
-        big = " · 15 M $ ili više" if p.get("tier") == "pumpa15" else ""
+        big = " · 15 M $ ili više" if p.get("tier15", p.get("tier") == "pumpa15") else ""
         out.append(f'<li><a href="/token/{quote(tok)}" translate=no>{sym}</a>{big}: kupio {rd.h(when)}{put}, '
                    f'{rd.h(sold)} <span class=mut>({rd.h(time.strftime("%d.%m.", rd.zg(p["t0"])) if p.get("t0") else "")})</span></li>')
     more = f'<li class=mut>i još {rd.num(len(ps) - 30)}</li>' if len(ps) > 30 else ""
@@ -417,7 +417,7 @@ def cards_html(con, gs, now, mj=None):
     if not gs:
         return ""
     owners = [g["owner"] for g in gs]
-    pumps = P.pumps_of(con, owners)
+    pumps = P.trades_of(con, owners)   # one row a token
     hist = _history_of(gs)
     be = _birdeye_of(con, owners)
     mj = mj or {}

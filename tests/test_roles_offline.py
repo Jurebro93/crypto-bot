@@ -112,6 +112,13 @@ class Roles(unittest.TestCase):
             for who in (novi, ivan):
                 code, hdr, body = call("/ekipe", cookie=who)
                 self.assertEqual((code, hdr["Location"], body), (303, "/kol#ljestvica", ""))
+            # 25.12.: how the quality score is made: every signed-in role, nobody without a login; the coverage is the admin's
+            code, hdr, body = call("/ocjena-kvalitete")
+            self.assertFalse(code == 200 and "Gledamo četiri stvari" in body)
+            code, _, body = call("/ocjena-kvalitete", cookie=novi)
+            self.assertEqual(code, 200)
+            self.assertIn("Gledamo četiri stvari", body)
+            self.assertNotIn("Za vlasnika", body)
             self.assertNotEqual(call("/market", cookie=novi)[0], 403)   # 8.12.: Launchpadi, open to the basic role
             # 8.12. (IZBORNIK, revizija, prijedlog 7): the retired /learn sends every signed-in role to Vodič (303) and
             # shows nothing of the old page (27.11. it answered 403 to non-admins); the admin's archive is ?arhiva=1

@@ -10,12 +10,22 @@ round stops (the rest waits for the next day). Every request is also metered in 
 
 27.11. (vlasnik): every request is also under the X budget (usage/xbudzet: 5 $ a day, 100 $ a month, by priority):
 each function takes cat ("pozivi" | "otkrivanje" | "ostatak") and job (the name in the daily line); before a request
-the most it can cost must fit (search stops its pages, the others raise xbudzet.Cap), after it what it cost is booked."""
+the most it can cost must fit (search stops its pages, the others raise xbudzet.Cap), after it what it cost is booked.
+
+25.12.: the service was switched off on 19.12. (HTTP 410). Every request goes through kol/xprekid (one stop shared by
+all processes): while it is off these functions raise Stoji, they never return an empty list for it.
+kol/xizvor is the reader that replaces it, shipped off. While its switch is on search() goes through it (only the jobs
+allowed there) and the other functions raise Stoji: the old service is never asked again. spremno(job) and stoji(job)
+answer for the reader in force; money spent through it is under kv 'xizvor:<day>' (spent() adds both) and is booked by
+hype/apify, so the daily report does not show it twice."""
 import json
 import os
 import time
 import urllib.parse
 import urllib.request
+
+from kol import xizvor, xprekid
+from kol.xprekid import Stoji   # noqa: F401 - the callers catch twapi.Stoji
 
 URL = "https://api.twitterapi.io/twitter/tweet/advanced_search"
 PER_TWEET = 0.00015
@@ -33,6 +43,22 @@ def _get(query, cursor, timeout=30):
         return json.load(r)
 
 
+def spremno(job=None):
+    """May this job read X at all: the key of the old service, or the switch and the job list of kol/xizvor."""
+    return xizvor.spremno(xizvor.POSAO.get(job)) if xizvor.ukljuceno() else bool(key())
+
+
+def stoji(job=None):
+    """True while the source is off for everybody (kol/xprekid): no request would go out."""
+    if job and xizvor.ukljuceno():
+        return xizvor.stoji(xizvor.POSAO.get(job))
+    return xprekid.stoji()
+
+
+def tekst(job=None):
+    return xizvor.tekst() if job and xizvor.ukljuceno() else xprekid.tekst()
+
+
 def cost(n_tweets):
     return max(MIN_REQ, n_tweets * PER_TWEET)
 
@@ -42,8 +68,8 @@ def _day(now):
 
 
 def spent(con, now=None):
-    row = con.execute("SELECT value FROM kv WHERE key = ?", (f"twapi:{_day(now or time.time())}",)).fetchone()
-    return float(row[0]) if row else 0.0
+    d = _day(now or time.time())
+    return sum(float(v) for (v,) in con.execute("SELECT value FROM kv WHERE key IN (?, ?)", (f"twapi:{d}", f"xizvor:{d}")))
 
 
 MAX_PAGE = 20 * PER_TWEET   # the most one search page can cost (~20 posts)
@@ -80,7 +106,11 @@ def _need(cat, usd, now):
 
 def search(con, query, since_ts, budget, get=None, max_pages=5, now=None, until_ts=None, cat=None, job=None):
     """Posts matching query newer than since_ts (and older than until_ts), newest first, as dicts calls_from_tweet
-    understands. Stops at budget (USD spent today), at a post older than since_ts, or after max_pages."""
+    understands. Stops at budget (USD spent today), at a post older than since_ts, or after max_pages. Raises Stoji
+    when the source is off, also before the budget is asked: a stopped source is never an empty list."""
+    if get is None and xizvor.ukljuceno():
+        return _kroz_xizvor(con, query, since_ts, budget, max_pages, now or time.time(), until_ts, job)
+    xprekid.provjeri()
     get = get or _get
     now = now or time.time()
     q = f"{query} since_time:{int(since_ts)}" + (f" until_time:{int(until_ts)}" if until_ts else "")
@@ -88,7 +118,9 @@ def search(con, query, since_ts, budget, get=None, max_pages=5, now=None, until_
     for _ in range(max_pages):
         if spent(con, now) >= budget or not _room(cat, MAX_PAGE, now):
             break
-        d = get(q, cursor)
+        d = xprekid.zovi(get, q, cursor)
+        if d.get("status") == "error":   # 25.12.: an answered error is not "no posts" (as in makroinf/xapi)
+            raise RuntimeError(str(d.get("msg") or d.get("message") or "greška izvora")[:120])
         tweets = d.get("tweets") or []
         _add(con, cost(len(tweets)), now, cat, job)
         from kol.collect import tweet_ts
@@ -102,6 +134,22 @@ def search(con, query, since_ts, budget, get=None, max_pages=5, now=None, until_
         if old or not d.get("has_next_page") or not cursor:
             break
     return out
+
+
+def _kroz_xizvor(con, query, since_ts, budget, max_pages, now, until_ts, job):
+    """search() through kol/xizvor: one run for as many posts as the pages would have held. Cap when the caller's
+    budget has no room (an unread search must not count as done)."""
+    from usage import xbudzet
+    n = 20 * int(max_pages)
+    left = budget - spent(con, now)
+    if left < xizvor.max_usd(n):
+        raise xbudzet.Cap("X budžet: ovaj posao danas nema mjesta za još jednu pretragu")
+    q = f"({query})" if " OR " in query and not query.startswith("(") else query
+    r = xizvor.search([xizvor.Upit(q, int(since_ts), int(until_ts) if until_ts else None, ())],
+                      xizvor.POSAO.get(job), n)
+    con.execute("INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = CAST(value AS REAL) + ?",
+                (f"xizvor:{_day(now)}", str(r.usd), r.usd))
+    return r.objave
 
 
 USER_URL = "https://api.twitterapi.io/twitter/user/info"
@@ -119,8 +167,9 @@ def _get_url(url, params, timeout=30):
 def user_info(con, handle, get=None, now=None, cat=None, job=None):
     """Profile of one X account (bio, createdAt, followers, pinnedTweetIds, unavailable...) or None."""
     get = get or _get_url
+    xprekid.provjeri()
     _need(cat, PER_USER, now or time.time())
-    d = get(USER_URL, {"userName": handle})
+    d = xprekid.zovi(get, USER_URL, {"userName": handle})
     _add(con, PER_USER, now or time.time(), cat, job)
     return d.get("data") if d.get("status") == "success" else None
 
@@ -130,9 +179,13 @@ def tweets(con, ids, get=None, now=None, cat=None, job=None):
     if not ids:
         return []
     get = get or _get_url
+    xprekid.provjeri()
     _need(cat, cost(len(ids)), now or time.time())
-    d = get(TWEETS_URL, {"tweet_ids": ",".join(str(i) for i in ids)})
-    out = d.get("tweets") or []
+    d = xprekid.zovi(get, TWEETS_URL, {"tweet_ids": ",".join(str(i) for i in ids)}) or {}
+    if d.get("status") == "error" or not isinstance(d.get("tweets"), list):
+        # 25.12.: an answered error is not "these posts are gone" (kol/deleted would take them out of the statistics)
+        raise RuntimeError(str(d.get("msg") or d.get("message") or "greška izvora")[:120])
+    out = d["tweets"]
     _add(con, cost(len(out)), now or time.time(), cat, job)
     return out
 
@@ -144,8 +197,9 @@ def followings(con, handle, page=200, get=None, now=None, cat=None, job=None):
     """Newest accounts `handle` follows (one page). 200 per page = $0.01 per 1,000, at least $0.0006 a call."""
     get = get or _get_url
     rate = 0.00001 if page >= 200 else 0.00002 if page >= 100 else 0.00003
+    xprekid.provjeri()
     _need(cat, max(0.0006, page * rate), now or time.time())
-    d = get(FOLLOWINGS_URL, {"userName": handle, "cursor": "", "pageSize": page})
+    d = xprekid.zovi(get, FOLLOWINGS_URL, {"userName": handle, "cursor": "", "pageSize": page})
     out = d.get("followings") or []
     _add(con, max(0.0006, len(out) * rate), now or time.time(), cat, job)
     return out

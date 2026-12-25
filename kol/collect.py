@@ -511,7 +511,9 @@ def timeline(con, cfg, run=None, now=None):
     scanner has not seen yet. Handles go in queries of timeline.per_query ("from:a OR from:b ..."), all queries of
     a round in one actor run (the actor takes up to 5); each query only asks for posts since the last round."""
     from hype import apify
-    from kol import twapi
+    from kol import twapi, xizvor
+    if run is None and xizvor.ukljuceno():
+        return timeline_x(con, cfg, now=now)
     if twapi.key() and run is None:
         return timeline_twapi(con, cfg, now=now)
     run = run or apify.run
@@ -536,6 +538,45 @@ def timeline(con, cfg, run=None, now=None):
     for h in handles:
         _searched(con, f"tl:{h}", "timeline_kol", now)
     return n
+
+
+def timeline_x(con, cfg, now=None, log=print):
+    """25.12.: the same accounts through kol/xizvor (shipped off): the first `influencera` of the list that is read in
+    depth, each once in influenceri_svakih_min, only since its own last good read. An account is marked as read only
+    after a good answer; what the budget or a failure left over goes first in the next loop."""
+    from kol import xizvor
+    now = int(now or time.time())
+    if not xizvor.spremno("influenceri"):
+        return 0
+    if xizvor.stoji("influenceri"):
+        log(f"kol influenceri: {xizvor.tekst()}; nijedan račun nije pročitan", flush=True)
+        return 0
+    x = xizvor.config()
+    every = float(x["influenceri_svakih_min"]) * 60 - 600   # the loop comes every 20 min: never a whole loop late
+    zadnji = xizvor._kv(con, "x_krug") or {}
+    if not zadnji.get("ostalo") and now - float(zadnji.get("ts") or 0) < every:
+        return 0
+    st = {}
+    popis = timeline_handles(con, dict(cfg, timeline=dict(cfg["timeline"], **(cfg.get("timeline_twapi") or {}))), now,
+                             stats=st, dubina=True)
+    if st.get("dubina_set") is not None:
+        popis = [h for h in popis if h.lower() in st["dubina_set"]]
+    popis = popis[:int(x["influencera"])]
+    read = {k[3:]: v for k, v in con.execute("SELECT target, last_ts FROM searches WHERE target LIKE 'tl:%'")}
+    due = [(h, xizvor.od_kad(con, read.get(h), now)) for h in popis if now - (read.get(h) or 0) >= every]
+
+    def spremi(objave):
+        return save(con, [c for t in objave for c in calls_from_tweet(t, source="kol_timeline")])
+
+    def oznaci(racuni, _objave):
+        for h in racuni:
+            _searched(con, f"tl:{h}", "timeline_kol", now)
+    r = xizvor.citaj(con, due, "influenceri", spremi, oznaci, "-filter:retweets", now, log=log)
+    xizvor._kv(con, "x_krug", {"ts": now, "ostalo": r["ostalo"]})
+    con.commit()
+    log(f"kol influenceri: pročitano {r['racuna']}/{len(due)} računa na redu (popis {len(popis)}), {r['novih']} novih "
+        f"poziva, {r['usd']:.3f} $" + (f"; {r['stao']}" if r["stao"] else ""), flush=True)
+    return r["novih"]
 
 
 def paced_budget(cfg, now):
@@ -581,6 +622,9 @@ def timeline_twapi(con, cfg, get=None, now=None):
         return 0
     dead = {}
     # 14.12. (val 2, x-dubina): dubina=True; the depth list applies only from its date (kol/dubina_x.u_dubini)
+    if twapi.stoji():   # 25.12.: the source is off for everybody: no list, no round, nothing is marked as read
+        print(f"kol influenceri: {twapi.xprekid.tekst()}; nijedan račun nije pročitan", flush=True)
+        return 0
     handles = timeline_handles(con, dict(cfg, timeline=t), now, stats=dead, dubina=True)
     if not handles:
         return 0
@@ -636,7 +680,7 @@ def timeline_twapi(con, cfg, get=None, now=None):
     tl_spent = float(row[0]) if row else 0.0
     if capped:   # 21.12. (val 2, fix C-2): the ceiling also counts what rounds killed before their commit spent
         tl_spent = max(tl_spent, _tl_ledger(now))
-    done = []
+    done, stao = [], False
     for chunk in chunks:
         if tl_spent >= budget:
             print(f"kol twitterapi: do sada dopušteno ${budget:.2f} danas potrošeno, ostatak u sljedećem krugu",
@@ -652,6 +696,10 @@ def timeline_twapi(con, cfg, get=None, now=None):
         try:
             items = twapi.search(con, " OR ".join(f"from:{h}" for h in chunk), since, before + budget - tl_spent,
                                  get=get, now=now, cat="otkrivanje", job=job)
+        except twapi.Stoji as e:   # the next accounts would get the same answer: they stay for the next round
+            print(f"kol influenceri: {e}", flush=True)
+            stao = True
+            break
         except Exception as e:  # noqa: BLE001 - one bad query must not stop the round
             body = ""
             try:
@@ -667,7 +715,8 @@ def timeline_twapi(con, cfg, get=None, now=None):
                         (tl_key, str(used), used))
         n += save(con, [c for it in items for c in calls_from_tweet(it, source="kol_timeline")])
         done += chunk
-    _searched(con, "timeline_tw", "timeline", now)
+    if done or not stao:   # a round the switched-off source stopped before its first account did not happen
+        _searched(con, "timeline_tw", "timeline", now)
     for h in done:
         _searched(con, f"tl:{h}", "timeline_kol", now)
     dset = set(done)
@@ -707,10 +756,49 @@ def _ticker_map():
     return {k: next(iter(v)) for k, v in seen.items() if len(v) == 1}
 
 
+def _stars_state(con):
+    """kv "stars_od": {"od": the last read that brought posts, "prazno": when the "since" query came back empty,
+    "ne": the source does not understand "since"}."""
+    r = con.execute("SELECT value FROM kv WHERE key = 'stars_od'").fetchone()
+    try:
+        d = json.loads(r[0]) if r else {}
+    except (ValueError, TypeError):
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
+def _stars_query(handles, st):
+    """(query, asked with "since"?). The tool understands since:<date>_<time>_UTC and not since_time (measured 25.12.: it
+    answers an unknown form with 0 rows and "SUCCEEDED"), so an empty answer is never believed by itself: the next round
+    asks as before 25.12. and compares (_stars_note)."""
+    from kol.xizvor import vrijeme
+    who = " OR ".join(f"from:{h}" for h in handles)
+    if st.get("od") and not st.get("prazno") and not st.get("ne"):
+        return f"({who}) {vrijeme('apidojo', st['od'] - 300)}", True
+    return who, False
+
+
+def _stars_note(con, st, since, items, now):
+    ts = [t for t in (tweet_ts(it.get("createdAt")) for it in items if isinstance(it, dict)) if t]
+    if since and not ts:
+        st["prazno"] = int(now)
+    elif ts:
+        if not since and st.get("prazno") and st.get("od"):
+            # posts the "since" query should have returned: it does not work there, never ask it again
+            if any(st["od"] < t < st["prazno"] - 600 for t in ts):
+                st["ne"] = 1
+        st["od"] = int(now)
+        st.pop("prazno", None)
+    con.execute("INSERT OR REPLACE INTO kv VALUES ('stars_od', ?)", (json.dumps(st),))
+    con.commit()
+
+
 def stars(con, cfg, run=None, now=None):
     """'Stars': the famous crypto influencers (Murad, Ansem...) who are followed by the masses and rarely post an
-    address. One query every stars.every_h hours (~$0.40 per 1000 tweets: 30 tweets x 8 runs a day = ~$3 a month);
-    calls by address and by $TICKER of a top-100 meme coin."""
+    address. One query every stars.every_h hours (~$0.40 per 1000 tweets: 30 tweets x 8 runs a day = ~$3 a month at
+    most); calls by address and by $TICKER of a top-100 meme coin.
+    25.12.: only the posts since the last good read are asked for (_stars_query), so the same post is not paid for
+    every 3 h; never more runs or more posts per run than before."""
     from hype import apify
     run = run or apify.run
     now = now or int(time.time())
@@ -720,9 +808,11 @@ def stars(con, cfg, run=None, now=None):
     last = con.execute("SELECT last_ts FROM searches WHERE target = 'stars'").fetchone()
     if last and now - last[0] < s["every_h"] * 3600:
         return 0
-    query = " OR ".join(f"from:{h}" for h in s["handles"])
+    st = _stars_state(con)
+    query, since = _stars_query(s["handles"], st)
     items = run("kol_stars", X_ACTOR, {"searchTerms": [query], "maxItems": s["max_items"], "sort": "Latest"})
     _searched(con, "stars", "stars", now)
+    _stars_note(con, st, since, items, now)
     tick = _ticker_map()
     calls = []
     for it in items:

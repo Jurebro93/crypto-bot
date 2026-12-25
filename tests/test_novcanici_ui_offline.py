@@ -250,12 +250,12 @@ class UserCard(Base):
         # 5.12. (vlasnik: "konkretni podaci, vizuali, grafovi"): figures, a bar per jump, one verdict with reasons
         self.assertRegex(card, r"<b>[+−][\d,]+\xa0SOL</b><i>zarada na skokovima</i>")
         self.assertRegex(card, r"<b>\d+ od \d+</b><i>prodaja s dobiti</i>")
-        self.assertRegex(card, r"Ulazi rano[^:]*: izlaz s dobiti na \d+ od \d+ skok\w* \(ukupno [+−][\d,]+\xa0SOL\)")
+        self.assertRegex(card, r"Ulazi rano[^:]*: izlaz s dobiti na \d+ od \d+ tokena \(ukupno [+−][\d,]+\xa0SOL\)")
         self.assertEqual(card.count("<svg class=nk-bars"), n)
         self.assertIn(novkartice.CARD_FOOT, card)
         # the fold: a chart, the jumps with the token move and SOL in / out, lead in a human unit, never raw minutes
         self.assertEqual(card.count("<details class=nk-more>"), n)
-        self.assertRegex(card, r"Pogledaj skokove i rezultat \(\d+\)")
+        self.assertRegex(card, r"Pogledaj tokene i rezultat \(\d+\)")
         self.assertIn("<svg class=nk-cum", card)
         self.assertRegex(card, r"uložio [\d,]+\xa0SOL · izašlo [\d,]+\xa0SOL · token [\d,]+M\xa0\$ → ")
         self.assertRegex(card, r"kupio oko \d+ (minut|sat|dan)\w* prije skoka")

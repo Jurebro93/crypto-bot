@@ -161,6 +161,12 @@ def line(tables=False):
             print(a, flush=True)
     except Exception:  # noqa: BLE001 - the health line above matters more
         pass
+    try:   # 25.12.: one line while posts from X do not arrive (kol/xprekid + the last successful reads)
+        x = x_line()
+        if x:
+            print(x, flush=True)
+    except Exception:  # noqa: BLE001
+        pass
     if tables:
         for n, mb, p in files:
             if mb >= 20:
@@ -173,6 +179,30 @@ def line(tables=False):
                 print("zdravlje: " + note, flush=True)
         except Exception as e:  # noqa: BLE001 - the line without it
             print(f"zdravlje: popis pauziranog nije uspio: {type(e).__name__}: {e}", flush=True)
+
+
+def x_line(now=None):
+    """"zdravlje: X: ..." while the X source is off or its last successful read is too old; None when all is fine."""
+    from kol import xizvor, xprekid
+    from ui import xsvjeze
+    now = now or time.time()
+
+    def when(ts):
+        return time.strftime("%d.%m. %H:%M", time.gmtime(ts)) + " UTC" if ts else "nikad"
+    nova = xizvor.ukljuceno()   # the reader in force: the old source, or the tools of kol/xizvor while they are on
+    ime = next((i for i in xizvor.config().get("redoslijed") or [] if xprekid.stanje(i)), None) if nova else "twitterapi.io"
+    s = (xprekid.stanje(ime) if ime else {}) if nova else xprekid.stanje()
+    st = {k: xsvjeze.stanje(k, now) for k in ("influenceri", "makro")}
+    if not s and not any(x["staro"] for x in st.values()):
+        return None
+    zasto = xprekid.RAZLOG.get(s.get("razlog")) or f"HTTP {s.get('kod')}"
+    head = (f"izvor {ime} stoji od {when(s['since'])} ({zasto}), idući pokušaj {when(s.get('until'))}"
+            if s else "prekidač nije otvoren, ali nove objave ne stižu")
+    rez = xizvor.na_redu() if nova and s and xprekid.stoji(ime) else None
+    if rez:
+        head += f", dotad čita rezerva {rez}"
+    return ("zdravlje: X: " + head + f"; influenceri zadnji put pročitani {when(st['influenceri']['citano'])}, "
+            f"makro {when(st['makro']['citano'])}")
 
 
 def complete_line(now=None):

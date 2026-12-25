@@ -355,6 +355,13 @@ MACHINES = [
       [("<ok>", "<no_credit>", "HTTP 402"), ("<no_credit>", "<ok>", "sat: nakon 30 min")], who="sat",
       caveats=("Pauza je u memoriji, a svaki prolaz je novi proces: pauza ne preživi do sljedećeg prolaza.",
                "402 se vodi kao „strop dosegnut” i trajno završava val otkrivanja računa.")),
+    M("x_source_breaker", "Čitanje X-a: izvor ugašen (HTTP 410)", "podaci", "x_prekid.json (kol/xprekid, svi procesi)",
+      {"<ok>": "radi", "<ugasen>": "izvor ugašen: nitko ne zove"},
+      [("<ok>", "<ugasen>", "HTTP 410"), ("<ugasen>", "<ugasen>", "pokušaj nakon 24 h: opet 410"),
+       ("<ugasen>", "<ok>", "pokušaj nakon 24 h: odgovor")], who="sat",
+      caveats=("Pali ga samo 410; 402, 429, 5xx i istek vremena rješavaju pozivatelji kao dosad.",
+               "Novi čitač (kol/xizvor, isključen) u istoj datoteci ima svoje zapise: pauza ovisi o razlogu, od 5 min "
+               "do 24 h. Dok je uključen, stari izvor se više ne zove.",)),
     M("makroinf_discovery", "Makro influenceri: val otkrivanja", "podaci", "makroinf.db kv 'otkrivanje' / 'otkrivanje2' (step)",
       {"pratitelji": "pratitelji", "spominjanja": "spominjanja", "pretraga": "pretraga", "adam": "čeka vlasnika (Adam)",
        "profili": "profili", "ocjena": "ocjena", "proba": "proba", "odabir": "odabir", "gotovo": "gotovo"},

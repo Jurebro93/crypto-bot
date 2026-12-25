@@ -87,6 +87,28 @@ def _snap(src, n):
     return [(t, json.loads(d)) for t, d in rows]
 
 
+def _objave(vrsta):
+    from ui import xsvjeze
+    return xsvjeze, (_mi if vrsta == "makro" else _kol)()
+
+
+def _objave_stizu(vrsta, now):
+    """Do new posts from X arrive and get processed (ui/xsvjeze, the same answer the pages give)? While they do not, a source
+    made of posts answers None: it says nothing, is asked again, and its first run stays silent once they arrive."""
+    x, p = _objave(vrsta)
+    s = x.stanje(vrsta, now, p)
+    return not (s["staro"] or s["neobradeno"])
+
+
+def _iz_objava(vrsta, now, ts):
+    """When a finding made of posts happened: ts, but while no new posts arrive never later than the newest one it could
+    use. The nightly run repeats old posts then, so three nights in a row prove nothing and the finding is no news."""
+    x, p = _objave(vrsta)
+    s = x.stanje(vrsta, now, p)
+    zadnja = s["objava"] if s["staro"] else s.get("obradeno") if s["neobradeno"] else None
+    return min(ts, zadnja) if zadnja else ts
+
+
 def snap_zig(src):
     return lambda: _jedan("SELECT ts FROM snap WHERE src=? AND ok=1 ORDER BY ts DESC LIMIT 1", (src,), _ms())
 
@@ -296,8 +318,11 @@ def smiju_van(mints):
 
 
 def pozivi(now, lcon):
-    """The first call of a token by a top measured influencer (for everyone) or by one the user follows (for him)."""
+    """The first call of a token by a top measured influencer (for everyone) or by one the user follows (for him). Only
+    posts of the last day, whenever they were read (25.12.: reading X can stop for days and bring old posts later)."""
     from kol import shillers
+    if not _objave_stizu("influenceri", now):
+        return None
     top, prate = najbolji(), _pratitelji(lcon)
     zanima = (top | set(prate))
     con = _ro(_kol())
@@ -341,9 +366,11 @@ def promjena_zig():
 def promjene(now):
     """A macro influencer whose newest view points the other way than the one before (makroinf/mood.flips, which repeats a
     flip for a week with the newest post's id and drops it when he turns back). centar.py tells a direction once, and takes
-    out of the visible row what is no longer in "stoji"."""
+    out of the visible row what is no longer in "stoji". It happened when he first said so (od_ts), not when he repeated it."""
     from kol import shillers
     from makroinf import rules
+    if not _objave_stizu("makro", now):
+        return None
     con = _ro(_mi())
     if con is None:
         return None
@@ -363,7 +390,7 @@ def promjene(now):
             if ep < rules.LOCKED["min_episodes"] and ((f and f[0]) or 0) < MIN_PRATITELJA:
                 continue
             hr, en, href = promjena_tekst([[h, p["asset"], zn]])
-            out.append(kand("promjena", "influenceri", f"prom:{h.lower()}:{p['asset']}:{zn}:{p['sada_id']}", "prom", p["sada_ts"],
+            out.append(kand("promjena", "influenceri", f"prom:{h.lower()}:{p['asset']}:{zn}:{p['sada_id']}", "prom", p.get("od_ts") or p["sada_ts"],
                             hr, en, href, tko=[[h, p["asset"], zn]]))
         return {"kand": out, "stoji": stoji}
     finally:
@@ -441,7 +468,8 @@ def korel(now):
             if r not in KOR_HR or c not in KOR_UCINAK:
                 continue
             hr, en = (f"{w[r]}, {_smjer(KOR_UCINAK[c][i], sign)}" for i, w in enumerate((KOR_HR, KOR_EN)))
-        out.append(kand("nalaz", "nalazi", f"nal:korel:{key}:{sign}", None, rows[0][0], f"Novi provjereni nalaz: {hr}.",
+        ts = _iz_objava("makro", now, rows[0][0]) if key == "contra" or key.split("|")[0] in ("inf", "inf_w") else rows[0][0]
+        out.append(kand("nalaz", "nalazi", f"nal:korel:{key}:{sign}", None, ts, f"Novi provjereni nalaz: {hr}.",
                         f"New checked finding: {en}.", "/macro-situation#g-kor"))
     return {"kand": out, "zivi": {"nal:korel:": {f"nal:korel:{k}:{s}" for k, s in noci[0]}}}
 
@@ -462,7 +490,8 @@ def odbijanje(now):
         return None
     noci = [{(c, f, 1 if v["rho"] > 0 else -1) for c, x in (d.get("coins") or {}).items() for f, v in (x.get("feats") or {}).items()
              if v.get("robust") and v.get("rho")} for _t, d in rows]
-    out = [kand("nalaz", "nalazi", f"nal:odb:{c}:{f}:{z}", None, rows[0][0],
+    out = [kand("nalaz", "nalazi", f"nal:odb:{c}:{f}:{z}", None,
+                _iz_objava("makro", now, rows[0][0]) if f == "inf" else rows[0][0],
                 f"Novi provjereni nalaz: nakon većeg pada {IME_HR[c]} se {'češće' if z > 0 else 'rjeđe'} odbije prema gore {ZNAK[f][0]}.",
                 f"New checked finding: after a bigger fall {IME_EN[c]} bounces back {'more' if z > 0 else 'less'} often {ZNAK[f][1]}.",
                 "/macro-situation#g-odb")
@@ -503,7 +532,7 @@ def nalaz_inf(now, niz):
         n = niz["n"]
     else:
         n = {h: min(NOCI, niz["n"].get(h, 0) + 1) for h in ok}
-    out = [kand("nalaz", "nalazi", f"nal:inf:{h.lower()}", None, zig,
+    out = [kand("nalaz", "nalazi", f"nal:inf:{h.lower()}", None, _iz_objava("influenceri", now, zig),
                 f"Novi provjereni nalaz: ulaz odmah nakon poziva influencera @{h} bio je u prosjeku u plusu nakon troškova, ali samo uz "
                 f"unaprijed određeno pravilo kad se izlazi.",
                 f"New checked finding: getting in right after the calls of @{h} was in profit on average after costs, but only with "

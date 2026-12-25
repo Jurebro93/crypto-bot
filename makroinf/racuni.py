@@ -287,6 +287,8 @@ def resolve(con, c, now=None, get=None, log=print, ph=None, limit=None):
     for key, name in pend:   # a search a week at most per name (an empty answer must not repeat every round)
         if not store.q(con, "SELECT 1 FROM candidates WHERE for_name = ?", (name,)) and \
                 now - float(store.kv(con, f"kandidati:{name}") or 0) >= 7 * 86400:
+            if xapi.ugasen():   # 25.12.: a search that cannot go out does not count as this week's
+                break
             store.kv(con, f"kandidati:{name}", str(now))
             find_candidates(con, c, name, now, get, log, ph)
     con.commit()
@@ -359,6 +361,9 @@ def circle(con, c, now=None, get=None, log=print, ph=None):
                 break
             try:
                 u = xapi.user(con, h, ph or store.phase(con, "twapi"), c, now, get)
+            except xapi.Ugasen:   # 25.12.: the source is off: this circle is looked at again when it works
+                con.commit()
+                return added
             except xapi.CapReached:
                 break
             except Exception:  # noqa: BLE001
@@ -382,6 +387,9 @@ def circle(con, c, now=None, get=None, log=print, ph=None):
     return added
 
 
+CITANO_OD = "x_citano_od"   # kv: {account: since when the new reader has read it without a hole} (makroinf/fetch)
+
+
 def read_days(con, c, now):
     """On how many of the last active_days days posts were really read: days with at least active_read_posts stored."""
     return store.q(con, "SELECT COUNT(*) FROM (SELECT ts / 86400 FROM tweets WHERE ts >= ? AND ts < ? GROUP BY "
@@ -390,21 +398,30 @@ def read_days(con, c, now):
 
 
 def mark_inactive(con, c, now=None):
-    """aktivan -> neaktivan when the newest stored post is older than active_days (owner picks keep a note only).
-    25.12.: only while posts were read on active_read_days of those days (0 = always). Without a source every account
-    looks silent, and all of them would have turned inactive a month after 19.12."""
+    """aktivan -> neaktivan when the account was READ for active_days after its newest stored post and nothing was found
+    (owner picks keep a note only). 25.12.: never while the source is off: silence then says nothing about the account.
+    Two proofs that it was read:
+      its own last good read is active_days after its newest post. The old reader asked for everything since that post,
+      so its last read covers the whole time; the new one covers it only since CITANO_OD;
+      the old reader, which read everybody, brought posts on active_read_days of the last active_days days (0 = always).
+      The new one reads only the best accounts, so with it this says nothing about a single account."""
     now = int(now or time.time())
-    lim = now - int(c["active_days"]) * 86400
+    treba = int(c["active_days"]) * 86400
+    from kol import xizvor
+    novi = xizvor.ukljuceno()
+    od = (store.kv_json(con, CITANO_OD, {}) or {}) if novi else {}
+    procitan = {h: int(ts or 0) for h, ts in store.q(con, "SELECT handle, ts FROM daily_fetch")}
     need = int(c.get("active_read_days") or 0)
-    if need and read_days(con, c, now) < need:
-        return
+    svi_citani = not novi and (not need or read_days(con, c, now) >= need)
     for h, mine, last in store.q(con, "SELECT a.handle, a.owner_seed, (SELECT MAX(ts) FROM tweets t WHERE t.handle = "
                                       "a.handle) FROM accounts a WHERE a.status = 'aktivan'"):
         if last is None:
             continue
         con.execute("UPDATE accounts SET last_post_ts = ? WHERE handle = ?", (last, h))
-        done = store.q(con, "SELECT 1 FROM fetch_log WHERE handle = ? AND unit = 'zadnjih'", (h,))
-        if done and last < lim:
+        done = store.q(con, "SELECT done_ts FROM fetch_log WHERE handle = ? AND unit = 'zadnjih'", (h,))
+        kraj = procitan.get(h, 0) if novi else max(procitan.get(h, 0), int((done[0][0] if done else 0) or 0))
+        pocetak = max(last, int(od.get(h) or now)) if novi else last
+        if done and (min(kraj, now) - pocetak > treba or (svi_citani and last < now - treba)):
             if mine:
                 con.execute("UPDATE accounts SET why = 'vlasnikov izbor; bez objave u zadnjih 30 dana' WHERE handle = ?",
                             (h,))

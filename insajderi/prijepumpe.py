@@ -57,7 +57,7 @@ import statistics
 import time
 from collections import Counter, defaultdict
 
-from insajderi import copy, score, store
+from insajderi import copy, rezultat, score, store
 
 CLS_HR = {"prije_pumpe": "kupuje prije pumpe", "relayer": "relayer", "bot": "bot", "snajper": "snajper",
           "kupuje_sve": "kupuje sve", "market_maker": "market maker (dvostrani promet)", "jednokratni": "jednokratni",
@@ -103,6 +103,36 @@ def market_makers(con, events, c, stop=None):
     return {w for w, k in hits.items() if k >= ev_min}
 
 
+def _pnl(by_eid, hits, ev):
+    """The owner's result over the tokens it sold into, every token's trade once (25.12.: the sum over events repeated a
+    trade for every jump whose window held it). Display only: no class reads it."""
+    if not hits:
+        return None
+    toks = {ev[eid]["token"] for eid in hits}
+    return rezultat.jednom([(ev[eid]["token"], a[4], a[5], a[0], a[6]) for eid, a in by_eid.items()
+                            if eid in ev and ev[eid]["token"] in toks and (a[2] or a[3])])
+
+
+def results(con, st, parts, events):
+    """pnl_sol of the listed groups from the trades themselves (insajderi/rezultat.py), so a token with several jumps has
+    its real result; a token whose result is not known is left out. Display only, called after classify."""
+    tok = {e["eid"]: e["token"] for e in events if e.get("tier")}
+    want = {o: set(s["tokens"]) for o, s in st.items() if s["cls"] in ("prije_pumpe", "kandidat")}
+    by = defaultdict(set)
+    for r in parts:
+        o = r[2] or r[1]
+        if o in want and r[8] and r[9] and tok.get(r[0]) in want[o]:
+            by[(o, tok[r[0]])].add(r[1])
+    res = rezultat.parovi(con, {(w, t) for (_o, t), ws in by.items() for w in ws})
+    total = {}
+    for (o, t), ws in by.items():
+        x = rezultat.skupina([res.get((w, t)) for w in ws])
+        if x:
+            total[o] = total.get(o, 0.0) + x[2]
+    for o in want:
+        st[o]["pnl_sol"] = round(total[o], 4) if o in total else None
+
+
 # ---------- the class -------------------------------------------------------------------------------------------------
 
 def classify(parts, events, as_of, c, bad=frozenset(), first_trade=None, mm=frozenset()):
@@ -143,7 +173,7 @@ def classify(parts, events, as_of, c, bad=frozenset(), first_trade=None, mm=froz
         conf = [eid for eid in hits if cut_t is not None and ev[eid]["t0"] >= cut_t]
         st = {"owner": owner, "members": members, "n_pumps15": len(t15), "n_pumps2": len(t2), "n_tokens": len(toks),
               "n_early": len(early), "med_lead_min": round(med_lead, 1) if med_lead is not None else None,
-              "pnl_sol": round(sum(early[eid][5] - early[eid][4] for eid in hits), 4) if hits else None,
+              "pnl_sol": _pnl(by_eid, hits, ev),
               "last_seen": max((early[eid][0] for eid in early if early[eid][0] is not None), default=None),
               "tokens": sorted(toks), "confirmed": False, "why": None}
         if owner.startswith("relayer:"):
@@ -509,8 +539,9 @@ def history(con, st, now, wallet_db=None):
         agrees = None
         if h["n_scored"]:
             out["with_history"] += 1
-            agrees = int((h["realized_sol"] > 0) == ((s.get("pnl_sol") or 0) > 0))
-            out["agree" if agrees else "disagree"] += 1
+            if s.get("pnl_sol") is not None:   # 25.12.: an unknown result neither agrees nor disagrees
+                agrees = int((h["realized_sol"] > 0) == (s["pnl_sol"] > 0))
+                out["agree" if agrees else "disagree"] += 1
         rows.append((o, s["cls"], int(bool(s["confirmed"])), h["n_members"], h["n_scored"], h["realized_sol"],
                      h["profitable_share"], s.get("pnl_sol"), agrees, int(now)))
     con.execute("DELETE FROM i2_pp_hist")
@@ -620,6 +651,10 @@ def run_list(con, c, now, events, parts, bad=frozenset(), first_trade=None, prev
     if mm is None:
         return dict(prev, cut="popis"), set()
     st = classify(parts, events, now + 1, c, bad, first_trade, mm)
+    try:
+        results(con, st, parts, events)
+    except Exception as e:  # noqa: BLE001 - a display number never stops the list (classify's own sum stays)
+        print(f"{PREFIX}rezultat po tokenu nije izračunat ({type(e).__name__}: {e})"[:200], flush=True)
     save(con, st, now)
     bs = bundles(con, events, c, now + 1, stop)
     n_b = save_bundles(con, bs, c, now) if bs is not None else prev.get("bundles", 0)

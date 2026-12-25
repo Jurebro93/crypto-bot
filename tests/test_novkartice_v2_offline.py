@@ -61,6 +61,10 @@ class Base(unittest.TestCase):
             self.con.execute("INSERT INTO i2_part VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                              (eid, members[0], owner, t0 - lead, si, 1 if sold else 0, so, t0 + 3 * H - 600 if sold else None,
                               1, 1 if sold else 0, lead, "helius"))
+            # 25.12.: a result needs the trades with their amounts, a jump's money alone is not one (insajderi/rezultat)
+            for side, ts, sol in (("buy", t0 - lead, si), ("sell", t0 + 3 * H - 600, so)) if sold else ():
+                self.con.execute("INSERT INTO i2_trades (mint, wallet, sig, ts, side, sol, tokens) VALUES (?,?,?,?,?,?,100)",
+                                 (tok, members[0], f"{eid}{side}", ts, side, sol))
         self.con.commit()
 
     def card(self, **kw):
@@ -117,7 +121,7 @@ class Ranking(Base):
         self.assertIn("<b>prije 2 h</b><i>zadnja kupnja</i>", row)
         self.assertIn("<i>naše praćenje</i>", row)                         # 3 measured entries
         self.assertEqual(row.count('class="nk-g"'), 4)                      # a green bar per profitable jump
-        self.assertIn("Ulazi rano i izlazi u rast: izlaz s dobiti na 4 od 4 skoka (ukupno +6,5\xa0SOL), kupnja "
+        self.assertIn("Ulazi rano i izlazi u rast: izlaz s dobiti na 4 od 4 tokena (ukupno +6,5\xa0SOL), kupnja "
                       "obično oko 10 sati prije skoka", _text(row))
 
     def test_fold_concrete_jumps_human_lead_and_following(self):

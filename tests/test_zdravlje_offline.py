@@ -857,7 +857,7 @@ class Stranice(Baza):
         for i, m in enumerate((GTFS, WIF)):
             c.execute("INSERT INTO snap VALUES (?,90,?,1,1,1,'{}','','jaki',1)", (m, i))
             c.execute("INSERT INTO tokens VALUES (?,?,NULL)", (m, "S"))
-        self.assertEqual([r[0] for r in dugo._rows(c, "jaki", 1, 1)], [WIF])
+        self.assertEqual([r[0] for r in dugo._rows(c, "jaki", 1)], [WIF])
 
     def test_trazilica(self):
         from ui import search

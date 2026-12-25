@@ -634,6 +634,8 @@ def xmom_pass(con, c, now, log=print):
         known, bots = xmom.known_handles(kcon)
         for m, sym in due:
             r = xmom.measure(m, sym, now, scon, kcon, scfg, known=known, bots=bots, log=log)
+            if r is None and twapi.stoji():   # 25.12.: the source is off: the token was not measured
+                break
             con.execute("INSERT OR REPLACE INTO xmom_ts VALUES (?,?)", (m, int(now)))
             if r is None:
                 break
@@ -662,7 +664,11 @@ def prune(con, c, now):
     # is deleted because of the gate): only tokens that left for the older hard reasons are cleared
     gone = [m for (m,) in con.execute("SELECT mint FROM tokens WHERE member=0 AND COALESCE(out_since, 0) < ? AND mint "
                                       "NOT IN (SELECT mint FROM vrata WHERE kod IS NOT NULL)", (int(now - 30 * 86400),))]
-    for m in gone:   # 30 days out of the universe: its candles go (its snap rows went with the 14 days)
+    # 25.12.: the daily candles are copied to cuvanje.db first (ops/cuvanje.py); a token whose copy is not there keeps
+    # all of its candles until the next pass
+    from ops import cuvanje
+    saved = cuvanje.midcap(con, gone, now)
+    for m in saved:   # 30 days out of the universe: its candles go (its snap rows went with the 14 days)
         for t in ("c15", "c1h", "c1d"):
             con.execute(f"DELETE FROM {t} WHERE token=?", (m,))
     kv_put(con, "prune_ts", int(now))

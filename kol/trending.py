@@ -99,7 +99,7 @@ def search(con, cfg, get=None, now=None, log=print):
     """Who posted each trending token's CA in the last back_d days (twitterapi.io, discovery budget, own daily cap
     trending.usd). New calls become kol.db calls with source 'kol_trend'; the authors become KOL candidates."""
     from kol import discover, twapi
-    if not twapi.key() and get is None:
+    if not twapi.spremno("trending") and get is None:
         return 0
     c = config(cfg)
     now = now or int(time.time())
@@ -107,6 +107,9 @@ def search(con, cfg, get=None, now=None, log=print):
     row = con.execute("SELECT value FROM kv WHERE key = ?", (f"twtrend:{day}",)).fetchone()
     mine = float(row[0]) if row else 0.0
     n = 0
+    if twapi.stoji("trending"):   # 25.12.: said once, nothing is marked as searched
+        log(f"trending: {twapi.tekst('trending')}")
+        return 0
     for tok, since in targets(con, cfg, now)[:c["per_run"]]:
         left = min(c["usd"] - mine, discover.disc_left(con, cfg, now))
         if left <= 0 or not twapi._room("otkrivanje", twapi.MAX_PAGE, now):   # 27.11.: + the X budget
@@ -115,9 +118,13 @@ def search(con, cfg, get=None, now=None, log=print):
         try:
             items = twapi.search(con, tok, since, before + left, get=get, max_pages=c["pages_x"], now=now, cat="otkrivanje",
                                   job="trending")
+        except twapi.Stoji as e:
+            log(f"trending: {e}")
+            break
         except Exception as e:  # noqa: BLE001
             log(f"trending: upit nije uspio ({type(e).__name__}: {e})")
-            items = []
+            mine += discover._charge(con, now, before)
+            continue   # 25.12.: a failed search is not a search: the token stays on the list for the next round
         mine += discover._charge(con, now, before)
         collect._searched(con, f"trend:{tok}", "trending", now)
         n += collect.save(con, [cl for it in items for cl in collect.calls_from_tweet(it, tok, None, "kol_trend")])
