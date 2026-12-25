@@ -252,6 +252,8 @@
   "ukljuceno": true,
   "primijeni_od": "2026-12-23",
   "dani": 30,
+  "min_procitanih_dana": 25,
+  "dan_poziva": 20,
   "min_token_dana": 3,
   "min_tokena": 2,
   "najmanje": 100,

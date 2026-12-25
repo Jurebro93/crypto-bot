@@ -481,6 +481,22 @@ class Budget(Base):
         self.assertEqual(self.con.execute("SELECT DISTINCT prompt_v FROM calls").fetchall(),
                          [(classify.PROMPT_VERSION,)])
 
+    def test_nobody_turns_inactive_for_days_that_were_not_read(self):
+        from makroinf import racuni
+        c, day = store.config(), 86400
+        self.con.executemany("INSERT INTO accounts (handle, status, category) VALUES (?, 'aktivan', 'ta')",
+                             [("tihi",), ("pisac",)])
+        self.con.execute("INSERT INTO fetch_log (handle, unit) VALUES ('tihi', 'zadnjih')")
+        self.con.execute("INSERT INTO tweets (id, handle, ts, text) VALUES ('t', 'tihi', ?, 'btc')", (NOW - 40 * day,))
+
+        def read(days):
+            self.con.executemany("INSERT OR IGNORE INTO tweets (id, handle, ts, text) VALUES (?, 'pisac', ?, 'btc')",
+                                 [(f"{d}-{k}", NOW - d * day - 60 - k, "btc")[:2] for d in days for k in range(25)])
+            racuni.mark_inactive(self.con, c, NOW)
+            return self.con.execute("SELECT status FROM accounts WHERE handle = 'tihi'").fetchone()[0]
+        self.assertEqual(read(range(10, 30)), "aktivan")       # ten days without a source
+        self.assertEqual(read(range(0, 10)), "neaktivan")      # everything read, and really silent
+
     def test_a_model_that_is_gone_stops_the_pass_and_costs_the_posts_nothing(self):
         """11.-25.12.2026.: the model was shut down, every request answered 404 and every post lost its tries."""
         from critic import openai_api

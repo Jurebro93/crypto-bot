@@ -382,10 +382,22 @@ def circle(con, c, now=None, get=None, log=print, ph=None):
     return added
 
 
+def read_days(con, c, now):
+    """On how many of the last active_days days posts were really read: days with at least active_read_posts stored."""
+    return store.q(con, "SELECT COUNT(*) FROM (SELECT ts / 86400 FROM tweets WHERE ts >= ? AND ts < ? GROUP BY "
+                        "ts / 86400 HAVING COUNT(*) >= ?)",
+                   (now - int(c["active_days"]) * 86400, now, int(c["active_read_posts"])))[0][0]
+
+
 def mark_inactive(con, c, now=None):
-    """aktivan -> neaktivan when the newest stored post is older than active_days (owner picks keep a note only)."""
+    """aktivan -> neaktivan when the newest stored post is older than active_days (owner picks keep a note only).
+    25.12.: only while posts were read on active_read_days of those days (0 = always). Without a source every account
+    looks silent, and all of them would have turned inactive a month after 19.12."""
     now = int(now or time.time())
     lim = now - int(c["active_days"]) * 86400
+    need = int(c.get("active_read_days") or 0)
+    if need and read_days(con, c, now) < need:
+        return
     for h, mine, last in store.q(con, "SELECT a.handle, a.owner_seed, (SELECT MAX(ts) FROM tweets t WHERE t.handle = "
                                       "a.handle) FROM accounts a WHERE a.status = 'aktivan'"):
         if last is None:
