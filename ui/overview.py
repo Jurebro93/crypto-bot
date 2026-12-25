@@ -209,7 +209,7 @@ def _card(r):
             f' {razinab(r["razina"])} {klasab(r["klasa"])}'
             f' <span class=mut>{usd(r["mcap"])[0]} mcap · {ago(r["last_seen"])[0]}</span></div>'
             f'<div style="font-size:12px">{" ".join(badge("✓ " + x, "good") for x in ok)} {" ".join(badge("✗ " + x, "bad") for x in bad)}</div>'
-            + (f'<div style="font-size:12px;margin-top:6px;color:var(--good)">{esc(snaga)}</div>' if snaga else "")
+            + (f'<div style="font-size:12px;margin-top:6px;color:var(--good-t,#15803d)">{esc(snaga)}</div>' if snaga else "")
             + (f'<div class=mut style="font-size:12px;margin-top:6px">{esc(why[0])}</div>' if why else
                f'<div class=mut style="font-size:12px;margin-top:6px">{esc(r["conf_parts"][0][1])}</div>' if r["conf_parts"] else "")
             + "<div style='font-size:12px;margin-top:6px;color:var(--acc)'>Klikni za analizu i dokaze →</div></div>")

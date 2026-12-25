@@ -36,7 +36,7 @@ CSS = """<style>
 .rt th{font-size:12.5px;font-weight:600;color:var(--mut);cursor:pointer;user-select:none}
 .rt th[aria-sort=descending]::after{content:" ▾"}.rt th[aria-sort=ascending]::after{content:" ▴"}
 .rt tr.rt-r{cursor:pointer}.rt tr.rt-r:hover td{background:var(--soft)}
-.rt td.sc{font-weight:700;font-size:15px}.rt .pos{color:var(--good)}.rt .neg{color:var(--bad)}.rt .warn{color:var(--warn)}
+.rt td.sc{font-weight:700;font-size:15px}.rt .pos{color:var(--good-t,#15803d)}.rt .neg{color:var(--bad)}.rt .warn{color:var(--warn-t,#b45309)}
 .rt .mut{color:var(--mut)}.rt a{color:var(--fg);text-decoration:none;font-weight:600}.rt a:hover{color:var(--acc)}
 .rt tr.rt-d td{white-space:normal;text-align:left;background:var(--soft);font-size:13.5px;color:var(--mut);line-height:1.5}
 .rt tr.rt-d b{color:var(--fg);font-weight:600}
@@ -108,6 +108,8 @@ def details(r, kind):
         from ui import explain
         cp += (f'. <span class="warn nadm">Nije kopirljivo: {rd.h(explain.copy_why(r))}</span>'
                f'<span class="warn adm-only">Nije kopirljivo: {rd.h(r.get("why") or "")}</span>')
+    elif r.get("kopija_ne"):
+        cp += '. <span class="warn">Nije kopirljivo: po našem mjerenju kopija ne bi zaradila</span>'
     out.append(cp + ".")
     parts = " · ".join(f"{lbl} {rd.num(100 * (p.get(k) or 0))}" for k, lbl in
                        (("win", "win"), ("median", "medijan"), ("pf", "profit factor"), ("copy", "kopirljivost"),
@@ -145,7 +147,7 @@ def _name(r, kind, names=None, tags=None):
 
 def row_html(r, kind, now=None, names=None, tags=None):
     conc = r.get("conc")
-    cp = r.get("copyable")
+    cp = r.get("copyable") and not r.get("kopija_ne")   # 25.12.: the copy measurement of the wallet's page says no
     liq = r.get("liq")
     cps = (f'<span class=pos>da</span> <span class=mut>{rd.h(_liq(liq))}</span>' if cp else
            f'<span class=warn>ne</span> <span class=mut>{rd.h(_liq(liq))}</span>')

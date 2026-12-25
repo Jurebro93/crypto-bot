@@ -378,7 +378,8 @@ def _leaderboard(con, minf, minc, star=None, tid="kols", count=False):
 
 
 def _star_tabs(con, minf, minc):
-    """Leaderboard in two tabs: rising stars (lesser-known accounts, the ones worth finding; default) and stars."""
+    """Leaderboard in two tabs: smaller accounts (default) and big ones. 25.12. (owner, design check item 7): named by size
+    and without encouragement, as on the public page (ui/public.LB_T)."""
     from ui.public import STAR_FOLLOWERS
     from ui.html import info
     rising, n_r = _leaderboard(con, minf, minc, star=False, tid="kols", count=True)
@@ -386,20 +387,18 @@ def _star_tabs(con, minf, minc):
     btn = ("padding:7px 14px;border:1px solid var(--line,#ddd);border-radius:8px;cursor:pointer;font-weight:600;"
            "margin:0 6px 10px 0;background:var(--card,#fff)")
     return (
-        f'<div class=kst><button type=button data-t=rising class=on style="{btn}">⭐ Rastuće zvijezde ({n_r})'
-        f'</button><button type=button data-t=stars style="{btn}">🌟 Zvijezde ({n_s})</button> '
-        f'{info("Zvijezde i rastuće zvijezde", "zvijezde-i-rastuce-zvijezde")}</div>'
+        f'<div class=kst><button type=button data-t=rising class=on style="{btn}">Manji računi ({n_r})'
+        f'</button><button type=button data-t=stars style="{btn}">Veliki računi ({n_s})</button></div>'
         '<div class=ksp data-p=rising>' + tdesc(
-            "Manje poznati računi (ispod " + f"{STAR_FOLLOWERS:,}".replace(",", ".") + " pratitelja) koji rano zovu "
-            "tokene koji kasnije porastu. Njih tražimo: malo ih ljudi prati, pa nakon njihovog poziva još ima mjesta "
-            "za ulaz.") + rising + "</div>"
+            "Manje poznati računi (ispod " + f"{STAR_FOLLOWERS:,}".replace(",", ".") + " pratitelja). Mjereni na "
+            "isti način.") + rising + "</div>"
         '<div class=ksp data-p=stars hidden>' + tdesc(
             "Najpoznatiji influenceri (" + f"{STAR_FOLLOWERS:,}".replace(",", ".") + "+ pratitelja ili s naše liste: "
             "Murad, Ansem i ekipa). Njihov poziv vidi masa ljudi u istoj sekundi, a snajper botovi čekaju baš njihove "
             "objave. Na Solani, kad puno kupnji stigne odjednom, mreža prvo obradi one s većom prioritetnom naknadom "
             f"{info('prioritetna naknada', 'prioritetna-naknada')}: bot plati više i kupi prije svih, a ljudi kupe "
-            f"njemu po višoj cijeni (front-running {info('front-running', 'front-running')}). Zato su pozivi zvijezda "
-            "lošiji za trgovanje nego što izgleda, iako najviše pomaknu cijenu.") + stars + "</div>"
+            f"njemu po višoj cijeni (front-running {info('front-running', 'front-running')}). Zato su pozivi velikih "
+            "računa lošiji za trgovanje nego što izgleda, iako najviše pomaknu cijenu.") + stars + "</div>"
         "<script>document.querySelectorAll('.kst button').forEach(t=>t.onclick=()=>{"
         "document.querySelectorAll('.kst button').forEach(b=>{b.classList.toggle('on',b===t);"
         "b.style.background=b===t?'var(--accent,#4f46e5)':'';b.style.color=b===t?'#fff':''});"
@@ -1338,9 +1337,9 @@ a.kl-kr:hover .tk{color:var(--acc)}
 .kl-kr .rk{grid-area:rk;font-size:15px;color:var(--mut)}
 .kl-kr .tk{grid-area:tk;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kl-kr .why{grid-area:why;font-size:15px;line-height:1.35;color:var(--mut);min-width:0;overflow-wrap:anywhere}
-.kl-kr .why .warn,.kl-kr .rug.warn{color:var(--warn)}
+.kl-kr .why .warn,.kl-kr .rug.warn{color:var(--warn-t,#b45309)}
 .kl-kr .c1{grid-area:c1;text-align:right;font-size:17px;font-weight:600;white-space:nowrap}
-.kl-kr .c1.pos{color:var(--good)}.kl-kr .c1.neg{color:var(--bad)}
+.kl-kr .c1.pos{color:var(--good-t,#15803d)}.kl-kr .c1.neg{color:var(--bad)}
 .kl-kr .c1.mut,.kl-kr .c2.mut{font-weight:400;color:var(--mut)}
 .kl-kr .chev{grid-area:chev;width:8px;height:8px;border-right:2px solid var(--line2);border-top:2px solid var(--line2);transform:rotate(45deg)}
 .kl-kr .x{display:none}
@@ -1365,7 +1364,7 @@ a.kl-kr:hover .tk{color:var(--acc)}
 .kl-swi{flex:none;width:51px;height:31px;border-radius:999px;background:var(--line2);position:relative}
 .kl-swi::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2)}
 .kl-swi.on{background:var(--good)}.kl-swi.on::after{left:auto;right:2px}
-.kl-warn{font-size:15px;color:var(--warn);margin:10px 0 0;line-height:1.4}
+.kl-warn{font-size:15px;color:var(--warn-t,#b45309);margin:10px 0 0;line-height:1.4}
 .kl-old h2{font-size:22px;font-weight:700;letter-spacing:-.025em;margin:40px 0 8px}
 .kl-fp .ms-name{font-size:24px;justify-content:flex-start;gap:0}.kl-fp .ms-name>span{min-width:0;overflow-wrap:anywhere}
 .kl-fp .ms-name .ms-dot{flex:none;width:10px;height:10px;margin:0 9px 0 0}.kl-fp p{font-size:16px;margin:8px 0 0}

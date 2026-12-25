@@ -38,7 +38,7 @@ IME_ROK_S = 4.0          # the namesake request answers within this; a slower lo
 IME_ODMOR_S = 60         # an unfinished or failed look-up is not started again sooner
 
 CSS = ("<style>.tkx{margin:14px 0 0;font-size:15px;line-height:1.5}.tkx p{margin:4px 0 0}.tkx b{font-weight:600}"
-       ".tkx .m{color:var(--mut);font-size:13px}.tkx .w{color:var(--warn,#b45309)}"
+       ".tkx .m{color:var(--mut);font-size:13px}.tkx .w{color:var(--warn-t,#b45309)}"
        ".tkx summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}"
        ".tkx-en{display:none}html[lang=en] .tkx-en{display:block}html[lang=en] .tkx-hr{display:none}"
        "</style>")

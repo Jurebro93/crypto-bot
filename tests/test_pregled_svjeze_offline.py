@@ -57,13 +57,33 @@ class Base(unittest.TestCase):
 class Fresh(Base):
     def test_blocks_on_top_in_order(self):
         h = self.page()
-        # 9.12. (POCETNA): the calls moved up into the home page's three blocks under the four links
-        i = [h.index(x) for x in ("Svježi pozivi influencera", "Upravo sada", "Tokeni koji se sada miču", "Točnost, zadnjih 30",
-                                  "Podaci, ne financijski savjet", "Novčanici koji kupuju prije pumpe", "Skočili nedavno")]
+        # 25.12. (vlasnik odobrio kraći Pregled): three open blocks, the rest in one closed fold, the disclaimer open under it
+        i = [h.index(x) for x in ("Upravo sada", "Tokeni koji se sada miču", "Svježi pozivi influencera", "<details class=pg-sve",
+                                  "Točnost, zadnjih 30", "Novčanici koji kupuju prije pumpe", "Skočili nedavno", "Podaci, ne financijski savjet")]
         self.assertEqual(i, sorted(i))
         self.assertIn('class=pg-ago data-ts="', h)                    # every block says how fresh it is
-        self.assertEqual(h.count("class=pg-fresh "), 3)
+        top, fold = h.split("<details class=pg-sve")
+        self.assertEqual(top.count("class=pg-fresh "), 3)
         self.assertNotIn("class=pg-none", h)
+        self.assertNotIn("open", fold.split(">", 1)[0])
+
+    def test_three_rows_open_and_nothing_lost(self):
+        """Pregled was nine phone screens: each open block has at most 3 rows and a link to all, and what it held before
+        is all still on the page, behind "Prikaži sve"."""
+        h = self.page()
+        top, fold = h.split("<details class=pg-sve")
+        for sid, href in (("pg-sada", "/wallets"), ("pg-micu", "/tokens"), ("pg-pozivi", "/kol")):
+            sec = top[top.index(f'id="{sid}"'):]
+            sec = sec[:sec.index("</section>")]
+            self.assertTrue(1 <= sec.count("<li>") <= PS.N_OPEN, sid)
+            self.assertRegex(sec, rf'<a href="{href}">Svi \w+</a>')
+        from ui import midcaplist
+        for x in PS.upravo_sada(self.now, self.paths()) + PS.micu_se(midcaplist.load(self.now), self.now):
+            self.assertIn(f'href="/token/{x["mint"]}"', h)
+        self.assertIn("Još tokena koji se miču", fold)
+        for x in ("BNB Chain, skokovi danas", "Točnost, zadnjih 30", "Makro influenceri", "Skočili nedavno", "Besplatn"):
+            self.assertNotIn(x, top)
+            self.assertIn(x, fold)
 
     def test_upravo_sada_ranking_and_filters(self):
         b = PS.upravo_sada(self.now, self.paths())

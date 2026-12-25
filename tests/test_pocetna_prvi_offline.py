@@ -339,20 +339,21 @@ class Pregled(PSV.Base):
                 mock.patch.object(N, "prvi_trziste", return_value=market):
             return super().page()
 
-    def test_three_blocks_under_the_four_links(self):
+    def test_open_blocks_then_the_rest_folded(self):
+        # 25.12. (vlasnik odobrio kraći Pregled): open are the fresh blocks; the range and the market moved into the fold
         h = self.page()
-        i = [h.index(x) for x in ("class=pg-4", "U rasponu sada", "Svježi pozivi influencera", "Tržište danas",
-                                  "Upravo sada", "Tokeni koji se sada miču", "Novčanici koji kupuju prije pumpe")]
+        i = [h.index(x) for x in ("class=pg-4", "Upravo sada", "Tokeni koji se sada miču", "Svježi pozivi influencera",
+                                  "<details class=pg-sve", "U rasponu sada", "Tržište danas", "Novčanici koji kupuju prije pumpe")]
         self.assertEqual(i, sorted(i))
         self.assertEqual(h.count("Svježi pozivi influencera"), 1)            # moved up, not shown twice
-        calls = h[h.index("Svježi pozivi influencera"):h.index("Tržište danas")]
-        self.assertLessEqual(calls.count('class="ms-row'), pocetna.TRIO_POZIVI_N)
+        calls = h[h.index("Svježi pozivi influencera"):h.index("<details class=pg-sve")]
+        self.assertLessEqual(calls.count('class="ms-row'), PS.N_OPEN)
         self.assertGreater(calls.count('class="ms-row'), 0)
-        rng = h[h.index("U rasponu sada"):h.index("Svježi pozivi influencera")]
+        rng = h[h.index("U rasponu sada"):h.index("Tržište danas")]
         self.assertIn('href="/tokens?t=raspon"', rng)                         # the app page that lists them
         self.assertIn("U rasponu je 7 tokena. Prvi su oni najbliže dnu.", rng)
         self.assertEqual(rng.count('href="/token/Mint'), pocetna.TRIO_RASPON_N)
-        mk = h[h.index("Tržište danas"):h.index("Upravo sada")]
+        mk = h[h.index("Tržište danas"):h.index("Novčanici koji kupuju prije pumpe")]
         for x in ('href="/hr/makro-situacija"', 'href="/macro-situation"', "Strah, poluga očišćena",
                   "Fear, leverage washed out", "translate=no"):
             self.assertIn(x, mk)
@@ -404,15 +405,15 @@ class Pregled(PSV.Base):
 class PregledEmpty(PSV.Base):
     SEED = False
 
-    def test_calls_shown_above_count_for_the_nothing_fresh_line(self):
-        call = {"handle": "a", "mint": "M", "ts": self.now, "symbol": "S"}
-        html, _act = PS.first_screen(self.now, d={}, calls_shown=[call])
+    def test_nothing_fresh_says_so(self):
+        # 25.12.: the calls are again one of first_screen's own blocks (they were shown higher up from 9.12.)
+        html, _fold, _act = PS.first_screen(self.now, d={})
+        self.assertIn("class=pg-none", html)
+        call = {"handle": "a", "mint": "M", "ts": self.now, "symbol": "S", "move": None, "mcap": None}
+        with mock.patch.object(PS, "pozivi", return_value=[call]), mock.patch.object(PS, "_call_reason", return_value="a"):
+            html, _fold, _act = PS.first_screen(self.now, d={})
         self.assertNotIn("class=pg-none", html)
-        self.assertNotIn("Svježi pozivi influencera", html)
-        html, _act = PS.first_screen(self.now, d={}, calls_shown=[])
-        self.assertIn("class=pg-none", html)
-        html, _act = PS.first_screen(self.now, d={})                       # default: as before
-        self.assertIn("class=pg-none", html)
+        self.assertIn("Svježi pozivi influencera", html)
 
 
 if __name__ == "__main__":

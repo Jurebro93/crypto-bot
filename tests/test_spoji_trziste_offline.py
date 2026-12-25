@@ -68,9 +68,13 @@ GOLD_MARKET = {
 # 21.12.: recorded again on an export of origin/main 680984e, where the macro page gained the liquidation heat map,
 # the money supply tabs, the bounces section and the CoinGecko credit lines (#285, #286 and the credit change). The
 # other three groups of digests are the same on b5c0169 and on 680984e.
+# 25.12. (pregled dizajna, vlasnik odobrio): recorded again: the "washed" state and the heat map's first sentence have
+# new words, and green and orange text the readable shade (tests/test_boje_teksta_offline.py); nothing else moved.
+# The same day again (review of that change): one line fewer under "How to use this for meme coins", and the words of the
+# state badge and of "Shorts pay" in a readable shade.
 GOLD_MAKRO = {
-    "en": "bdb34bdd3149914b2070e68ce371c90cce47968af7c7425851b4e34be6486544",
-    "hr": "6fef1752722aa4d6d0ca990ea1dbc47c712e58c36f8470b9f4fc2024bba6d885",
+    "en": "994f81b58cb47a8bbeb3bc79478b29694f09b50c7fa2d3d8e4367cf0eb5f8dd7",
+    "hr": "ed08e46243548ccb4f0f2b1f51966275fefa7883cbaad6395a75dc2081032d8c",
 }
 GOLD_APP_MARKET = "196cb4abaf19965c77c7414b7f2b719e23ec8a287e35a6e6a789c1cb2ca2fef9"
 # the two iframe widgets (/embed/<name>, /hr/embed/<name>), recorded the same way from the b5c0169 tree

@@ -86,7 +86,7 @@ L = {
         int_h="What the numbers say", int_note="Plain-language reading of the numbers above, by fixed rules. Not "
                                                "advice.", risks_h="Risks",
         op_h="Opinion", op_none="No AI opinion yet: it is written once a day for tokens with enough data.",
-        op_date="Written {d} from that day's numbers by {model}.",
+        op_date="Written {d} from that day's numbers.",
         calls_h="Who called it", calls_note="Influencer and Telegram calls older than 24 hours and what the price did "
         "after them. Clean calls only: measured, not posted after the price had already doubled, not found through "
         "searches for winners, no bot accounts.",
@@ -182,7 +182,7 @@ L = {
         int_h="Što kažu brojke", int_note="Čitanje brojki iznad jednostavnim riječima, po stalnim pravilima. Nije "
                                           "savjet.", risks_h="Rizici",
         op_h="Mišljenje", op_none="Još nema mišljenja AI-ja: piše se jednom dnevno za tokene s dovoljno podataka.",
-        op_date="Napisano {d} iz brojki tog dana, model {model}.",
+        op_date="Napisano {d} iz brojki tog dana.",
         calls_h="Tko ga je zvao", calls_note="Pozivi influencera i Telegram kanala stariji od 24 sata i što je cijena "
         "napravila nakon njih. Samo čisti pozivi: izmjereni, ne nakon što se cijena već udvostručila, ne nađeni preko "
         "pretrage pobjednika, bez bot računa.",
@@ -318,6 +318,77 @@ def _op(S, con, mint):
 def _op_clean(o):
     """True when an opinion's text and risks carry no internal field name."""
     return not any(RAW_KEY.search(str(x or "")) for x in [o.get("text")] + list(o.get("risks") or []))
+
+
+# 25.12. (owner: "take prices, 24 h change, market value and the model's name out of the AI opinion"): the opinion is
+# written once a day and stood under live numbers ("+4.1 %" beside a tile that said -1.9 %). New opinions are no longer
+# given these figures (podaci.basis); a stored one loses the sentences that quote them when it is shown.
+_VRIJEDNOST = re.compile(r"market[- ]?cap|market value|valuation|fully diluted|\bFDV\b|tržišn\w+ (vrijednost|kapitalizacij)|"
+                         r"kapitalizacij|razrijeđen\w+ vrijednost|vrijednost\w* (tokena|coina)|"
+                         r"(?<!liquidity )(?<!trades )(?<!volume )\b(worth|valued at)\s+(\w+\s+){0,2}\$\s?\d|"
+                         r"\bvrijedi\s+((?!istak|spom|napom|nagla)\w+\s+){0,2}\$?\s?\d", re.I)
+_CIJENA = re.compile(r"\b(price|cijen\w+)\b[^.;]{0,25}\$\s?\d|\b(price|cijen\w+)\b[^.;]{0,25}\d\s?\$|\$\s?0[.,]\d|\b0[.,]\d+\s?\$", re.I)
+_POSTO = re.compile(r"\d\s?%")
+_PREDZNAK = re.compile(r"(?<![\w\d])[+\-−–]\s?\d+(?:[.,]\d+)?\s?%")
+_POMAK = re.compile(r"\b(up|down|rose|risen|rising|fell|fallen|falling|gain\w*|los[st]\w*|declin\w*|drop\w*|climb\w*|chang\w*|"
+                    r"increas\w*|decreas\w*|slid|slipp\w*|higher|lower|move[ds]?|return\w*|poras\w*|rast\w*|naras\w*|pad\w*|"
+                    r"pao|pala|palo|skoči\w*|promjen\w*|promijeni\w*|dobi\w*|izgubi\w*|viš[aeiu]|niž[aeiu]|minus\w*|plus\w*)\b", re.I)
+_ROK = re.compile(r"\b(7|seven|sedam|30|thirty|trideset|90|ninety|devedeset)[- ]?(d\b|day|dan|dnevn)|\b(week|month|tjed\w+|mjesec\w*)\b", re.I)
+_ROK24 = re.compile(r"\b24[- ]?(h\b|hour|sat)|\b(past|last) day\b|\bzadnj\w+ dan\b|\btoday\b|\bdanas\b|\byesterday\b|\bjučer\b",
+                    re.I)
+_POZIV = re.compile(r"\bcall|\bpoziv", re.I)
+# "Holders rose 5 % in 7 days", "Likvidnost je pala 12 % u tjedan dana": a change of something that is not the price
+_DRUGO = re.compile(r"\b(holders?( count)?|liquidity( across its pools)?|volume|likvidnost|volumen|promet|broj (holdera|vlasnika))\s+"
+                    r"((has|have|je|su|se)\s+)?" + _POMAK.pattern, re.I)
+_CIJENA_RIJEC = re.compile(r"\bprice|\bcijen", re.I)
+_SKRACENICA = r"(?<!mil\.)(?<!mlrd\.)(?<!tis\.)"      # "119 mil. $" is one sentence
+_RECENICE = re.compile(r"(?<=[.!?])" + _SKRACENICA + r"\s+(?=[A-ZČĆĐŠŽ$„\"“])")
+# a sentence that only makes sense after the one before it: such an opinion is not shown when that one was taken out
+_NASTAVAK = re.compile(r"(it|its|this|that|these|those|they|their|such|however|but|still|yet|instead|meanwhile|on the other hand|"
+                       r"in contrast|by contrast|even so|to|toj?|taj|ta|ovaj|ova|ovo|ove|ovi|takv\w+|njegov\w*|njezin\w*|njen\w*|"
+                       r"međutim|ipak|ali|dok|s druge strane|nasuprot tome|uz to|osim toga|pritom|time)\b", re.I)
+_JOS = re.compile(r"\b(also|another|additional\w*|further|likewise|također|dodatn\w+|još jed\w+)\b", re.I)
+
+
+def _dnevna(s):
+    """True for a sentence that quotes a price, a market value or a price change of the day it was written. A measured
+    result of influencer calls ("+3 % after 24 hours") is no such change."""
+    if _VRIJEDNOST.search(s) or _CIJENA.search(s):
+        return True
+    if not _POSTO.search(s) or not (_POMAK.search(s) or _PREDZNAK.search(s)):
+        return False
+    if _DRUGO.search(s) and len(_POSTO.findall(s)) == 1 and not _CIJENA_RIJEC.search(s):
+        return False
+    return bool(_ROK.search(s) or (_ROK24.search(s) and not _POZIV.search(s)))
+
+
+def bez_dnevnih(o):
+    """An opinion {"text", "risks"} without the sentences, the clauses after a semicolon and the risks that quote the
+    day's price numbers."""
+    rec = []
+    for x in _RECENICE.split(str(o.get("text") or "").strip()):
+        kraj = x[-1:] if x[-1:] in ".!?" else ""
+        dio = [c for c in re.split(r";\s+", x[:-1] if kraj else x) if c.strip() and not _dnevna(c)]
+        if dio:
+            y = "; ".join(dio)
+            rec.append(y[0].upper() + y[1:] + kraj)
+    return dict(o, text=" ".join(rec), risks=[r for r in o.get("risks") or [] if not _dnevna(str(r))])
+
+
+def op_prikaz(o):
+    """bez_dnevnih() of an opinion, or None when what is left does not read as an opinion: one sentence of several, or a beginning
+    that points back to a sentence taken out ("It is also 65 % below ..."). The page then says there is none yet; the
+    daily job writes a clean one."""
+    n = bez_dnevnih(o)
+    bilo, sad = (_RECENICE.split(str(x.get("text") or "").strip()) for x in (o, n))
+    if [x.lower() for x in sad] == [x.lower() for x in bilo]:     # nothing taken out
+        return n if sad[0] else None
+    if not sad[0] or len(sad) == 1 < len(bilo):
+        return None
+    if not bilo[0].lower().startswith(sad[0].rstrip(".!?").lower()):      # the first sentence, or its beginning, was taken out
+        if sad[0] not in bilo or _NASTAVAK.match(sad[0]) or _JOS.search(sad[0]):
+            return None
+    return n
 
 
 def _fb(mint, user=None, mod=False):
@@ -497,15 +568,14 @@ def opinion_html(op, d, lang, private=False):
     if not d.get("enough"):
         return ""
     head = f"<h2 class=s>{t['op_h']}</h2>"
-    if not op or not op.get(lang) or not _op_clean(op[lang]):
+    o = op_prikaz(op[lang]) if op and op.get(lang) and _op_clean(op[lang]) else None
+    if not o or not o.get("text"):
         return head + f"<p class=mut>{t['op_none']}</p>"
-    o = op[lang]
     tn = " translate=no" if private else ""
     risks = "".join(f"<li>{esc(r)}</li>" for r in o.get("risks") or [])
-    model = re.sub(r"[^a-z0-9.\-]", "", str(op.get("model") or "").lower())[:30] or "AI"
     return (head + f"<div class=tpo><span class=tpl>{AI_LABEL[lang]}</span><p{tn}>{esc(o.get('text'))}</p>"
             + (f"<ul{tn}>{risks}</ul>" if risks else "")
-            + f"<p class=mut style='font-size:13px'>{t['op_date'].format(d=_day(op.get('ts')), model=esc(model))}</p></div>")
+            + f"<p class=mut style='font-size:13px'>{t['op_date'].format(d=_day(op.get('ts')))}</p></div>")
 
 
 def _who(c, lang, known=None):
@@ -920,9 +990,10 @@ TK_JS = ("<script>(()=>{const d=document.getElementById('more');if(!d)return;con
 
 
 def promjena(px, days, now=None):
-    """The change in percent of a daily close series [(ts, close)] over the last `days` days, measured as the page's
-    chart measures that range tab (ui/graf: the closes newer than `days` days before the last one, first to last), so
-    the verdict and the chart's caption right under it give the same number. None unless the series reaches back that
+    """The change in percent of a daily close series [(ts, close)] over the last `days` days: from the close `days`
+    days before the last one to the last one. 25.12.: the ONE rule of the page (tokenstranice/podaci._ago, the
+    statistics' row); it used to start a day later, so one page said -15 % and -9 % for the same 30 days. The chart's
+    range tab (ui/graf "from_close") and the sentences of ui/bogatije start at the same close. None unless the series reaches back that
     far (a close at least `days` before the last one, no older than 3 days more). now: a series that ended more than
     two days before it says nothing about "the last days" (None)."""
     pts = sorted((int(a), float(b)) for a, b in (tuple(x)[:2] for x in px or []) if b)
@@ -932,8 +1003,7 @@ def promjena(px, days, now=None):
     old = [p for p in pts if p[0] <= t]
     if not old or old[-1][0] < t - 3 * 86400:
         return None
-    first = next(p for p in pts if p[0] > t)
-    return (pts[-1][1] / first[1] - 1) * 100
+    return (pts[-1][1] / old[-1][1] - 1) * 100
 
 
 def _pct_txt(x, lang, nd=0):
@@ -1880,10 +1950,10 @@ font-size:12px}.tps .charts{display:grid;grid-template-columns:repeat(auto-fit,m
 grid-template-columns:150px 1fr 70px;gap:8px;align-items:center;font-size:13px;margin:3px 0}.tps .cbr i{height:9px;
 background:var(--soft);border-radius:8px;overflow:hidden;display:block}.tps .cbr em{display:block;height:100%}
 .tps .cbr b{text-align:right}.tps .chips{display:flex;flex-wrap:wrap;gap:6px}.tps .chips a{border:1px solid var(--line);
-border-radius:999px;padding:4px 10px;font-size:13px}.tps .pos{color:#16a34a}.tps .neg{color:#dc2626}
+border-radius:999px;padding:4px 10px;font-size:13px}.tps .pos{color:var(--good-t,#15803d)}.tps .neg{color:#dc2626}
 .tps .lock{display:none}.tpfbx form{margin:6px 0}.tpfbx textarea{width:100%;box-sizing:border-box;border:1px solid
 var(--line);border-radius:12px;padding:10px;font:inherit}.tpfbx button{border:1px solid var(--line);border-radius:999px;
-padding:6px 14px;background:var(--card);cursor:pointer}.tpfbx button.on{background:#e0f2fe;border-color:#7dd3fc}
+padding:6px 14px;background:var(--card);color:var(--fg);cursor:pointer}.tpfbx button.on{background:#e0f2fe;border-color:#7dd3fc}
 .tpfbx .bad{color:#dc2626}.tpfbx li.hid{opacity:.5}""" + CSS.replace("\n", "") + "</style>"
 
 PRIV_JS = """<script>(function(){var b=document.getElementById('tp-fb');if(!b||!window.fetch)return;
@@ -1896,9 +1966,12 @@ load();})();</script>"""
 
 
 def _ours_html(d):
+    """Our entry zone and trades on this token: the owner's and the admins' copy only. 25.12.: it prints a rule's
+    numbers (zone, target, stop), which no user reads. Class adm-only: run_ui cuts the element out of every other copy
+    on the server (ui/admstrip), it is not only hidden."""
     o = d.get("ours") or {}
     P = _P()
-    out = ["<h2>Naša zona ulaza i tradeovi</h2>"]
+    out = ["<section class=adm-only><h2>Naša zona ulaza i tradeovi</h2>"]
     z = o.get("zone") or {}
     if z.get("ok"):
         out.append(f"<p>Dnevno pravilo (48 h zona): dno {P._price(z.get('lo'), 'hr')}, vrh {P._price(z.get('hi'), 'hr')}, "
@@ -1913,7 +1986,7 @@ def _ours_html(d):
             for x in tr], 3))
     else:
         out.append("<p class=mut>Još nismo trgovali ovim tokenom.</p>")
-    return "".join(out)
+    return "".join(out) + "</section>"
 
 
 def _private_fresh(d):

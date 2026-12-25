@@ -467,6 +467,8 @@ def fmt_pct(x, lang, signed=False):
         return R.DASH
     if lang == "hr":
         return R.pct(x, sign=signed, frac=True)
+    if not round(x * 100):   # never "-0%"
+        return "0%"
     return f"{x * 100:+.0f}%" if signed else f"{x * 100:.0f}%"
 
 

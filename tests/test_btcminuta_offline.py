@@ -411,6 +411,26 @@ class Card(unittest.TestCase):
             "hr", rep(path([(.004, .5), (-.004, .5)] * 12)), NOW))[1])]
         self.assertLess(max(ys) - min(ys), 10)
 
+    def test_app_card_is_short_and_keeps_everything(self):
+        """25.12.: in the app open are "spot or leverage?", the conclusion, one sentence and the chart; the rest of the card is
+        behind "Više". The public card stays whole."""
+        d = CASES["mixed"]()
+        h = U.app_html(d, NOW, {"hr": "<i id=zk></i>", "en": "<i id=zk></i>"})
+        for lang, more in (("hr", "Više"), ("en", "More")):
+            part = h.split(f'<section class="bm bm-{lang}"')[1].split("</section>")[0]
+            top, fold = part.split(f"<details class=bm-vise><summary>{more}</summary>")
+            whole = U.card(lang, d, NOW)
+            for x in ("<div class='bm-q", "<i id=zk>", "<p class=bm-v>", "bm-c"):
+                self.assertIn(x, top)
+            for x in ("<ul class=bm-s>", "<div class=bm-f>", f"<h3>{U.T[lang]['next']}</h3>", f"<p class=bm-mk>") + (
+                    ("<ul class=bm-d>",) if d.get("days") else ()):
+                self.assertNotIn(x, top)
+                self.assertEqual(fold.count(x), whole.count(x), x)
+            self.assertEqual(sorted(re.findall(r"[^<>]+(?=<)", U.card(lang, d, NOW, kratko=True).replace(more, "", 1))),
+                             sorted(re.findall(r"[^<>]+(?=<)", whole)))          # the same words, none lost
+            self.assertNotIn("bm-vise", whole)
+            self.assertNotIn("bm-vise", U.public_html(lang, d, NOW).split("<style>")[0])
+
     def test_nothing_without_a_report(self):
         self.assertEqual(U.card("hr", None), "")
         self.assertEqual(U.app_html({}), "")

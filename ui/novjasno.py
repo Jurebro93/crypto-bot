@@ -499,7 +499,7 @@ CSS = """<style>
 .nj-ch code,.nj-l code{font-size:13px;background:var(--soft);border-radius:5px;padding:1px 5px}
 .nj-x{font-size:12.5px;color:var(--acc);text-decoration:none;font-weight:500}
 .nj-b{font-size:12px;font-weight:600;border-radius:999px;padding:1px 9px;margin-left:auto}
-.nj-b.good{color:var(--good);border:1px solid var(--good)}.nj-b.warn{color:var(--warn);border:1px solid var(--warn)}
+.nj-b.good{color:var(--good-t,#15803d);border:1px solid var(--good)}.nj-b.warn{color:var(--warn-t,#b45309);border:1px solid var(--warn)}
 .nj-d{margin:8px 0 0;font-size:13.5px}.nj-d summary{cursor:pointer;color:var(--acc);font-weight:500}
 .nj-l{margin:6px 0 4px;padding-left:18px}.nj-l li{margin:4px 0;line-height:1.45;overflow-wrap:anywhere}
 .nj-l .nk-cp{margin-left:6px}.nj-s{font-size:13px;color:var(--mut)}

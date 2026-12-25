@@ -40,7 +40,7 @@ CSS = """<style>
 .ng-r .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;min-width:0}
 a.ng-r:hover .nm{color:var(--acc)}
 .ng-r .v{text-align:right;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
-.ng-r .v.pos{color:var(--good)}.ng-r .v.neg{color:var(--bad)}
+.ng-r .v.pos{color:var(--good-t,#15803d)}.ng-r .v.neg{color:var(--bad)}
 .ng-t{position:relative;height:14px;display:block}
 .ng-t i{position:absolute;top:0;bottom:0;background:var(--dob);border-radius:0 4px 4px 0}
 .ng-t i.n{background:var(--gub);border-radius:4px 0 0 4px}
@@ -60,7 +60,7 @@ a.ng-r:hover .nm{color:var(--acc)}
 .ng-j a{display:block;padding:12px 0;color:var(--fg);text-decoration:none}.ng-j a:hover .nm{color:var(--acc)}
 .ng-j .h{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:17px;font-weight:600}
 .ng-j .h>.ng-n{flex:1}.ng-j .h .d{font-size:13px;font-weight:400;color:var(--mut);flex:none}
-.ng-j .v{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}.ng-j .v.pos{color:var(--good)}.ng-j .v.neg{color:var(--bad)}
+.ng-j .v{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}.ng-j .v.pos{color:var(--good-t,#15803d)}.ng-j .v.neg{color:var(--bad)}
 .ng-j .v.q{font-size:15px;font-weight:400;color:var(--mut)}
 .ng-j .f{font-size:15px;color:var(--mut);line-height:1.4}.ng-j .nk-tl{margin:8px 6px 6px}
 .ng .nk-tl-s{background:var(--fg)}

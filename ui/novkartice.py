@@ -52,7 +52,7 @@ CSS = """<style>
 .nk-chip{display:flex;flex-direction:column;background:var(--soft);border-radius:10px;padding:5px 10px;min-width:0;line-height:1.2}
 .nk-chip b{font-size:15px;font-weight:700;color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap}
 .nk-chip i{font-style:normal;font-size:11.5px;color:var(--mut)}
-.nk-chip.pos b{color:var(--good)}.nk-chip.neg b{color:var(--bad)}.nk-chip.old b{color:var(--mut)}
+.nk-chip.pos b{color:var(--good-t,#15803d)}.nk-chip.neg b{color:var(--bad)}.nk-chip.old b{color:var(--mut)}
 .nk-bars{flex:none;display:block}
 .nk-bars .nk-base{stroke:var(--line);stroke-width:1}
 .nk-g{fill:var(--good)}.nk-r{fill:var(--bad)}.nk-h{fill:var(--mut);opacity:.45}
@@ -68,7 +68,7 @@ CSS = """<style>
 .nk-more[open]>summary::before{transform:rotate(45deg)}
 .nk-in{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:6px;max-width:860px;display:flex;flex-direction:column;gap:12px}
 .nk-chart{min-width:0}.nk-ct{font-size:13px;color:var(--mut);margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
-.nk-ct b{font-variant-numeric:tabular-nums;white-space:nowrap}.nk-ct b.pos{color:var(--good)}.nk-ct b.neg{color:var(--bad)}
+.nk-ct b{font-variant-numeric:tabular-nums;white-space:nowrap}.nk-ct b.pos{color:var(--good-t,#15803d)}.nk-ct b.neg{color:var(--bad)}
 .nk-cum{display:block;width:100%;height:70px}
 .nk-cum .nk-area{opacity:.13}.nk-cum .nk-ln{fill:none;stroke-width:2}.nk-cum .nk-ln.nk-g{stroke:var(--good)}
 .nk-cum .nk-ln.nk-r{stroke:var(--bad)}.nk-cum .nk-zero{stroke:var(--mut);stroke-dasharray:3 3;stroke-width:1;opacity:.6}
@@ -85,7 +85,7 @@ CSS = """<style>
 .nk-jn{font-weight:600;font-size:14px}.nk-jn a{color:var(--acc);text-decoration:none}
 .nk-tier{font-size:11px;font-weight:600;color:var(--acc);background:var(--soft);border-radius:6px;padding:1px 6px}
 .nk-res{font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}.nk-res small{font-weight:500;font-size:12px}
-.nk-res.nk-tag{font-weight:400;font-size:12px}.nk-res.pos{color:var(--good)}.nk-res.neg{color:var(--bad)}
+.nk-res.nk-tag{font-weight:400;font-size:12px}.nk-res.pos{color:var(--good-t,#15803d)}.nk-res.neg{color:var(--bad)}
 .nk-jf{font-size:12.5px;color:var(--mut);line-height:1.4}
 .nk-tl{position:relative;height:14px;margin:2px 6px}
 .nk-tl-base{position:absolute;left:0;right:0;top:6px;height:2px;background:var(--line);border-radius:1px}
@@ -96,7 +96,7 @@ CSS = """<style>
 .nk-tl-p{background:var(--warn,#d97706);border-radius:2px}
 .nk-fw{font-size:13px;margin:0;line-height:1.45}.nk-fl{font-size:12.5px;margin:-6px 0 0;display:flex;gap:4px 12px;flex-wrap:wrap}
 .nk-fl a,.nk-in a{color:var(--acc);text-decoration:none}
-.nk-fl .pos{color:var(--good)}.nk-fl .neg{color:var(--bad)}
+.nk-fl .pos{color:var(--good-t,#15803d)}.nk-fl .neg{color:var(--bad)}
 .nk-o{gap:3px;padding:10px 0}
 .nk-old{margin:8px 0 0;border-top:1px solid var(--line);padding-top:8px}.nk-old>summary{cursor:pointer;font-size:14px;color:var(--acc)}
 @media(max-width:480px){.nk-card{padding:4px 12px 10px}.nk-chip{padding:4px 8px}.nk-chip b{font-size:14px}}
@@ -521,13 +521,57 @@ def _other_row(g, s, now):
             f'{_members_tag(g)}</div><div class=nk-tag>{rd.h(" · ".join(bits))}; brojke se još skupljaju.</div></div>')
 
 
+FEED_S = 48 * 3600      # how far back the live feed is asked (as ui/pages._last_buy)
+
+
+def zadnje_kupnje(gs, now=None):
+    """{owner: ts} of the newest buy of each group's wallets that our own databases know: the live feed (hype.db
+    chain_trades, by its ts index), then the stored trades (wallets.db wallet_trades, by its wallet index). 25.12.:
+    i2_pp.last_seen moves only when a pass reads the wallet, so /wallets said "prije 24 d" about a wallet that bought
+    46 minutes ago, and Pregled the other. Both pages now read this. {} without the databases; never raises."""
+    from ui import data
+    now = int(now or time.time())
+    own = {}
+    for g in gs:
+        for w in list(g.get("members") or []) or [g["owner"]]:
+            own.setdefault(w, g["owner"])
+    if not own:
+        return {}
+    out = {}
+
+    def add(w, ts):
+        if w in own and ts and ts <= now + 60:
+            out[own[w]] = max(out.get(own[w], 0), int(ts))
+    try:
+        for r in data.q(data.HYPE_DB, "SELECT wallet, MAX(ts) AS ts FROM chain_trades WHERE ts >= ? AND side = 'buy' "
+                                      "GROUP BY wallet", (now - FEED_S,)):
+            add(r["wallet"], r["ts"])
+        for w in [w for w in own if own[w] not in out]:   # one seek a wallet, never all its stored rows
+            for r in data.multi("wallets", "SELECT ts FROM wallet_trades WHERE wallet=? AND kind='buy' ORDER BY ts DESC "
+                                "LIMIT 1", (w,)):
+                add(w, r["ts"])
+    except Exception as e:  # noqa: BLE001 - the card then shows the time it had
+        print(f"novčanici zadnja kupnja: {type(e).__name__}: {e}"[:200], flush=True)
+    return out
+
+
+def u_minusu(s):
+    """True when a group loses money: on the tokens it sold into a rise, or over its whole measured history. Such a
+    group is never in the card "koje vrijedi pratiti" (25.12.); a result that is not known is no loss."""
+    h = s.get("hist") or {}
+    return ((s["profit"] is not None and s["profit"] <= 0)
+            or bool(h.get("n_scored") and h.get("realized_sol") is not None and h["realized_sol"] < 0))
+
+
 def card_html(con=None, n=CARD_N, active_s=None, activity=None, now=None):
     """The card (HTML). 5.12. (vlasnik: "nešto oku ugodnije, korisnije ... isfiltrirano i sa konkretnim podacima,
     vizualima, grafovima, da se može otvoriti, proširiti"): only confirmed groups with real numbers on top (at least
     MIN_SOLD tokens with his SOL in and out), best first (rank_key), each row with 2-4 figures, a bar per jump, one
     plain verdict and a fold (more_html); the rest in a closed "Ostali" fold; the honest empty card before the first.
     active_s (Pregled, 1.12.): only groups active in the last active_s seconds on top, the others behind "Prikaži
-    neaktivne"; activity = {owner: ts} of buys seen since moves last_seen forward."""
+    neaktivne"; activity = {owner: ts} of buys seen since moves last_seen forward.
+    25.12.: the last buy is the newest one our databases know, on every page (zadnje_kupnje), and a group in minus is
+    in no part of the card (u_minusu); fewer rows is fine."""
     own = con is None
     con = con if con is not None else P.ins_con()
     try:
@@ -541,12 +585,15 @@ def card_html(con=None, n=CARD_N, active_s=None, activity=None, now=None):
             con.close()
     follow = P.follow_of(owners, now=now) if gs else {}
     now = now or time.time()
+    svjeze = zadnje_kupnje(gs, now)
     for g in gs:
-        a = (activity or {}).get(g["owner"])
+        a = max((activity or {}).get(g["owner"]) or 0, svjeze.get(g["owner"]) or 0)
         if a and a > (g.get("last_seen") or 0):
             g["last_seen"] = a
     st = {g["owner"]: stats(g, pumps.get(g["owner"], []), hist.get(g["owner"]), follow.get(g["owner"]), now,
                             bun.get(g["owner"])) for g in gs}
+    n_gs = len(gs)
+    gs = [g for g in gs if not u_minusu(st[g["owner"]])]
     if active_s:
         for s in st.values():
             s["active"] = bool(s["last"] and s["last"] >= now - active_s)
@@ -566,6 +613,8 @@ def card_html(con=None, n=CARD_N, active_s=None, activity=None, now=None):
         body = '<p class=nk-empty>Nijedan potvrđeni novčanik nije kupovao u zadnjih 7 dana.</p>'
     elif rest:
         body = '<p class=nk-empty>Potvrđeni novčanici još nemaju dovoljno brojki za usporedbu; popis je ispod.</p>'
+    elif n_gs:
+        body = '<p class=nk-empty>Trenutačno nijedan potvrđeni novčanik nije u plusu.</p>'
     else:
         body = f'<p class=nk-empty>{rd.h(CARD_EMPTY)}</p>'
     if old:

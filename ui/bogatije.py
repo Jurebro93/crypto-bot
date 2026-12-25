@@ -145,7 +145,7 @@ letter-spacing:-.01em;overflow-wrap:anywhere}.rq-o>span{color:var(--mut);font-si
 .rq-ring b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:24px}
 .rq-chk{list-style:none;padding:0;margin:0;display:grid;gap:6px;font-size:14px}.rq-chk li{display:flex;gap:8px;align-items:baseline;min-width:0}
 .rq-chk li span{min-width:0;overflow-wrap:anywhere}.rq-chk em{font-style:normal;font-weight:700;width:16px;flex:none;text-align:center}
-.rq-chk .rq-ok em{color:#16a34a}.rq-chk .rq-warn em{color:#d97706}.rq-chk .rq-bad em{color:#dc2626}
+.rq-chk .rq-ok em{color:var(--good-t,#15803d)}.rq-chk .rq-warn em{color:var(--warn-t,#b45309)}.rq-chk .rq-bad em{color:#dc2626}
 .rq-stk{display:flex;height:16px;border-radius:8px;overflow:hidden;background:var(--soft);margin:10px 0 6px}
 .rq-stk i{display:block;height:100%}.rq-flag{border:1px solid #fecaca;background:#fef2f2;border-radius:12px;padding:10px 14px;margin:0 0 12px;color:#991b1b}
 .rq-sum{font-size:17px;line-height:1.6;margin:0 0 18px}.rq-upd{font-size:13px;color:var(--mut);margin:6px 0 0}
@@ -307,7 +307,8 @@ def chart(cid, sym, series, lang):
         note = t["ch_note"] if not gt else (
             t["ch_gt"].format(what=t["ch_gt_pxv" if len(vol) >= 2 else "ch_gt_px"])
             + (t["ch_gt_own"] if series.get("band") or series.get("marks") else "") + t["ch_tap"])
-        o = {"title": t["ch_h"].format(sym=sym), "note": note, "ranges": CHART_RANGES, "default": "30d"}
+        o = {"title": t["ch_h"].format(sym=sym), "note": note, "ranges": CHART_RANGES, "default": "30d",
+             "from_close": True}   # 25.12.: a tab starts at the close N days back, as the change beside it does
         out = graf.html(cid, ser, o, lang)
         if not out:   # under four closes no range tab can be drawn: the whole history in one view
             o.pop("ranges")
@@ -600,14 +601,17 @@ STALE_DAYS = 2   # 7.12.: a series whose last point is older than this says noth
 
 def _window(pts, days=30, now=None):
     """The last `days` days FROM NOW of a daily series (the whole series when it is shorter); [] when its last point
-    is older than STALE_DAYS (7.12.: the window was counted from the last candle, so an old series read as recent)."""
+    is older than STALE_DAYS (7.12.: the window was counted from the last candle, so an old series read as recent).
+    25.12.: it starts at the close `days` days before the last one, as the page's one 30-day change does
+    (ui/tokenstranica.promjena); a series with a hole there starts at its first close after it."""
     if len(pts) < 2:
         return pts
     now = now or time.time()
     if now - pts[-1][0] > STALE_DAYS * DAY:
         return []
-    cut = now - days * DAY
-    w = [p for p in pts if p[0] >= cut]
+    cut = pts[-1][0] - days * DAY
+    old = [p[0] for p in pts if cut - 3 * DAY <= p[0] <= cut]
+    w = [p for p in pts if p[0] >= (old[-1] if old else cut)]
     return w if len(w) >= 2 else pts
 
 

@@ -247,8 +247,9 @@ class Pages(RB.Base):
     def test_the_verdict_and_the_chart_under_it_give_one_number(self):
         # 9.12. review: the verdict said "17 % higher than 30 days ago" over a chart whose 30 d tab said +14% (and
         # PENG HR "-4 %" over "-2,6%"): one change, measured once, as the chart's own range tab measures it
-        want = {"/coin/mida": ("rose 14%", "+14%"), "/hr/coin/mida": ("porasla 14 %", "+14%"),
-                "/coin/peng": ("fell 2.6%", "-2.6%"), "/hr/coin/peng": ("pala 2,6 %", "\u22122,6%")}
+        # 25.12.: from the close 30 days back, the statistics' rule (the page said 14 % above and 17 % in its table)
+        want = {"/coin/mida": ("rose 17%", "+17%"), "/hr/coin/mida": ("porasla 17 %", "+17%"),
+                "/coin/peng": ("fell 3.8%", "-3.8%"), "/hr/coin/peng": ("pala 3,8 %", "\u22123,8%")}
         for path, html in self.all_pages().items():
             said, cap = want[path]
             v = text(re.search(r"<section class=tkv-v id=presuda>.*?</section>", html, re.S).group(0))
@@ -345,9 +346,10 @@ class Units(unittest.TestCase):
     def test_promjena(self):
         now = 1_800_000_000 // D * D
         px = [(now - k * D, 1 + k / 100) for k in range(40)][::-1]
-        # measured as the chart's range tab measures it: the closes newer than `days` before the last, first to last
-        self.assertAlmostEqual(T.promjena(px, 30), (1 / 1.29 - 1) * 100)
-        self.assertAlmostEqual(T.promjena(px, 7), (1 / 1.06 - 1) * 100)
+        # 25.12. (design check, item 8): from the close `days` days before the last one (it started a day later, so the
+        # verdict and the statistics' row of one page gave two numbers); the chart's range tab starts there too
+        self.assertAlmostEqual(T.promjena(px, 30), (1 / 1.30 - 1) * 100)
+        self.assertAlmostEqual(T.promjena(px, 7), (1 / 1.07 - 1) * 100)
         self.assertAlmostEqual(T.promjena(px[::-1], 30), T.promjena(px, 30))  # the order of the rows does not matter
         self.assertIsNone(T.promjena(px[-5:], 30))                             # no close 30 days back
         self.assertIsNone(T.promjena(px, 7, now=now + 3 * D))                  # the series stopped: says nothing new

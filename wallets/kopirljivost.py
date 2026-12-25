@@ -693,6 +693,28 @@ def for_source(kind, source, path=None):
         con.close()
 
 
+def ne_kopira(by):
+    """True when the copy measurement says no: some delay is "nije" and none is "kopirljivo", so headline() of the box
+    reads "Nije kopirljivo". by: for_source()'s rows. Without a verdict (nothing measured, too little) it is False."""
+    v = {(by.get(d) or {}).get("verdict") for d in DELAYS}
+    return "nije" in v and "kopirljivo" not in v
+
+
+def ne_kopiraju(kind="novcanik", path=None):
+    """The sources of a kind the copy measurement says no to (ne_kopira), in one read; an empty set without the file.
+    25.12. (display only): the wallet page and the lists on /wallets say the same as the box, never "kopirljiv"."""
+    con = kopija._ro(path or db_path())
+    if con is None:
+        return set()
+    try:
+        by = {}
+        for s, d, v in kopija._q(con, "SELECT source, delay, verdict FROM kopirljivost WHERE kind = ?", (kind,)):
+            by.setdefault(s, {})[int(d)] = {"verdict": v}
+    finally:
+        con.close()
+    return {s for s, rows in by.items() if ne_kopira(rows)}
+
+
 # ---------- the page box -----------------------------------------------------------------------------------------------
 
 def box(kind, source, path=None):

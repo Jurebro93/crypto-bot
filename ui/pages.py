@@ -48,7 +48,7 @@ a.ms-wr:hover .tk{color:var(--acc)}
 .ms-wr .w{grid-area:w;text-align:right;font-size:15px;color:var(--mut);white-space:nowrap}
 .ms-wr .ms-chev{grid-area:chev}.ms-wr .x{display:none}
 .ms-wl>.ms-wr:last-child{border-bottom:0}
-.ms-wr .pos{color:var(--good)}.ms-wr .neg{color:var(--bad)}.ms-wr .warn{color:var(--warn)}
+.ms-wr .pos{color:var(--good-t,#15803d)}.ms-wr .neg{color:var(--bad)}.ms-wr .warn{color:var(--warn-t,#b45309)}
 .ms-wth{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;color:var(--mut);padding:18px 0 8px;border-bottom:1px solid var(--line)}
 .ms-wth .d{display:none}
 .ms-so{position:relative}.ms-so summary{list-style:none;cursor:pointer;color:var(--acc);font-weight:500;white-space:nowrap}
@@ -252,10 +252,30 @@ def _mark_cells(w, marks):
 MARK_HEAD = [("U plusu i na novijima", "n"), ("Pratimo ga", "n"), ("Naše kopije 14 d", "n")]
 
 
-def _wallet_hero(ws, marks, now=None):
+KOPIJA_NE = "zarađuje, ali kopiranje ne bi zaradilo"
+KOPIJA_NAPOMENA = "Nije kopirljiv ni kad naše mjerenje kaže da kopija ne bi zaradila. "
+
+
+def _ne_kopiraju():
+    """The wallets the copy measurement says no to (wallets/kopirljivost.py); an empty set when it cannot be read."""
+    try:
+        from wallets import kopirljivost
+        return kopirljivost.ne_kopiraju()
+    except Exception:  # noqa: BLE001 - the pages then say what they said without the measurement
+        return set()
+
+
+def _drzi(w, rk=None):
+    """25.12.: the ONE holding time of a wallet, on its page, in the hero and in the tables: the median of all its
+    closed positions. The copy ranking's median of 30 days (another number for the same words) only without it."""
+    m = (w.get("stats") or {}).get("median_hold_min")
+    return m if m is not None else (rk or {}).get("hold_min")
+
+
+def _wallet_hero(ws, marks, now=None, ne=()):
     """Hero "Na vrhu liste" (8.12.; prije "Koga kopirati"): prvi s popisa preporuke (ui/preporuka.rank_wallets:
     pouzdanost, ocjena, isti red kao prijedlog na Pregledu) koji je i u plusu i na novijima (wallets/dokazani); bez
-    takvih prvi s preporuke. None bez ikoga."""
+    takvih prvi s preporuke. None bez ikoga. ne: novčanici kojima mjerenje kopije kaže ne (isto kao na stranici)."""
     from ui import preporuka
     from wallets import dokazani
     try:
@@ -268,8 +288,12 @@ def _wallet_hero(ws, marks, now=None):
     s, addr = w.get("stats") or {}, w["wallet"]
     proven = addr in marks["proven"]
     cop = dokazani.copyable(s, w.get("labels") or []) and bool((w.get("rang") or {}).get("copyable"))
-    facts = rd.cat(*((rd.dot("good"), "u plusu i na novijim tradeovima", " · ") if proven else ()),
-                   "kopirljiv" if cop else "nije kopirljiv", " · ocjena" + rd.NBSP, rd.num(w.get("ocjena"), 1))
+    if proven and addr in ne:
+        facts = rd.cat(rd.dot("warn"), KOPIJA_NE, " · ocjena" + rd.NBSP, rd.num(w.get("ocjena"), 1))
+    else:
+        facts = rd.cat(*((rd.dot("good"), "u plusu i na novijim tradeovima", " · ") if proven else ()),
+                       "kopirljiv" if cop and addr not in ne else "nije kopirljiv", " · ocjena" + rd.NBSP,
+                       rd.num(w.get("ocjena"), 1))
     n = s.get("closed") or 0
     lead = {"visoka": "Najviše dokaza", "srednja": "Dovoljno dokaza"}.get(r.get("tier"), "Malo dokaza")
     rk = w.get("rang") or {}
@@ -278,7 +302,7 @@ def _wallet_hero(ws, marks, now=None):
         why = (f"{lead}: {rd.num(n)} {_pl(n, 'zatvorena', 'zatvorene', 'zatvorenih')} u 30 dana, ROI "
                f"{rd.pct(rk.get('roi'), sign=True, frac=True)}, medijan po tradeu {rd.pct(rk.get('median'), sign=True, frac=True)}, "
                f"win (donja granica) {rd.pct(rk.get('win_lo'), sign=False, frac=True)}"
-               + (", prije i poslije reza u plusu" if proven else "") + f". Drži oko {_hold(rk.get('hold_min'))}.")
+               + (", prije i poslije reza u plusu" if proven else "") + f". Drži oko {_hold(_drzi(w, rk))}.")
     else:
         why = (f"{lead}: {rd.sol(s.get('closed_pnl_sol'), 1, sign=True)} na {rd.num(n)} "
                f"{_pl(n, 'zatvorenoj', 'zatvorene', 'zatvorenih')}, {rd.pct(s.get('win_rate'), sign=False, frac=True)} u plusu"
@@ -401,11 +425,11 @@ def _wallets_hint():
     # wallet page); everybody else reads what "u plusu i na novijima" and "kopirljiv" mean
     return rd.raw('<p class="ms-hint nadm" style="margin-top:4px">' + rd.h(
         "U plusu i na novijima: u plusu na starijim tradeovima i opet na novijima koje odabir nije vidio. Kopirljiv: ne trguje "
-        "prebrzo ni prečesto, nije bot ni sniper. Zarada je njegova, na lancu, ne naša kopija. ") + links
+        "prebrzo ni prečesto, nije bot ni sniper. " + KOPIJA_NAPOMENA + "Zarada je njegova, na lancu, ne naša kopija. ") + links
         + '<p class="ms-hint adm-only" style="margin-top:4px">' + rd.h(
         f"U plusu i na novijima: u plusu na {r['min_closed']}+ zatvorenih prije reza od {r['cut_days']} dana (pola ili više "
         f"u plusu) i opet u plusu poslije njega. Kopirljiv: drži {r['min_hold_min']}+ min, do {r['max_tpd']} tradeova "
-        "dnevno, nije bot ni sniper. Zarada je njegova, na lancu, ne naša kopija. ") + links
+        "dnevno, nije bot ni sniper. " + KOPIJA_NAPOMENA + "Zarada je njegova, na lancu, ne naša kopija. ") + links
         # 14.12. (val 2, spoji-tokeni): this is the one wallet list, so the BNB Chain wallets (another address format,
         # their own table) are one tap from it. A paragraph of its own, seen by every role: a third link in the line
         # above would make that sentence a new segment of the English app
@@ -562,8 +586,9 @@ def wallets(qs):
     scored = [w for w in ws if w.get("stats")]
     sub = (f"{rd.num(len(scored))} {_pl(len(scored), 'ocijenjen', 'ocijenjena', 'ocijenjenih')} · "
            f"{rd.num(len(marks['proven']))} u plusu i na novijima")
+    ne = _ne_kopiraju()
     try:
-        hero = _wallet_hero(scored, marks, now) or ""
+        hero = _wallet_hero(scored, marks, now, ne) or ""
     except Exception:  # noqa: BLE001 - the answer is a nicety; the list below still works
         hero = ""
     fld = ('<label class="ms-fld"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/>'
@@ -575,7 +600,10 @@ def wallets(qs):
         # not-yet-proven ones are one tap below. Client-side sort on every header, details row per wallet.
         from ui import rangtable
         bad = {w["wallet"] for w in ws if _bad(w)}
-        allr = rangtable_rows()
+        by_w = {w["wallet"]: w for w in ws}
+        # 25.12.: the holding time and "Kopirljivo" of a row are the ones of the wallet's own page
+        allr = [dict(r, hold_min=_drzi(by_w.get(r["target"]) or {}, r), kopija_ne=r["target"] in ne)
+                for r in rangtable_rows()]
         rk = [r for r in allr if r["target"] not in bad]
         top_ = [r for r in rk if r["proven"]]
         few = [r for r in rk if not r["proven"]][:RANG_FEW_SHOW]
@@ -730,9 +758,11 @@ def _smart(addr):
     return rows[0] if rows else None
 
 
-def _verdict(w, row, now=None):
+def _verdict(w, row, now=None, ne=False):
     """(word, kind of dot, facts, sentence) for the wallet page: the Autopilot's own judgement (wallets/dokazani:
-    passed in the latest run, copyable), said with its numbers. Judges nothing itself."""
+    passed in the latest run, copyable), said with its numbers. Judges nothing itself.
+    ne (25.12.): the copy measurement of the box "Kopirljivost" on the same page says no (kopirljivost.ne_kopira): the
+    verdict then never calls the wallet copyable."""
     from wallets import dokazani
     s, labs = w.get("stats") or {}, w.get("labels") or []
     cs = f"ocjena za kopiranje{rd.NBSP}{rd.num(w.get('ocjena'), 1)}" if w.get("ocjena") is not None else ""
@@ -745,7 +775,7 @@ def _verdict(w, row, now=None):
     rk = w.get("rang")   # 11.11. (wallets/rang.py): "nije kopirljivo" / n < 10 never goes to real money
     rk_no = rk is not None and not miss_c and (not rk.get("copyable") or not rk.get("proven"))
     facts = rd.cat("dokazan dvaput" if proven else "nije dokazan dvaput", " · ",
-                   "kopirljiv" if not miss_c and not rk_no else "nije kopirljiv", (" · " + cs) if cs else "")
+                   "kopirljiv" if not miss_c and not rk_no and not ne else "nije kopirljiv", (" · " + cs) if cs else "")
     hold = _hold(s.get("median_hold_min"))
     if rk_no:
         # 8.12. (audit, proposal 4): the reason in plain words, without the limit it failed and without the Autopilot
@@ -756,10 +786,10 @@ def _verdict(w, row, now=None):
                 + (f" Prije i poslije reza {cut} bio je u plusu." if proven else ""))
     if proven:
         nb, na = row.get("closed_before") or 0, row.get("closed_after") or 0
-        return ("Vrijedi kopirati", "good", facts,
+        return (KOPIJA_NE[0].upper() + KOPIJA_NE[1:] if ne else "Vrijedi kopirati", "warn" if ne else "good", facts,
                 f"U plusu i prije i poslije reza {cut}: {rd.sol(row.get('realized_before'), 1, sign=True)} na {rd.num(nb)} "
                 f"{_pl(nb, 'zatvorenoj', 'zatvorene', 'zatvorenih')}, pa {rd.sol(row.get('realized_after'), 1, sign=True)} "
-                f"na {rd.num(na)}. Drži oko {hold}, pa ga bot stigne pratiti.")
+                f"na {rd.num(na)}. Drži oko {hold}" + ("." if ne else ", pa ga bot stigne pratiti."))
     if miss_c:
         say = []
         for k, have, need in miss_c:
@@ -899,7 +929,12 @@ def wallet(addr, qs):
     now = time.time()
     s = w["stats"]
     row = dokazani.for_wallet(addr)
-    word, kind, facts, sentence = _verdict(w, row, now)
+    try:   # 25.12.: read once, for the verdict; the box below prints the same rows
+        from wallets import kopirljivost
+        kop_ne = not samo_skok and kopirljivost.ne_kopira(kopirljivost.for_source("novcanik", addr))
+    except Exception:  # noqa: BLE001 - the page then says what it said without the measurement
+        kop_ne = False
+    word, kind, facts, sentence = _verdict(w, row, now, kop_ne)
     if samo_skok:
         sentence = ("Vidjeli smo ga samo oko skokova cijene. Cijelu povijest trgovanja još nismo pročitali, pa ne znamo je "
                     "li ukupno u plusu.")
@@ -1039,10 +1074,10 @@ def wallet(addr, qs):
     # 27.11. (vlasnik: bez pragova u tekstu za korisnike): the exact cut is adm-only, everyone reads the plain line
     out.append(rd.raw('<p class="ms-hint nadm">' + rd.h(
         "Dokazan dvaput: u plusu na starijim tradeovima i opet na novijima koje odabir nije vidio. Kopirljiv: ne trguje "
-        "prebrzo ni prečesto, nije bot ni sniper. ") + '<a href="/pojmovnik">Pojmovnik</a></p>'))
+        "prebrzo ni prečesto, nije bot ni sniper. " + KOPIJA_NAPOMENA) + '<a href="/pojmovnik">Pojmovnik</a></p>'))
     out.append(rd.raw('<p class="ms-hint adm-only">' + rd.h(
         f"Dokazan dvaput: u plusu na {r['min_closed']}+ zatvorenih prije reza od {r['cut_days']} dana i opet poslije "
-        f"njega. Kopirljiv: drži {r['min_hold_min']}+ min, do {r['max_tpd']} tradeova dnevno, nije bot ni sniper. ")
+        f"njega. Kopirljiv: drži {r['min_hold_min']}+ min, do {r['max_tpd']} tradeova dnevno, nije bot ni sniper. " + KOPIJA_NAPOMENA)
         + '<a href="/pojmovnik">Pojmovnik</a></p>'))
     return f"Novčanik {short(addr)}", (W_CSS + walletchart.CSS + novgraf.CSS + (novkartice.CSS if sk else "")
                                        + '<div class="ms-page ms-wide">' + "".join(out) + "</div>"
@@ -1267,12 +1302,12 @@ TOKEN_CSS = """<style>
 .tkp-kv{display:grid;grid-template-columns:1fr 1fr;column-gap:24px;margin:4px 0 0}
 .tkp-kv div{padding:11px 0;border-bottom:1px solid var(--line);min-width:0}
 .tkp-kv span{display:block;font-size:13px;color:var(--mut)}.tkp-kv b{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
-.tkp .pos{color:var(--good)}.tkp .neg{color:var(--bad)}
+.tkp .pos{color:var(--good-t,#15803d)}.tkp .neg{color:var(--bad)}
 .tkp-h2s{font-size:15px;font-weight:400;letter-spacing:0;color:var(--mut)}
 .tkp-state{font-size:15px;color:var(--mut);margin:8px 0 2px}
 .tkp-chk{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:46px;border-bottom:1px solid var(--line);font-size:17px}
 .tkp-chk:last-child{border-bottom:0}.tkp-chk span{font-size:15px;color:var(--mut);text-align:right}
-.tkp-chk span.warn{color:var(--warn)}.tkp-chk span.bad{color:var(--bad)}
+.tkp-chk span.warn{color:var(--warn-t,#b45309)}.tkp-chk span.bad{color:var(--bad)}
 .tkp-d>summary{list-style:none;cursor:pointer}.tkp-d>summary::-webkit-details-marker{display:none}
 .tkp-d[open]>summary .ms-chev{transform:rotate(135deg)}
 .tkp-d>.tkp-in{padding:4px 0 18px;font-size:15px;line-height:1.5}
@@ -1326,6 +1361,43 @@ def _age_txt(ms):
     return f"{int(d // 3600)} h" if d < 2 * 86400 else f"{int(d // 86400)} d"
 
 
+def _starost(mint, view=None, pair=None, now=None):
+    """(label, text) of the age row of "Tržište", (label, None) when nothing is known. 25.12.: the row said the age of
+    whichever pool the live pair was (1130 d, an hour later 950 d) beside "Dob 1130 dana" of the same page. Now it is
+    the token's age: the number of the page's own statistics, else the oldest date the token databases hold; the live
+    pair's date only for a token none of them knows, and then it is called what it is, the pool's age."""
+    now = now or time.time()
+    m = ((((view or {}).get("pd") or (None, None, {}))[2] or {}).get("m") or {})
+    if m.get("age_d") is not None:
+        d = float(m["age_d"])
+        return "Starost", f"{int(d * 24)} h" if d < 2 else f"{int(d)} d"
+    ts = []
+    try:
+        from ui import midcaplist
+        p = midcaplist.paths()
+        for db, sql in (("midcap", "SELECT created_ts FROM tokens WHERE mint=?"),
+                        ("kol", "SELECT created_ts FROM tokens WHERE token=?")):
+            ts += [r["created_ts"] for r in (data.q(p[db], sql, (mint,)) if p.get(db) else ()) if r.get("created_ts")]
+    except Exception:  # noqa: BLE001 - the row then falls back to the pool's date
+        pass
+    ts = [t for t in ts if 0 < t <= now]
+    if ts:
+        return "Starost", _age_txt(min(ts) * 1000)
+    return "Starost poola", _age_txt((pair or {}).get("pairCreatedAt"))
+
+
+def starost_tokena(mint, view=None, pair=None):
+    """_starost() for a caller outside the token page (ui/narrative, ui/evidence): without the page's view it is read
+    here, so the pop-up, the full reading and the page print one age."""
+    if view is None:
+        try:
+            from ui import tokenstranica
+            view = tokenstranica.app_view(mint, pair)
+        except Exception as e:  # noqa: BLE001 - the databases' dates are left
+            print(f"token view: {type(e).__name__}: {e}"[:200])
+    return _starost(mint, view, pair)
+
+
 def _token_status(mint):
     """The token's hype/tokenstatus row by its key (the page used to read the whole table for one row)."""
     rows = data.q(data.HYPE_DB, "SELECT * FROM token_status WHERE token=?", (mint,))
@@ -1351,7 +1423,7 @@ def _token_links(mint, url=None, dead=False):
     return " · ".join(out)
 
 
-def _market_html(pair, st, top, rug, det, pl, url, view=None):
+def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
     """Tržište (like DexScreener): 5 min, 1 h, 6 h, 24 h in one strip, then price, liquidity, volume, buys / sells,
     holders, top 10, age and where it trades. Live pair first (DexScreener, 60 s cache), then what the bases know.
     view (8.12., zapis/): ui/tokenstranica.app_view of a token with a stored record: its ONE liquidity and ONE holder
@@ -1397,7 +1469,7 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None):
            (f'{R.num(last.get("buys_h1"))} / {R.num(last.get("sells_h1"))}' if last.get("buys_h1") is not None else None)),
           hold_row,
           ("Top 10 holdera", R.pct(t10, sign=False) if t10 is not None else None),
-          ("Starost", _age_txt((pair or {}).get("pairCreatedAt"))),
+          _starost(mint, view, pair),
           ("Bondan", None if not dex else ("ne, još na krivulji" if dex == "pumpfun" else f"da, {DEX_NAME.get(dex, dex)}"))]
     kv = [(k, v) for k, v in kv if v and v != R.DASH and v != "– / –"]
     if kv:
@@ -1865,10 +1937,17 @@ def token(mint, qs):
     actions += _tpv.CSS + _tpv.dvojnik_mjesto(mint, ((pair or {}).get("baseToken") or {}).get("symbol"),
                                               (pair or {}).get("marketCap") or (pair or {}).get("fdv"))
     chart = tokenchart.chart_html(mint, sym or "", now)
+    if not chart:   # 25.12.: the daily closes the public page draws (read above with the page's data)
+        try:
+            hist = (((tview or {}).get("pd") or (None, None, {}))[2] or {}).get("hist")
+            chart = tokenchart.dnevni_html(mint, sym or "", hist, now, band=None if nezdrav else lambda lang: (
+                _tsv.raspon_info(mint, lang, now=now) or {}).get("band"))
+        except Exception as e:  # noqa: BLE001 - the page then says that there is no chart
+            print(f"graf: {type(e).__name__}: {e}"[:200])
     if chart:
         b.append(f'<div class="tkp-g2 a"><div>{chart}</div><div>{panel}{actions}</div></div>')
     else:
-        b.append(panel + actions)
+        b.append(tokenchart.NEMA + panel + actions)
     # 9.12. (revizija 7.12., prijedlog 6): the same two screens as the public token page. First screen: the header (name,
     # market cap, 24 h), the chart (ui/graf through ui/tokenchart) next to the verdict and the buttons (unchanged), then
     # Tržište with the price, liquidity and volume once. Second screen: the tiles Raspon, Novčanici, Provjera ruga.
@@ -1879,7 +1958,7 @@ def token(mint, qs):
     # 25.12. (ui/tkotrgujestr): who trades it, for the same tokens as the quality score, app only
     from ui import tkotrgujestr as _tko
     tko, tko_n = _tko.blok(mint, now) if tracked and not nezdrav and not vrata_kod and not locked and not why_bad else ("", False)
-    b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview)
+    b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview, mint)
              # 22.12. (ui/tokenprovjere): does the trading look real
              + _tpv.promet_html(mint, pair, top, rug, now, udio=tko_n)
              # 25.12.: what $100 became in similar memes at Bitcoin's last new highs; the cost is a small line under it

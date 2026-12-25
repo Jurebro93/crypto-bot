@@ -363,7 +363,7 @@ CSS = """
 .sg{font-size:14px}.sg>div{display:grid;grid-template-columns:62px repeat(3,minmax(0,1fr));gap:6px;align-items:center;
 padding:7px 0;border-top:1px solid var(--line)}.sg .sgh{border-top:0;padding:0 0 4px;color:var(--mut);font-size:12px}
 .sg b{font-weight:650}.sg span{white-space:nowrap}.sg i{font-style:normal;font-weight:700;margin-right:4px}
-.ms .sg .up,.ms .sg .dn{color:inherit}.sg .up i{color:var(--good,#16a34a)}.sg .dn i{color:#d1453b}.sg .na{color:var(--mut)}.sg .all{grid-column:2/-1}
+.ms .sg .up,.ms .sg .dn{color:inherit}.sg .up i{color:var(--good-t,#15803d)}.sg .dn i{color:#d1453b}.sg .na{color:var(--mut)}.sg .all{grid-column:2/-1}
 .sg em,.sgl em{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ms-ink);margin-left:5px;
 vertical-align:2px}.sgl{font-size:12px;color:var(--mut)}.sgl em{margin:0 5px 0 0;vertical-align:1px}
 .sgc ul{list-style:none;margin:0;padding:0}.sgc li{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:0 0 10px;

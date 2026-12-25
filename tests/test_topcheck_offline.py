@@ -30,7 +30,8 @@ class State(unittest.TestCase):
         self.assertEqual(state.classify(pair(m5=15, h1=5))["state"], "pumpa")
         self.assertEqual(state.classify(pair(h1=45))["state"], "pumpa")
         self.assertEqual(state.classify(pair(h6=120, h1=2))["state"], "pumpa")
-        self.assertIn("Ne kupuj", state.classify(pair(h1=45))["advice"])
+        # 25.12. (design check, item 2): the sentence is what the price did, no longer "Ne kupuj sad" (trading advice)
+        self.assertEqual(state.classify(pair(h1=45))["advice"], "Cijena je naglo skočila.")
 
     def test_dip_recovering(self):
         s = state.classify(pair(m5=1, h1=6, h6=-35, h24=-40, buys=80, sells=50))
@@ -240,7 +241,7 @@ class Ui(unittest.TestCase):
         self.assertIn("Pumpa", t.badges(top))
         self.assertIn("oprez", t.rug_badge(top))
         html, srt, cls = t.advice_cell(top)
-        self.assertIn("Ne kupuj", html)
+        self.assertIn("Cijena je naglo skočila.", html)   # 25.12.: the fact, no longer advice
         self.assertIn("Oprez", html)
         self.assertEqual(cls, "wrap")
         self.assertIn("prvih 20", t.advice_cell(None)[0])

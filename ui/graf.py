@@ -49,6 +49,8 @@ OPTS (all optional):
                            its own series; a tab without "series" shows `series` (windowed by its "days").
     "default": key         the tab shown first (ranges have the keys "1d", "7d" ...); otherwise the first one
     "ymin", "ymax"         fix an end of the main axis (an index that lives on 0..100)
+    "from_close": True     for daily closes: a range tab starts at the close N days before (not at the first one after
+                           it), so the change in its caption is over N days, the same as in the text beside the chart
     "now": ts              the moment the range windows are counted back from (default, and at least: the newest
                            point). Pass the real time and a token whose candles stopped loses its "1D" tab.
     "empty": text          shown in the frame when there is no data; without it html() returns ""
@@ -750,7 +752,7 @@ class _Geo:
 
 
 class _View:
-    def __init__(self, series, lang, days=None, now=None, ymin=None, ymax=None, cache=None):
+    def __init__(self, series, lang, days=None, now=None, ymin=None, ymax=None, cache=None, from_close=False):
         self.lang, self.t, self.ok = lang, T[lang], False
         cache = {} if cache is None else cache
         todo = [(KINDS[s.get("kind")], s) for s in series or () if isinstance(s, dict) and s.get("kind") in KINDS]
@@ -775,6 +777,9 @@ class _View:
             return
         if days:
             t_from = max(now or newest, newest) - days * DAY
+            if from_close:     # daily closes: the view starts AT the close N days back, so its change is over N days
+                base = max((r[0] for k in points for r in k.rows if t_from - 3 * DAY <= r[0] <= t_from), default=None)
+                t_from = t_from if base is None else base - 1
             for k in kinds:
                 k.window(t_from)
         self.n_raw = max((len(k.rows) for k in points), default=0)
@@ -938,7 +943,8 @@ def html(cid, series, opts=None, lang="en"):
     views, cache = [], {}
     for key, label, long_, ser, days, tnote, ymin, ymax, auto in _tabs(series, o, t):
         try:
-            v = _View(ser, lang, days=days, now=_t(o.get("now")), ymin=ymin, ymax=ymax, cache=cache)
+            v = _View(ser, lang, days=days, now=_t(o.get("now")), ymin=ymin, ymax=ymax, cache=cache,
+                      from_close=bool(o.get("from_close")))
             body = v.html(title, tnote) if v.ok and not (auto and v.n_raw < MIN_RANGE_POINTS) else ""
         except Exception:  # noqa: BLE001 - a tab that cannot be drawn is left out; the page never shows an error
             body = ""
@@ -976,17 +982,17 @@ def html(cid, series, opts=None, lang="en"):
 
 CSS = """
 .gf{--gf-ink:var(--fg,#0b1220);--gf-mut:var(--mut,#5b6474);--gf-grid:var(--line,#e8ebf2);--gf-axis:var(--line2,#cfd5e1);
---gf-sur:var(--card,#fff);--gf-up:var(--good,#16a34a);--gf-dn:#b91c1c;--gf-c1:var(--acc,#4f46e5);--gf-c2:#e8590c;
+--gf-sur:var(--card,#fff);--gf-up:var(--good,#16a34a);--gf-upt:var(--good-t,#15803d);--gf-dn:#b91c1c;--gf-c1:var(--acc,#4f46e5);--gf-c2:#e8590c;
 --gf-c3:#0d9488;--gf-c4:#c27803;--gf-c5:#d6336c;--gf-hh:230px;position:relative;margin:0 0 18px;padding:16px;min-width:0;
 border:1px solid var(--gf-grid);border-radius:18px;background:var(--gf-sur);color:var(--gf-ink);font-variant-numeric:tabular-nums}
 [data-theme=dark] .gf,.gf-dark .gf,.gf.gf-dark{--gf-up:#1db071;--gf-dn:#cb4644;--gf-c1:#6f77ea;--gf-c2:#e76624;--gf-c3:#00a888;
---gf-c4:#d28e05;--gf-c5:#e24d8b}
+--gf-c4:#d28e05;--gf-c5:#e24d8b;--gf-upt:#1db071}
 .gf-dark .gf,.gf.gf-dark{--gf-ink:#f0efec;--gf-mut:#a3a29b;--gf-grid:#2c2c2a;--gf-axis:#45453f;--gf-sur:#1a1a19}
 .gf.gf-bare{border:0;padding:0;border-radius:0;background:none}
 .gf [hidden]{display:none!important}
 .gf-h{font-size:17px;font-weight:650;margin:0 0 4px}
 .gf p{margin:0}.gf-note,.gf-cap,.gf-empty{font-size:13.5px;color:var(--gf-mut);margin:0 0 8px;overflow-wrap:anywhere}
-.gf p.gf-cap{color:var(--gf-ink);margin-bottom:6px}.gf-pos{color:var(--gf-up)}.gf-neg{color:var(--gf-dn)}
+.gf p.gf-cap{color:var(--gf-ink);margin-bottom:6px}.gf-pos{color:var(--gf-upt)}.gf-neg{color:var(--gf-dn)}
 .gf input.gf-r{position:absolute;top:0;left:0;opacity:0;width:1px;height:1px;margin:0;padding:0;border:0;pointer-events:none}
 .gf-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
 .gf-tabs label{display:inline-flex;align-items:center;margin:0;border:1px solid var(--gf-grid);border-radius:999px;

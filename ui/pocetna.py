@@ -947,7 +947,7 @@ PG_CSS = ("<style>.pg-a{font-size:16px;line-height:1.45;margin:10px 0 0}"
           ".pg-ap>summary{list-style:none}.pg-ap>summary::-webkit-details-marker{display:none}"
           ".pg-ap[open]>summary .ms-chev{transform:rotate(135deg)}.ms-footlink{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:28px 0 0;"
           "padding:14px 0;border-top:1px solid var(--line);font-size:15px;color:var(--mut);text-decoration:none;cursor:pointer}"
-          ".ms-footlink:hover{color:var(--acc)}.pg .ms-panel .pos{color:var(--good)}.pg .ms-panel .neg{color:var(--bad)}</style>")
+          ".ms-footlink:hover{color:var(--acc)}.pg .ms-panel .pos{color:var(--good-t,#15803d)}.pg .ms-panel .neg{color:var(--bad)}</style>")
 
 # "osvježeno prije N min": the page is cached for minutes, so the age is counted in the browser from the box's time
 # (it moves when the box reloads itself every minute) or the build time
@@ -1146,7 +1146,7 @@ def makro_line(now=None):
 
 
 def jumped_html(now=None, d=None, n=5):
-    """"Skočili nedavno": the newest pumps of the tracked midcaps (ui/midcaplist), rows of the Tokeni page."""
+    """"Skočili nedavno": the pumps of the tracked midcaps (ui/midcaplist: each token once), rows of the Tokeni page."""
     from ui import midcaplist, tokens, redak as R
     d = d if d is not None else midcaplist.load(now)
     pl = (d.get("pumps") or [])[:n]
@@ -1203,13 +1203,10 @@ def kol_later_row(stats=None):
     return R.cat(R.rows([r]), R.raw(old) if old else R.hint(f"Influenceri: {note}."))
 
 
-# ---------- 9.12. (POCETNA): the home page's three blocks on top of Pregled -----------------------------------------
-# Under the row of four links: "U rasponu sada" (the Tokeni list's sentence and its first rows), "Svježi pozivi
-# influencera" (moved up from the fresh blocks, three rows) and "Tržište danas" (the macro page's state). A block
-# without fresh data is left out; the fresh blocks (Upravo sada, Tokeni koji se sada miču) follow.
+# ---------- 9.12. (POCETNA): two of the home page's blocks: "U rasponu sada" (the Tokeni list's sentence and its first
+# rows) and "Tržište danas" (the macro page's state), left out without fresh data. 25.12.: first in the folded part.
 
 TRIO_RASPON_N = 5
-TRIO_POZIVI_N = 3
 TRIO_CSS = ("<style>.pg-trio{margin:0}.pg-trio .ms-h2{margin-top:22px}"
             ".pg-tz-en{display:none}html[lang=en] .pg-tz-en{display:block}html[lang=en] .pg-tz-hr{display:none}"
             ".pg-tz .pg-a b{font-weight:650}.pg-tz-dot{display:inline-block;width:10px;height:10px;border-radius:50%;"
@@ -1262,15 +1259,11 @@ def trziste_blok(now=None, m=None):
     return f'<section class=pg-trio>{R.section("Tržište danas", sid="pg-trziste")}{"".join(parts)}</section>'
 
 
-def trio(now=None, p=None):
-    """(HTML of the three blocks, the calls shown in them) for page(); each block is left out on its own failure."""
-    from ui import pregledsvjeze as PS
-    calls = _safe("pozivi", lambda: PS.pozivi(now, p, n=TRIO_POZIVI_N)) or []
-    html = [_safe("raspon", lambda: raspon_blok(now)) or "",
-            _safe("pozivi html", lambda: PS.pozivi_html(calls, now)) or "",
-            _safe("tržište", lambda: trziste_blok(now)) or ""]
-    body = "".join(html)
-    return (TRIO_CSS + body if body else ""), calls
+SVE_CSS = ("<style>.pg-sve{margin:26px 0 0;border:0;padding:0}.pg-sve>summary{display:flex;align-items:center;"
+           "justify-content:space-between;gap:12px;min-height:52px;padding:0 16px;border:1px solid var(--line);border-radius:14px;"
+           "list-style:none;cursor:pointer;font-size:17px;font-weight:600;color:var(--fg)}.pg-sve>summary::-webkit-details-marker"
+           "{display:none}.pg-sve>summary:hover{border-color:var(--acc)}.pg-sve>summary .ms-chev{transform:rotate(135deg)}"
+           ".pg-sve[open]>summary .ms-chev{transform:rotate(-45deg)}</style>")
 
 
 def btc_blok(now=None):
@@ -1293,7 +1286,10 @@ def page(qs=None, now=None):
     Launchpadi), each one tap; the fresh blocks follow at once.
     9.12. (POCETNA, vlasnik: "Moze oboje napravi odmah"): under the four links the home page's three blocks (trio():
     in a range now, the fresh influencer calls, the market today), then the remaining fresh blocks and the rest.
-    23.12.: the first card is "Bitcoin u minuti" (btc_blok) with the conclusion from all the data in it; only the one-line notice of open real money stays above."""
+    23.12.: the first card is "Bitcoin u minuti" (btc_blok) with the conclusion from all the data in it; only the one-line notice of open real money stays above.
+    25.12. (pregled dizajna, vlasnik odobrio): the page was nine phone screens. Open stay Bitcoin, "Upravo sada", "Tokeni
+    koji se sada miču" and the fresh calls (3 rows each and a link to all) with the four links; everything else is on the
+    page as before, behind one closed "Prikaži sve"."""
     from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R
     now = now or time.time()
     t = now
@@ -1301,9 +1297,9 @@ def page(qs=None, now=None):
     risk = f'<!--pg-open-->{_safe("otvoreno", open_real_line) or ""}<!--/pg-open-->'
     btc = _safe("bitcoin u minuti", lambda: btc_blok(now)) or ""
     four = _safe("četiri", H.cetiri_links) or ""
-    tri, tri_calls = _safe("tri bloka", lambda: trio(now)) or ("", [])
     d = _safe("midcap", lambda: midcaplist.load(now)) or {}
-    fresh, activity = _safe("svježe", lambda: pregledsvjeze.first_screen(now, d=d, calls_shown=tri_calls)) or ("", {})
+    fresh, fresh_more, activity = _safe("svježe", lambda: pregledsvjeze.first_screen(now, d=d)) or ("", "", {})
+    dva = (_safe("raspon", lambda: raspon_blok(now)) or "") + (_safe("tržište", lambda: trziste_blok(now)) or "")
     t = data.stage("/pregled svježe", t)
     f = _safe("novčanici", wallet_facts)
     ans = wallet_answers(f)
@@ -1320,7 +1316,9 @@ def page(qs=None, now=None):
     data.stage("/pregled ostalo", t)
     age = R.raw(f'<span id=pdj-age data-ts="{int(now)}">osvježeno upravo sada</span>')
     when = (f"Zadnji izračun novčanika: {_when(f['ts'])}." if f and f.get("ts") else "")
-    b = [PG_CSS, '<div class="ms-page pg">', R.top("Pregled", sub=R.cat(today(now), " · ", age)), risk, btc, four, tri, fresh,
+    b = [PG_CSS, '<div class="ms-page pg">', R.top("Pregled", sub=R.cat(today(now), " · ", age)), risk, btc, four, fresh,
+         f'{SVE_CSS}<details class=pg-sve id=pg-sve><summary><span>Prikaži sve</span><span class=ms-chev aria-hidden=true></span></summary>',
+         TRIO_CSS if dva else "", dva, fresh_more,
          R.section("Novčanici koji kupuju prije pumpe", "Novčanici", "/wallets"),
          f'<p class="pg-a">{R.h(ans[0])}</p>',
          "".join(f'<p class="pg-a">{R.h(x)}</p>' for x in ans[1:]),
@@ -1329,7 +1327,7 @@ def page(qs=None, now=None):
          R.section("Makro influenceri", "Influenceri", "/kol"), makro]
     if later:
         b += [R.section("Ostalo, osvježava se rjeđe")] + later
-    b += [foot, ap, "</div>", AGE_JS]
+    b += [foot, ap, f"</details><p class=pg-disc>{R.h(pregledsvjeze.DISCLAIMER)}</p></div>", AGE_JS]
     from ui import prijedlog
     b += [prijedlog.DLG_CSS, prijedlog.DLG_JS]
     # a calm page: no row of section chips on top (ui/secnav builds one from 3+ <h2>)

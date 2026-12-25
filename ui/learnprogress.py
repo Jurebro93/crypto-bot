@@ -29,14 +29,14 @@ except Exception:  # noqa: BLE001
 CSS = """<style>
 .uc-top{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:16px;margin:0 0 14px}
 .uc-v{font-size:18px;font-weight:650;line-height:1.35;margin:0 0 4px}
-.uc-v.good{color:var(--good)}.uc-v.bad{color:var(--bad)}
+.uc-v.good{color:var(--good-t,#15803d)}.uc-v.bad{color:var(--bad)}
 .uc-sub{font-size:13px;color:var(--mut);margin:0 0 12px}
 .uc-kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
 .uc-kpi>div{background:var(--soft);border-radius:12px;padding:10px}
 .uc-kpi .l{font-size:12px;color:var(--mut);line-height:1.3}
 .uc-kpi .n{font-size:20px;font-weight:650;margin:2px 0 0;white-space:nowrap}
 .uc-kpi .o{font-size:12px;color:var(--mut)}
-.uc-kpi .d{font-size:12px;font-weight:600}.uc-kpi .d.good{color:var(--good)}.uc-kpi .d.bad{color:var(--bad)}
+.uc-kpi .d{font-size:12px;font-weight:600}.uc-kpi .d.good{color:var(--good-t,#15803d)}.uc-kpi .d.bad{color:var(--bad)}
 .uc-chart{margin:4px 0 0}.uc-chart svg{width:100%;height:auto;display:block}
 .uc-cap{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:2px}
 .uc-go{display:block;margin:12px 0 0;padding:11px 14px;border-radius:12px;background:var(--soft);color:var(--fg);

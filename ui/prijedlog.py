@@ -522,7 +522,7 @@ prices();setInterval(()=>{if(!document.hidden)prices()},60000)})()</script>""".r
 CSS = ("<style>.pdj{border:2px solid var(--acc);border-radius:14px;padding:12px 14px;margin:8px 0 14px;background:var(--card)}"
        ".pdj h2{margin:0 0 6px;font-size:17px}.pdj .an{color:var(--mut);font-size:13px;margin:0 0 8px}"
        ".pdj ol{margin:0;padding-left:20px}.pdj li{margin:0 0 10px}.pdj .pnow{display:block;font-size:13px;margin-top:2px}"
-       ".pdj .pnow.pos{color:var(--good)}.pdj .pnow.neg{color:var(--bad)}.pdj .why{color:var(--mut);font-size:13px}"
+       ".pdj .pnow.pos{color:var(--good-t,#15803d)}.pdj .pnow.neg{color:var(--bad)}.pdj .why{color:var(--mut);font-size:13px}"
        ".pdj details{margin-top:6px}.pdj summary{cursor:pointer;color:var(--acc);font-size:13px}</style>")
 
 
@@ -916,7 +916,7 @@ DLG_CSS = ("<style>dialog.ms-dlg{max-width:640px;width:calc(100% - 24px);max-hei
            ".ms-dlg-bar button{font:inherit;font-size:15px;color:var(--acc);background:none;border:0;padding:4px 0;cursor:pointer}"
            ".ms-dlg-body{padding:2px 18px 20px;font-size:15px;line-height:1.45}.ms-dlg-body h3{font-size:17px;font-weight:600;margin:20px 0 4px}"
            ".ms-dlg-body p{margin:8px 0}.ms-dlg-body ol{margin:6px 0;padding-left:20px}.ms-dlg-body li{margin:0 0 12px}"
-           ".ms-dlg-body .why{color:var(--mut)}.ms-dlg-body .pnow{display:block;color:var(--mut)}.ms-dlg-body .pnow.warn{color:var(--warn)}"
+           ".ms-dlg-body .why{color:var(--mut)}.ms-dlg-body .pnow{display:block;color:var(--mut)}.ms-dlg-body .pnow.warn{color:var(--warn-t,#b45309)}"
            ".ms-dlg-body a:not(.ms-row){color:var(--acc)}.ms-dlg-body .ms-list{margin-top:4px}"
            ".ms-dlg-body .ms-row .ms-t{white-space:normal}</style>")
 DLG_JS = ("<script>(()=>{if(window.__msdlg)return;window.__msdlg=1;document.addEventListener('click',e=>{"
@@ -925,9 +925,9 @@ DLG_JS = ("<script>(()=>{if(window.__msdlg)return;window.__msdlg=1;document.addE
           "if(e.target.matches&&e.target.matches('dialog.ms-dlg'))e.target.close();"
           "const c=e.target.closest('dialog.ms-dlg [data-close]');if(c)c.closest('dialog').close()})})()</script>")
 
-COMPACT_CSS = ("<style>.pdj-c .pnow.warn{color:var(--warn)}.pdj-rows{margin-top:6px}.pdj-r .pnow{color:var(--warn)}"
+COMPACT_CSS = ("<style>.pdj-c .pnow.warn{color:var(--warn-t,#b45309)}.pdj-rows{margin-top:6px}.pdj-r .pnow{color:var(--warn-t,#b45309)}"
                ".pdj-r.out .pwhy{display:none}.pdj-c .ms-hint a{color:var(--acc);text-decoration:none;white-space:nowrap}"
-               ".pdj-rows .ms-s{white-space:normal;overflow:visible;text-overflow:clip}.pdj-h .pverb{color:var(--pos,#0a7d33)}.pdj-h.out .pverb{color:var(--warn)}.pdj-h.out .pstake{display:none}.pdj-h .ms-panel p{font-size:17px}</style>")
+               ".pdj-rows .ms-s{white-space:normal;overflow:visible;text-overflow:clip}.pdj-h .pverb{color:var(--pos,#0a7d33)}.pdj-h.out .pverb{color:var(--warn-t,#b45309)}.pdj-h.out .pstake{display:none}.pdj-h .ms-panel p{font-size:17px}</style>")
 
 # the live zone check of the compact box: the same rule as the other boxes (PULL_X / DROP_X of the analysed market
 # cap), words instead of emojis; rows say something only when the token left the zone

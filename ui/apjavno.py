@@ -871,7 +871,7 @@ CSS = """<style>
 .apj-conv{font-size:20px;color:var(--mut);font-variant-numeric:tabular-nums;margin:2px 0 0}
 .apj-pnl{display:flex;flex-wrap:wrap;gap:4px 18px;margin:10px 0 0;font-size:15px;font-variant-numeric:tabular-nums}
 .apj-pnl>span{white-space:nowrap}.apj-pnl b{font-weight:650}.apj-pnl .mut{color:var(--mut)}
-.apj .pos{color:var(--good,#16a34a)}.apj .neg{color:var(--bad,#dc2626)}
+.apj .pos{color:var(--good-t,#15803d)}.apj .neg{color:var(--bad,#dc2626)}
 .apj-say{color:var(--mut);font-size:15.5px;line-height:1.5;margin:14px 0 0;max-width:62ch}
 .apj-wait{color:var(--mut);font-size:14.5px;margin:10px 0 0}
 .apj-wallet{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;border:1px solid var(--line);border-radius:18px;

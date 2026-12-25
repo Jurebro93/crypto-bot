@@ -20,7 +20,7 @@ DEFAULT = ("BTC", "7d")
 TX = {
     "en": dict(
         h2="Liquidation heat map", nav="Liquidation map",
-        intro="Where traders with borrowed money would be forced out. The brighter a band, the more positions an "
+        intro="Where traders with borrowed money would be forced out. The darker a band, the more positions an "
               "estimate puts there; the line is the price. When the price reaches a band, those positions are closed "
               "by force, which can push the price further for a moment.",
         win={"24h": "24 h", "7d": "7 days", "30d": "30 days"}, coin_lbl="Coin", win_lbl="Period",
@@ -90,7 +90,7 @@ TX = {
     ),
     "hr": dict(
         h2="Toplinska karta likvidacija", nav="Karta likvidacija",
-        intro="Gdje bi trgovci s posuđenim novcem bili prisilno izbačeni. Što je pojas svjetliji, procjena tamo "
+        intro="Gdje bi trgovci s posuđenim novcem bili prisilno izbačeni. Što je pojas tamniji, procjena tamo "
               "stavlja više pozicija; linija je cijena. Kad cijena dođe do pojasa, te se pozicije prisilno zatvaraju, "
               "što cijenu može na trenutak gurnuti još dalje.",
         win={"24h": "24 h", "7d": "7 dana", "30d": "30 dana"}, coin_lbl="Coin", win_lbl="Razdoblje",

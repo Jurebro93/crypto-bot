@@ -3,11 +3,13 @@ and sells. Pure function, no network: tested in tests/test_topcheck_offline.py.
 
 Nicholas 2.11.: "je li token u padu uz šansu oporavka ili je trenutno pumpa, jer na pumpu se ne kupuje. Pa onda
 nekakav savjet možda da se ipak pričeka."
+25.12. (design check, item 2): the sentence says only what the price did. "Ne kupuj sad", "uđi manjim ulogom" and
+"ulaz po planu, uz stop loss" were trading advice, and the site gives none. The key "advice" keeps its name (stored rows).
 
-    pumpa      rose hard in the last minutes/hour: buying the top of a pump is how most people lose; wait for a pullback
-    oporavak   fell a lot in the last hours, but the last hour is green and buyers outnumber sellers: possible entry
-    pada       falling and no sign of a turn yet: wait until it stops making new lows
-    stabilno   no sharp move: enter by plan, with a stop loss
+    pumpa      rose hard in the last minutes/hour
+    oporavak   fell a lot in the last hours, but the last hour is green and buyers outnumber sellers
+    pada       falling and no sign of a turn yet
+    stabilno   no sharp move
 """
 
 # thresholds in percent (DexScreener priceChange is in percent)
@@ -16,16 +18,22 @@ DIP_H6, DIP_H24, DIP_H1 = -20.0, -30.0, -15.0
 
 STATES = {
     "pumpa": ("🚀 Pumpa", "bad",
-              "Ne kupuj sad: cijena je naglo skočila i kupnja na vrhu pumpe najčešće završi gubitkom. Pričekaj povlačenje "
-              "i par mirnijih minuta."),
+              "Cijena je naglo skočila."),
     "oporavak": ("↗ Pad, kreće oporavak", "good",
-                 "Pao je pa se okreće: zadnji sat raste i kupaca je više nego prodavača. Moguća prilika, uđi manjim "
-                 "ulogom i postavi stop loss."),
+                 "Pao je pa zadnji sat raste."),
     "pada": ("📉 Pada", "warn",
-             "Još pada i nema znakova okreta. Pričekaj da prestane raditi nova dna (barem 15-30 min mira)."),
+             "Još pada."),
     "stabilno": ("➖ Stabilno", "",
-                 "Bez naglih pomaka. Ulaz po planu, uz postavljen stop loss."),
+                 "Bez naglih pomaka."),
 }
+
+
+def bez_savjeta(st):
+    """A stored state (state_json) with today's sentence of its state: a row checked before 25.12. still carries the
+    old trading advice for up to a day."""
+    if isinstance(st, dict) and st.get("state") in STATES:
+        return dict(st, advice=STATES[st["state"]][2])
+    return st
 
 
 def _f(x):

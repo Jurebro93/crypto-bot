@@ -3,8 +3,6 @@
 Every sentence is built from a stored number (no free text is invented), so the interpretation can be checked
 against the sections below it in the pop-up / token page. It is a reading of the data, not advice.
 """
-import time
-
 from ui import confidence, data, evidence
 from ui.html import esc
 
@@ -87,8 +85,11 @@ def interpret(mint, view=None):
         chg = pair.get("priceChange") or {}
         vol = pair.get("volume") or {}
         tx = (pair.get("txns") or {}).get("h1") or {}
-        age_h = (time.time() * 1000 - (pair.get("pairCreatedAt") or time.time() * 1000)) / 3.6e6
-        facts.append(f"{esc(sym)} je star {age_h:.0f} h" if age_h < 72 else f"{esc(sym)} je star {age_h / 24:.0f} dana")
+        from ui import pages     # 25.12.: the age "Tržište" of the same page prints, not that of the pool just read
+        lab, age = pages.starost_tokena(mint, view, pair)
+        if age:
+            age = esc(age[:-1] + "dana" if age.endswith(" d") else age)
+            facts.append(f"{esc(sym)} je star {age}" if lab == "Starost" else f"pool koji čitamo star je {age}")
         facts.append(f"{mc_word} {_usd(mc_say or 0)}, likvidnost {_usd(liq_say or 0)}{liq_word}")
         if vol.get("h1"):
             facts.append(f"u zadnjem satu {_usd(vol['h1'])} volumena i {tx.get('buys', 0)} kupnji naspram {tx.get('sells', 0)} prodaja")

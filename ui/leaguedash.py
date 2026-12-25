@@ -31,7 +31,7 @@ CSS = """
 .pc .eq{font-size:26px;font-weight:700;margin:8px 0 0;letter-spacing:-.02em}.pc .pr{font-size:14px;font-weight:600}
 .pc .mini{display:flex;gap:12px;flex-wrap:wrap;color:var(--mut);font-size:12px;margin-top:8px}.pc .mini b{color:var(--fg)}
 .pc.me{box-shadow:0 0 0 2px var(--c) inset}
-.mv{font-size:12px;font-weight:600}.mv.up{color:var(--good)}.mv.dn{color:var(--bad)}
+.mv{font-size:12px;font-weight:600}.mv.up{color:var(--good-t,#15803d)}.mv.dn{color:var(--bad)}
 .hl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:10px 0}
 .hl .stat .v{font-size:18px}.hl .stat .s{font-size:12px;color:var(--mut);margin-top:2px}
 .chartbox{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;position:relative}

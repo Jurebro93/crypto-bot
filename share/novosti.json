@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Kraći Pregled, bolja tražilica i jasnije brojke",
+  "tekst": "Pregled je kraći: prvo Bitcoin, zatim što se upravo događa, tokeni koji se miču i svježi pozivi. Ostalo je iza gumba Prikaži sve. Tražilica prvo pokazuje najveći token s traženim imenom i njegovu vrijednost. Stranica tokena u aplikaciji pokazuje dnevni graf i kad nemamo češća mjerenja. Kod novčanika jasno piše kad on zarađuje, a kopiranje ne bi zaradilo. Ispravili smo i greške: nemoguće skokove cijene, dvije različite brojke za istih 30 dana i dvije rečenice na stranici Makro situacija. Zelene i narančaste brojke lakše se čitaju, a gubici influencera sada su crveni. Nije financijski savjet.",
+  "naslov_en": "A shorter Overview, better search and clearer numbers",
+  "tekst_en": "The Overview is shorter: Bitcoin first, then what is happening right now, tokens on the move and fresh calls. The rest is behind Show all. Search now puts the largest token with the name you typed first, with its value. The token page in the app shows a daily chart even when we have no more frequent readings. A wallet page says clearly when the wallet makes money but copying it would not have. We also fixed mistakes: impossible price jumps, two different numbers for the same 30 days, and two sentences on the Macro situation page. Green and orange numbers are easier to read, and influencer losses are now red. Not financial advice."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "30 najvećih coina u jednoj tablici",
   "tekst": "Stranica Makro situacija ima novu tablicu 30 najvećih coina. Za svaki vidiš ide li trend gore ili dolje, je li u 7, 30 i 90 dana jači ili slabiji od Bitcoina i pokreću li trgovanje više kupci ili prodavači. Dodirni coin i vidiš još: tko plaća kod oklada posuđenim novcem i što su meme coini radili nakon njegovih jakih pomaka. To smo provjerili od kraja 2021., a za novije coine otkad postoje na Binanceu. Gdje je bilo dovoljno slučajeva, nismo našli razliku na koju se može osloniti. Za neke, pogotovo novije, slučajeva je premalo. Stablecoini, fondovi i coini bez dobrih besplatnih podataka nisu u tablici. To je mjerenje prošlosti, nije financijski savjet.",
   "naslov_en": "The 30 largest coins in one table",

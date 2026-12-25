@@ -37,6 +37,7 @@ TOCNOST_MAX_AGE_S = 3 * 86400
 RULE_MCAP = 30_000             # CLAUDE.md: tokens under 30k $ are not analysed
 TIER_LO = 2e6
 N_BUYS, N_CALLS, N_MOVE, N_BNB = 6, 5, 6, 3
+N_OPEN = 3                     # rows of each open block; the rest is folded (first_screen)
 VERDICT_DAYS = 14
 SHOWN_CLS = ("prije_pumpe", "kandidat")
 DISCLAIMER = "Podaci, ne financijski savjet."
@@ -329,7 +330,7 @@ def _spans(bits):
     return R.raw(" · ".join(f"<span>{R.h(b)}</span>" for b in bits))
 
 
-def upravo_html(items, now):
+def upravo_html(items, now, jos=False):
     if not items:
         return ""
     newest = max(b["last_ts"] for b in items)
@@ -342,8 +343,11 @@ def upravo_html(items, now):
         rows.append(R.row(R.raw(f'<span translate=no{novgraf.opis(b["mint"], sym)}>{R.h(sym)}</span>'), reason=_buy_reason(b),
                           value=_mcap_cell(b),
                           sub=R.raw(ago_html(b["last_ts"], now)), href=f"/token/{quote(b['mint'])}"))
+    if jos:
+        return _block("Još kupnji praćenih novčanika", "Kupnje praćenih novčanika, zadnjih 6 h", "najnovija", newest,
+                      WINDOW_BUYS_S, now, R.rows(rows), "pg-sada-jos")
     return _block("Upravo sada", "Kupnje praćenih novčanika, zadnjih 6 h", "najnovija", newest, WINDOW_BUYS_S, now, R.rows(rows),
-                  "pg-sada", "Novčanici", "/wallets")
+                  "pg-sada", "Svi novčanici", "/wallets")
 
 
 # ---------- 2. fresh influencer calls ----------------------------------------------------------------------------------
@@ -423,7 +427,7 @@ def pozivi_html(items, now):
         rows.append(R.row(R.raw(f'<span translate=no>{R.h(sym)}</span>'), reason=_call_reason(c), value=val,
                           value_tone=tone, sub=sub, href=f"/token/{quote(c['mint'])}"))
     return _block("Svježi pozivi influencera", "Zadnja 24 h; postotak je kretanje od poziva, prije troška", "najnoviji",
-                  newest, WINDOW_CALLS_S, now, R.rows(rows), "pg-pozivi", "Influenceri", "/kol")
+                  newest, WINDOW_CALLS_S, now, R.rows(rows), "pg-pozivi", "Svi pozivi", "/kol")
 
 
 # ---------- 3. tokens moving now ---------------------------------------------------------------------------------------
@@ -499,7 +503,7 @@ def bnb_pumpe(now=None, p=None, window_s=WINDOW_BNB_S, n=N_BNB):
     return [dict(zip(("token", "symbol", "t0", "peak_x", "peak_mc", "tier"), r)) for r in rows[:int(n)]]
 
 
-def micu_html(items, bnb, now):
+def micu_html(items, bnb, now, jos=False):
     if not items and not bnb:
         return ""
     newest = max([t["snap_ts"] for t in items] + [b["t0"] for b in bnb])
@@ -525,9 +529,9 @@ def micu_html(items, bnb, now):
             chips.append(f'<a class=pg-chip href="/bnb/token/{quote(b["token"])}"><b translate=no>{R.h(sym)}</b>'
                          f'<span>{R.h(x)} · {ago_html(b["t0"], now)}</span></a>')
         body += (f'<div class=pg-bnb><span class=pg-bnb-l>BNB Chain, skokovi danas</span>{"".join(chips)}</div>')
-    return _block("Tokeni koji se sada miču", "Praćeni tokeni od 2 M $ naviše", "podaci", newest,
+    return _block("Još tokena koji se miču" if jos else "Tokeni koji se sada miču", "Praćeni tokeni od 2 M $ naviše", "podaci", newest,
                   max(WINDOW_MOVE_S, WINDOW_BNB_S) if bnb and not items else WINDOW_MOVE_S, now, R.raw(body),
-                  "pg-micu", "Tokeni", "/tokens")
+                  *(("pg-micu-jos",) if jos else ("pg-micu", "Svi tokeni", "/tokens")))
 
 
 # ---------- 4. accuracy strip and the free plan line -----------------------------------------------------------------
@@ -602,13 +606,12 @@ AGE_JS = ("<script>(()=>{const en=document.documentElement.lang==='en';function 
           ".forEach(e=>{if(n-(+e.dataset.newest)>(+e.dataset.max))e.hidden=true})}f();setInterval(f,30000)})()</script>")
 
 
-def first_screen(now=None, p=None, d=None, stats=None, calls_shown=None):
-    """(HTML of the fresh blocks: CSS + blocks + accuracy + free line + disclaimer + JS, {owner: newest buy ts} for
-    the wallet card). calls_shown: the calls the caller already shows higher up (9.12., ui/pocetna's three blocks):
-    the calls block is then left out here, and the "nothing fresh" line counts them."""
+def first_screen(now=None, p=None, d=None, stats=None):
+    """(HTML of the open blocks, HTML for the folded part, {owner: newest buy ts} for the wallet card). 25.12. (vlasnik
+    odobrio kraći Pregled): open are "Upravo sada", "Tokeni koji se sada miču" and the fresh calls, N_OPEN rows each with
+    a link to all; the rows past them, the BNB jumps, the accuracy and the free line go into the folded part."""
     now = int(now or time.time())
     p = p or paths()
-    parts = []
 
     def safe(label, fn, default=None):
         try:
@@ -618,20 +621,20 @@ def first_screen(now=None, p=None, d=None, stats=None, calls_shown=None):
             return default
     activity = {}
     buys = safe("upravo sada", lambda: upravo_sada(now, p, activity=activity), [])
-    parts.append(safe("upravo html", lambda: upravo_html(buys, now), ""))
-    if calls_shown is None:
-        calls = safe("pozivi", lambda: pozivi(now, p, stats), [])
-        parts.append(safe("pozivi html", lambda: pozivi_html(calls, now), ""))
+    calls = safe("pozivi", lambda: pozivi(now, p, stats, n=N_OPEN), [])
     if d is None:
         from ui import midcaplist
         d = safe("midcap", lambda: midcaplist.load(now, p), {}) or {}
     mv = safe("miču se", lambda: micu_se(d, now), [])
     bnb = safe("bnb", lambda: bnb_pumpe(now, p), [])
-    parts.append(safe("miču html", lambda: micu_html(mv, bnb, now), ""))
-    shown = [x for x in parts if x]
-    if not shown and not calls_shown:
+    shown = [x for x in (safe("upravo html", lambda: upravo_html(buys[:N_OPEN], now), ""),
+                         safe("miču html", lambda: micu_html(mv[:N_OPEN], [], now), ""),
+                         safe("pozivi html", lambda: pozivi_html(calls, now), "")) if x]
+    if not shown:
         shown = ['<p class=pg-none>Zadnjih sati nema svježih kupnji praćenih novčanika ni poziva influencera; '
                  'stanje novčanika i tokena je ispod.</p>']
     tp, as_of = safe("točnost", lambda: tocnost_parts(now, p), ([], None))
-    tail = tocnost_html(tp, as_of, now) + free_html() + f'<p class=pg-disc>{R.h(DISCLAIMER)}</p>'
-    return CSS + "".join(shown) + tail + AGE_JS, activity
+    fold = ((safe("upravo još", lambda: upravo_html(buys[N_OPEN:], now, jos=True), "") or "")
+            + (safe("miču još", lambda: micu_html(mv[N_OPEN:], bnb, now, jos=True), "") or "")
+            + tocnost_html(tp, as_of, now) + free_html())
+    return CSS + "".join(shown) + AGE_JS, fold, activity
