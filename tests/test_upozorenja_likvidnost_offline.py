@@ -151,7 +151,7 @@ class Step(unittest.TestCase):
         self.old = lstore.DB
         lstore.DB = os.path.join(self.d, "league.db")
         self.mid, self.hype = os.path.join(self.d, "midcap.db"), os.path.join(self.d, "hype.db")
-        p = mock.patch.dict(os.environ, {"UPOZORENJA": "1", "MIDCAP_DB": self.mid, "HYPE_DB": self.hype,
+        p = mock.patch.dict(os.environ, {"UPOZORENJA": "1", "OBAVIJESTI_CENTAR": "off", "MIDCAP_DB": self.mid, "HYPE_DB": self.hype,
                                          "ZAPIS_DB": os.path.join(self.d, "zapis.db"),
                                          "RASPON_DB": os.path.join(self.d, "raspon.db")})
         p.start()

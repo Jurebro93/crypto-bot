@@ -1,4 +1,4 @@
-"""Upozorenja: the five small tables in league.db (created only while the switch is not off; nothing is ever deleted).
+"""Upozorenja: the small tables in league.db (created only while the switch is not off; nothing is ever deleted).
 
     upoz_prati    who asked an alert for which token; turning it off keeps the row (active=0, stopped=<ts>)
     upoz_raspon   one row per range event, for every token in a range (not only followed ones), with what was known
@@ -9,6 +9,11 @@
                   the readings before and after, the price before and after and the one reason. prije_ts is the last
                   normal reading (the fall lies between it and pad_ts), svi_omjer how many times the pool's level
                   all pools together were (NULL = not known). Never updated.
+    upoz_vijest   25.12.: one notification of the centre (upozorenja/centar.py): the finished sentence in both languages,
+                  user '' = everyone; istek 0 = recorded but never shown (the silent first run, merged into another row,
+                  over the day's limit), so one event is one row for good
+    upoz_vidio    per user the newest id his bell counted (vidio_do) and the id up to which all is read (procitano_do)
+    upoz_procitano, upoz_postavke   the single rows a user opened; the categories he turned off (no row = on)
     upoz_kv       raspon_sjeme (the silent first pass is done), kupnje_ucinak (the record line of the wallet list)
 
 Writers: league/auto.loop through upozorenja.tick, and the two forms (run_ui.py). The page reads through ro().
@@ -30,6 +35,17 @@ CREATE TABLE IF NOT EXISTS upoz_kv (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS upoz_likv (id INTEGER PRIMARY KEY, mint TEXT, simbol TEXT, ts INTEGER, pad_ts INTEGER,
     prije_ts INTEGER, pool TEXT, liq_prije REAL, liq_sada REAL, cijena_prije REAL, cijena_sada REAL, ostalo REAL, razlog TEXT,
     razlog_n INTEGER, svi_omjer REAL, UNIQUE (mint, ts));
+CREATE TABLE IF NOT EXISTS upoz_vijest (id INTEGER PRIMARY KEY, ts INTEGER, dan TEXT, kat TEXT, vrsta TEXT,
+    user TEXT COLLATE NOCASE NOT NULL DEFAULT '', kljuc TEXT NOT NULL, skupina TEXT, n INTEGER DEFAULT 1, hr TEXT, en TEXT,
+    href TEXT, data TEXT, istek INTEGER, UNIQUE (user, kljuc));
+CREATE INDEX IF NOT EXISTS upoz_vijest_vidljivo ON upoz_vijest (user, istek);
+CREATE INDEX IF NOT EXISTS upoz_vijest_dan ON upoz_vijest (dan);
+CREATE INDEX IF NOT EXISTS upoz_vijest_vrsta ON upoz_vijest (vrsta, id);
+CREATE TABLE IF NOT EXISTS upoz_vidio (user TEXT COLLATE NOCASE PRIMARY KEY, vidio_do INTEGER DEFAULT 0,
+    procitano_do INTEGER DEFAULT 0, ts INTEGER);
+CREATE TABLE IF NOT EXISTS upoz_procitano (user TEXT COLLATE NOCASE, vijest INTEGER, PRIMARY KEY (user, vijest)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS upoz_postavke (user TEXT COLLATE NOCASE, kat TEXT, ukljuceno INTEGER, ts INTEGER,
+    PRIMARY KEY (user, kat)) WITHOUT ROWID;
 """
 RASPON_COLS = ("id", "mint", "simbol", "vrsta", "strana", "ts", "cijena", "cijena_ts", "lo", "hi", "od_ts", "tok_n",
                "tok_dolje", "tok_gore", "tok_izblijedio", "svi_n", "svi_dolje")
@@ -47,8 +63,9 @@ def has(con, table):
 
 def ensure(con):
     """Create what is missing. No statement at all once the tables are there (executescript would commit the
-    caller's open savepoint). The table asked about is the NEWEST one: a database from before 22.12. has the others."""
-    if not has(con, "upoz_likv"):
+    caller's open savepoint). The tables asked about are the newest of 22.12. and of 25.12.: an older database has
+    the others."""
+    if not (has(con, "upoz_postavke") and has(con, "upoz_likv")):
         con.executescript(SCHEMA)
 
 

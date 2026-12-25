@@ -87,6 +87,7 @@ _STR = {p["href"]: p for p in [
 # 21.12. (upozorenja/): read once, at import, like the rest of the menu constants ("1" = every logged-in user)
 import upozorenja as _upz
 UPZ = _upz.nacin() == "1"
+CENTAR = _upz.centar_nacin() == "1"      # 25.12.: the notification centre (upozorenja/centar.py), the same way
 # two pages that have a place under the five but no card in the search list or the glossary (as before 8.12.):
 # 19.11. (vlasnik: "Telegram KOLs makni iz izračuna ... samo informativna lista skrivena negdje sa strane"): one quiet
 # link to the informational channel list (/telegram-kanali, ui/tgkanali.py)
@@ -97,6 +98,7 @@ _TIHO = {p["href"]: p for p in [
     *([] if AP_OFF else [_p("/autopilot", "🤖", "Autopilot: rezultati i chat", "", "")]),
     # 21.12. (upozorenja/): the Alerts page, a row under Račun only while its switch lets every logged-in user in
     *([_p("/upozorenja", "🔔", "Upozorenja", "", "")] if UPZ else []),
+    *([_p("/obavijesti", "🔔", "Obavijesti", "", "")] if CENTAR else []),
 ]}
 # the pages under each possible item, in the order of its row of links (a page is listed once)
 POD = {
@@ -105,7 +107,7 @@ POD = {
     "/wallets": ("/osobe",),
     "/trziste": ("/market",),
     "/vodic": ("/pojmovnik",),
-    "/racun": (("/upozorenja",) if UPZ else ()) + ("/postavke", "/novo", "/nas-token") + (() if AP_OFF else ("/autopilot",)),
+    "/racun": (("/obavijesti",) if CENTAR else ()) + (("/upozorenja",) if UPZ else ()) + ("/postavke", "/novo", "/nas-token") + (() if AP_OFF else ("/autopilot",)),
 }
 # where a possible item lives while it is not one of the five (its own pages follow it there)
 DOM = {"/wallets": "/tokens", "/vodic": "/racun"}
@@ -421,12 +423,42 @@ def _item(top, inner, on, extra=""):
     return out
 
 
+# 25.12. (upozorenja/centar.py): the bell. Pages are cached and the same for everyone, so it is written hidden and one small
+# request after the page has loaded shows it with this user's number; the answer is kept 2 minutes per tab, no polling.
+# Double quotes only: ui/i18n.js reads single-quoted strings as words.
+ZV_CSS = (".zv{flex:none;position:relative;width:44px;height:44px;margin-left:auto;display:grid;place-items:center;color:var(--fg);"
+          "border-radius:50%}.zv[hidden]{display:none}.zv:hover{background:var(--soft)}.zv svg{width:23px;height:23px;fill:none;"
+          "stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.zv b{position:absolute;top:3px;right:1px;"
+          "min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#dc2626;color:#fff;font-size:11px;"
+          "line-height:18px;font-weight:700;text-align:center}.zv b:empty{display:none}.srch input:placeholder-shown{text-overflow:ellipsis}"
+          "@media(max-width:700px){.zv{margin:0 -6px 0 -8px}.srch input{padding-right:4px;letter-spacing:-.01em}}")
+ZV_JS = ("(function(){var z=document.querySelector(\".zv\");if(!z||!window.fetch)return;var b=z.querySelector(\"b\"),l=z.title,"
+         "k=\"zv\"+((/(^|; )cb_csrf=(\\w{8})/.exec(document.cookie)||[])[2]||\"\"),s=null;try{s=sessionStorage}catch(e){}"
+         "function put(n){z.hidden=n===false;b.textContent=n||\"\";z.setAttribute(\"aria-label\",n?l+\" (\"+n+\")\":l)}"
+         "function kes(n){try{s.setItem(k,JSON.stringify([Date.now(),n]))}catch(e){}}"
+         "window.zvBroj=function(n){put(n);kes(n)};"
+         "try{var o=JSON.parse(s.getItem(k));if(o){put(o[1]);if(Date.now()-o[0]<12e4)return}}catch(e){}"
+         "function go(){fetch(\"/obavijesti/broj\",{credentials:\"same-origin\"}).then(function(r){return r.ok?r.json():{n:false}})"
+         ".then(function(j){window.zvBroj(j.n)}).catch(function(){})}"
+         "function cekaj(){window.requestIdleCallback?requestIdleCallback(go,{timeout:3000}):setTimeout(go,300)}"
+         "document.readyState===\"complete\"?cekaj():addEventListener(\"load\",cekaj)})();")
+
+
+def zvono():
+    """The bell of the top bar, "" while the notification centre is off."""
+    if _upz.centar_nacin() == "off":
+        return ""
+    return ('<a class=zv href="/obavijesti" title="Obavijesti" aria-label="Obavijesti" hidden>'
+            + _SVG.format('<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>') + '<b></b></a>')
+
+
 def bottom_bar(path, cur=None):
-    """Phone bar: the five items of the menu (PET), the same for every role. A page lights the item it lives under
-    (top_of); Pregled is the logo in the top bar. The dot on Račun (class nd) shows while "Što je novo" has an entry
+    """Phone bar: Početna (25.12., vlasnik: "dodati dolje stavku, naslovna stranica ili pregled"; the same page as the logo
+    in the top bar), then the five items of the menu (PET), the same for every role. A page lights the item it lives under
+    (top_of). The dot on Račun (class nd) shows while "Što je novo" has an entry
     the user has not opened (ADMIN_JS, html.novo)."""
     bcur = top_of(path)
-    out = []
+    out = [_item("/pregled", f'<span class="bi">{IKONE["/pregled"]}</span>Početna', path == "/pregled")]
     for h, i, t in BOTTOM:
         nd = " nd" if h == PET[-1] else ""
         out.append(_item(h, f'<span class="bi{nd}">{i}</span>{t}', h == bcur))
@@ -711,7 +743,7 @@ a.mapcard.pillar{border-color:color-mix(in srgb,var(--acc) 35%,var(--line));back
  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:55}body.nav-open .scrim{display:block}
  .bbar{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:30;background:color-mix(in srgb,var(--card) 96%,transparent);
   backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:3px 2px calc(3px + env(safe-area-inset-bottom))}
- .bbar a,.bbar button{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;color:var(--mut);
+ .bbar a,.bbar button{flex:1 1 auto;min-width:0;white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:11px;color:var(--mut);
   text-decoration:none;background:none;border:0;padding:5px 0;cursor:pointer;font-family:inherit}
  .bbar .bi{font-size:20px;line-height:1.1}.bbar .on{color:var(--acc);font-weight:650}
  .bbar a.n .bi{background:linear-gradient(135deg,#f59f00,#f76707);border-radius:12px;padding:2px 9px;margin-top:-1px}
@@ -1118,7 +1150,7 @@ def page(title, body, path="/"):
               f'<a class=brand href="/pregled" title="Pregled">{svg}<span>{esc(name)}</span></a>'
               '<form class=srch action="/trazi" role=search autocomplete=off><span class=si>🔍</span>'
               '<input id=q name=q placeholder="Traži token, adresu ili KOL" aria-label="Traži" enterkeyhint=search>'
-              '<kbd>/</kbd><div class=sdrop id=sdrop hidden></div></form></header>')
+              f'<kbd>/</kbd><div class=sdrop id=sdrop hidden></div></form>{zvono()}</header>')
     bbar = bottom_bar(path, cur)
     from ui import deploypage, i18n, secnav
     try:
@@ -1134,9 +1166,9 @@ def page(title, body, path="/"):
     return (f"<!doctype html><html lang={i18n.lang()}><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
             f"initial-scale=1'><meta name=color-scheme content=light><title>{esc(title)} · {esc(name)}</title>{_fav.HEAD}"
             f"<meta name=novo content=\"{esc(nk)}\" data-t=\"{esc(nt)}\" translate=no><script>{ADMIN_JS}</script>"
-            f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{MS_CSS}{TABLE_CSS}</style></head><body>"
+            f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{ZV_CSS}{MS_CSS}{TABLE_CSS}</style></head><body>"
             f"{header}{ban}<div class=shell>{side_menu(cur, path)}<div class=scrim data-nav></div><main>{pod_links(path)}{secnav.markup()}{annotate(body)}</main></div>"
-            f"{bbar}<script>{(JS + GL_JS + CH_JS + COLS_JS + NAV_JS).replace('__PAGES__', _pages_json())}{secnav.JS}{TABLE_JS}</script>{deploypage.register_tag()}</body></html>")
+            f"{bbar}<script>{(JS + GL_JS + CH_JS + COLS_JS + NAV_JS).replace('__PAGES__', _pages_json())}{secnav.JS}{TABLE_JS}{ZV_JS}</script>{deploypage.register_tag()}</body></html>")
 
 
 def note(text):

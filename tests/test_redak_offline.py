@@ -139,7 +139,7 @@ class Navigation(unittest.TestCase):
         _, body = racun.page({})
         mine = admstrip.strip(body)
         rows = re.findall(r'<a href="([^"]+)"', mine[:mine.index("ms-note")])
-        self.assertEqual(rows, ["/vodic", "/postavke", "/novo", "/nas-token"] + ([] if html.AP_OFF else ["/autopilot"])
+        self.assertEqual(rows, ["/vodic", "/obavijesti", "/postavke", "/novo", "/nas-token"] + ([] if html.AP_OFF else ["/autopilot"])
                          + ["/hr/cijene", "/pricing", "/odjava"])
         self.assertNotIn("/pump-tokeni", admstrip.strip(admstrip.strip(body), "own-only"))   # 25.11.: owner only
         _, sub = racun.sustav_page({})

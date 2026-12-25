@@ -16,7 +16,10 @@ Stored (makro_sit.db, source "hl_kitovi"): per coin the whale long / short USD a
 (the long positions' liquidation prices below the price and the shorts' above, binned by distance; the bin with the
 most USD and its USD-weighted price), and the TOP_POS largest single positions (shortened address, side, size USD,
 entry, liquidation price, leverage). No account is named or described: an address is only an address.
+25.12. (obavijesti): from the same answers the larger BTC / ETH / SOL positions of every read account, the last readings
+only, in kv VELIKE_KV under a short hash of the address: upozorenja/izvori.kit compares them. Never on a page or in an API.
 """
+import hashlib
 import heapq
 import json
 import re
@@ -34,6 +37,8 @@ MIN_POS_USD = 10_000  # a position smaller than this is not a whale's bet (dust 
 BIN = 0.02            # liquidation clusters: 2 % of distance per bin
 MAX_DIST = 0.5        # liquidation prices further than 50 % from the price are not a cluster near the price
 COINS = ("BTC", "SOL") + C.MEMES
+VELIKE_KV = "hl_kitovi_velike"      # [{"ts", "acc": [accounts read], "poz": [[account, coin, signed USD]]}], oldest first
+VELIKE_COINS, VELIKE_MIN, VELIKE_N = ("BTC", "ETH", "SOL"), 100_000, 3
 LB_MAX_BYTES = 120 * 1024 * 1024
 ROW = re.compile(rb'"ethAddress"\s*:\s*"(0x[0-9a-fA-F]{40})"')
 VAL = re.compile(rb'"accountValue"\s*:\s*"(-?[0-9.eE+-]+)"')
@@ -112,6 +117,30 @@ def positions(state, addr):
                     "entry": C._f(p.get("entryPx")), "liq": C._f(p.get("liquidationPx")),
                     "lev": C._f(lev), "mark": abs(val / szi), "addr": addr})
     return out
+
+
+def velike(state):
+    """[(coin, signed USD: long +, short -)] of one answer's BTC / ETH / SOL positions from VELIKE_MIN up."""
+    out = []
+    for ap in (state or {}).get("assetPositions") or []:
+        p = (ap or {}).get("position") or {}
+        szi, val = C._f(p.get("szi")), C._f(p.get("positionValue"))
+        if p.get("coin") in VELIKE_COINS and szi and val and abs(val) >= VELIKE_MIN:
+            out.append((p["coin"], round(abs(val)) * (1 if szi > 0 else -1)))
+    return out
+
+
+def spremi_velike(con, now, racuni):
+    """racuni: {address: velike()} of the accounts read in this pass."""
+    r = con.execute("SELECT v FROM kv WHERE k=?", (VELIKE_KV,)).fetchone()
+    try:
+        old = json.loads(r[0]) if r else []
+    except (ValueError, TypeError):
+        old = []
+    kratko = {a: hashlib.sha256(a.encode()).hexdigest()[:10] for a in racuni}
+    old.append({"ts": int(now), "acc": list(kratko.values()), "poz": [[kratko[a], c, u] for a, v in racuni.items() for c, u in v]})
+    con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (VELIKE_KV, json.dumps(old[-VELIKE_N:])))
+    con.commit()
 
 
 def liq_distance(p):
@@ -193,12 +222,14 @@ def addresses(con, now, stream_fn=None):
 
 def src_hl_kitovi(now, con, sleep=time.sleep, stream_fn=None):
     addrs, fresh = addresses(con, now, stream_fn)
-    pos, ok, errs = [], 0, 0
+    pos, ok, errs, racuni = [], 0, 0, {}
     for i, a in enumerate(addrs):
         if i:
             sleep(PACE_S)
         try:
-            pos += positions(C._json(C.HL, body={"type": "clearinghouseState", "user": a}), a)
+            st = C._json(C.HL, body={"type": "clearinghouseState", "user": a})
+            pos += positions(st, a)
+            racuni[a] = velike(st)
             ok += 1
         except Exception:  # noqa: BLE001 - one account failing does not stop the pass
             errs += 1
@@ -206,6 +237,10 @@ def src_hl_kitovi(now, con, sleep=time.sleep, stream_fn=None):
                 raise ValueError("Hyperliquid ne odgovara") from None
     if not ok:
         raise ValueError("nijedan račun nije pročitan")
+    try:
+        spremi_velike(con, now, racuni)
+    except Exception as e:  # noqa: BLE001 - the notifications wait, the whale table does not
+        print(f"kitovi: velike pozicije nisu spremljene: {type(e).__name__}", flush=True)
     out = aggregate(pos, ok)
     out["calls"] = ok + errs + (1 if fresh else 0)
     return out
