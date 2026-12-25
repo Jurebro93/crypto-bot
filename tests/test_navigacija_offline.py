@@ -9,7 +9,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from league import roles  # noqa: E402
-from ui import html as H, i18n, kol  # noqa: E402
+from makrosit import collect, dodaci, tumac  # noqa: E402
+from makrosit import top30 as T3  # noqa: E402
+from ui import html as H, i18n, kol, makro_likv, makro_odb, makro_signali, makrosit, trziste, trzisteapp as A  # noqa: E402
+from tests import test_spoji_trziste_offline as TS  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LINK = re.compile(r'<li(?: class=([\w-]+))?><a href="([^"]+)">([^<]+)</a></li>')
@@ -83,6 +86,118 @@ class Pregled(unittest.TestCase):
         self.assertIn("addEventListener('hashchange',()=>{hod()", js)
         self.assertEqual(js.count("location.hash.slice(1)"), 1)          # one place reads it, at load and on a change
         self.assertTrue(js.rstrip().endswith("hod()})()</script>"))
+
+
+def text(html):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<(style|script)\b.*?</\1>", " ", html))).strip()
+
+
+ANCHORS = [a for _k, a, _f in A.REDOVI]
+
+
+class Pogledi(TS.MakroData):
+    """The views of /trziste on the makro fixture of the public page's own tests."""
+
+    def data(self):
+        d = self.makro()
+        return {"M": d["en"][0], "en": d["en"][1:], "hr": d["hr"][1:]}
+
+    def test_makro_is_a_list_of_answers(self):
+        d = self.data()
+        html = A.makro(d)
+        for lang in ("hr", "en"):
+            part = html.split(f'<div class="ms ms-app-{lang}"', 1)[1].split('<div class="ms ms-app-en"' if lang == "hr" else "<style>\n.kmh", 1)[0]
+            self.assertEqual(re.findall(r"<(?:details|div) class=mk-z id=([\w-]+)>", part), ANCHORS, lang)
+            self.assertNotIn("<details class=mk-z open", part)                       # every row closed
+            for a in ANCHORS:
+                self.assertEqual(part.count(f" id={a}>") + part.count(f" id={a} "), 1, (lang, a))   # the block's own id is gone
+            self.assertEqual(part.count("<details"), part.count("</details>"))
+            self.assertEqual(part.count("<div") + 1, part.count("</div>"))            # balanced (its opening tag was cut here)
+            self.assertNotIn("<h2", part)                                            # the row is the heading
+            # an answer comes from the block under it: the first sentence of the group's first card
+            cs = d[lang][0]
+            for key, card in (("lev", "funding"), ("kitovi", "kitovi"), ("tradfi", "dxy")):
+                self.assertTrue(cs[card]["line"].replace("\u00a0", " ").startswith(self.answer(part, dict((k, a) for k, a, _f in A.REDOVI)[key])), (lang, key))
+            self.assertIn(f"<b>{d[lang][1]['label']}</b>", part)
+            self.assertIn(f"href={makrosit.PAGE[lang]}#g-edu", part)                 # the one link to the public page, on purpose
+        # a part without data says so and does not open
+        d["M"]["signali"] = None
+        html = A.makro(d)
+        self.assertIn("<div class=mk-z id=g-znak><b>Znakovi na grafu</b><small>Podaci se još skupljaju.</small></div>", html)
+
+    @staticmethod
+    def answer(part, anchor):
+        m = re.search(rf"<details class=mk-z id={anchor}><summary><b>[^<]*</b><small>(.*?)</small></summary>", part)
+        return m.group(1).replace("\u00a0", " ").replace("&#x27;", "'")
+
+    def test_makro_without_a_database(self):
+        for d in ({}, {"M": {"no_db": True, "now": 1}, "en": ({}, None), "hr": ({}, None)}):
+            html = A.makro(d)
+            self.assertEqual(html.count("Podaci se još skupljaju."), len(ANCHORS))
+            self.assertNotIn("<details class=mk-z", html)
+
+    def test_one_bad_part_leaves_the_rest(self):
+        with mock.patch.object(makro_signali, "tilt", side_effect=RuntimeError("x")), mock.patch("builtins.print") as log:
+            html = A.makro(self.data())
+        self.assertEqual(log.call_count, 2)                                          # once per language
+        self.assertIn("<details class=mk-z id=kitovi>", html)
+
+    def test_answers_of_the_measured_parts(self):
+        """Who pushes the price, the map and the bounce: the row and the block read the same function."""
+        kb = {"ts": 1, "since": 1, "ex": {"binance": (3e6, 2e6), "okx": (3e6, 1e6)}}
+        for ex, want in (((3e6, 1e6), "više naloga za kupnju Solane"), ((1e6, 3e6), "više naloga za prodaju Solane"), ((1, 1), "Ni kupci ni prodavači")):
+            self.assertIn(want, A._gura("hr", {"now": 2, "knjige": {**kb, "ex": {"binance": ex, "okx": ex}}}, {})[0])
+        for imb, want in ((.4, "više ih je iznad (70 %) nego ispod (30 %)"), (-.4, "više ih je ispod (70 %) nego iznad (30 %)"), (.02, "podjednako")):
+            w = {"imb": imb, "t": [1, 2]}
+            with mock.patch.object(makro_likv, "_views", return_value={("BTC", "7d"): w}), mock.patch.object(makro_likv, "likv_html", return_value="x"):
+                self.assertIn(want, A._likv("hr", {}, {})[0])
+        self.assertAlmostEqual(sum(makro_likv.sides({"imb": .3})), 1)
+        self.assertEqual(A._last("Prva rečenica s 2,5 mil. $ i još. Zadnja, 3 %."), "Zadnja, 3 %.")
+        with mock.patch.object(makro_odb, "_all", return_value=(["b"], [], 14)):
+            self.assertEqual(A._odb("hr", {}, {})[0], "Iz ovih brojki dno se ne može pouzdano pogoditi.")
+
+    def test_links_of_the_notifications_have_their_row(self):
+        for a in ("kitovi", "g-kor", "g-odb"):
+            self.assertIn(a, ANCHORS)
+        self.assertIn("hashchange", A.JS)
+        self.assertNotIn("'", A.JS)
+
+    def test_every_view_reads_only_its_own_data(self):
+        import urllib.request
+        boom = AssertionError("not this view's data")
+        self.collect()
+        with mock.patch.object(collect, "DB", self.db), mock.patch.object(urllib.request, "urlopen", side_effect=boom), \
+                mock.patch("builtins.print") as log:
+            with mock.patch.object(tumac, "load", side_effect=boom), mock.patch.object(makrosit, "market_data", side_effect=boom), \
+                    mock.patch.object(trziste, "_load", side_effect=boom):
+                for v in ("top30", "vijesti"):
+                    self.assertNotIn("class=empty", trziste.page({"v": v}, now=TS.TM.NOW)[1], v)
+            with mock.patch.object(makrosit, "market_data", side_effect=boom), mock.patch.object(makrosit, "survival_data", side_effect=boom), \
+                    mock.patch.object(trziste, "_load", side_effect=boom):
+                self.assertIn("mk-z", trziste.page({"v": "makro"})[1])
+            with mock.patch.object(tumac, "load", side_effect=boom):
+                self.assertIn("tz-ans" if trziste._load(1)[2] else "Još nema izračuna", trziste.page({"v": "analiza"})[1])
+        self.assertEqual(log.call_args_list, [])
+
+    def test_top30(self):
+        out = A.top30(1)
+        for s in ("Popis 30 najvećih valuta još se skuplja.", "The list of the 30 largest coins is still being collected.", 'href="/tokens?t=najveci"'):
+            self.assertIn(s, out)
+        from tests import test_top30_offline as T
+        rows = T.Page.state(None, [0.1] * 12)
+        with mock.patch.object(collect, "ro", return_value=mock.Mock()), mock.patch.object(T3, "stored", return_value=rows):
+            title, page = trziste.page({"v": "top30"}, now=T.NOW)
+        self.assertEqual(title, "30 najvećih valuta")
+        self.assertNotIn("<h2", page)                                                # the page's h1 is the heading
+        self.assertEqual(page.count("<details class=t3d>"), 2 * 13)
+        self.assertIn("Prikaži ostalih 3", page)
+        self.assertNotIn("još se skuplja", page)
+
+    def test_sada(self):
+        out = trziste._sada(TS.TM.NOW)
+        self.assertIn('href="/trziste?v=makro"><b>Zašto se tržište kreće</b>', out)
+        self.assertIn('href="/trziste?v=makro"><b>Why the market moves</b>', out)
+        self.assertTrue(out.endswith(trziste.NA_ANALIZU))
 
 
 if __name__ == "__main__":

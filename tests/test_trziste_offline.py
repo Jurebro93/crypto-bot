@@ -207,54 +207,47 @@ class Run(unittest.TestCase):
             tok = U.token_html("Tok03" + "x" * 38, now=F.NOW)
             self.assertIn("Tržište i ovaj token", tok)
             self.assertIn("cijena tokena", tok)
-            self.assertIn('<a href="/trziste?d=90#trziste-tokeni">Tržište i tokeni</a>', tok)   # opens the block
+            # opens the analysis; 25.12.: a basic user cannot open it, so he is not shown the link
+            self.assertIn('<p class="mut r-pri"><a href="/trziste?d=90#trziste-tokeni">Tržište i tokeni</a>', tok)
             self.assertEqual(U.token_html("nepoznat", now=F.NOW), "")
 
-    def test_block_and_new_page(self):
-        """14.12. (val 2, spoji-trziste): /trziste = the state card (or the note while nothing is stored), then the
-        friends' analysis as the closed LAST element (run_ui cuts it out by its class for lower roles)."""
-        from ui import makrosit, trziste as U, vijestistr
+    def test_analysis_view_and_page(self):
+        """14.12.: /trziste = the state card, then the friends' analysis as a closed last block. 25.12. (navigacija): the
+        analysis is the view ?v=analiza, one element with class pri-only (run_ui cuts it out by its class for lower
+        roles), and Sada ends with one pri-only line to it."""
+        from ui import makrosit, trziste as U, trzisteapp, vijestistr
         self.run_once()
-        opening = '<details class="tz-more pri-only r-pri" id="trziste-tokeni"'
+        opening = '<section class="pri-only r-pri" id="trziste-tokeni">'
         with mock.patch.object(store, "DB", self.p["market"]), mock.patch.object(T, "paths", lambda: self.p):
-            closed = U.blok({}, now=F.NOW)
-            self.assertTrue(closed.startswith(opening + "><summary>Tržište i tokeni: prate li tokeni tržište</summary>"))
-            self.assertTrue(closed.endswith("</details>"))
-            self.assertNotIn("<h1", closed)                                    # the analysis's own title is dropped
-            self.assertEqual(closed.count("<details"), closed.count("</details>"))   # balanced: the strip needs it
-            self.assertEqual(U.blok(None, now=F.NOW), closed)
-            body = U.analiza({}, now=F.NOW)[1]
-            self.assertEqual(closed.split("</summary>", 1)[1][:-len("</details>")],
-                             body.replace("<h1>Tržište i tokeni</h1>", "", 1))   # nothing else of it changed
-            opened = U.blok({"d": "30"}, now=F.NOW)
-            self.assertTrue(opened.startswith(opening + " open><summary>"))
-            for r in U.RANGES:                                                 # a chosen range reopens the block
+            t, page = U.page({"v": "analiza"}, now=F.NOW)
+            self.assertEqual(t, "Tržište i tokeni")
+            self.assertEqual(page, opening + U.analiza({}, now=F.NOW)[1] + "</section>")   # the analysis, whole and alone
+            self.assertEqual(page.count("<section"), page.count("</section>"))              # balanced: the strip needs it
+            self.assertEqual(page.count("<h1"), 1)
+            self.assertEqual(U.page({"d": "90"}, now=F.NOW)[1], page)                      # the old address
+            opened = U.page({"d": "30"}, now=F.NOW)[1]
+            for r in U.RANGES:
                 self.assertIn(f'<a href="/trziste?d={r}#trziste-tokeni"', opened)
             self.assertIn('<a href="/trziste?d=30#trziste-tokeni" class=on>30 dana</a>', opened)
-            self.assertNotIn('href="/trziste?d=30"', opened)
             with mock.patch.object(makrosit, "app_block", lambda izmedju=None: "<div class=ms>KARTICA</div>"):
-                t, page = U.page({}, now=F.NOW)
+                t, sada = U.page({}, now=F.NOW)
                 # 25.12. (vlasnik): the page is "Kripto tržište" with one sentence under the title (ui/vijestistr.py)
-                top = "<h1>Kripto tržište</h1>" + vijestistr.lead_html() + "<div class=ms>KARTICA</div>"
                 self.assertEqual(t, "Kripto tržište")
-                self.assertEqual(page, top + closed)
-                self.assertEqual(U.page({"d": "30"}, now=F.NOW)[1], top + opened)
-            note = "<h1>Kripto tržište</h1><div class=empty>Podaci o tržištu se još skupljaju.</div>"
+                self.assertEqual(sada, "<h1>Kripto tržište</h1>" + vijestistr.lead_html() + "<div class=ms>KARTICA</div>"
+                                 + trzisteapp.css_sada() + U.NA_ANALIZU)
+            note = "<h1>Kripto tržište</h1><div class=empty>Podaci o tržištu se još skupljaju.</div>" + U.NA_ANALIZU
             with mock.patch.object(makrosit, "app_block", lambda izmedju=None: ""):
-                self.assertEqual(U.page({}, now=F.NOW)[1], note + closed)
+                self.assertEqual(U.page({}, now=F.NOW)[1], note)
             with mock.patch.object(makrosit, "app_block", side_effect=RuntimeError("x")), \
                     mock.patch("builtins.print") as log:
-                self.assertEqual(U.page({}, now=F.NOW)[1], note + closed)     # the card never takes the page down
+                self.assertEqual(U.page({}, now=F.NOW)[1], note)              # the card never takes the page down
                 self.assertEqual(log.call_count, 1)
-            with mock.patch.object(makrosit, "app_block", lambda izmedju=None: ""), \
-                    mock.patch.object(U, "analiza", side_effect=RuntimeError("x")), mock.patch("builtins.print") as log:
-                self.assertEqual(U.blok({}, now=F.NOW), "")                    # nor does the block
-                self.assertEqual(U.page({}, now=F.NOW), ("Kripto tržište", note))
-                self.assertEqual(log.call_count, 2)
-        # the rule text with its percentages stays inside the block (15.16)
-        self.assertIn(T.RULE_HR[:40], closed)
+            with mock.patch.object(U, "analiza", side_effect=RuntimeError("x")), mock.patch("builtins.print") as log:
+                self.assertEqual(U.page({"v": "analiza"}, now=F.NOW)[1], "<div class=empty>Podaci o tržištu se još skupljaju.</div>")
+                self.assertEqual(log.call_count, 1)
+        # the rule text with its percentages stays inside the analysis (15.16)
         self.assertEqual(page.count(T.RULE_HR[:40]), 1)
-        self.assertGreater(page.index(T.RULE_HR[:40]), page.index(opening))
+        self.assertNotIn(T.RULE_HR[:40], sada)
 
     def test_route_menu_and_help(self):
         import run_ui

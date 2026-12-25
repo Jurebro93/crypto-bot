@@ -1658,20 +1658,25 @@ def page(lang, data=None):
 
 
 # 14.12. (val 2, spoji-trziste): the page language shows one of the two copies (html lang=en once ui/i18n has
-# translated the app page; pattern: ui/tokenchart.CSS)
-APP_CSS = (".ms-app-en{display:none}html[lang=en] .ms-app-en{display:block}html[lang=en] .ms-app-hr{display:none}"
-           ".ms-app-more{margin:0 0 18px;font-size:15px}.ms-app-more a{font-weight:600}")
+# translated the app page; pattern: ui/tokenchart.CSS). 25.12.: run_ui cuts the copy of the other language out of what a
+# reader gets, so each copy is ONE balanced element and what both need (the styles) stands after them
+APP_CSS = ".ms-app-en{display:none}html[lang=en] .ms-app-en{display:block}html[lang=en] .ms-app-hr{display:none}"
+
+
+def app_frame(out):
+    """The app's two copies of a block, {lang: HTML}: translate=no keeps ui/i18n off them (never a word to the translator)."""
+    return ("".join(f'<div class="ms ms-app-{lang}" lang={lang} translate=no>{out[lang]}</div>' for lang in ("hr", "en"))
+            + f"<style>{CSS}{APP_CSS}</style>")
 
 
 def app_block(data=None, izmedju=None):
     """What the app's /trziste opens with (ui/trziste.page): the state card and "Market now" (its sentences and
     the ONE chart), built by the same code as the public page, once in Croatian and once in English; the page
-    language shows one copy. Both copies are marked translate=no, so the app's translation (ui/i18n) never sends a
-    word of them to the translator. Each copy ends with a link to the public macro page. No whale card, no "More"
-    block, no FAQ and no JSON-LD here. '' when there is nothing to show.
+    language shows one copy. No whale card, no "More" block, no FAQ and no JSON-LD here; Makro is a view of its own
+    (ui/trzisteapp.makro). '' when there is nothing to show.
     data: as for page() (tests pass their own; without it the makro reading, the market snapshot and the tracker's
     summary are read here, read-only and cached where they live).
-    izmedju: 25.12. {lang: (HTML between the state card and "Market now", HTML after it)} of ui/vijestistr.parts, shown
+    izmedju: 25.12. {lang: (HTML between the state card and "Market now", HTML after it)} of ui/trzisteapp.sada, shown
     also while there is no macro data; without it the output is as before."""
     from makrosit import tumac
     from ui import graf
@@ -1685,9 +1690,4 @@ def app_block(data=None, izmedju=None):
         cs, sm = d.get(lang) or ({}, None)
         a, b = (izmedju or {}).get(lang) or ("", "")
         out[lang] = sum_html(lang, sm) + a + now_html(lang, M, cs, mkt, lt, cid=f"ms-app-{lang}") + b
-    if not out["hr"]:
-        return ""
-    return ("".join(f'<div class="ms ms-app-{lang}" lang={lang} translate=no>{out[lang]}'
-                    f"<p class=ms-app-more><a href={PAGE[lang]}>{esc(T[lang]['more_sum'])} →</a></p></div>"
-                    for lang in ("hr", "en"))
-            + f"<style>{CSS}{APP_CSS}</style>" + graf.assets())
+    return app_frame(out) + graf.assets() if out["hr"] else ""

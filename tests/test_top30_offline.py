@@ -386,7 +386,7 @@ class Page(Base):
                         if re.search(r"import (makro_)?top30\b|makrosit\.top30|import top30", fh.read()):
                             out.append(os.path.relpath(os.path.join(d, f), root))
         self.assertEqual(sorted(out), ["makrosit/collect.py", "makrosit/top30povijest.py", "makrosit/tumac.py",
-                                       "ui/makro_top30.py", "ui/makrosit.py"])
+                                       "ui/makro_top30.py", "ui/makrosit.py", "ui/trzisteapp.py"])   # 25.12.: the app's view
 
 
 if __name__ == "__main__":

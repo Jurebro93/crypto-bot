@@ -515,14 +515,15 @@ class Http(unittest.TestCase):
             self.assertIsNotNone(run_ui.route(u.path, dict(parse_qsl(u.query))), to)
 
     def test_korelacije_leads_to_the_opened_analysis_block(self):
-        # 21.12. (val 2): /trziste opens with the state card and keeps the analysis in a closed block; the retired
-        # /korelacije (linked as "Korelacije" from /kol/analize) must not end on the top of the page with it closed
+        # 21.12. (val 2): the retired /korelacije (linked as "Korelacije" from /kol/analize) must not end on the state
+        # card. 25.12. (navigacija): the analysis is a view of its own, no longer a closed block, and ?d= opens it
         from ui import tokens, trziste
         to = umirovljeno.GET["/korelacije"]
         u = urlsplit(to)
         self.assertEqual((u.path, u.fragment), ("/trziste", trziste.ANCHOR))
         self.assertIn(f'href="{to}"', tokens.TRZISTE_LINK)              # the same address as under the token list
-        self.assertIn(f'id="{trziste.ANCHOR}" open>', trziste.blok(dict(parse_qsl(u.query))))   # a range opens it
+        self.assertEqual(dict(trziste.kanon(parse_qsl(u.query))), {"v": "analiza"})
+        self.assertIn(f'id="{trziste.ANCHOR}">', trziste.page(dict(parse_qsl(u.query)))[1])
         for name in self.who:
             self.assertEqual(self.get("/korelacije", name)[:2], (303, to), name)
         self.assertIsNone(maknuto.MENU.get(u.path) or umirovljeno.redirect(u.path))   # no second hop

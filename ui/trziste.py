@@ -4,11 +4,10 @@ market/trziste.py (does a token follow the market, when do jumps and drops happe
 buying when BTC turns up have improved the existing trades). Read-only on market.db (and the daily candles of the one
 token on its page). Server-side HTML + SVG, no external JS: the bands are HTML blocks with CSS patterns (not stretched
 by the SVG's scaling), the lines are SVG with non-scaling strokes, every label is HTML so it stays readable on a phone.
-14.12. (val 2, spoji-trziste): /trziste is the page "Tržište": the market's state first (page), this analysis as its
-closed last block for friends and above (blok, analiza).
+14.12. (val 2, spoji-trziste): /trziste is the page "Tržište", this analysis its part for friends and above (blok, analiza).
+25.12. (vlasnik: categories instead of one long page): the page has views (VIEWS, page); each builds only its own data.
 """
 import datetime as dt
-import re
 import sqlite3
 
 from market import store, trziste as T
@@ -415,8 +414,8 @@ def _load(now):
 
 
 def analiza(qs, now=None):
-    """The friends' analysis "Tržište i tokeni" (the whole page until 14.12.; now the closed last block of the page,
-    see blok). 14.12. (val 2, spoji-trziste): renamed from page; its range links carry the block's anchor."""
+    """The friends' analysis "Tržište i tokeni" (the whole page until 14.12., a closed block of it until 25.12., now the view
+    ?v=analiza, see blok); its range links carry the block's anchor."""
     import time
     now = now or time.time()
     try:
@@ -454,47 +453,77 @@ def analiza(qs, now=None):
             con.close()
 
 
-# 14.12. (val 2, spoji-trziste): the page "Tržište" opens with the market's state (one card and one chart, the same
-# stored data the public macro page reads, ui/makrosit.app_block) and keeps the friends' analysis as its closed last
-# block. The block carries class pri-only: run_ui cuts it out of the copy a basic user gets (ui/admstrip, before the
-# translation), and admstrip drops everything up to the end of the document when an element is unbalanced, so the
-# block must stay the LAST element of the page body.
+# 25.12.: the views of /trziste. "" is Sada (the plain address); the others are ?v=. The friends' analysis carries class
+# pri-only: run_ui sends a basic user who asks for it back to /trziste and cuts pri-only elements out of the copy he gets
+# (ui/admstrip, before the translation). admstrip drops everything up to the end of the document when an element is
+# unbalanced, so such an element must stay the LAST one of the page body.
+VIEWS = ("", "top30", "makro", "vijesti", "analiza")
 ANCHOR = "trziste-tokeni"
-BLOK_NASLOV = "Tržište i tokeni: prate li tokeni tržište"
 NASLOV = "Kripto tržište"      # 25.12. (vlasnik): was "Tržište"; the menu item keeps its short name
 PRAZNO = "Podaci o tržištu se još skupljaju."
-_H1 = re.compile(r"(?s)<h1>.*?</h1>")
+# the last line of Sada, friends and above only. An old address /trziste#trziste-tokeni goes to the view from here: a basic
+# user's copy has neither the line nor the script, else the two redirects would send him in a circle (a 303 keeps the #)
+NA_ANALIZU = (f'<p class="ms-hint pri-only r-pri" id="{ANCHOR}"><a class="ms-acc" href="/trziste?v=analiza">'
+              f'Tržište i tokeni: prate li tokeni tržište</a><script>if(location.hash==="#{ANCHOR}")location.replace("/trziste?v=analiza#{ANCHOR}")'
+              '</script></p>')
+
+
+def kanon(qs):
+    """What page() reads of the address, as [(key, value)] in one order: [] = Sada. The old ?d= (a range) and ?sve=1 (every
+    row of a table) without a view belong to the analysis; 90 days is its default. Anything else is dropped."""
+    qs = dict(qs or {})
+    v, d = qs.get("v") or "", str(qs.get("d") or "")
+    ranges = [str(r) for r in RANGES]
+    if v not in VIEWS or not v:
+        v = "analiza" if d in ranges or qs.get("sve") == "1" else ""
+    out = [("v", v)] if v else []
+    if v == "analiza":
+        out += [("d", d)] if d in ranges and d != "90" else []
+        out += [("sve", "1")] if qs.get("sve") == "1" else []
+    return out
 
 
 def blok(qs, now=None):
-    """The analysis as one closed block (open when a range was chosen: ?d=); "" when it cannot be built."""
+    """The analysis as one element only friends and above receive; "" when it cannot be built."""
     try:
-        _t, h = analiza(qs, now)
-        return (f'<details class="tz-more pri-only r-pri" id="{ANCHOR}"{" open" if (qs or {}).get("d") else ""}>'
-                f"<summary>{esc(BLOK_NASLOV)}</summary>{_H1.sub('', h, count=1)}</details>")
-    except Exception as e:  # noqa: BLE001 - the block never takes the page down
+        return f'<section class="pri-only r-pri" id="{ANCHOR}">{analiza(qs, now)[1]}</section>'
+    except Exception as e:  # noqa: BLE001
         print(f"trziste: blok: {type(e).__name__}: {e}"[:200], flush=True)
         return ""
 
 
-def page(qs=None, now=None):
-    """/trziste: the state card, the news and big dates (25.12., ui/vijestistr.py), the chart "Market now" (or a note
-    while nothing is stored), then the block."""
-    head, izmedju = f"<h1>{NASLOV}</h1>", None
+def _part(name, fn):
     try:
-        from ui import vijestistr
-        izmedju, lead = vijestistr.parts(now), vijestistr.lead_html()
-    except Exception as e:  # noqa: BLE001 - the news never take the page down
-        print(f"trziste: vijesti: {type(e).__name__}: {e}"[:200], flush=True)
-        lead = ""
-    try:
-        from ui import makrosit
-        card = makrosit.app_block(izmedju=izmedju)
-    except Exception as e:  # noqa: BLE001 - the card never takes the page down
-        print(f"trziste: kartica: {type(e).__name__}: {e}"[:200], flush=True)
-        card = ""
+        return fn()
+    except Exception as e:  # noqa: BLE001 - a part never takes the page down
+        print(f"trziste: {name}: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
+def _empty(html):
+    return html or f"<div class=empty>{esc(PRAZNO)}</div>"
+
+
+def _sada(now):
+    from ui import makrosit, trzisteapp, vijestistr
+    rows = _part("retci", lambda: trzisteapp.sada(now)) or {}
+    card = _part("kartica", lambda: makrosit.app_block(izmedju=rows))
+    lead = _part("uvod", vijestistr.lead_html)
     # the two copies of the lead need the styles that come with the card
-    return NASLOV, head + ((lead + card) if card else f"<div class=empty>{esc(PRAZNO)}</div>") + blok(qs, now)
+    return ((lead + card + trzisteapp.css_sada()) if card else _empty("")) + NA_ANALIZU
+
+
+def page(qs=None, now=None):
+    """/trziste and its views: (title, body). A view that has nothing to show says so."""
+    from ui import trzisteapp, vijestistr
+    v = dict(kanon(qs)).get("v", "")
+    if v == "analiza":
+        return "Tržište i tokeni", blok(qs, now) or _empty("")
+    title, fn = {"": (NASLOV, lambda: _sada(now)),
+                 "top30": ("30 najvećih valuta", lambda: trzisteapp.top30(now)),
+                 "makro": ("Makro situacija", trzisteapp.makro),
+                 "vijesti": ("Vijesti i datumi", lambda: vijestistr.page_html(now))}[v]
+    return title, f"<h1>{title}</h1>" + _empty(_part(v or "sada", fn))
 
 
 def _foot():
@@ -544,6 +573,6 @@ def token_html(mint, now=None):
               + (" " + T.WORDING if st["oznaka"] else ""))
         fig = timeline(con, days, 90, now, token=mint, events=ev, tok_closes=_token_closes(mint))
         return (CSS + '<section><h2>Tržište i ovaj token</h2>'
-                + f'<p>{esc(s1)} {esc(s2)}</p>{fig}<p class=mut><a href="/trziste?d=90#{ANCHOR}">Tržište i tokeni</a></p></section>')
+                + f'<p>{esc(s1)} {esc(s2)}</p>{fig}<p class="mut r-pri"><a href="/trziste?d=90#{ANCHOR}">Tržište i tokeni</a></p></section>')
     finally:
         con.close()

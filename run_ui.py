@@ -573,6 +573,9 @@ def canon(path, query):
         pairs = [p for p in pairs if p[0] == "sve"]
     elif path == "/tokens":
         pairs = [p for p in pairs if p[0] == "sve" or (p[0] == "t" and p[1] in tokens.TAB_KEYS)]
+    elif path == "/trziste":   # 25.12.: the views; an old ?d= is the analysis
+        from ui import trziste
+        pairs = trziste.kanon(pairs)
     return urlencode(pairs)
 
 
@@ -1632,6 +1635,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":   # the app opens on Pregled (4.11.: one page with the most important things, then Tokeni)
             return self._redirect("/pregled" + (f"?{u.query}" if u.query else ""), code=302)
         query = canon(path, u.query)
+        if (path == "/trziste" and query.startswith("v=analiza") and AUTH
+                and roles.RANK.get(self.role, 0) < roles.RANK["prijatelj"]):   # 25.12.: else an empty page (PRI_DIJELOVI)
+            return self._redirect("/trziste")
         key = (path, query, None)    # route() pages are the same for every user
         view = path + (f"?{query}" if query else "")
         qs = dict(parse_qsl(query))

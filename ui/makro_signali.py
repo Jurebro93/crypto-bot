@@ -248,6 +248,16 @@ def _explain(t, items):
             f"<dl>{dl}</dl></details>")
 
 
+def said(lang, M, hist=None):
+    """(what the check of the signs found, "for the rest there are too few cases" or ""), ("", "") without a check."""
+    hist = S.history() if hist is None else hist
+    if not hist.get("cells"):
+        return "", ""
+    t, coins = TX[lang], [c["s"] for c in (M.get("signali") or {}).get("coins") or []]
+    few = any((S.past(c, f, k, hist) or {}).get("v") == "few" for c in coins for f in S.FRAMES for k in t["what"])
+    return t["some" if hist.get("yes") else "none"], t["rest"] if few else ""
+
+
 def card_html(lang, M, sm=None, hist=None):
     """The card at the top of the page, '' without stored signs."""
     st = M.get("signali")
@@ -258,9 +268,8 @@ def card_html(lang, M, sm=None, hist=None):
     ok = {c["s"]: c for c in st["coins"]}
     new = [x for x in st["sig"] if now - x["ts"] < S.AHEAD[x["tf"]] and x["s"] in ok and S.fresh(ok[x["s"]], x["tf"], now)]
     state = (f"<p class=sgs>{esc(t['state'])} <b>{esc(sm['label'])}</b></p>") if sm else ""
-    few = any((S.past(c, f, k, hist) or {}).get("v") == "few" for c in ok for f in S.FRAMES for k in t["what"])
-    lead = "" if not hist.get("cells") else (f"<p>{esc(t['some' if hist.get('yes') else 'none'])}"
-                                             f"{' ' + esc(t['rest']) if few else ''}</p>")
+    found, rest = said(lang, M, hist)
+    lead = f"<p>{esc(found)}{' ' + esc(rest) if rest else ''}</p>" if found else ""
     signs = [_sign(lang, x, now, hist) for x in new]
     more = (f"<details class=sgm><summary>{esc(t['more'].format(n=len(signs) - FIRST))}</summary>"
             f"<ul>{''.join(signs[FIRST:])}</ul></details>") if len(signs) > FIRST else ""
@@ -302,6 +311,23 @@ def _books(lang, kb):
             f"<p><b>{esc(t['ob_' + tilt(kb['ex'])])}</b></p><p class=mnote>{esc(since)}</p>")
 
 
+def _top(lang, p):
+    """Where most was traded, and where the price is now."""
+    t, x = TX[lang], p["px"] / p["top"] - 1
+    where = t["same"] if abs(x) < 0.005 else t["above" if x > 0 else "below"].format(v=pct(abs(x), lang, signed=False))
+    return t["vp_s"].format(p=px(p["top"], lang), x=where)
+
+
+def _fresh_prof(st, now):
+    return {c: p for c, p in ((st or {}).get("prof") or {}).items() if now - p["at"] < H + S.LATE}
+
+
+def top_line(lang, M):
+    """_top of the first coin with fresh data, with its name; "" without one."""
+    prof = _fresh_prof(M.get("signali"), M["now"])
+    return next((f"{c}: {_top(lang, p)}" for c, p in prof.items()), "")
+
+
 def _bars(lang, p):
     t, n = TX[lang], len(p["v"])
     step, mx = (p["hi"] - p["lo"]) / n, max(p["v"]) or 1
@@ -320,16 +346,14 @@ def _bars(lang, p):
         out.append(f"<div class='vr{' cur' if i == cur else ''}' data-t='{esc(tip)}'><small>{esc(nb(lab))}</small>"
                    f"<span><i class={'e' if abs(r) < EVEN else 'b' if r > 0 else 's'} "
                    f"style='width:{max(0.5, 100 * v / mx):.1f}%'></i></span><small>{esc(tag)}</small></div>")
-    x = p["px"] / p["top"] - 1
-    where = t["same"] if abs(x) < 0.005 else t["above" if x > 0 else "below"].format(v=pct(abs(x), lang, signed=False))
-    txt = (t["vp_s"].format(p=px(p["top"], lang), x=where),
+    txt = (_top(lang, p),
            t["vp_t"].format(a=_share((1 + p["net1"]) / 2, lang), b=_share((1 + p["net7"]) / 2, lang))
            if p["net1"] is not None and p["net7"] is not None else "")
     return "".join(f"<p>{esc(nb(s))}</p>" for s in txt if s) + "".join(out)
 
 
 def _volume(lang, st, now, hist):
-    prof = {c: p for c, p in ((st or {}).get("prof") or {}).items() if now - p["at"] < H + S.LATE}
+    prof = _fresh_prof(st, now)
     if not prof:
         return ""
     t, first = TX[lang], next(iter(prof))

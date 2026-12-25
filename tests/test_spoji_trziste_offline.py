@@ -227,10 +227,10 @@ class AppBlock(Frozen, MakroData):
             self.assertEqual(part.count('class="gf-r"'), 4 + TT.MONEY)            # the same tabs as the page (21.12.)
             for k in ("fx_dex", "fx_fund", "fx_ls"):
                 self.assertIn(t[k].split(":")[0], part, k)
-            self.assertTrue(part.rstrip().endswith(
-                f"<p class=ms-app-more><a href={U.PAGE[lang]}>{t['more_sum']} →</a></p></div>"), part[-200:])
-            # card first, then the sentences, then the chart, then the link out
-            i = [part.index(x) for x in ("class=ms-sum", "class=ms-nl", 'class="gf"', "class=ms-app-more")]
+            # 25.12. (navigacija): no link out to the public page any more; Makro is a view of the app
+            self.assertNotIn(U.PAGE[lang], part)
+            # card first, then the sentences, then the chart
+            i = [part.index(x) for x in ("class=ms-sum", "class=ms-nl", 'class="gf"')]
             self.assertEqual(i, sorted(i))
         self.assertLess(html.index("ms-app-hr"), html.index("ms-app-en"))
         self.assertEqual(html.count("<style>" + U.CSS), 1)
@@ -869,7 +869,8 @@ class AppRoles(unittest.TestCase):
                                             lambda key, label=False: self.queued.append(key)))
 
     BLOCK = ("trziste-tokeni", "pri-only", "tz-more", "Vremenska crta", "tz-fig", "tz-seg", "Tržište i tokeni")
-    PATHS = ("/trziste", "/trziste?d=30")
+    PATHS = ("/trziste", "/trziste?v=top30", "/trziste?v=makro", "/trziste?v=vijesti")      # every role
+    ANALIZA = ("/trziste?v=analiza", "/trziste?d=30")                                       # friends and above
 
     def rule(self):
         """A distinctive phrase of the BTC colour rule (market/trziste.RULE_HR), which only friends and above read."""
@@ -880,46 +881,63 @@ class AppRoles(unittest.TestCase):
     def assert_stripped(self, body, who):
         for s in self.BLOCK + (self.rule(), "Market and tokens", "Timeline"):
             self.assertNotIn(s, body, (who, s))
-        self.assertIn('<div class="ms ms-app-hr" lang=hr translate=no>', body, who)     # the card and the chart
-        self.assertIn('id="gf-ms-app-en"', body, who)
+        self.assertIn('<div class="ms ms-app-hr" lang=hr translate=no>', body, who)     # the view's own blocks
         self.assertTrue(body.rstrip().endswith("</body></html>"), who)                  # nothing after it was cut
         self.assertIn("</main>", body, who)
 
-    def assert_whole(self, body, who, opened):
-        self.assertEqual(body.count('<details class="tz-more pri-only r-pri" id="trziste-tokeni"'
-                                    + (" open>" if opened else ">")), 1, who)
+    def assert_whole(self, body, who):
+        self.assertEqual(body.count('<section class="pri-only r-pri" id="trziste-tokeni">'), 1, who)
         for s in ("tz-fig", "tz-seg", "BTC"):
             self.assertIn(s, body, (who, s))
-        self.assertIn('<div class="ms ms-app-hr" lang=hr translate=no>', body, who)
-        self.assertLess(body.index("ms-app-hr"), body.index("trziste-tokeni"), who)     # the card first, the block last
+        self.assertNotIn("ms-app-hr", body, who)                     # 25.12.: a view holds only its own blocks
         self.assertTrue(body.rstrip().endswith("</body></html>"), who)
+
+    def assert_sent_back(self, path, name, lang="hr"):
+        """25.12. (navigacija): the analysis is a view of its own; a lower role goes to /trziste instead of an empty page."""
+        import urllib.request
+        cookie = self.who[name] + (f"; {self.i18n.COOKIE}={lang}" if lang != "hr" else "")
+        with self._open(urllib.request.Request(self.base + path, headers={"Cookie": cookie})) as r:
+            self.assertEqual((r.code, r.headers.get("Location"), r.read()), (303, "/trziste", b""), (name, path))
 
     def test_the_basic_role_never_receives_the_analysis(self):
         for path in self.PATHS:
-            code, body = self.get(path, "Ana")
-            self.assertEqual(code, 200, path)
-            self.assert_stripped(body, ("Ana", "hr", path))
-            self.assertIn("<h1>Kripto tržište</h1>", body)
-            self.assertIn("<title>Kripto tržište · MemeSonar</title>", body)
-            code, body = self.get(path, "Ana", "en")
-            self.assertEqual(code, 200, path)
-            self.assert_stripped(body, ("Ana", "en", path))
-            self.assertIn("<h1>Crypto market</h1>", body)
-            self.assertIn("<title>Crypto market · MemeSonar</title>", body)
-            self.assertIn("<html lang=en", body.replace('"', ""))
+            for lang in ("hr", "en"):
+                code, body = self.get(path, "Ana", lang)
+                self.assertEqual(code, 200, path)
+                self.assert_stripped(body, ("Ana", lang, path))
+        body = self.get("/trziste", "Ana")[1]
+        self.assertIn("<h1>Kripto tržište</h1>", body)
+        self.assertIn("<title>Kripto tržište · MemeSonar</title>", body)
+        body = self.get("/trziste", "Ana", "en")[1]
+        self.assertIn("<h1>Crypto market</h1>", body)
+        self.assertIn("<title>Crypto market · MemeSonar</title>", body)
+        self.assertIn("<html lang=en", body.replace('"', ""))
+        for path in self.ANALIZA + ("/trziste?sve=1", "/trziste?d=90&v=nema"):
+            for lang in ("hr", "en"):
+                self.assert_sent_back(path, "Ana", lang)
+
+    def test_no_circle_for_a_basic_user_with_the_old_fragment(self):
+        """A 303 keeps the visitor's #trziste-tokeni: a script that sends it back to ?v=analiza would run for ever, so the
+        script lives in the element only friends receive."""
+        self.assertNotIn("location.replace", self.get("/trziste", "Ana")[1].split("<main>")[1].split("</main>")[0])
+        body = self.get("/trziste", "Ivan")[1]
+        self.assertEqual(body.count(self.UT.NA_ANALIZU), 1)
+        self.assertIn('location.replace("/trziste?v=analiza#trziste-tokeni")', self.UT.NA_ANALIZU)
 
     def test_a_friend_and_the_admins_keep_it(self):
         for name in ("Ivan", "Marko", "Jure"):
-            for path in self.PATHS:
+            for path in self.ANALIZA:
                 code, body = self.get(path, name)
                 self.assertEqual(code, 200, (name, path))
-                self.assert_whole(body, (name, "hr", path), opened="d=" in path)
-                for s in ("Vremenska crta", self.rule(), "<summary>Tržište i tokeni: prate li tokeni tržište</summary>"):
+                self.assert_whole(body, (name, "hr", path))
+                for s in ("Vremenska crta", self.rule(), "<h1>Tržište i tokeni</h1>"):
                     self.assertIn(s, body, (name, path, s))
                 code, body = self.get(path, name, "en")
                 self.assertEqual(code, 200, (name, path))
-                self.assert_whole(body, (name, "en", path), opened="d=" in path)
-                self.assertIn("<summary>Market and tokens: do tokens follow the market</summary>", body)   # static pair
+                self.assert_whole(body, (name, "en", path))
+                self.assertIn("<h1>Market and tokens</h1>", body)                         # static pair
+            for lang, words in (("hr", "Tržište i tokeni: prate li tokeni tržište"), ("en", "Market and tokens: do tokens follow the market")):
+                self.assertIn(f'<a class="ms-acc" href="/trziste?v=analiza">{words}</a>', self.get("/trziste", name, lang)[1])
 
     def test_after_a_post_every_role_still_gets_its_own_copy(self):
         """25.12. (brzina): a POST no longer empties the main pages; the older copy says so and stays per role."""
@@ -931,7 +949,7 @@ class AppRoles(unittest.TestCase):
         with mock.patch.object(pc, "_start"):        # the new page is not ready yet
             for lang, words in (("hr", "prije zadnje promjene"), ("en", "before the last change")):
                 body = self.get("/trziste", "Ivan", lang)[1]
-                self.assert_whole(body, ("Ivan", lang), opened=False)
+                self.assertIn('id="trziste-tokeni"', body, lang)
                 self.assertIn(words, body)
                 body = self.get("/trziste", "Ana", lang)[1]
                 self.assert_stripped(body, ("Ana", lang))
@@ -974,7 +992,7 @@ class AppRoles(unittest.TestCase):
         self.assertEqual(self.queued, [])
         # the seam does record: a friend's English view holds the analysis, as before this package
         self.run_ui.pagecache.clear()
-        self.assertEqual(self.get("/trziste", "Ivan", "en")[0], 200)
+        self.assertEqual(self.get("/trziste?v=analiza", "Ivan", "en")[0], 200)
         self.assertTrue(self.queued)      # 23.12.: the colour rule itself is translated now; other segments still are not
         for k in ("Kripto tržište · MemeSonar", "Tržište i tokeni: prate li tokeni tržište", "Podaci o tržištu se još skupljaju."):
             self.assertNotIn(k, self.queued)
@@ -983,14 +1001,19 @@ class AppRoles(unittest.TestCase):
         for lang in ("hr", "en"):
             for order in (("Ana", "Ivan", "Ana", "Marko", "Ana"), ("Ivan", "Ana", "Ivan"), ("Jure", "Ana", "Jure")):
                 self.run_ui.pagecache.clear()
-                for path in self.PATHS + self.PATHS:
+                for path in ("/trziste",) + self.ANALIZA + ("/trziste",) + self.ANALIZA:
                     for name in order:
+                        if name == "Ana" and path != "/trziste":
+                            self.assert_sent_back(path, name, lang)
+                            continue
                         code, body = self.get(path, name, lang)
                         self.assertEqual(code, 200, (lang, order, path, name))
                         if name == "Ana":
                             self.assert_stripped(body, (lang, order, path, name))
+                        elif path == "/trziste":
+                            self.assertIn('id="trziste-tokeni"', body, (lang, order, name))
                         else:
-                            self.assert_whole(body, (lang, order, path, name), opened="d=" in path)
+                            self.assert_whole(body, (lang, order, path, name))
 
     def test_an_unknown_role_is_denied_the_block(self):
         """Denied by default: every role that is not at least a friend gets the copy without the block."""
@@ -1003,12 +1026,14 @@ class AppRoles(unittest.TestCase):
                     code, body = self.get(path, "Ana", lang)
                     self.assertEqual(code, 200, (lang, path))
                     self.assert_stripped(body, ("gost", lang, path))
-            self.assert_whole(self.get("/trziste", "Ivan")[1], "Ivan", opened=False)
+                for path in self.ANALIZA:
+                    self.assert_sent_back(path, "Ana", lang)
+            self.assert_whole(self.get("/trziste?v=analiza", "Ivan")[1], "Ivan")
 
     def test_the_strip_leaves_the_rest_of_the_page(self):
         from ui import admstrip
         self.assertEqual(self.run_ui.PRI_DIJELOVI, ("/trziste",))
-        for path in self.PATHS:
+        for path, start in [("/trziste", '<p class="ms-hint pri-only r-pri"')] + [(p, '<section class="pri-only r-pri"') for p in self.ANALIZA]:
             whole = self.get(path, "Jure")[1]
             tail = whole[whole.rindex("</main>"):]
             self.assertGreater(len(tail), 1000)                               # the bottom bar and the page scripts
@@ -1016,7 +1041,7 @@ class AppRoles(unittest.TestCase):
             self.assertNotIn("trziste-tokeni", cut)
             self.assertTrue(cut.endswith(tail))                               # balanced: nothing after the block is lost
             self.assertEqual(len(whole) - len(cut),
-                             len(whole[whole.index('<details class="tz-more pri-only r-pri"'):whole.rindex("</main>")]))
+                             len(whole[whole.index(start):whole.rindex("</main>")]))
             code, raw = self.run_ui._no_pri(200, whole.encode("utf-8"), None)
             self.assertEqual((code, raw.decode("utf-8")), (200, cut))
 

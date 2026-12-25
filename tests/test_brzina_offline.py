@@ -377,7 +377,11 @@ class Stranica(unittest.TestCase):
         self.assertEqual(c("/tokens", "t=novi&utm_medium=mail"), "t=novi")
         self.assertEqual(c("/tokens", "t=nema"), "")
         self.assertEqual(c("/wallets", "v=svi&s=plus"), "v=svi&s=plus")
-        self.assertEqual(c("/trziste", "d=30"), "d=30")                  # this page reads it
+        # 25.12. (navigacija): the page has views; ?d= belongs to the analysis, 90 days is its default
+        for q, want in (("d=30", "v=analiza&d=30"), ("d=180&v=analiza", "v=analiza&d=180"), ("d=90", "v=analiza"), ("sve=1", "v=analiza&sve=1"),
+                        ("d=31", ""), ("v=nema&x=1", ""), ("v=makro&d=30&utm_source=x", "v=makro"), ("v=top30", "v=top30"), ("v=vijesti", "v=vijesti")):
+            self.assertEqual(c("/trziste", q), want, q)
+            self.assertEqual(c("/trziste", want), want)
         self.assertEqual(c("/kol", "sve=1"), "sve=1")
 
     def test_every_warmed_view_is_stored_under_its_own_address(self):
