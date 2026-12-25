@@ -1,11 +1,12 @@
 """Official news and big dates of the crypto market (25.12.2026., vlasnik: "vijesti vezane za te tokene ... najveći događaji
 politički"). Shown by ui/vijestistr.py on /trziste. No key, no AI, 0 $.
 
-Source "vijesti" of the hourly macro pass (makrosit/collect.SOURCES): the public feeds of FEEDS, at most 81 small requests a
-day, with ETag / If-Modified-Since. Every feed fails alone; 403 or 429 = that feed rests 24 h, and nothing is ever tried
-around a block. One pass has BUDGET seconds for all of them; what does not fit waits for the next pass. Kept: title, time,
-link. Never the text or a picture. Titles are written by strangers: they are stored as plain text, escaped when drawn, and
-their links must be https on the feed's own host (checked here and again on drawing).
+Source "vijesti" of the hourly macro pass (makrosit/collect.SOURCES): the public feeds of FEEDS, about 81 small requests a
+day, with ETag / If-Modified-Since. Every feed fails alone: it is asked once more on the next pass, then only at its own
+interval; 403 or 429 = that feed rests 24 h, and nothing is ever tried around a block. One pass has BUDGET seconds for all
+of them; what does not fit waits for the next pass. Kept: title, time, link. Never the text or a picture. Titles are written
+by strangers: they are stored as plain text, escaped when drawn, and their links must be https on the feed's own
+host (checked here and again on drawing).
 
 Each title gets a kind, an importance (0 to 3) and its coins by the written rules below; RULES_V up = everything stored is
 sorted again once. The dates of Fed decisions and US inflation are in kalendar.json, kept by hand. What similar events did
@@ -24,6 +25,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -39,6 +41,7 @@ RULES_V = 1
 TIMEOUT, BUDGET = 10, 45          # seconds: one request, all requests of a pass
 MAX_BYTES = 2 * 1024 * 1024
 TITLE_MAX = 500
+RAW_MAX = 4000                    # a title is cut to this before the patterns read it
 MARGIN = 600                      # an hourly pass a few minutes early still counts as due
 REST = D                          # after 403 / 429
 DAYS_LIST, DAYS_COIN = 30, 90     # how far back the list of news and a coin's own list go
@@ -177,8 +180,9 @@ class Refused(ValueError):
 
 
 def clean_title(t):
-    """Plain text of a title: entities once, no tags, no control characters, single spaces, at most TITLE_MAX."""
-    t = re.sub(r"</?[a-zA-Z!][^>]*>", " ", html.unescape(t or ""))
+    """Plain text of a title: entities once, no tags, no control or broken characters, single spaces, at most TITLE_MAX."""
+    t = html.unescape((t or "")[:RAW_MAX]).encode("utf-8", "replace").decode()
+    t = re.sub(r"</?[a-zA-Z!][^<>]*>", " ", t)
     t = re.sub(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]", " ", t)
     return re.sub(r"\s+", " ", t).strip()[:TITLE_MAX]
 
@@ -191,7 +195,7 @@ def link_ok(src, url):
         return False
     hosts = MEDIA if src == "gdelt" else (FEEDS[src].host,) if src in FEEDS else ()
     return (u.scheme == "https" and u.netloc.lower() in hosts and len(url) <= 1000
-            and not re.search(r"[\s\x00-\x1f\"'<>\\]", url))
+            and not re.search(r"[\s\x00-\x1f\"'<>\\\ud800-\udfff]", url))
 
 
 def parse_rss(body):
@@ -244,7 +248,27 @@ class _SameHost(urllib.request.HTTPRedirectHandler):
 
 
 def _http(url, headers=None, timeout=TIMEOUT):
-    """(code, headers, body) of one GET, no retry; the whole answer must come within `timeout` seconds. Tests replace it."""
+    """(code, headers, body) of one GET, no retry; the whole answer must come within `timeout` seconds. Tests replace it.
+    The socket's own limit starts again with every piece received, so the request runs in a thread that is left behind when
+    the time is up."""
+    box = []
+
+    def run():
+        try:
+            box.append((_get(url, headers, timeout), None))
+        except Exception as e:  # noqa: BLE001 - raised again below, in the caller's thread
+            box.append((None, e))
+    th = threading.Thread(target=run, daemon=True, name="vijesti")
+    th.start()
+    th.join(timeout)
+    if not box:
+        raise TimeoutError
+    if box[0][1] is not None:
+        raise box[0][1]
+    return box[0][0]
+
+
+def _get(url, headers, timeout):
     from makrosit.collect import UA
     end = time.monotonic() + timeout
     req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
@@ -280,10 +304,13 @@ def kv(con, k, v=None):
 
 def save(con, src, items, now):
     """Store the items with a title and an allowed link; returns the number of new ones. A repeated link changes only when
-    its title was corrected."""
+    its title was corrected. An item that cannot be read is skipped, the rest is stored."""
     new = 0
     for title, url, ts, day in items:
-        title, url = clean_title(title), (url or "").split("#")[0]
+        try:
+            title, url = clean_title(title), (url or "").split("#")[0]
+        except (TypeError, ValueError, AttributeError):
+            continue
         if not title or not link_ok(src, url) or not 0 < ts <= now + D:
             continue
         i = hashlib.sha256(url.encode()).hexdigest()[:16]
@@ -301,7 +328,8 @@ def _read(con, src, now, timeout):
     """One feed: ask, store, remember. Returns new items; raises when it failed (the state is stored either way)."""
     f, st = FEEDS[src], kv(con, f"vi_feed:{src}")
     hdr = {k: st[v] for k, v in (("If-None-Match", "etag"), ("If-Modified-Since", "lm")) if st.get(v)}
-    st.update(probano=int(now), iduce=0)      # a failure: the next pass
+    fails = (st.get("palo") or 0) + 1         # a failure: the next pass; again: the feed's own interval
+    st.update(probano=int(now), palo=fails, iduce=0 if fails == 1 else int(now + f.every - MARGIN))
     try:
         code, h, body = _http(f.url, hdr, timeout)
         if code in (403, 429):
@@ -315,7 +343,7 @@ def _read(con, src, now, timeout):
                 raise Refused("nema stavki")
             new = save(con, src, items, now)
             st.update(etag=h.get("ETag"), lm=h.get("Last-Modified"))
-        st.update(ok=int(now), iduce=int(now + f.every - MARGIN), err=None)
+        st.update(ok=int(now), palo=0, iduce=int(now + f.every - MARGIN), err=None)
         return new
     except Exception as e:
         st["err"] = str(e) if isinstance(e, Refused) else type(e).__name__
@@ -331,7 +359,7 @@ DIRECTION = {"raise": "gore", "lower": "dolje", "maintain": "ista"}
 
 def fomc_direction(body):
     """gore / dolje / ista from the text of a Fed statement, or None."""
-    t = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", body.decode("utf-8", "replace"))))
+    t = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^<>]*>", " ", body.decode("utf-8", "replace"))))
     m = DECIDED.search(t)
     return DIRECTION[m[1].lower()] if m else None
 

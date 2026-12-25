@@ -1122,22 +1122,24 @@ def hk_banner(lang):
 
 
 TRZISTE_TXT = {   # 25.12. (vlasnik): the app also follows the whole crypto market. Only what is live, no promise
-    "hr": ("Cijelo tržište", "MemeSonar prati i cijelo kripto tržište: Bitcoin, druge velike valute i službene odluke koje ih mogu "
-           "pomaknuti. Izmjerili smo i što je bilo nakon sličnih događaja, ali ne pogađamo kamo ide cijena.", "Pogledaj tržište"),
-    "en": ("The whole market", "MemeSonar also follows the whole crypto market: Bitcoin, the other large coins and the official "
-           "decisions that can move them. We measured what happened after similar events, but we do not guess where the price "
-           "goes.", "See the market")}
+    "hr": ("Cijelo tržište", "U aplikaciji MemeSonar prati i cijelo kripto tržište: Bitcoin, druge velike valute i službene odluke "
+           "koje ih mogu pomaknuti. Izmjerili smo i što je bilo nakon sličnih događaja, ali ne pogađamo kamo ide cijena.",
+           "Otvori aplikaciju"),
+    "en": ("The whole market", "In the app MemeSonar also follows the whole crypto market: Bitcoin, the other large coins and "
+           "the official decisions that can move them. We measured what happened after similar events, but we do not guess where "
+           "the price goes.", "Open the app")}
 
 
-def trziste_uz(lang):
+def trziste_uz(lang, logged_in=False):
     """The narrow block after the products; "" while TRZISTE_NASLOVNICA is not "1" (the owner turns it on once /trziste is
-    open to every signed-in user)."""
+    open to every signed-in user). The link goes to the app: the public macro page has neither the news nor the measurement."""
     if os.environ.get("TRZISTE_NASLOVNICA") != "1":
         return ""
+    from ui import urls
     eye, text, link = TRZISTE_TXT[lang]
     return (f"\n<section id=cijelo-trziste style='padding-top:0'><div class=w><div class=eyebrow>{esc(eye)}</div>"
             f"<p class=lead style='max-width:760px;margin-bottom:16px'>{esc(text)}</p>"
-            f"<a class=lk href=\"{P_MACRO[lang]}\">{esc(link)} →</a></div></section>")
+            f"<a class=lk href=\"{esc(urls.app_link('/trziste' if logged_in else '/prijava'))}\">{esc(link)} →</a></div></section>")
 
 
 def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", v=None, site_log=""):
@@ -1217,7 +1219,7 @@ def page_html(qs=None, logged_in=False, ok=False, err="", form=None, lang="hr", 
 {part("dokaz", proof_html, lang, v.get("dokaz"))}
 
 <section id=proizvodi style='padding-top:40px'><div class=w><div class=eyebrow>{t['prod_eye']}</div><h2>{t['prod_h']}</h2>
-<div class=ns-prod>{prods}</div></div></section>{part("tržište", trziste_uz, lang)}
+<div class=ns-prod>{prods}</div></div></section>{part("tržište", trziste_uz, lang, logged_in)}
 
 <section id=kako class=soft><div class=w><div class=eyebrow>{t['how_eye']}</div><h2>{t['how_h']}</h2>
 <ul class=ns-how>{how}</ul><a class=lk href={method}>{t['how_more']} →</a></div></section>

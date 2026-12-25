@@ -10,6 +10,8 @@ import socket
 import sqlite3
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from html import unescape
 from unittest import mock
@@ -181,6 +183,45 @@ class Collect(Base):
             self.assertFalse(self.rows("SELECT 1 FROM vi_n WHERE src='sec'"))
             self.assertIn("sec", self.run_(NOW + H).names())        # the next pass tries again
 
+    def test_a_feed_that_keeps_failing_waits_its_own_interval(self):
+        bad = {s: (500, b"") for s in V.FEEDS}
+        asked = []
+        for k in range(24):
+            with contextlib.suppress(ValueError):
+                self.run_(NOW + k * H, **{**bad, "ecb": (200, feed("ecb"))})
+            asked += [s for s, f in V.FEEDS.items() if V.kv(self.con, f"vi_feed:{s}")["probano"] == NOW + k * H]
+        self.assertEqual({s: asked.count(s) for s in ("fed", "sec", "cftc", "wh", "fr")},
+                         {"fed": 24, "sec": 24, "cftc": 13, "wh": 13, "fr": 2})       # one early retry, then as usual
+        self.run_(NOW + 60 * H)                                 # a good reading: the next failure is retried at once again
+        self.run_(NOW + 90 * H, fr=(500, b""))
+        self.assertIn("fr", self.run_(NOW + 91 * H).names())
+
+    def test_one_bad_item_does_not_stop_the_rest(self):
+        body = json.dumps({"results": [
+            {"title": t, "html_url": f"https://www.federalregister.gov/{u}", "publication_date": "2026-12-20"}
+            for t, u in (("Bitcoin one", "1"), ("Bitcoin \ud800 two", "2"), (7, "3"), ("Bitcoin four", "4\ud800"), ("Bitcoin five", "5"))]})
+        self.run_(fr=(200, body.encode()))
+        self.assertIn("fr", self.res["ok"])
+        self.assertEqual([r[0] for r in self.rows("SELECT naslov FROM vi_n WHERE src='fr' ORDER BY naslov")],
+                         ["Bitcoin ? two", "Bitcoin five", "Bitcoin one"])
+
+    def test_broken_text_is_read_quickly(self):
+        t0 = time.process_time()
+        V.clean_title("<a" * 1_000_000)
+        self.assertIsNone(V.fomc_direction(b"<" * V.MAX_BYTES))
+        self.assertLess(time.process_time() - t0, 5)            # took minutes when the time grew with the square
+
+    def test_slow_headers_do_not_hold_the_pass(self):
+        free = threading.Event()
+        self.addCleanup(free.set)
+        op = mock.Mock()
+        op.open.side_effect = lambda *a, **k: free.wait(30)
+        with mock.patch("urllib.request.build_opener", return_value=op):
+            t0 = time.monotonic()
+            with self.assertRaises(TimeoutError):
+                V._http("https://www.sec.gov/a", None, 0.2)
+        self.assertLess(time.monotonic() - t0, 5)
+
     def test_a_block_rests_a_day(self):
         for code in (403, 429):
             self.con.execute("DELETE FROM kv")
@@ -337,8 +378,8 @@ class Page(Base):
         self.assertEqual(p["valute"]["BTC"], {"fed": {"n": 73, "pomak": 1.1, "obican": 0.4, "gore": 40},
                                               "cpi": {"n": 107, "pomak": 1.0, "obican": 0.5, "gore": 60}})
         self.assertEqual({k: (x["gore"], x["n"]) for k, x in p["skupine"].items()},
-                         {"fed": (34, 73), "cpi": (56, 107), "carine": (25, 59), "ratovi": (15, 28), "slomovi": (9, 14), "krade": (4, 10)})
-        self.assertEqual((p["dogadaja"], p["do"], p["slom_dan"], len(p["valute"])), (337, "2026-12-17", -4.1, 29))
+                         {"fed": (34, 73), "cpi": (56, 107), "carine": (25, 59), "ratovi": (12, 28), "slomovi": (9, 14), "krade": (4, 10)})
+        self.assertEqual((p["dogadaja"], p["do"], len(p["valute"])), (337, "2026-12-17", 29))
         self.assertNotIn("HYPE", p["valute"])                 # 2 and 3 cases
         self.assertEqual(set(V.NAMES) - set(p["valute"]), {"HYPE"})
 
@@ -346,14 +387,22 @@ class Page(Base):
         self.run_()
         hr, en = (text("".join(U.parts(NOW, self.con)[x])) for x in ("hr", "en"))
         for s in ("prosječno 1,1 %, a u istom satu običnog dana 0,4 %", "rastao je 40 od 73 puta", "Američka središnja banka digla je kamatu.",
-                  "Nakon 59 takvih odluka Bitcoin je 24 sata poslije bio viši 25 puta. To nije dovoljno da se zna smjer.",
+                  "Nakon 73 odluke Feda (dignuta, spuštena ili ista kamata) Bitcoin je 24 sata poslije bio viši 34 puta. To nije dovoljno da se zna smjer.",
+                  "Nakon 59 takvih odluka Bitcoin je na kraju sljedećeg dana bio viši nego na kraju dana odluke 25 puta. To nije dovoljno da se zna smjer.",
+                  "Za ostale događaje znamo samo dan.", "Neke smo popise slagali ručno", "slomovi kripto firmi i stablecoina: 9 od 14",
                   "Besplatno i na stranici ECB-a.", "Bitcoin · 2 vijesti", "Solana · nema službenih vijesti", "Ostale valute (25)",
-                  "(73 odluke)", "(107 objava)", "Premalo podataka o ovoj valuti.", "337 događaja od 2018. do 17.12.2026:", "pao oko 4 % više",
+                  "(73 odluke)", "(107 objava)", "Premalo podataka o ovoj valuti.", "337 događaja od 2018. do 17.12.2026:",
                   "Dogecoin 1,3 %, a običnog dana 0,7 %", "Fed: 34 od 73", "nije financijski savjet"):
             self.assertIn(s, hr)
-        for s in ("The US central bank raised its rate.", "it rose 40 times out of 73", "After 59 such decisions", "Also free on the ECB's website.",
+        for s in ("The US central bank raised its rate.", "it rose 40 times out of 73", "After 73 Fed decisions (rate raised, cut or unchanged) Bitcoin was higher 24 hours later 34 times. That is not enough",
+                  "After 59 such decisions Bitcoin was higher at the end of the next day", "we know only the day", "Also free on the ECB's website.",
                   "Bitcoin · 2 news items", "Solana · no official news", "Other coins (25)", "from 2018 to 17 Dec 2026", "Fed: 34 of 73"):
             self.assertIn(s, en)
+        for s in ("više nego inače", "more than usual that day"):          # a few cases, not confirmed on the newer ones: not said
+            self.assertNotIn(s, hr + en)
+        # 24 hours are counted from the release, so only where its hour is known
+        self.assertLess(hr.index("inflacija: 56 od 107"), hr.index("Za ostale događaje"))
+        self.assertLess(hr.index("Za ostale događaje"), hr.index("carine: 25 od 59"))
         for t in (hr.lower(), en.lower()):
             self.assertIsNone(re.search(r"\bkupi\b|\bprodaj\b|prognoza je|\bbuy\b|\bsell\b|will rise|will fall|{|}", t))
 
@@ -476,6 +525,10 @@ class Public(Base):
             with mock.patch.dict(os.environ, {"TRZISTE_NASLOVNICA": "1"}):
                 block, on = N.trziste_uz(lang), N.page_html(lang=lang)
             self.assertIn(words, block)
+            self.assertIn("/prijava", block)                    # what the text names is in the app, not on the public macro page
+            self.assertNotIn(N.P_MACRO[lang], block)
+            with mock.patch.dict(os.environ, {"TRZISTE_NASLOVNICA": "1"}):
+                self.assertIn("/trziste", N.trziste_uz(lang, True))
             self.assertEqual(on.replace(block, ""), off)
             self.assertLess(on.index("id=proizvodi"), on.index("id=cijelo-trziste"))
             self.assertLess(on.index("id=cijelo-trziste"), on.index("id=kako"))

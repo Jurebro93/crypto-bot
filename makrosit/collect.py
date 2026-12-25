@@ -50,7 +50,7 @@ Sources (all free, keyless; every one independent: one failing source never stop
   hourly         signali: 25.12. trend and RSI signs of the coins in MAKRO_SIG_COINS and volume by price
                  (makrosit/signali.py): Binance spot candles, 6 to 18 requests a pass for 6 coins, 186 a day
   hourly         vijesti: 25.12. official news (makrosit/vijesti.py): Fed, SEC, CFTC, White House, ECB, Federal Register;
-                 conditional requests, at most 81 a day, 45 s a pass; titles and links only
+                 conditional requests, about 81 a day, 45 s a pass; titles and links only
   hourly         zakljucak: 23.12. one conclusion from all of the above (makrosit/zakljucak.py): local data and at most 10
                  calls of a cheap AI model a day (own cap), a new text every 6 h or when BTC's last move changed its kind
   live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,

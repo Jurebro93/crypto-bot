@@ -2,7 +2,8 @@
 the page is typed by hand:  python3 scripts/seed_vijesti_povijest.py <folder with rezultat.json, po_coinu.json, dogadaji.json>
 
 fed / cpi: the first hour after a Fed decision / US inflation (average size of the move, the same hour of an ordinary day, how
-many times up). skupine: how many times bitcoin was higher 24 h later. Only coins with at least MIN_N cases of both.
+many times up). skupine: how many times bitcoin was higher 24 h later (fed, cpi: from the hour of the release; the others, where
+only the day is known: from the end of that day, UTC, to the end of the next one). Only coins with at least MIN_N cases of both.
 """
 import json
 import os
@@ -30,7 +31,6 @@ def build(folder):
         "od": min(e["date"] for e in ev), "do": UNTIL, "dogadaja": len(ev),
         "skupine": {k: {"n": res[g]["BTC"]["h24"]["all"]["n"], "gore": res[g]["BTC"]["h24"]["all"]["up"]}
                     for k, g in GROUPS.items()},
-        "slom_dan": round(res["COLLAPSE"]["BTC"]["pre24"]["all"]["ex"], 1),
         "druge": {"fed": of_result("FED"), "cpi": of_result("CPI")},
         "valute": {s: {"fed": first_hour(x["FED_h1"]), "cpi": first_hour(x["CPI_h1"])} for s, x in sorted(per.items())
                    if min(x["FED_h1"]["n"], x["CPI_h1"]["n"]) >= MIN_N},

@@ -58,8 +58,10 @@ T = {
   "late": "Zadnja provjera vijesti: {t}.", "late_of": "Zadnja provjera vijesti ({s}): {t}.",
   "gone": "Vijesti trenutačno ne stižu. Zadnja provjera: {t}.",
   "never": "Vijesti se još skupljaju.", "src": "Izvori: Fed, SEC, CFTC, Bijela kuća, ECB, Federal Register.",
-  "past_fed": "Nakon {n} takve odluke Bitcoin je 24 sata poslije bio viši {k} puta.",
-  "past_carine": "Nakon {n} takvih odluka Bitcoin je 24 sata poslije bio viši {k} puta. To nije dovoljno da se zna smjer.",
+  "past_fed": "Nakon {n} odluke Feda (dignuta, spuštena ili ista kamata) Bitcoin je 24 sata poslije bio viši {k} puta. To nije dovoljno "
+              "da se zna smjer.",
+  "past_carine": "Nakon {n} takvih odluka Bitcoin je na kraju sljedećeg dana bio viši nego na kraju dana odluke {k} puta. To nije "
+                 "dovoljno da se zna smjer.",
   "ecb": "Besplatno i na stranici ECB-a.",
   "media_h": "Iz medija", "media_f": "Popis vijesti:",
   "coin_h": "Vijesti po valuti", "coin_s": "Službene objave zadnjih 90 dana.",
@@ -75,12 +77,13 @@ T = {
   "links": ("Znakovi i brojke tržišta", "Memecoini koje pratimo", "Launchpadi"),
   "chk_h": "Pomažu li vijesti pogoditi cijenu? Nismo našli da pomažu.",
   "chk": "Pregledali smo {n} događaja od {a}. do {b}: kamate, inflaciju, carine, ratove, slomove, krađe, izbore, zakone i fondove. "
-         "Nijedna skupina nije pouzdano pokazala ide li cijena gore ili dolje. Bitcoin je 24 sata poslije bio viši:",
-  "chk_g": {"fed": "Fed", "cpi": "inflacija", "carine": "carine", "ratovi": "ratovi", "slomovi": "slomovi velikih firmi",
+         "Neke smo popise slagali ručno, pa neki događaj možda nedostaje. Nijedna skupina nije pouzdano pokazala ide li cijena gore "
+         "ili dolje.",
+  "chk_1": "Bitcoin je 24 sata nakon objave bio viši:",
+  "chk_2": "Za ostale događaje znamo samo dan. Zato smo usporedili kraj sljedećeg dana s krajem dana događaja. Bitcoin je bio viši:",
+  "chk_g": {"fed": "Fed", "cpi": "inflacija", "carine": "carine", "ratovi": "ratovi", "slomovi": "slomovi kripto firmi i stablecoina",
             "krade": "velike krađe"}, "of": "{k} od {n}",
   "chk_few": "Izbora, novih fondova i zakona ima premalo za zaključak.",
-  "chk_fall": "Kad je propala velika kripto firma, Bitcoin je tog dana pao oko {x} više nego inače. Nakon toga nije bilo jasnog "
-              "smjera ({n} slučajeva).",
   "chk_many": "Puno vijesti o Bitcoinu obično dođe na dan velikog pomaka ili dan poslije. Smjer nisu pokazale. Izvor broja vijesti:",
   "chk_end": "To ne znači da vijesti nemaju utjecaj. Manji pomaci u ovoliko slučajeva se ne vide. Nismo imali podatak što je tržište "
              "očekivalo. Mjerenje prošlosti, nije financijski savjet.",
@@ -104,8 +107,10 @@ T = {
   "late": "News last checked: {t}.", "late_of": "News last checked ({s}): {t}.",
   "gone": "News is not arriving right now. Last checked: {t}.",
   "never": "News is still being collected.", "src": "Sources: Fed, SEC, CFTC, White House, ECB, Federal Register.",
-  "past_fed": "After {n} such decisions Bitcoin was higher 24 hours later {k} times.",
-  "past_carine": "After {n} such decisions Bitcoin was higher 24 hours later {k} times. That is not enough to know the direction.",
+  "past_fed": "After {n} Fed decisions (rate raised, cut or unchanged) Bitcoin was higher 24 hours later {k} times. That is not enough to "
+              "know the direction.",
+  "past_carine": "After {n} such decisions Bitcoin was higher at the end of the next day than at the end of the day of the decision {k} "
+                 "times. That is not enough to know the direction.",
   "ecb": "Also free on the ECB's website.",
   "media_h": "In the media", "media_f": "List of news:",
   "coin_h": "News by coin", "coin_s": "Official announcements of the last 90 days.",
@@ -121,13 +126,14 @@ T = {
           "this way."),
   "links": ("Market signs and numbers", "Memecoins we track", "Launchpads"),
   "chk_h": "Does news help to guess the price? We did not find that it does.",
-  "chk": "We looked at {n} events from {a} to {b}: rates, inflation, tariffs, wars, collapses, thefts, elections, laws and funds. No "
-         "group reliably showed whether the price goes up or down. Bitcoin was higher 24 hours later:",
-  "chk_g": {"fed": "Fed", "cpi": "inflation", "carine": "tariffs", "ratovi": "wars", "slomovi": "collapses of large companies",
-            "krade": "large thefts"}, "of": "{k} of {n}",
+  "chk": "We looked at {n} events from {a} to {b}: rates, inflation, tariffs, wars, collapses, thefts, elections, laws and funds. "
+         "We made some of the lists by hand, so an event may be missing. No group reliably showed whether the price goes up or down.",
+  "chk_1": "Bitcoin was higher 24 hours after the release:",
+  "chk_2": "For the other events we know only the day. So we compared the end of the next day with the end of the day of the event. "
+           "Bitcoin was higher:",
+  "chk_g": {"fed": "Fed", "cpi": "inflation", "carine": "tariffs", "ratovi": "wars",
+            "slomovi": "collapses of crypto companies and stablecoins", "krade": "large thefts"}, "of": "{k} of {n}",
   "chk_few": "There are too few elections, new funds and laws for a conclusion.",
-  "chk_fall": "When a large crypto company collapsed, Bitcoin fell about {x} more than usual that day. After that there was no clear "
-              "direction ({n} cases).",
   "chk_many": "A lot of news about Bitcoin usually comes on the day of a big move or the day after. It did not show the direction. "
               "Source of the news counts:",
   "chk_end": "This does not mean news has no effect. Smaller moves cannot be seen in this many cases. We had no data on what the market "
@@ -272,12 +278,14 @@ def checked_html(con, lang, now):
     t, h = T[lang], V.povijest()
     end = dt.date.fromisoformat(h["do"])
     until = f"{end.day}.{end.month}.{end.year}." if lang == "hr" else f"{end.day} {end:%b %Y}"
-    li = "".join(f"<li>{esc(name)}: {esc(t['of'].format(k=h['skupine'][g]['gore'], n=h['skupine'][g]['n']))}</li>"
-                 for g, name in t["chk_g"].items())
-    fall = t["chk_fall"].format(x=_p(-h["slom_dan"], lang, 0), n=h["skupine"]["slomovi"]["n"])
+
+    def counts(hour_known):
+        return "<ul>" + "".join(
+            f"<li>{esc(name)}: {esc(t['of'].format(k=h['skupine'][g]['gore'], n=h['skupine'][g]['n']))}</li>"
+            for g, name in t["chk_g"].items() if (g in ("fed", "cpi")) == hour_known) + "</ul>"
     return (f"<section class='vj vj-f'><details><summary><strong>{esc(t['chk_h'])}</strong></summary><div class=vj-in>"
             f"<p>{esc(t['chk'].format(n=num(h['dogadaja'], lang), a=h['od'][:4], b=until.rstrip('.') if lang == 'hr' else until))}</p>"
-            f"<ul>{li}</ul><p>{esc(t['chk_few'])}</p><p>{esc(fall)}</p>"
+            f"<p>{esc(t['chk_1'])}</p>{counts(True)}<p>{esc(t['chk_2'])}</p>{counts(False)}<p>{esc(t['chk_few'])}</p>"
             f"<p>{esc(t['chk_many'])} {_ext(GDELT_HOME, 'GDELT Project')}.</p><p>{esc(t['chk_end'])}</p></div></details></section>")
 
 
