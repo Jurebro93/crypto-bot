@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Tko drži token",
+  "tekst": "Na stranici starijih tokena vidiš koliko ljudi drži token i raste li taj broj, koliko drži 10 najvećih, ostaju li najveći holderi i koliko ga računa spominje na X-u, do zadnjeg dana za koji imamo potpune podatke. Kad nismo mogli pročitati sve objave, piše najmanje. Kad nešto ne znamo, i to piše. Nova ocjena koja gleda baš te stvari još je na provjeri.",
+  "naslov_en": "Who holds a token",
+  "tekst_en": "On the page of an older token you see how many people hold it and whether that number grows, how much the 10 largest hold, whether the largest holders stay, and how many accounts mention it on X, up to the last day with complete data. When we could not read all the posts, it says at least. When we do not know something, we say so. A new score that looks at exactly these things is still being checked."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Novčanici: imena i ikone tokena umjesto adresa",
   "tekst": "Na stranicama i popisima novčanika u aplikaciji tokeni se sada zovu imenom i imaju ikonu, umjesto kratke adrese. Imena dolaze s Jupitera i dodaju se postupno, najprije za novčanike koje pratimo. Uz ime u popisu pozicija stoji i kratka adresa, jer svatko može dati svom tokenu tuđe ime. Token koji nosi oznaku poznatog coina, a ima drugu adresu, ostaje prikazan adresom.",
   "naslov_en": "Wallets: token names and icons instead of addresses",

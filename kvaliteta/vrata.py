@@ -244,8 +244,11 @@ def iz_jupitera(t):
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS klasa (mint TEXT PRIMARY KEY, symbol TEXT, name TEXT, tags TEXT, launchpad TEXT,
     liq REAL, mcap REAL, fdv REAL, vol24 REAL, traders24 INTEGER, ts INTEGER);
+CREATE TABLE IF NOT EXISTS klasa_dan (mint TEXT, dan INTEGER, holderi INTEGER, promjena REAL, trgovaca INTEGER,
+    organski INTEGER, neto INTEGER, decimala INTEGER, PRIMARY KEY (mint, dan)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 """
+DAN_MIN_MC = 1.2e6      # 25.12.: a daily row of holders and buyers is kept for tokens worth at least this
 _SVJEZA = {"path": None, "at": 0.0, "ts": None}
 
 
@@ -280,11 +283,15 @@ def spremi_klase(tokens, now=None, path=None):
     """Write the class row of every token of Jupiter's verified list (the response ui/coins.refresh() already has).
     Rows are upserted, never deleted. Returns the number written."""
     now = int(now or time.time())
-    rows = []
+    rows, dani = [], []
     for t in tokens or []:
         f = iz_jupitera(t)
         if not f["mint"]:
             continue
+        if (_f(f["mcap"]) or 0) >= DAN_MIN_MC and t.get("holderCount"):     # the last read of a day stays
+            s = t.get("stats24h") or {}
+            dani.append((f["mint"], now // 86400, t["holderCount"], _f(s.get("holderChange")), s.get("numTraders"),
+                         s.get("numOrganicBuyers"), s.get("numNetBuyers"), t.get("decimals")))
         rows.append((f["mint"], (f["symbol"] or "").strip(), (f["name"] or "").strip(),
                      json.dumps(sorted(_tagovi(f["tags"]))), (f["launchpad"] or None), _f(f["liq"]), _f(f["mcap"]),
                      _f(f["fdv"]), _f(f["vol24"]), (t.get("stats24h") or {}).get("numTraders"), now))
@@ -296,12 +303,27 @@ def spremi_klase(tokens, now=None, path=None):
             VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(mint) DO UPDATE SET symbol=excluded.symbol, name=excluded.name,
             tags=excluded.tags, launchpad=excluded.launchpad, liq=excluded.liq, mcap=excluded.mcap, fdv=excluded.fdv,
             vol24=excluded.vol24, traders24=excluded.traders24, ts=excluded.ts""", rows)
+        con.executemany("INSERT OR REPLACE INTO klasa_dan VALUES (?,?,?,?,?,?,?,?)", dani)
         con.execute("INSERT OR REPLACE INTO kv (k, v) VALUES ('klasa_ts', ?)", (str(now),))
         con.commit()
     finally:
         con.close()
     _SVJEZA.update(path=None, at=0.0, ts=None)
     return len(rows)
+
+
+def decimale(mint, path=None):
+    """The token's decimals from the newest daily row, None when we do not know them. Never raises."""
+    con = _ro(path)
+    if con is None:
+        return None
+    try:
+        r = con.execute("SELECT decimala FROM klasa_dan WHERE mint=? AND decimala IS NOT NULL ORDER BY dan DESC LIMIT 1", (mint,)).fetchone()
+        return int(r[0]) if r else None
+    except (sqlite3.Error, TypeError, ValueError):
+        return None
+    finally:
+        con.close()
 
 
 def klase_za(mints, path=None):

@@ -104,12 +104,15 @@ def _need(cat, usd, now):
     xbudzet.need(cat, usd, now)
 
 
-def search(con, query, since_ts, budget, get=None, max_pages=5, now=None, until_ts=None, cat=None, job=None):
+def search(con, query, since_ts, budget, get=None, max_pages=5, now=None, until_ts=None, cat=None, job=None, kraj=None):
     """Posts matching query newer than since_ts (and older than until_ts), newest first, as dicts calls_from_tweet
     understands. Stops at budget (USD spent today), at a post older than since_ts, or after max_pages. Raises Stoji
-    when the source is off, also before the budget is asked: a stopped source is never an empty list."""
+    when the source is off, also before the budget is asked: a stopped source is never an empty list. kraj: a dict that
+    gets "cijelo" = True only when everything back to since_ts was read (no page cap, no budget stop)."""
+    kraj = {} if kraj is None else kraj
+    kraj["cijelo"] = False
     if get is None and xizvor.ukljuceno():
-        return _kroz_xizvor(con, query, since_ts, budget, max_pages, now or time.time(), until_ts, job)
+        return _kroz_xizvor(con, query, since_ts, budget, max_pages, now or time.time(), until_ts, job, kraj)
     xprekid.provjeri()
     get = get or _get
     now = now or time.time()
@@ -131,12 +134,15 @@ def search(con, query, since_ts, budget, get=None, max_pages=5, now=None, until_
             else:
                 out.append(t)
         cursor = d.get("next_cursor")
-        if old or not d.get("has_next_page") or not cursor:
+        if old or not d.get("has_next_page"):
+            kraj["cijelo"] = True
+            break
+        if not cursor:
             break
     return out
 
 
-def _kroz_xizvor(con, query, since_ts, budget, max_pages, now, until_ts, job):
+def _kroz_xizvor(con, query, since_ts, budget, max_pages, now, until_ts, job, kraj):
     """search() through kol/xizvor: one run for as many posts as the pages would have held. Cap when the caller's
     budget has no room (an unread search must not count as done)."""
     from usage import xbudzet
@@ -149,6 +155,7 @@ def _kroz_xizvor(con, query, since_ts, budget, max_pages, now, until_ts, job):
                       xizvor.POSAO.get(job), n)
     con.execute("INSERT INTO kv VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = CAST(value AS REAL) + ?",
                 (f"xizvor:{_day(now)}", str(r.usd), r.usd))
+    kraj["cijelo"] = not r.odrezano and not any(x.get("greska") for x in r.po_upitu)
     return r.objave
 
 

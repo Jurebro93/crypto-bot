@@ -3,8 +3,10 @@
 database the daily pass reads with made-up tokens whose facts differ in one known way, so a test and a screenshot can
 say what the score must do with them.
 
-    python3 scripts/seed_ocjena.py DIR [--prolaz]     # DIR becomes the DATA_DIR of a local app; --prolaz: score them
+    python3 scripts/seed_ocjena.py DIR [--prolaz] [--citano N]   # DIR becomes the DATA_DIR of a local app; --prolaz: score
+                                    # them; --citano: how many tokens have a full read of their holders (all without it)
 
+seed2() adds what version 2 reads: the largest holders over time, full reads of all holders, our wallets, posts on X.
 seed(dir, now) returns {name: mint}; okolina(dir) = the environment that points every module at DIR."""
 import hashlib
 import json
@@ -55,7 +57,7 @@ def okolina(d):
     j = lambda n: os.path.join(d, n)   # noqa: E731
     return {"DATA_DIR": d, "OCJENA_DB": j("ocjena.db"), "MIDCAP_DB": j("midcap.db"), "DUGO_DB": j("dugo.db"), "PUBLIC_DB": j("public.db"),
             "KVALITETA_DB": j("kvaliteta.db"), "HOLDERI_DB": j("holderi.db"), "ZAPIS_DB": j("zapis.db"),
-            "TOKENSTRANICE_DB": j("tokenstranice.db")}
+            "TOKENSTRANICE_DB": j("tokenstranice.db"), "WALLET_DB": j("wallets.db"), "KOL_DB": j("kol.db"), "MOC_DB": j("moc.db")}
 
 
 def svijece(ime, danas, dana, px, vol, sum_):
@@ -127,12 +129,92 @@ def seed(d, now=None, tokeni=None):
     return out
 
 
+# name: (holders of 100 $ and more, share of crumbs, usual holding $, real holders in 30 days, largest holders now / then, stay, ours)
+LJUDI = {
+    "VELIKI": (900, 0.55, 60, 0.05, 1.02, 0.95, 5), "MIRNI": (700, 0.6, 80, 0.02, 1.0, 0.92, 2), "DUBOKI": (500, 0.6, 45, 0.0, 0.97, 0.9, 1),
+    "STARI": (260, 0.7, 40, -0.02, 0.9, 0.8, 0), "KUPLJEN": (40, 0.85, 900, 0.1, 1.0, 0.95, 0), "PADA": (90, 0.8, 22, -0.09, 0.6, 0.55, 0),
+    "TIHI": (60, 0.85, 18, 0.0, 0.95, 0.85, 0), "DIVLJI": (420, 0.65, 70, 0.04, 0.8, 0.7, 0),
+}
+X_KRAJ = 1797638400 + 8 * H      # 19 December 2026: the source of the posts closed
+
+
+def _holderi(rg, stvarnih, sitnis, obicno):
+    """Dollar holdings of one token: crumbs, small ones, real ones."""
+    n = int(stvarnih * 1.6 / (1 - sitnis))
+    out = [math.exp(rg.uniform(math.log(0.01), math.log(0.9))) for _ in range(int(n * sitnis))]
+    out += [math.exp(rg.gauss(math.log(obicno), 0.5)) for _ in range(n - len(out) - stvarnih)]
+    return out + [100 * math.exp(abs(rg.gauss(0, 1.1))) for _ in range(stvarnih)]
+
+
+def seed2(d, now=None, citano=None):
+    """After seed(). citano: only the first so many tokens have full reads (None = all)."""
+    from dugo import store as dstore
+    from holderi import store as hstore
+    from kol import store as kstore
+    from kvaliteta import vlasnici, vrata
+    from veliki import moc
+    from wallets import store as wstore
+    now, j = int(now or time.time()), lambda n: os.path.join(d, n)   # noqa: E731
+    h, k, g = hstore.connect(j("holderi.db")), vrata.connect(j("kvaliteta.db")), dstore.connect(j("dugo.db"))
+    w, x, kc = wstore.connect(j("wallets.db")), moc.connect(j("moc.db")), kstore.connect(j("kol.db"))
+    w.executescript("CREATE TABLE IF NOT EXISTS copy_rank (kind TEXT, target TEXT, as_of INTEGER, score REAL, proven INTEGER, copyable INTEGER, n INTEGER, "
+                    "data TEXT, PRIMARY KEY (kind, target));")
+    nasi = [f"nas{i}" for i in range(8)]
+    for a in nasi:
+        w.execute("INSERT OR REPLACE INTO copy_rank VALUES ('wallet',?,?,80,1,1,40,'{}')", (a, now))
+    w.commit()
+    skup = vlasnici.nasi_novcanici(j("wallets.db"), j("kol.db"), j("holderi.db"))
+    dani = range(X_KRAJ // D - 45, X_KRAJ // D + 1)
+    for i, (ime, (age, mc, liq, _vol, _s, top, tr)) in enumerate(SVI.items()):
+        if ime == "DIONICAx":
+            continue
+        a, rg, px = mint(ime), random.Random(ime + "2"), mc / 1e9
+        stv, sitnis, ob, rast, naj, ost, nas = LJUDI.get(ime, (400 + 25 * (i % 9), 0.65 + 0.02 * (i % 6), 40, 0.01 * (i % 3 - 1), 0.93, 0.85, i % 4 == 0))
+        for t in (0, 7, 30):
+            f = 1.0 if t else naj
+            udio = [(f"{ime}-v{r}", (top or 20) / 10 * (1.5 - 0.11 * r) * f) for r in range(10)] + [(f"{ime}-v{r}", 0.05 * (30 - r) * f) for r in range(10, 18)]
+            red = [("POOL" + ime, 5.0, "lp"), ("BURZA", 20.0, "exchange")] + [(o, p, "whale" if p >= 1 else "normal") for o, p in udio]
+            h.executemany("INSERT OR REPLACE INTO snap VALUES (?,?,?,?,?,?,?,?,'')",
+                          [(a, now - t * D - 2 * H, r, o, o, p / 100 * 1e9, p, c) for r, (o, p, c) in enumerate(red, 1)])
+        k.executemany("INSERT OR REPLACE INTO klasa_dan VALUES (?,?,?,?,900,40,10,6)", [(a, now // D - t, int(9000 * (1 + tr * (40 - t) / 30)), tr / 30) for t in range(4)])
+        g.execute("INSERT OR REPLACE INTO praceno VALUES (?,?,?)", (a, now - 2 * D, 1000 + 377 * i))
+        if (citano is None or i < citano) and ime != "BEZTOP":
+            svi = _holderi(rg, stv, sitnis, ob)
+            for t in (30, 21, 14, 7, 0):
+                z = vlasnici.Zbirka(h, a, now - t * D - 15 * H, skup, ["BURZA"], 6)
+                if z.stara_ts is None and t == 0:
+                    raise ValueError("snimka od prije mjesec dana ne postoji")
+                novih = int(len(svi) * rast * (30 - t) / 30)
+                lj = [(f"{ime}-{r}" if rg.random() < 1 - (1 - ost) * (30 - t) / 30 else f"{ime}-n{t}-{r}", u) for r, u in enumerate(svi[max(0, -novih):])]
+                lj += [(f"{ime}-novi{r}", u) for r, u in enumerate(svi[-novih:] if novih > 0 else [])]
+                lj += [(nasi[r], 900.0 + r) for r in range(int(nas))]
+                sirovo = [(o, int(u / px * 1e6)) for o, u in lj] + [(f"{ime}-v{r}", int((top or 20) / 10 * (1.5 - 0.11 * r) / 100 * 1e15 * (naj if t == 0 else 1))) for r in range(10)]
+                sirovo += [(f"{ime}-v{r}", int(0.05 * (30 - r) / 100 * 1e15 * (naj if t == 0 else 1))) for r in range(10, 18)]
+                z.stranica(sirovo + [("BURZA", int(0.2 * 1e15))])
+                z.spremi(h, "das")
+        if ime not in ("NOVINE", "MALI4"):       # two tokens nobody searched for on X
+            x.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (f"s:{a}", str(X_KRAJ)))
+            sve = [[X_KRAJ - 46 * D, X_KRAJ]]         # searched every week; the searches of DIVLJI were cut short
+            x.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (f"doseg:{a}", json.dumps(
+                {"prvi": X_KRAJ, "trazeno": sve, "pokriveno": [[X_KRAJ - 10 * D, X_KRAJ]] if ime == "DIVLJI" else sve})))
+            for dan in dani:
+                for r in range((i * 7 + dan) % 5):
+                    x.execute("INSERT OR REPLACE INTO posts VALUES (?,?,?,?,40,3,?,900,?,?)", (f"{ime}{dan}{r}", f"racun{(i * 3 + dan * 5 + r) % 60}", dan * D + H * (r % 7), f"gm ${ime} " + a,
+                              2000 + 100 * r, a, X_KRAJ))
+    for c in (h, k, g, w, x, kc):
+        c.commit()
+        c.close()
+
+
 if __name__ == "__main__":
     cilj = os.path.abspath(sys.argv[1])
     os.makedirs(cilj, exist_ok=True)
     os.environ.update(okolina(cilj))
     seed(cilj)
+    seed2(cilj, citano=int(sys.argv[sys.argv.index("--citano") + 1]) if "--citano" in sys.argv else None)
     if "--prolaz" in sys.argv:
-        from kvaliteta import ocjena
+        from kvaliteta import ocjena, ocjena2
         ocjena.prolaz()
-        ocjena.stanje()
+        ocjena2.prolaz()
+        from kvaliteta import ocjena2_provjera
+        ocjena2_provjera.stanje()

@@ -127,6 +127,33 @@ class Sweep(unittest.TestCase):
         later = moc.sweep(self.con, TOKS[:2], symmap, NOW + 8 * D, get=self.get)
         self.assertEqual(later["searched"], 2)
 
+    def test_how_far_back_a_search_really_reached(self):
+        """25.12.: a page cap or a budget stop leaves the older days unread, and that is written down."""
+        symmap, _n = moc.symbols(TOKS[:1])
+
+        def puno(q, cursor):
+            k = int(cursor or 0)
+            return {"tweets": [{"id": f"{k}-{i}", "createdAt": NOW - (k * 20 + i) * 3600, "text": "$ALFA", "likeCount": 40,
+                                "author": {"userName": f"a{k}{i}"}} for i in range(20)], "has_next_page": True, "next_cursor": str(k + 1)}
+        moc.sweep(self.con, TOKS[:1], symmap, NOW, get=puno)
+        x = moc.dosezi(self.con, A)
+        self.assertEqual((x["trazeno"], x["pokriveno"]), ([[NOW - 30 * D, NOW]], [[NOW - 99 * 3600 + 1, NOW]]))
+        moc.sweep(self.con, TOKS[:1], symmap, NOW + 8 * D, get=self.get)          # everything read: back over the hole
+        self.assertEqual(moc.dosezi(self.con, A)["pokriveno"], [[NOW - 22 * D, NOW + 8 * D]])
+        with mock.patch.object(moc, "PAGES", 5):
+            moc.sweep(self.con, TOKS[:1], symmap, NOW + 60 * D, get=puno, day_usd=0.002)   # the budget ends after a page
+        self.assertEqual(len(moc.dosezi(self.con, A)["pokriveno"]), 2)
+
+    def test_the_other_source_says_when_it_was_cut(self):
+        from kol import twapi, xizvor
+        for odrezano, greska, ok in ((False, False, True), (True, False, False), (False, True, False)):
+            r = xizvor.Rezultat([], odrezano, "x", 0.0, [{"greska": greska}], 0, False)
+            kraj = {}
+            with mock.patch.object(xizvor, "ukljuceno", return_value=True), mock.patch.object(xizvor, "max_usd", return_value=0.0), \
+                    mock.patch.object(xizvor, "search", return_value=r):
+                twapi.search(self.con, "$ALFA", NOW - D, 5.0, now=NOW, job="moc", kraj=kraj)
+            self.assertIs(kraj["cijelo"], ok)
+
     def test_the_day_cap_and_an_error_stop_it_and_no_key_is_no_spend(self):
         symmap, _n = moc.symbols(TOKS[:2])
         r = moc.sweep(self.con, TOKS[:2], symmap, NOW - 30 * D, get=self.get, run_tokens=1)

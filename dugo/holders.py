@@ -71,6 +71,9 @@ def holder_info(mint, gap=6):
     return int(h["count"]), f("top_10"), f("rest")
 
 
+PRACENO = {}      # 25.12.: {mint: people who follow it on CoinGecko}, from the answers listings() got in this process
+
+
 def listings(mint):
     """(top exchanges, all centralised exchanges, names) from CoinGecko, or None when CoinGecko doesn't list it."""
     try:
@@ -78,6 +81,8 @@ def listings(mint):
                              ttl=6 * 3600, retries=1)   # 20.11.: the key while its budget allows
     except Exception:
         return None
+    if isinstance(d.get("watchlist_portfolio_users"), int):
+        PRACENO[mint] = d["watchlist_portfolio_users"]
     cex = set()
     for t in d.get("tickers") or []:
         m = (t.get("market") or {})
@@ -242,6 +247,8 @@ def refresh(con, cfg, now=None, log=print):
         if lastl <= now - h["svakih_d"] * D and done_l < h["coingecko_po_prolazu"]:
             r = listings(mint)
             done_l += 1
+            if PRACENO.get(mint):      # no extra call: the number is in the answer we already have
+                con.execute("INSERT OR REPLACE INTO praceno VALUES (?,?,?)", (mint, day, PRACENO[mint]))
             con.execute("INSERT OR REPLACE INTO listings VALUES (?,?,?,?,?)",
                         (mint, day, *(r[:2] if r else (0, 0)), json.dumps(r[2] if r else [])))
             time.sleep(h["coingecko_razmak_s"])

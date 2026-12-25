@@ -3,8 +3,8 @@ tjedno brojanje svih holdera").
 
 For every member of the deep set (kvaliteta/dubina) that has a stored record (zapis), once a week and only inside the
 night window, all token accounts with a balance are paged through Helius DAS getTokenAccounts (10 credits a page of
-1,000) and the distinct owners of each page are counted (the rule of hype/pulse.holder_count). Only the NUMBER is
-kept: no owner is stored, written or logged.
+1,000) and the distinct owners of each page are counted (the rule of hype/pulse.holder_count). No owner
+is stored, written or logged: the number is kept, and since 25.12. the sums by size of holding (kvaliteta/vlasnici.py).
 
     prolaz()            the job (run_holderi.py popis; the scheduler calls it every 60 minutes in the night window)
     objavi_iz_knjige()  copies finished counts of the ledger into zapis.db `census` (no network), only with "objavi"
@@ -14,6 +14,11 @@ Switches, holderi/config.json "popis" (only a JSON true turns one on; both ship 
     "ukljuceno"   the count itself. Off: no Helius call, nothing is written.
     "objavi"      publication. Off: the census table stays empty, so every page, the API and the app answer exactly
                   as before; the count is only measured and booked in the ledger.
+
+25.12. (version 2 of the quality score): a second way of reading, Helius getProgramAccountsV2 (1 credit a page of up to
+10,000 accounts, empty ones included), for the deep set AND every token of the list. Its switch is "holderi_v2" in
+kvaliteta/config.json and ships OFF: it needs the owner's yes. The first night one token is read both ways; the new way
+is used only after the two counts agreed within V2_SLAGANJE. The caps, the ledger and the rules below are the same.
 
 Hard caps (a config value can only lower them): NOC_MAX credits a night, TJEDAN_MAX in 7 days, STRANICA_MAX pages a
 token, RPS_MAX requests a second; the month's Helius brake (usage/heliuskocnica) halves or stops them; the night's
@@ -59,6 +64,12 @@ OBJAVA_MAX_S = 7 * 86400
 VELIK_S = 30 * 86400   # a token cut by the page cap is not counted again this long (or until the cap is raised)
 REZERVA_KORAK = 500    # credits a reservation grows by when a count runs past it
 U_TIJEKU = "u tijeku"
+V2 = "getProgramAccountsV2"
+V2_STRANICA, V2_KREDITA = 10_000, 1
+V2_PRAZNIH = 4         # accounts for one holder, the empty ones included (measured on 54 tokens: 3.3)
+V2_SLAGANJE = 0.01     # the two ways of reading must agree this closely before the new one is used
+V2_PONOVI_S = 7 * 86400   # a failed comparison is tried again after this long
+TOKEN_PROGRAMI = ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")
 ZADANO = {"ukljuceno": False, "objavi": False, "svakih_d": 7, "kredita_noc": 12000, "kredita_tjedan": 24000,
           "stranica_token_max": 300, "rps": 2, "slaganje_x": 1.5, "slaganje_x_ostalo": 5.0}
 GOTOV, SUMNJIVO, PREKINUT, GRESKA, VELIK = "gotov", "sumnjivo", "prekinut", "greska", "velik"
@@ -128,6 +139,58 @@ def _skup():
         return [r for r in dubina.skup() if r.get("mint")]
     except Exception:  # noqa: BLE001
         return []
+
+
+def _v2():
+    """The owner's switch of the new way of reading (kvaliteta/config.json)."""
+    try:
+        from kvaliteta import prekidaci
+        return prekidaci.ukljucen("holderi_v2")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _lista():
+    """The tokens of the app's list, [{"mint", "symbol"}]; [] on any failure."""
+    try:
+        from ui import midcaplist
+        return [{"mint": t["mint"], "symbol": t.get("symbol")} for t in midcaplist.load()["tokens"] if (t.get("mcap") or 0) >= 1.6e6]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _zbirka(path, mint, now):
+    """The sums of one read (kvaliteta/vlasnici.Zbirka), None when they cannot be prepared: the count goes on without."""
+    try:
+        from holderi import burze
+        from kvaliteta import vlasnici, vrata
+        try:
+            nasi = vlasnici.nasi_novcanici(holderi_db=path)
+            reg = burze.registry()
+        except Exception:  # noqa: BLE001 - our wallets or the exchanges can not be read: no sums, they would be wrong
+            return None
+        con = knjiga(path)
+        try:
+            return vlasnici.Zbirka(con, mint, now, nasi, reg, vrata.decimale(mint))
+        finally:
+            con.close()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _spremi_zbirku(path, z, nacin, log, ime):
+    if z is None or not z.n:
+        return
+    con = None
+    try:
+        con = knjiga(path)
+        z.spremi(con, nacin)
+        con.commit()
+    except Exception as e:  # noqa: BLE001 - extra: the count itself is already booked
+        log(PREFIX + f"{ime}: raspodjela holdera nije spremljena ({type(e).__name__})")
+    finally:
+        if con is not None:
+            con.close()
 
 
 def _ima_kljuc():
@@ -237,12 +300,13 @@ def _dopuni(path, mint, ts, **polja):
         con.close()
 
 
-def _velik(con, mint, now, max_str):
+def _velik(con, mint, now, max_str, v2=False):
     """The pages reached when the newest attempt of the last 30 days was cut by the page cap and the cap is not
     higher now; else None. Such a token cannot finish, so it is not started again (it would burn the page cap every
     night and use up the week's credits of the other tokens)."""
-    r = con.execute("SELECT stanje, stranica FROM popis WHERE mint = ? AND ts > ? AND stanje != ? "
-                    "ORDER BY ts DESC LIMIT 1", (mint, int(now - VELIK_S), PREKINUT)).fetchone()
+    r = con.execute("SELECT stanje, stranica FROM popis WHERE mint = ? AND ts > ? AND stanje != ? AND "
+                    "(COALESCE(napomena, '') LIKE '%v2%') = ? ORDER BY ts DESC LIMIT 1",
+                    (mint, int(now - VELIK_S), PREKINUT, int(v2))).fetchone()   # a page of the two ways is not the same size
     if r and r[0] == VELIK and int(r[1] or 0) >= max_str:
         return int(r[1] or 0)
     return None
@@ -263,7 +327,7 @@ def _istek(e):
     return isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
 
 
-def _pitaj(post, params, spavaj, najvise=2):
+def _pitaj(post, params, spavaj, najvise=2, metoda="getTokenAccounts"):
     """(result dict or None, answers received). One retry 5 s after an error answer or an exception. `najvise`: the
     answers the caller can still pay for (every answer is booked, also an error): no retry past it.
     21.12. (val 2, fix C-4): a request that timed out counts as an answer (unknown outcome = paid), so it is in the
@@ -273,7 +337,7 @@ def _pitaj(post, params, spavaj, najvise=2):
         if odgovora >= najvise:
             break
         try:
-            a = post("getTokenAccounts", params)
+            a = post(metoda, params)
         except Exception as e:  # noqa: BLE001 - the text of a network error may carry the URL: never logged
             a = None
             if _istek(e):
@@ -288,7 +352,7 @@ def _pitaj(post, params, spavaj, najvise=2):
     return None, odgovora
 
 
-def broji(mint, post, sat, max_stranica, max_kredita, spavaj=None, pokrij=None):
+def broji(mint, post, sat, max_stranica, max_kredita, spavaj=None, pokrij=None, zbirka=None):
     """Count the holders of one token. -> {"n", "stranica", "kredita", "kraj"}; kraj: "kraj" (the count is complete),
     "prozor" (the night window closed), "strop" (page or credit cap), "greska", "knjiga" (the reservation could not
     be raised). Every answered request is booked (10 credits), also a failed one, and max_kredita is never passed:
@@ -319,6 +383,8 @@ def broji(mint, post, sat, max_stranica, max_kredita, spavaj=None, pokrij=None):
                     "kraj": "strop" if 0 < odgovora == najvise < 2 else "greska"}
         racuni = res.get("token_accounts") or []
         n += len({a.get("owner") for a in racuni if isinstance(a, dict) and a.get("owner")})
+        if zbirka is not None:
+            zbirka.stranica([(a.get("owner"), a.get("amount")) for a in racuni if isinstance(a, dict)])
         stranica += 1
         dalje = res.get("cursor")
         dug = len(racuni)
@@ -331,6 +397,96 @@ def broji(mint, post, sat, max_stranica, max_kredita, spavaj=None, pokrij=None):
             kursor = dalje
         elif dug < STRANICA:
             return {"n": n, "stranica": stranica, "kredita": kredita, "kraj": "kraj"}
+
+
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def _b58(b):
+    n, s = int.from_bytes(b, "big"), ""
+    while n:
+        n, r = divmod(n, 58)
+        s = _B58[r] + s
+    return "1" * (len(b) - len(b.lstrip(b"\0"))) + s
+
+
+def broji_v2(mint, post, sat, max_stranica, max_kredita, spavaj=None, pokrij=None, zbirka=None):
+    """broji() with getProgramAccountsV2: the token's program and decimals first (1 credit), then pages of up to 10,000
+    accounts of which only the owner and the amount are asked for. A short page is not the end: the reading goes on
+    until the answer has no key or no accounts. A page seen before (the same key again) ends it as an error."""
+    import base64
+    import binascii
+    from usage import heliusnoc
+    spavaj = spavaj or time.sleep
+    n, stranica, kredita, kljuc, vidjeno, program = 0, 0, 0, None, set(), None
+
+    def kraj(k):
+        return {"n": n, "stranica": stranica, "kredita": kredita, "kraj": k}
+    while True:
+        if not heliusnoc.je_noc(sat()):
+            return kraj("prozor")
+        if stranica >= max_stranica or kredita + V2_KREDITA > max_kredita:
+            return kraj("strop")
+        najvise = min(2, max_kredita - kredita)
+        if pokrij is not None and not pokrij(kredita + najvise * V2_KREDITA):
+            return kraj("knjiga")
+        if program is None:
+            metoda, params = "getAccountInfo", [mint, {"encoding": "base64"}]
+        else:
+            f = [{"memcmp": {"offset": 0, "bytes": mint}}] + ([{"dataSize": 165}] if program == TOKEN_PROGRAMI[0] else [])
+            o = {"encoding": "base64", "limit": V2_STRANICA, "filters": f, "dataSlice": {"offset": 32, "length": 40}}
+            metoda, params = V2, [program, dict(o, paginationKey=kljuc) if kljuc else o]
+        res, odgovora = _pitaj(post, params, spavaj, najvise, metoda)
+        kredita += odgovora * V2_KREDITA
+        if res is None:
+            return kraj("strop" if 0 < odgovora == najvise < 2 else "greska")
+        try:
+            if program is None:
+                v = res["value"]
+                b = base64.b64decode(v["data"][0])
+                if v["owner"] not in TOKEN_PROGRAMI or len(b) < 82:
+                    return kraj("greska")
+                program = v["owner"]
+                if zbirka is not None:
+                    zbirka.decimala = b[44]
+                continue
+            accts = res["accounts"]
+            po = {}
+            for a in accts:
+                b = base64.b64decode(a["account"]["data"][0])
+                q = int.from_bytes(b[32:40], "little") if len(b) == 40 else 0
+                if q:
+                    po[b[:32]] = po.get(b[:32], 0) + q
+        except (KeyError, IndexError, TypeError, ValueError, binascii.Error):
+            return kraj("greska")
+        n += len(po)
+        stranica += 1
+        if zbirka is not None:
+            zbirka.stranica([(_b58(o), q) for o, q in po.items()])
+        dalje = res.get("paginationKey")
+        if not dalje or not accts:
+            return kraj("kraj")
+        if dalje in vidjeno:
+            return kraj("greska")
+        vidjeno.add(dalje)
+        kljuc = dalje
+        del accts, res, po
+
+
+def _v2_stanje(con):
+    con.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
+    r = con.execute("SELECT v FROM kv WHERE k = 'popis_v2'").fetchone()
+    return json.loads(r[0]) if r else {}
+
+
+def _v2_upisi(path, x):
+    con = knjiga(path)
+    try:
+        _v2_stanje(con)
+        con.execute("INSERT OR REPLACE INTO kv VALUES ('popis_v2', ?)", (json.dumps(x),))
+        con.commit()
+    finally:
+        con.close()
 
 
 def _slaze_se(n, r, src, cfg):
@@ -429,12 +585,24 @@ def prolaz(now=None, log=print, post=None, paths=None, sat=None, spavaj=None):
 
 
 def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
-    clanovi = _skup()
+    clanovi = duboki = _skup()      # only the deep set's counts are published, whoever else is read
+    v2, usporedi = _v2(), False
+    if v2:
+        kon = knjiga(p["holderi_db"])
+        try:
+            s2 = _v2_stanje(kon)
+        finally:
+            kon.close()
+        usporedi = not s2 or not s2.get("ok") and now - (s2.get("ts") or 0) > V2_PONOVI_S
+        v2 = bool(s2.get("ok"))
+        if v2:
+            ima = {c["mint"] for c in clanovi}
+            clanovi = clanovi + [c for c in _lista() if c["mint"] not in ima]
     if not clanovi:
         log(PREFIX + "nema dubokog skupa")
         return 0
     if cfg["objavi"]:
-        objavi_iz_knjige(now, p, log, clanovi)
+        objavi_iz_knjige(now, p, log, duboki)
     if not cfg["ukljuceno"]:
         log(PREFIX + "brojanje isključeno")
         return 0
@@ -455,7 +623,7 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
         tj0 = _zbroj(kon, now - TJEDAN_S)
         red, ceka_velik, bez_zapisa = [], 0, 0
         for c in clanovi:
-            v = _velik(kon, c["mint"], now, max_str)
+            v = _velik(kon, c["mint"], now, max_str, v2)
             if v is not None:
                 ceka_velik += 1
                 log(PREFIX + f"{_ime(c)}: zadnje brojanje stalo je na stropu stranica ({v}), ne brojim "
@@ -472,6 +640,8 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
             except (TypeError, ValueError):
                 r = 0
             e = r // STRANICA + 2 if r > 0 else max_str   # no number: reserve the page cap
+            if v2 and r > 0:
+                e = r * V2_PRAZNIH // V2_STRANICA + 3
             if e > max_str:
                 ceka_velik += 1
                 log(PREFIX + f"{_ime(c)}: oko {e} stranica je iznad stropa po tokenu ({max_str}), ne brojim")
@@ -480,6 +650,10 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
     finally:
         kon.close()
     red.sort(key=lambda x: (x[0], x[1], x[2]))
+    if usporedi:      # one token of a middling size first: it is read both ways
+        j = next((i for i, x in enumerate(red) if x[3] >= 5000), len(red) - 1)
+        red[:0] = [red.pop(j)] if red else []
+    cijena = V2_KREDITA if v2 else KREDITA_STR
     noc, tj, prebrojano, izlaz, stao = noc0, tj0, 0, 0, None
     if od is None or do is None:
         stao = "noćni prozor nije određen"
@@ -491,7 +665,7 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
     while stao is None and i < len(red):
         e, ime, mint, r, src = red[i]
         t = sat()
-        trazi = e * KREDITA_STR
+        trazi = e * cijena + (r * V2_PRAZNIH // V2_STRANICA + 5 if usporedi else 0)
         _flush()
         ost = heliusnoc.ostalo(t, p["usage_db"])
         if trazi > strop_noc - noc:
@@ -509,7 +683,7 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
         if stao:
             break
         lim = min(strop_noc - noc, strop_tj - tj, ost)   # trazi <= lim (the checks above)
-        opis = f"zapis {r} ({src or '-'})" if r else "zapis bez broja"
+        opis = (f"zapis {r} ({src or '-'})" if r else "zapis bez broja") + ("; v2" if v2 else "")
         # 21.12. (review): book before spending. The attempt row with its reservation is written before the first
         # request; when that write fails no paid call is made. A killed run leaves the row (prekinut, "u tijeku"),
         # which keeps the credits in the caps and the token out of the queue for 20 h.
@@ -531,8 +705,13 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
                 return False
             rez["kredita"] = novo
             return True
+        zb = _zbirka(p["holderi_db"], mint, t)
+        drugi = None
         with meter.as_script(SKRIPTA):
-            b = broji(mint, post, sat, max_str, lim, spavaj, pokrij)
+            b = (broji_v2 if v2 else broji)(mint, post, sat, max_str, lim, spavaj, pokrij, zb)
+            if usporedi and b["kraj"] == "kraj":
+                drugi = broji_v2(mint, post, sat, max_str, lim - b["kredita"], spavaj, lambda k, b=b: pokrij(b["kredita"] + k))
+                b["kredita"] += drugi["kredita"]      # the finished count is booked whatever became of the second one
         if b["kraj"] == "kraj":
             stanje_ = GOTOV if _slaze_se(b["n"], r, src, cfg) else SUMNJIVO
         elif b["kraj"] == "greska":
@@ -555,11 +734,22 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
             noc, tj = noc + rez["kredita"], tj + rez["kredita"]
             break
         noc, tj = noc + b["kredita"], tj + b["kredita"]
+        if stanje_ == GOTOV:
+            _spremi_zbirku(p["holderi_db"], zb, "v2" if v2 else "das", log, ime)
+        if drugi is not None:
+            usporedi = False
+            if drugi["kraj"] == "kraj":
+                ok = b["n"] > 0 and abs(drugi["n"] - b["n"]) <= V2_SLAGANJE * b["n"]
+                _v2_upisi(p["holderi_db"], {"ok": ok, "das": b["n"], "v2": drugi["n"], "ts": int(t), "stranica": drugi["stranica"]})
+                log(PREFIX + f"{ime}: usporedba načina čitanja, stari {b['n']:,}, novi {drugi['n']:,} ({drugi['stranica']} str., "
+                             f"{drugi['kredita']} kr.): " + ("slažu se, od sljedeće noći čita novi" if ok else "ne slažu se, ostaje stari"))
+            else:
+                log(PREFIX + f"{ime}: novi način čitanja nije završio ({drugi['kraj']}), ostaje stari")
         prebrojano += stanje_ == GOTOV
         log(PREFIX + f"{ime}: {stanje_}, {b['n']:,} holdera, {b['stranica']} str., {b['kredita']:,} kr. ({opis})")
         i += 1
     if cfg["objavi"] and prebrojano:
-        objavi_iz_knjige(int(sat()), p, log, clanovi)
+        objavi_iz_knjige(int(sat()), p, log, duboki)
     _flush()
     svi = heliusnoc.potroseno(sat(), p["usage_db"])
     ceka = len(red) - i + ceka_velik

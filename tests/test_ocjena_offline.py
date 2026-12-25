@@ -452,14 +452,17 @@ class Stranice(SaStranicom):
 # ---------- 10. nothing that trades reads it -------------------------------------------------------------------------
 
 class Odvojeno(Base):
-    SMIJE = {"kvaliteta/ocjena.py", "ui/ocjenastr.py", "run_sched.py", "critic/deep.py", "scripts/seed_ocjena.py",
-             "tests/test_ocjena_offline.py", "tests/test_tkotrguje_offline.py",
+    SMIJE = {"kvaliteta/ocjena.py", "kvaliteta/ocjena2.py", "kvaliteta/ocjena2_provjera.py", "kvaliteta/spominjanja.py",
+             "ui/ocjenastr.py", "run_sched.py", "critic/deep.py", "scripts/seed_ocjena.py",
+             "tests/test_ocjena_offline.py", "tests/test_ocjena2_offline.py", "tests/test_tkotrguje_offline.py",
              # 25.12.: the post drafts for the owner ask which tokens have a score; nothing that trades reads them
              "objave/cinjenice.py", "scripts/seed_objave.py", "tests/test_objave_offline.py"}
-    STRANICE = {"ui/ocjenastr.py", "ui/tokens.py", "ui/dugo.py", "ui/pages.py", "run_ui.py", "tests/test_ocjena_offline.py"}
+    STRANICE = {"ui/ocjenastr.py", "ui/tokens.py", "ui/dugo.py", "ui/pages.py", "run_ui.py", "tests/test_ocjena_offline.py",
+                "tests/test_ocjena2_offline.py"}
 
     def test_the_repository(self):
-        citac = re.compile(r"kvaliteta\.ocjena|kvaliteta import [^\n]*\bocjena\b|\bocjena\.db|OCJENA_DB|kvaliteta/ocjena\.py prolaz")
+        citac = re.compile(r"kvaliteta\.(ocjena|spominjanja)|kvaliteta import [^\n]*\b(ocjena2?|ocjena2_provjera|spominjanja)\b|\bocjena\.db|OCJENA_DB|"
+                           r"kvaliteta/ocjena2?\.py prolaz|\bsada2\b")
         tko, stranice = set(), set()
         for d, dirs, fs in os.walk(ROOT):
             dirs[:] = [x for x in dirs if not x.startswith(".") and x not in ("node_modules", "__pycache__", "output")]

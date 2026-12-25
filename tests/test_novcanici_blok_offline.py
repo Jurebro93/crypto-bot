@@ -394,7 +394,7 @@ class Words(Base):
         snippets += [f"<p>{h}</p>" for h, _ in pages.MARK_HEAD[:1]]
         snippets += ["<p>Novčanici koje pratimo</p>", "<p>Rani na tokenima koji su kasnije rasli</p>",
                      "<p>Na vrhu liste</p>", "<p>u plusu i na novijima</p>", "<p>Novije u plusu</p>",
-                     "<p>Nijedan novčanik iz registra nije zabilježen na ovom tokenu.</p>",
+                     "<p>Nismo zabilježili nijednu kupnju tih novčanika na ovom tokenu.</p>",
                      "<p>Još nisu na listi (premalo zatvorenih) · 4</p>"]
         for s in snippets:
             missing, _ = RT.walk_en(s)

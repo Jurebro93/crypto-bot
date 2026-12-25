@@ -1489,7 +1489,7 @@ def _smart_html(mint, det, now, sym=None):
     from ui import skokpodaci   # 25.12.: the way down to who bought before the jump (ui/skoktoken.py)
     dolje = ('<p class="ms-hint"><a class="ms-acc" href="#prije-skoka" style="text-decoration:none">Tko je kupio prije skoka →</a></p>' if skokpodaci.ima(mint, now) else "")
     if not rows:   # with the block above, "nijedan" would contradict its counts (another source): the block alone
-        return head + ("" if blok else R.hint("Nijedan novčanik iz registra nije zabilježen na ovom tokenu.")) + dolje
+        return head + ("" if blok else R.hint("Nismo zabilježili nijednu kupnju tih novčanika na ovom tokenu.")) + dolje
     rows = sorted(rows, key=lambda x: -(x.get("sol_in") or 0))[:5]
     ws = [x["wallet"] for x in rows]
     proven = set()
@@ -1888,7 +1888,7 @@ def token(mint, qs):
     if tracked and not nezdrav and not vrata_kod and not locked and not why_bad:   # 25.12.: the quality score, app only
         from ui import ocjenastr as _oc
         b.append(_oc.kartica(mint, (tnw or {}).get("liq") if (tnw or {}).get("liq_kind") == "all" else None,
-                             mcap=(tnw or {}).get("mcap") if (tnw or {}).get("mcap_kind") != "fdv" else None))
+                             mcap=(tnw or {}).get("mcap") if (tnw or {}).get("mcap_kind") != "fdv" else None, graf_ima=bool(chart)))
     b.append(tko)
     try:   # 8.12. (prijedlog 5): the ONE range (raspon/); both languages, no translation call
         rsp = "" if nezdrav else _tsr.raspon_html(mint, "hr", app=True, now=now)
@@ -1903,7 +1903,7 @@ def token(mint, qs):
         print(f"provjera: {type(e).__name__}: {e}"[:200])
         _poc = ("", "")
     b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(_bond if _poc[0] else "", _poc[0],
-        rsp, "<section>" + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now, nezdrav) + "</section>",
+        rsp, '<section id="pratimo">' + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now, nezdrav) + "</section>",
         "" if _poc[0] else _bond, _poc[1]))
 
     # how it got its grade: the full reading, the seven layers, live pulse (all one tap away)
