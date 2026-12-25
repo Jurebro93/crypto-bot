@@ -5,6 +5,7 @@
   - round trip: what is sent to Jupiter, cache, one at a time, the hour's caps, 429 and its back-off, the queue shared
     with run_top.py across processes, no route, impossible answers, no transaction anywhere;
   - new high: what $100 became, only for a comparable healthy token, never a forecast (kvaliteta/vrh_tablica.json);
+  - trading on Solana back at its record: the same, one past rise, separate (kvaliteta/volumen_tablica.json);
   - namesake: after the page, never in it; a second visitor waits for the running look-up; failures are silent;
   - the page and the two endpoints: both languages, no limits in the text, login, Origin and form token.
 
@@ -493,7 +494,7 @@ class Vrh(unittest.TestCase):
             h = self.html(self.par(mcap))
             dijelovi = {j: re.search(rf"<div class=tkx-{j} lang={j} translate=no>(.*?)</div>", h, re.S).group(1) for j in ("hr", "en")}
             for j, xs, nije in (("hr", hr, "Nije prognoza ni financijski savjet."), ("en", en, "Not a forecast, not financial advice.")):
-                prvo, dodir = dijelovi[j].split("<details>")      # the range and half a year later are not behind a tap
+                prvo, dodir = dijelovi[j].split("<details>", 1)   # the range and half a year later are not behind a tap
                 for x in (*xs, nije):
                     self.assertIn(x, prvo)
                 self.assertNotIn("**", h)
@@ -555,11 +556,18 @@ class Vrh(unittest.TestCase):
                 self.assertEqual((k[f"tekst_{j}"] + k[f"metoda_{j}"]).count(x), 1)
                 self.assertIn(x, k[f"tekst_{j}"])                                   # at first sight, not behind the tap
 
+    def test_coins_without_a_price_are_told(self):
+        """25.12.: the volume scenario said only what happens to a coin that lost its price later."""
+        for k in TP._vol_tablica()["klase"].values():
+            self.assertIn("Manje od pola coina s tih popisa (na njima nisu samo memeovi) imalo je cijenu na dan kupnje; ostale nismo mogli brojiti", k["metoda_hr"])
+            self.assertIn("Less than half of the coins on those lists (not only memes) had a price on the buying day; we could not count the rest", k["metoda_en"])
+
     def test_missing_data_and_errors(self):
         for p in (None, {}, self.par(None), self.par(pairCreatedAt=None), self.par(liquidity=None), self.par(volume=None)):
             self.assertEqual(self.html(p), "")
         self.assertEqual(self.html(self.par(), mint="0x" + "a" * 40), "")
-        with mock.patch.object(TP, "_vrh_tablica", side_effect=OSError), mock.patch("builtins.print"):
+        with mock.patch.object(TP, "_vrh_tablica", side_effect=OSError), mock.patch.object(TP, "_vol_tablica", side_effect=OSError), \
+                mock.patch("builtins.print"):
             self.assertEqual(self.html(self.par()), "")
 
     def test_a_busy_database_does_not_hold_the_page(self):
@@ -579,6 +587,126 @@ class Vrh(unittest.TestCase):
                     if "vrh_html" in f.read():
                         gdje.append(ime)
         self.assertEqual(gdje, ["pages.py", "tokenprovjere.py"])
+
+
+class Promet(Vrh):
+    """25.12.: the second line, trading on Solana back at its record. Runs every rule of the Bitcoin line again with both on
+    the page (the inherited tests), then its own conditions."""
+
+    def setUp(self):
+        super().setUp()
+        self.t = TP._vol_tablica()
+        TP._VOL_LOG.clear()
+        self.addCleanup(TP._VOL_LOG.clear)
+        p = mock.patch("builtins.print")
+        self.print = p.start()
+        self.addCleanup(p.stop)
+
+    def btc(self, *a, volumen=1.2e9, dana=30, zadnji=1, **kw):
+        super().btc(*a, **kw)
+        c = sqlite3.connect(self.f("market.db"))
+        c.execute("CREATE TABLE daily (day INTEGER, slug TEXT, volume REAL, PRIMARY KEY (day, slug))")
+        for i in range(dana):
+            dan = (NOW // 86400 - zadnji - i) * 86400
+            c.executemany("INSERT INTO daily VALUES (?,?,?)", ((dan, "all:solana", volumen), (dan, "all:dex", 9e9)))
+        c.commit()
+        c.close()
+
+    def samo(self, **kw):
+        """Only the trading applies: Bitcoin has no price."""
+        self.btc(None, **kw)
+        return self.html(self.par())
+
+    # the inherited cases in which Bitcoin does not apply say "" there; here the other line may stand alone
+    def test_bitcoin_and_its_high(self):
+        self.btc(TP._vrh_tablica()["btc_vrh"] * 0.9)
+        h = self.html(self.par())
+        self.assertNotIn("Kad je Bitcoin", h)
+        self.assertIn("Kad je promet na Solani", h)
+
+    def test_no_bitcoin_price_says_nothing(self):
+        self.assertIn("Kad je promet na Solani", self.samo())
+        os.remove(self.f("market.db"))
+        self.assertEqual(self.html(self.par()), "")
+
+    def test_two_separate_scenarios(self):
+        h = self.html(self.par())
+        hr = h[:h.index("<div class=tkx-en")]
+        self.assertLess(hr.index("Kad je Bitcoin"), hr.index("Kad je promet na Solani"))
+        self.assertEqual(hr.count("Ne zbrajaj ih i ne množi."), 1)
+        self.assertEqual(h.count("Do not add or multiply them."), 1)
+        self.assertEqual(hr.count("Sredina znači"), 1)                         # explained once
+        self.assertEqual(h.count("<div class=tkx-hr"), 1)
+
+    def test_alone_it_explains_the_middle_and_has_no_word_of_two(self):
+        h = self.samo()
+        self.assertEqual((h.count("Sredina znači"), h.count("The middle means")), (1, 1))
+        self.assertNotIn("dvije odvojene", h)
+        self.assertNotIn("Kad je Bitcoin", h)
+
+    def test_the_level_of_trading(self):
+        lo, hi = self.t["uvjet_promet"]
+        for x, ima in ((lo * .98, False), (lo * 1.02, True), (hi * .98, True), (hi * 1.02, False), (self.t["promet_rekord"], False)):
+            self.assertEqual(bool(self.samo(volumen=x)), ima, x)
+        self.assertIn("Sada je oko 1,2 mlrd\u00a0$ dnevno".replace("\u00a0", " "), self.samo())
+        self.assertIn("now about $1.2 billion a day", self.samo())
+
+    def test_too_few_or_old_days_say_nothing(self):
+        self.assertTrue(self.samo(dana=25))
+        self.assertEqual(self.samo(dana=24), "")
+        self.assertTrue(self.samo(zadnji=3))
+        self.assertEqual(self.samo(zadnji=6), "")
+
+    def test_one_broken_table_leaves_the_other_line(self):
+        with mock.patch.object(TP, "_vol_tablica", side_effect=OSError):
+            h = self.html(self.par())
+        self.assertIn("Kad je Bitcoin", h)
+        self.assertNotIn("Kad je promet", h)
+
+    def test_the_bad_the_middle_and_the_good_outcome_and_one_rise(self):
+        for mcap, x, n in ((5e6, "između 10 i 70\u00a0$ (sredina 30\u00a0$)", 185), (20e6, "između 20 i 70\u00a0$ (sredina 40\u00a0$)", 72)):
+            self.btc(None)
+            h = self.html(self.par(mcap))
+            prvo = h.split("<details>")[0]
+            for y in (x, "Više od 8 od 10 vrijedilo je manje od uloženog", "Pola godine poslije", f"samo jednom, mjereno na {n} coina",
+                      "Nije prognoza ni financijski savjet."):
+                self.assertIn(y, prvo)
+            self.assertIn("bez cijene računamo kao 0\u00a0$", h)                  # the dead are counted
+            self.assertNotIn("{sad}", h)
+            self.assertIsNone(LIMITI.search(h))
+            self.assertNotRegex(h, "(?i)dobit ćeš|you will|zaradit ćeš|će vrijediti|could have")
+
+    def test_the_texts_are_the_measured_numbers(self):
+        self.assertEqual(self.t["uspona"], 1)
+        for k in self.t["klase"].values():
+            self.assertGreaterEqual(k["coina"], 30)
+            for u, m in (("usd_nisko", "p25"), ("usd_sredina", "p50"), ("usd_visoko", "p75")):
+                self.assertLessEqual(abs(k[u] - 100 * k["mjereno"][m]), 5)
+                self.assertIn(f"${k[u]}", k["tekst_en"])
+            self.assertGreater(k["ispod_uloga"], .8)
+
+    def test_a_busy_database_is_waited_for_once(self):
+        with mock.patch.object(TP, "_btc", side_effect=sqlite3.OperationalError("database is locked")), \
+                mock.patch.object(TP, "_promet") as v:
+            self.assertEqual(self.html(self.par()), "")
+        v.assert_not_called()
+
+    def test_the_log_says_the_coverage_once_a_day(self):
+        self.html(self.par())
+        self.html(self.par())
+        x = [str(c.args[0]) for c in self.print.call_args_list if "promet Solane: " in str(c.args[0])]
+        self.assertEqual(x, ["tokenprovjere promet Solane: 30 dana, prosjek 1.20 mlrd $, redak da"])
+
+    def test_nothing_that_trades_reads_it(self):
+        gdje = []
+        for d, mape, imena in os.walk(ROOT):
+            mape[:] = [m for m in mape if not m.startswith(".") and m not in ("tests", "node_modules", "__pycache__")]
+            for ime in imena:
+                if ime.endswith(".py"):
+                    with open(os.path.join(d, ime), encoding="utf-8", errors="replace") as f:
+                        if "volumen_tablica" in f.read():
+                            gdje.append(os.path.relpath(os.path.join(d, ime), ROOT))
+        self.assertEqual(gdje, [os.path.join("ui", "tokenprovjere.py")])
 
 
 class Dvojnik(unittest.TestCase):

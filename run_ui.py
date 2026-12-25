@@ -499,7 +499,7 @@ def csrf_token(session_value):
 
 # POSTs that change money, roles or settings: need a non-empty same-site Origin/Referer AND the form token
 CSRF_STRICT = ("/pravi-trade/", "/korisnici/", "/postavke/", "/zahtjevi/", "/run/", "/pump-tokeni/", "/osobe/",
-               "/api-kljucevi/")
+               "/api-kljucevi/", "/objave/")
 NEW_PUBLIC = ("/pricing", "/hr/cijene", "/check-influencer", "/hr/provjeri-influencera", "/methodology",
               "/hr/metodologija")   # 28.11. (ui/naslovnica.PATHS)
 NEW_ALIASES = ("/cijene", "/en/pricing", "/en/cijene", "/provjeri-influencera", "/en/check-influencer", "/metodologija",
@@ -712,7 +712,8 @@ def with_age(raw, gz, ts, before, lang="hr", href="", now=None, failed=False):
 
 # POSTs that cannot change what a main screen shows (settings, invitations, our token, API keys, starting a job): they
 # leave the main copies as they are. Every other POST marks them as older than the change (ui/pagecache.changed)
-POST_BEZ_GLAVNIH = ("/postavke/", "/korisnici/", "/zahtjevi/", "/natjecanje/", "/nas-token/", "/api-kljucevi/", "/run/")
+POST_BEZ_GLAVNIH = ("/postavke/", "/korisnici/", "/zahtjevi/", "/natjecanje/", "/nas-token/", "/api-kljucevi/", "/run/",
+                    "/objave/")
 
 
 def warm_build(path):
@@ -1310,6 +1311,19 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 from ui import pregledstr
                 html = page(*pregledstr.page(qs), path)
+            except Exception:
+                html = page("Greška", _error_html(), path)
+            return self._send(200, html.encode("utf-8"))
+        if path == "/objave":
+            # 25.12. (vlasnik: "zanimljive postove ... data driven"; ui/objavestr.py): post drafts from our own data. The
+            # OWNER only, checked here before anything is read; never cached. Nothing is posted or sent from here
+            if not self._vlasnik(path):
+                body = ("<h1>🔒 Ovo nije za tvoj račun</h1><div class=card><p>Ovu stranicu vidi samo vlasnik.</p>"
+                        "<p><a href=/>← Na početnu</a></p></div>")
+                return self._send(403, page("Nemaš pristup", body, path).encode("utf-8"))
+            try:
+                from ui import objavestr
+                html = page(*objavestr.page(qs), path)
             except Exception:
                 html = page("Greška", _error_html(), path)
             return self._send(200, html.encode("utf-8"))
@@ -1987,6 +2001,16 @@ class Handler(BaseHTTPRequestHandler):
             if shown:   # a new key or a trace: rendered here, never put in an address
                 return self._send(200, page(*shown, "/api-kljucevi").encode("utf-8"))
             return self._redirect(to)
+        if path.startswith("/objave/"):   # 25.12.: owner only, same site + form token (CSRF_STRICT) when AUTH
+            from trade import settings as tsettings
+            from ui import objavestr
+            if not tsettings.is_owner(self.user) or not same_site:
+                return self._forbidden(path, "admin")
+            form = dict(parse_qsl(self._read_body(2_000).decode("utf-8", "replace")))
+            ok = objavestr.post(path, form)
+            if form.get("ajax") != "1":
+                return self._redirect(objavestr.PATH)
+            return self._send(200 if ok else 503, b"", "text/plain")
         if path.startswith(PUMPT + "/"):   # 25.11.: owner only, same site + form token (CSRF_STRICT) when AUTH
             from trade import settings as tsettings
             if not tsettings.is_owner(self.user):

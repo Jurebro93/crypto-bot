@@ -25,7 +25,7 @@ import re
 import sqlite3
 import time
 
-from kvaliteta import dokaz, vrata, zdravlje
+from kvaliteta import dokaz, tkotrguje, vrata, zdravlje
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 URL = "https://lite-api.jup.ag/tokens/v2/search?query="
@@ -39,6 +39,7 @@ ADRESA = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}$")
 RC_MLADI_S = 12 * 3600   # a young member's holders are read again after this
 RC_POPIS_S = 24 * 3600
 RC_ODMOR_S = 900         # a report that did not arrive is not asked for again sooner
+POPIS_MC = 2e6           # the list "Najveći" starts here (ui/midcaplist.TIER_LO)
 DRZI_S = 30 * 86400      # a row nobody asked about for this long is cleared (the shadow record stays)
 
 
@@ -182,6 +183,7 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
     trazi += jednom
     con.commit()   # no write lock while we wait for an answer
     fetch, procitano, odgovoreno, zahtjeva, simboli, vk_popis = dohvat or _jupiter, {}, set(), 0, {}, {}
+    ljudi = {}   # 25.12.: both sides of the same answer for the page's "who trades" (kvaliteta/tkotrguje.py); no verdict reads it
     for i in range(0, min(len(trazi), MAX_ZAHTJEVA * SKUP), SKUP):
         dio = trazi[i:i + SKUP]
         if i and dohvat is None:
@@ -198,6 +200,8 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
         elif odg:       # an answer without those fields says nothing about anyone in it
             odgovoreno.update(dio)
         for t in odg:
+            if polja and t["id"] in clanovi:
+                ljudi[t["id"]] = (tkotrguje.iz_jupitera(t), zdravlje._f(t.get("mcap")) or zdravlje._f(t.get("fdv")) or 0)
             c = zdravlje.iz_jupitera(t, polja)
             if c and t["id"] in dio:
                 procitano[t["id"]] = c
@@ -206,7 +210,7 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
                     bio = (red.get(t["id"]) or {}).get("jup_ts") and not (red.get(t["id"]) or {}).get("vrata_kod")
                     p = vrata.ocijeni(vrata.iz_jupitera(t), u_pracenju=bool(bio), strogo=False, now=now)
                     vk_popis[t["id"]] = p.kod
-    n = 0
+    n, na_popisu = 0, set()
     for m in set(trazi) | (set(red) & (set(clanovi) | lista)):
         z, cl = red.get(m) or {}, clanovi.get(m)
         nov = procitano.get(m)
@@ -223,6 +227,8 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
         vk = cl[1] if cl else vk_popis.get(m) if nov else z.get("vrata_kod")
         sim = (cl[2] if cl else None) or simboli.get(m) or z.get("simbol")
         _spremi(con, m, c, st, cl, vk, sim)
+        if m in ljudi and st["ishod"] == zdravlje.ZDRAV and not vk and ljudi[m][1] >= POPIS_MC:
+            na_popisu.add(m)
         if nov:
             dokaz.upisi(con, m, st, c, vk is None, sim, cl, now)
         n += 1
@@ -237,6 +243,7 @@ def prolaz(con, now, log=print, dohvat=None, popis=None):
             _kv(con, "jupiter", now)
         zdravlje.oznaci_prvi(con, now)
     con.commit()
+    tkotrguje.upisi_jupiter([(m, r, m in na_popisu) for m, (r, _mc) in ljudi.items()], now, log=log)
     return {"jup": zahtjeva, "zdravlje": n}
 
 
