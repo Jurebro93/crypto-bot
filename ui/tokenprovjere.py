@@ -4,15 +4,23 @@ card: they sit in the blocks the page already has.
     dvojnik_mjesto(mint, sym, mcap)        under the buttons (next to "Kopiraj adresu"): the empty place of the namesake line
     dvojnik(mint)                          its content (GET /token-provjera/ime?m=): league/namesake.py, or ""
     promet_html(mint, pair, top, rug)      at the end of Tržište: does the trading look real (topcheck/promet.py)
-    natrag_mjesto(mint, pair)              under it: the empty place of the line "what buying and selling costs"
+    vrh_html(mint, pair, rug, now)         under it: what $100 became in similar memes when Bitcoin reached a new high
+    natrag_mjesto(mint, pair)              under it: the empty place of the small line "what buying and selling costs"
     natrag(form, user)                     its content (POST /token-provjera/natrag): topcheck/jupred.py, or ""
 
 The page itself makes no new call: the namesake and the cost are looked up after the page has opened. 24.12. (vlasnik:
 the calculator "put in x dollars, get x back" made no sense): one line without buttons took its place.
+25.12. (vlasnik: "if you put in $100 now, how much could you have if Bitcoin reaches a new all-time high"): vrh_html() is
+that line, a measurement of the past from kvaliteta/vrh_tablica.json; the cost stays under it as a small line, and the
+warning that the token cannot be sold stays as it was.
 Both languages are written here and marked translate=no, so nothing goes to the translation queue. Texts are facts with
 a reason, never a limit or a formula, never advice. Nothing raises into the page.
 """
+import functools
+import json
+import os
 import re
+import sqlite3
 import threading
 import time
 
@@ -28,6 +36,7 @@ IME_ODMOR_S = 60         # an unfinished or failed look-up is not started again 
 
 CSS = ("<style>.tkx{margin:14px 0 0;font-size:15px;line-height:1.5}.tkx p{margin:4px 0 0}.tkx b{font-weight:600}"
        ".tkx .m{color:var(--mut);font-size:13px}.tkx .w{color:var(--warn,#b45309)}"
+       ".tkx summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0}"
        ".tkx-en{display:none}html[lang=en] .tkx-en{display:block}html[lang=en] .tkx-hr{display:none}"
        "</style>")
 
@@ -49,6 +58,7 @@ T = {
         "ok": "Kupnja pa prodaja košta oko {p}.",
         "ok_r": "Cijena mora narasti barem {u} da budeš na nuli (za ulog od {i}).",
         "skupo": "To je puno: u poolu je malo novca.",
+        "vrh_kako": "Kako je mjereno",
         "nema_kupnje": "Jupiter trenutačno ne nalazi gdje bi se ovaj token kupio.",
         "nema_prodaje": "Oprez: Jupiter trenutačno ne nalazi gdje bi se ovaj token prodao.",
     },
@@ -69,6 +79,7 @@ T = {
         "ok": "Buying and then selling costs about {p}.",
         "ok_r": "The price must rise by at least {u} for you to break even (for a stake of {i}).",
         "skupo": "That is a lot: there is little money in the pool.",
+        "vrh_kako": "How it was measured",
         "nema_kupnje": "Jupiter does not find a place to buy this token right now.",
         "nema_prodaje": "Careful: Jupiter does not find a place to sell this token right now.",
     },
@@ -221,6 +232,100 @@ def promet_html(mint, pair, top=None, rug=None, now=None):
         return ""
 
 
+# ---------- what $100 became when Bitcoin reached a new high ------------------------------------------------------------
+
+VRH_TABLICA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kvaliteta", "vrh_tablica.json")
+VRH_STAROST_D = 90       # a pair younger than this has no comparison (agreed, not measured)
+BTC_SVJEZ_S = 2 * 86400  # an older Bitcoin price is no "now"
+LOS_RUG = ("ODBAČEN", "VISOK RIZIK")
+
+
+@functools.lru_cache(maxsize=1)
+def _vrh_tablica():
+    """The measured sizes, the conditions and both texts (made outside the app on 25.12.)."""
+    with open(VRH_TABLICA, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _btc(now, vrh, path=None):
+    """(Bitcoin's newest stored price, its highest daily close) from market.db, or None when nothing fresh is stored.
+    vrh: the highest close when the table was made (the stored days reach back 400 days only). Read-only, no network;
+    a file being written is waited for ULAZ_S at most."""
+    from kvaliteta import zdravlje
+    from market import store
+    p = path or store.DB
+    if not os.path.exists(p):
+        return None
+    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=zdravlje.ULAZ_S)
+
+    def red(sql, *a):
+        try:
+            return con.execute(sql, a).fetchone()
+        except sqlite3.OperationalError as e:
+            if "no such table" in str(e):
+                return None
+            raise
+    try:
+        r = red("SELECT usd, ts FROM btc_h WHERE ts <= ? ORDER BY ts DESC LIMIT 1", int(now))
+        if not r or now - r[1] > BTC_SVJEZ_S:
+            r = red("SELECT usd, day FROM btc WHERE day <= ? ORDER BY day DESC LIMIT 1", int(now))
+        if not r or not r[0] or now - r[1] > BTC_SVJEZ_S:
+            return None
+        naj = red("SELECT MAX(close) FROM trziste_btc")
+        return float(r[0]), max(float(vrh), float((naj or (0,))[0] or 0))
+    finally:
+        con.close()
+
+
+def _vrh_klasa(mint, pair, rug=None, now=None):
+    """The row of the table this token is compared with, or None: its value is outside the measured sizes, its pair is
+    young, it does not pass the quality gate or the health rule, the rug check is bad, Bitcoin is too near its high or
+    too far under it, or any of this is unknown."""
+    now = now or time.time()
+    mc, od = _mc(pair), (pair or {}).get("pairCreatedAt")
+    if not mc or not od or not MINT.fullmatch(mint or "") or (rug or {}).get("verdict") in LOS_RUG:
+        return None
+    t = _vrh_tablica()
+    k = next((k for k in t["klase"].values() if k["mcap_od"] <= float(mc) < (k["mcap_do"] or float("inf"))), None)
+    if k is None or now - float(od) / 1000 < VRH_STAROST_D * 86400:
+        return None
+    from kvaliteta import vrata, zdravlje
+    btc = _btc(now, t["btc_vrh"])
+    lo, hi = t["uvjet_btc_pad"]
+    if btc is None or not lo <= btc[0] / btc[1] - 1 <= hi:
+        return None
+    lose, procitano = zdravlje.javno_svi(timeout=zdravlje.ULAZ_S)
+    if not procitano or mint in lose:
+        return None
+    b = pair.get("baseToken") or {}
+    p = vrata.ocijeni({"mint": mint, "symbol": b.get("symbol"), "name": b.get("name"), "mcap": pair.get("marketCap"),
+                       "fdv": pair.get("fdv"), "liq": (pair.get("liquidity") or {}).get("usd"),
+                       "vol24": (pair.get("volume") or {}).get("h24")}, now=now)
+    return k if p.ok and p.meme is True else None
+
+
+def vrh_html(mint, pair, rug=None, now=None):
+    """What $100 became in memes of this size the last two times Bitcoin came back to a new high (25.12.): the range,
+    the middle and half a year later at first sight, how it was measured on a tap; "" when it does not apply. A past
+    measurement, never a forecast. Reads only what is stored."""
+    try:
+        k = _vrh_klasa(mint, pair, rug, now)
+        if not k:
+            return ""
+
+        def tekst(ime, j):   # Croatian: a number and its $ stay on one line
+            x = esc(k[f"{ime}_{j}"])
+            return re.sub(r"(\d) \$", "\\1\u00a0$", x) if j == "hr" else x
+
+        def f(j):
+            return ("<p>" + re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", tekst("tekst", j)) + "</p><details><summary>"
+                    + T[j]["vrh_kako"] + f"</summary><p class=m>{tekst('metoda', j)}</p></details>")
+        return f"<div class=tkx id=tkx-vrh>{_par(f)}</div>"
+    except Exception as e:  # noqa: BLE001
+        _log("vrh", e)
+        return ""
+
+
 # ---------- F2: what comes back -------------------------------------------------------------------------------------------
 
 def natrag_mjesto(mint, pair):
@@ -257,7 +362,7 @@ def natrag(form, user=None):
             return ""
         kosta, skupo = 1 - r["natrag"] / r["iznos"], r["natrag"] <= r["iznos"] * (1 - SKUPO)
         red = t["ok_r"].format(u=_posto(r["iznos"] / r["natrag"] - 1, j), i=_usd(r["iznos"], j, 0))
-        return (f'<div lang={j} translate=no><p><b{" class=w" if skupo else ""}>{t["ok"].format(p=_posto(kosta, j))}</b> '
+        return (f'<div lang={j} translate=no><p{"" if skupo else " class=m"}><b{" class=w" if skupo else ""}>{t["ok"].format(p=_posto(kosta, j))}</b> '
                 f'{red}{" " + t["skupo"] if skupo else ""}</p></div>')
     except Exception as e:  # noqa: BLE001
         _log("natrag", e)

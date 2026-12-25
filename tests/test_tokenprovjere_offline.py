@@ -4,6 +4,7 @@
     another check's warning is never contradicted; one row a token a day, bounded, the price a day later;
   - round trip: what is sent to Jupiter, cache, one at a time, the hour's caps, 429 and its back-off, the queue shared
     with run_top.py across processes, no route, impossible answers, no transaction anywhere;
+  - new high: what $100 became, only for a comparable healthy token, never a forecast (kvaliteta/vrh_tablica.json);
   - namesake: after the page, never in it; a second visitor waits for the running look-up; failures are silent;
   - the page and the two endpoints: both languages, no limits in the text, login, Origin and form token.
 
@@ -378,6 +379,7 @@ class Natrag(unittest.TestCase):
         self.assertIn("Kupnja pa prodaja košta oko 2,2\u00a0%.</b> Cijena mora narasti barem 2,2\u00a0% da budeš na nuli (za ulog od 100\u00a0$).", hr)
         self.assertIn("costs about 2.2%.</b> The price must rise by at least 2.2% for you to break even (for a stake of $100).", en)
         self.assertNotIn("To je puno", hr)
+        self.assertIn("<p class=m>", hr)       # 25.12.: the small line under the one about Bitcoin's new high
         hr, en = oba({"return_value": {"stanje": "ok", "iznos": 100, "natrag": 75.0, "ts": NOW}})
         for x in ("class=w", "oko 25\u00a0%", "barem 33\u00a0%", "To je puno"):
             self.assertIn(x, hr)
@@ -397,6 +399,135 @@ class Natrag(unittest.TestCase):
         self.assertNotIn("<button", h)
         self.assertEqual(TP.natrag_mjesto(MINT, None), "")
         self.assertEqual(TP.natrag_mjesto("0x" + "a" * 40, par()), "")
+
+
+class Vrh(unittest.TestCase):
+    """25.12.: what $100 became in similar memes when Bitcoin reached a new high. Conditions, both texts, no network."""
+
+    def setUp(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        self.f = lambda n: os.path.join(d, n)
+        env = mock.patch.dict(os.environ, {"MIDCAP_DB": self.f("midcap.db"), "KVALITETA_DB": self.f("k.db")})
+        from kvaliteta import zdravlje
+        from market import store as mstore
+        self.Z = zdravlje
+        for p in (env, mock.patch.object(mstore, "DB", self.f("market.db")),
+                  mock.patch("urllib.request.urlopen", side_effect=AssertionError("mreža"))):
+            p.start()
+            self.addCleanup(p.stop)
+        zdravlje._SVI.clear()
+        self.addCleanup(zdravlje._SVI.clear)
+        from veliki import midcap
+        c = midcap.connect(self.f("midcap.db"))
+        c.executescript(zdravlje.SCHEMA)
+        c.commit()
+        c.close()
+        self.btc(50_000)
+
+    def btc(self, usd, ts=NOW - 1800, zatvaranja=((NOW - 86400, 50_000.0),)):
+        if os.path.exists(self.f("market.db")):
+            os.remove(self.f("market.db"))
+        c = sqlite3.connect(self.f("market.db"))
+        c.execute("CREATE TABLE btc_h (ts INTEGER PRIMARY KEY, usd REAL)")
+        c.execute("CREATE TABLE btc (day INTEGER PRIMARY KEY, usd REAL)")
+        c.execute("CREATE TABLE trziste_btc (day INTEGER PRIMARY KEY, close REAL)")
+        if usd:
+            c.execute("INSERT INTO btc_h VALUES (?,?)", (ts, usd))
+        c.executemany("INSERT INTO trziste_btc VALUES (?,?)", zatvaranja)
+        c.commit()
+        c.close()
+
+    def par(self, mcap=20e6, dana=200, **kw):
+        return {**par(mcap=mcap, liq=900_000), "pairCreatedAt": (NOW - dana * 86400) * 1000, **kw}
+
+    def html(self, p, rug=None, mint=MINT):
+        return TP.vrh_html(mint, p, rug, NOW)
+
+    def test_text_of_both_sizes_in_both_languages(self):
+        for mcap, hr, en in ((20e6, ("između 70 i 250\u00a0$ (sredina 140\u00a0$).</b>", "Pola godine poslije sredina je bila 70\u00a0$."),
+                              ("into $70 to $250 (middle $140).</b>", "Half a year later the middle was $70.")),
+                             (1e6, ("između 30 i 160\u00a0$ (sredina 90\u00a0$).</b>", "Pola godine poslije sredina je bila 40\u00a0$."),
+                              ("into $30 to $160 (middle $90).</b>", "Half a year later the middle was $40."))):
+            h = self.html(self.par(mcap))
+            dijelovi = {j: re.search(rf"<div class=tkx-{j} lang={j} translate=no>(.*?)</div>", h, re.S).group(1) for j in ("hr", "en")}
+            for j, xs, nije in (("hr", hr, "Nije prognoza ni financijski savjet."), ("en", en, "Not a forecast, not financial advice.")):
+                prvo, dodir = dijelovi[j].split("<details>")      # the range and half a year later are not behind a tap
+                for x in (*xs, nije):
+                    self.assertIn(x, prvo)
+                self.assertNotIn("**", h)
+                self.assertIn("Trošak kupnje i prodaje nije uračunat." if j == "hr" else "Trading costs are not included.", dodir)
+            self.assertNotRegex(h, "(?i)dobit ćeš|you will|zaradit ćeš|će vrijediti|could have")
+            self.assertIsNone(LIMITI.search(h))
+
+    def test_the_size(self):
+        for mcap, ima in ((999_999, ""), (1e6, "30 i 160"), (9_999_999, "30 i 160"), (10e6, "70 i 250"), (3e8, "70 i 250")):
+            self.assertEqual(ima in self.html(self.par(mcap)) if ima else self.html(self.par(mcap)) == "", True, mcap)
+        self.assertIn("70 i 250", self.html(self.par(None, fdv=20e6)))        # only the fully diluted value is known
+
+    def test_the_age(self):
+        self.assertEqual(self.html(self.par(dana=89)), "")
+        self.assertIn("70 i 250", self.html(self.par(dana=90)))
+
+    def test_bitcoin_and_its_high(self):
+        vrh = TP._vrh_tablica()["btc_vrh"]
+        for x, ima in ((0.51, False), (0.499, True), (0.29, True), (0.27, False), (1.01, False)):
+            self.btc(vrh * x)
+            self.assertEqual(bool(self.html(self.par())), ima, x)
+        self.btc(vrh * 0.6, zatvaranja=((NOW - 9 * 86400, vrh * 1.4),))       # a newer, higher close moves the high
+        self.assertTrue(self.html(self.par()))
+
+    def test_no_bitcoin_price_says_nothing(self):
+        self.btc(None)
+        self.assertEqual(self.html(self.par()), "")
+        self.btc(50_000, ts=NOW - 3 * 86400)
+        self.assertEqual(self.html(self.par()), "")
+        os.remove(self.f("market.db"))
+        self.assertEqual(self.html(self.par()), "")
+
+    def test_health_gate_and_rug(self):
+        c = sqlite3.connect(self.f("midcap.db"))
+        c.execute("INSERT INTO zdravlje (mint, ishod, kod, od) VALUES (?,?,?,?)", (MINT, self.Z.NEZDRAV, self.Z.NAMJESTENO, NOW))
+        c.commit()
+        self.assertEqual(self.html(self.par()), "")
+        c.execute("UPDATE zdravlje SET ishod=?", (self.Z.ZDRAV,))
+        c.commit()
+        c.close()
+        self.Z._SVI.clear()
+        self.assertTrue(self.html(self.par()))
+        with mock.patch.object(self.Z, "javno_svi", return_value=(frozenset(), False)):     # the rule could not be read
+            self.assertEqual(self.html(self.par()), "")
+        for v in ("ODBAČEN", "VISOK RIZIK"):
+            self.assertEqual(self.html(self.par(), {"verdict": v}), "")
+        self.assertTrue(self.html(self.par(), {"verdict": "PROLAZI"}))
+        self.assertEqual(self.html(self.par(volume={"h24": 50.0})), "")                    # nobody trades it
+        self.assertEqual(self.html(self.par(liquidity={"usd": 900})), "")
+        self.assertEqual(self.html(self.par(), mint="6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN"), "")   # no proof it is a meme
+
+    def test_missing_data_and_errors(self):
+        for p in (None, {}, self.par(None), self.par(pairCreatedAt=None), self.par(liquidity=None), self.par(volume=None)):
+            self.assertEqual(self.html(p), "")
+        self.assertEqual(self.html(self.par(), mint="0x" + "a" * 40), "")
+        with mock.patch.object(TP, "_vrh_tablica", side_effect=OSError), mock.patch("builtins.print"):
+            self.assertEqual(self.html(self.par()), "")
+
+    def test_a_busy_database_does_not_hold_the_page(self):
+        c = sqlite3.connect(self.f("market.db"), isolation_level=None)
+        c.execute("BEGIN EXCLUSIVE")
+        t = time.time()
+        with mock.patch("builtins.print"):
+            self.assertEqual(self.html(self.par()), "")
+        self.assertLess(time.time() - t, 1.5)
+        c.close()
+
+    def test_only_on_the_apps_token_page(self):
+        gdje = []
+        for ime in sorted(os.listdir(os.path.join(ROOT, "ui"))):
+            if ime.endswith(".py"):
+                with open(os.path.join(ROOT, "ui", ime), encoding="utf-8") as f:
+                    if "vrh_html" in f.read():
+                        gdje.append(ime)
+        self.assertEqual(gdje, ["pages.py", "tokenprovjere.py"])
 
 
 class Dvojnik(unittest.TestCase):
@@ -511,6 +642,18 @@ class Stranica(unittest.TestCase):
                 mock.patch.object(P, "zabiljezi"):
             self.assertIn(">Provjera ruga<", klasa._render(klasa())[1])
 
+
+    def test_the_new_high_line_and_who_does_not_get_it(self):
+        import test_tokeni_offline as TT
+        klasa = next(v for v in vars(TT).values() if isinstance(v, type) and hasattr(v, "_render"))
+        with mock.patch.object(P, "zabiljezi"), mock.patch.object(TP, "vrh_html", return_value="<i id=tkx-vrh></i>") as v:
+            h = klasa._render(klasa())[1]
+            self.assertLess(h.index("id=tkx-vrh"), h.index("id=tkx-natrag"))       # the cost is the small line under it
+            v.reset_mock()
+            h = klasa._render(klasa(), verdict="ODBAČEN", fails=["mint"])[1]
+            v.assert_not_called()
+            self.assertNotIn("id=tkx-vrh", h)
+            self.assertIn("id=tkx-natrag", h)                                      # "cannot be sold" is still asked
 
     def test_script_has_nothing_the_translator_reads_as_a_tag(self):
         self.assertIsNone(re.search(r"<[a-zA-Z]", TP.JS[len("<script>"):-len("</script>")]))

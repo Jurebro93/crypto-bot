@@ -1778,8 +1778,11 @@ def token(mint, qs):
     from ui import tokenstranica as _tsr
     pl = data.token_pulse(mint)
     b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview)
-             # 22.12. (ui/tokenprovjere): does the trading look real, and what a round trip gives back (on a tap)
-             + _tpv.promet_html(mint, pair, top, rug, now) + ("" if nezdrav else _tpv.natrag_mjesto(mint, pair)) + "</section>")
+             # 22.12. (ui/tokenprovjere): does the trading look real
+             + _tpv.promet_html(mint, pair, top, rug, now)
+             # 25.12.: what $100 became in similar memes at Bitcoin's last new highs; the cost is a small line under it
+             + ("" if nezdrav or locked or why_bad else _tpv.vrh_html(mint, pair, rug, now))
+             + ("" if nezdrav else _tpv.natrag_mjesto(mint, pair)) + "</section>")
     try:   # 8.12. (prijedlog 5): the ONE range (raspon/); both languages, no translation call
         rsp = "" if nezdrav else _tsr.raspon_html(mint, "hr", app=True, now=now)
     except Exception as e:  # noqa: BLE001 - the page never breaks over the range

@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Što je bilo sa 100 $ kad je Bitcoin došao na novi vrh",
+  "tekst": "Na stranici tokena u aplikaciji sada piše kako su prošli slični memeovi zadnja dva puta kad je Bitcoin iz velikog pada došao na novi vrh: koliko je tada vrijedilo 100 $ i koliko je ostalo pola godine poslije. Vidi se samo za zdrave tokene za koje imamo usporedbu. To je mjerenje prošlosti, nije prognoza ni financijski savjet. Upozorenje da se token ne može prodati ostaje.",
+  "naslov_en": "What $100 became when Bitcoin reached a new high",
+  "tekst_en": "The token page in the app now says how similar memes did the last two times Bitcoin climbed from a deep fall to a new high: what $100 was worth then, and what was left half a year later. It shows only for healthy tokens we can compare. This is a measurement of the past, not a forecast and not financial advice. The warning that a token cannot be sold stays."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Namješteni tokeni više nisu na stranici",
   "tekst": "Token kojem trgovanje ili vlasnici izgledaju namješteno više nije ni na jednom popisu ni u pretrazi po imenu, a njegova javna stranica je zatvorena. Demo takve tokene ne kupuje i iz njih ništa ne učimo. Ako u aplikaciji upišeš točnu adresu, i dalje dobiješ upozorenje i razloge. Token se vraća sam kad prođe provjeru.",
   "naslov_en": "Staged tokens are off the site",
