@@ -1102,7 +1102,7 @@ def _late(M, cs, lang):
     late = []
     cg_ok = not (st.get("cg_deriv") or {}).get("stale", True)
     for src, s in st.items():
-        if src in ("cg_deriv", "btcminuta", "zakljucak") or not s.get("stale"):
+        if src in ("cg_deriv", "btcminuta", "zakljucak", "sol_cvd") or not s.get("stale"):
             continue   # btcminuta: its card says itself how old it is; zakljucak: only in the app
         if src in ("binance", "bybit") and (cg_ok or "funding" in cs):
             continue   # the fallback keeps their numbers on the page
