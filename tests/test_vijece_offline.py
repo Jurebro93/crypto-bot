@@ -95,7 +95,7 @@ class FakeClaude:
         else:
             nid = int(re.search(r"PRIJEDLOG #(\d+)", text).group(1))
             data = self.reviews.get(nid, self.default)
-        return {"data": data, "model": "claude-opus-5-5", "usd": 0.02}
+        return {"data": data, "model": "claude-opus-5-6", "usd": 0.02}
 
 
 class Base(unittest.TestCase):
@@ -505,7 +505,7 @@ class ClaudeCall(unittest.TestCase):
 
         def resp():
             return types.SimpleNamespace(
-                stop_reason=stop, model="claude-opus-5-5",
+                stop_reason=stop, model="claude-opus-5-6",
                 usage=types.SimpleNamespace(input_tokens=10_000, output_tokens=2_000),
                 content=[types.SimpleNamespace(type="thinking", thinking="…"),
                          types.SimpleNamespace(type="text", text=text if text is not None else json.dumps(SLAZEM))])
@@ -544,7 +544,7 @@ class ClaudeCall(unittest.TestCase):
         kw = seen["beta"][0]
         self.assertEqual(kw["betas"], ["server-side-fallback-2026-07-01"])
         self.assertEqual(kw["fallbacks"], "default")
-        self.assertEqual(kw["model"], "claude-opus-5-5")
+        self.assertEqual(kw["model"], "claude-opus-5-6")
         self.assertEqual(kw["output_config"], {"effort": "medium", "format": {"type": "json_schema", "schema": kriticari.SCHEMA}})
         self.assertEqual(kw["system"], "sustav")
         self.assertEqual(kw["messages"], [{"role": "user", "content": "tekst"}])
@@ -561,7 +561,8 @@ class ClaudeCall(unittest.TestCase):
         self.assertNotIn("betas", seen["plain"][0])
 
     def test_refusal_and_bad_json_are_errors_with_their_cost(self):
-        for kw in ({"stop": "refusal"}, {"text": "nije json"}):
+        for kw in ({"stop": "refusal"}, {"text": "nije json"}, {"stop": "schema_enforcement_failed", "text": '{"verdict": "sl'},
+                   {"stop": "schema_enforcement_failed"}, {"stop": "max_tokens"}):
             mod, _seen = self.fake_sdk(**kw)
             with self.assertRaises(kriticari.Greska) as cm:
                 self.call(mod)

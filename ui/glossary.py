@@ -694,7 +694,7 @@ T("Hipoteza", "sustav", "Pravilo koje bi moglo razlikovati dobitke od gubitaka, 
   "Predlaže ga AI detektiv ili ti. Testira se samo na prilikama nakon što je zapisano; prolazi kad tokeni koji mu "
   "odgovaraju sigurno zarađuju više od ostalih, i tada postaje signal modela. Ništa se ne primjenjuje na povjerenje.",
   vidi=["ai-detektiv", "model-odlucivanja"], gdje=[("/learn", "Učenje")], alias=["hipoteze", "ideja"])
-T("AI detektiv", "sustav", "Jednom dnevno AI (Claude Opus 5.5) pročita najbolje, najgore i propuštene prilike i predloži hipoteze.",
+T("AI detektiv", "sustav", "Jednom dnevno AI (Claude Opus 5.6) pročita najbolje, najgore i propuštene prilike i predloži hipoteze.",
   "Oko $0,2 dnevno. Na stranici Učenje vidi se trošak i koliko je hipoteza prošlo test.", vidi=["hipoteza"],
   gdje=[("/learn", "Učenje")], alias=["detektiv"])
 T("AI čitanje objava", "sustav", "AI (Claude Haiku 5.5) pročita svaku KOL i Telegram objavu s tokenom i označi je.",
