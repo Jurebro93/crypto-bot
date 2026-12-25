@@ -1487,6 +1487,82 @@ def _token_links(mint, url=None, dead=False):
     return " · ".join(out)
 
 
+# 25.12. (vlasnik: zaključak prvo): the token page's own sentences (ui/zakljucci), all from numbers the page already holds
+
+def _trajanje(d):
+    """An age in days as words in both languages."""
+    from ui import zakljucci as Z
+    d = int(d)
+    if d < 60:
+        return f"{d} {Z.mnozina(d, 'dan', 'dana', 'dana')}", f"{d} day{'' if d == 1 else 's'}"
+    if d < 730:
+        n = d // 30
+        return f"{n} {Z.mnozina(n, 'mjesec', 'mjeseca', 'mjeseci')}", f"{n} months"
+    n = d // 365
+    return f"{n} {Z.mnozina(n, 'godinu', 'godine', 'godina')}", f"{n} years"
+
+
+def recenica_token(sym, m):
+    """How long it exists and where its value stands against its top. m: the page snapshot's metrics; None without both."""
+    from ui import zakljucci as Z
+    age, dd = (m or {}).get("age_d"), (m or {}).get("dd_ath")
+    if age is None or dd is None or age < 1:
+        return None
+    y = Z.od100(max(0.0, -dd))
+    a = _trajanje(age)
+    if m.get("age_min"):        # the oldest date we know is only a lower bound
+        a = "barem " + a[0], "at least " + a[1]
+    if y < 5:
+        return Z.S("token_vrh", "{t} postoji {a} i sada je blizu svog vrha.", "{t} has existed for {a} and is now close to its top.",
+                   t=sym, a=a)
+    return Z.S("token_od_vrha", "{t} postoji {a} i sada vrijedi {y} % manje nego na vrhu.",
+               "{t} has existed for {a} and is worth {y}% less than at its top.", t=sym, a=a, y=y)
+
+
+def recenica_24h(ch):
+    """The strip of price changes in words (DexScreener's h24 and h1, in percent)."""
+    from ui import zakljucci as Z
+    try:
+        d, h = float(ch["h24"]), float(ch["h1"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if max(abs(d), abs(h)) > 10_000:      # a wrong price, never a market move (ui/midcaplist.PCT_KVAR)
+        return None
+    z = ("raste", "it rises") if h >= .5 else ("pada", "it falls") if h <= -.5 else ("jedva se miče", "it barely moves")
+    if abs(d) < 1:
+        return Z.S("sat_ravno", "U 24 sata cijena se jedva pomaknula; zadnji sat {z}.",
+                   "The price barely moved in 24 hours; in the last hour {z}.", z=z)
+    x = Z.broj(abs(d), 1 if abs(d) < 10 else 0)
+    return Z.S("sat", "U 24 sata {v} je {x} %; zadnji sat {z}.", "{v} {x}% in 24 hours; in the last hour {z}.",
+               v=("porastao" if d > 0 else "pao", "Up" if d > 0 else "Down"), x=x, z=z)
+
+
+def recenica_pozivi(cs):
+    """What usually followed a call of this token. cs: the page data's call statistics ({"n", "med24"}); None without a call."""
+    from ui import zakljucci as Z
+    n, x = int((cs or {}).get("n") or 0), (cs or {}).get("med24")
+    if not n:
+        return None
+    if n < Z.MIN_N or x is None:
+        return Z.S("pozivi_malo", "Zabilježili smo {n} {p}, premalo za zaključak.", "We recorded {n} call{q}, too few for a conclusion.",
+                   n=n, p=(Z.mnozina(n, "poziv", "poziva", "poziva"), ""), q=("", "" if n == 1 else "s"))
+    if abs(x) < .01:
+        return Z.S("pozivi_ravno", "Nakon {n} poziva cijena je dan kasnije obično bila otprilike ista.",
+                   "After {n} calls the price was usually about the same a day later.", n=n)
+    return Z.S("pozivi", "Nakon {n} poziva cijena je dan kasnije obično bila oko {x} % {v}. Ne znamo je li to od poziva.",
+               "After {n} calls the price was usually about {x}% {v} a day later. We do not know if the calls caused it.", n=n,
+               x=max(1, round(100 * abs(x))), v=("viša" if x > 0 else "niža", "higher" if x > 0 else "lower"))
+
+
+def recenica_provjera(sym, state):
+    """The rug check in a sentence, for a token that passed it; a warning or a failure already is one (its own line)."""
+    from ui import zakljucci as Z
+    if not state or state[0] != "good":
+        return None
+    return Z.S("provjera_prosla", "{t} je prošao provjeru. To ne znači da cijena neće pasti.",
+               "{t} passed the check. That does not mean the price will not fall.", t=sym)
+
+
 def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
     """Tržište (like DexScreener): 5 min, 1 h, 6 h, 24 h in one strip, then price, liquidity, volume, buys / sells,
     holders, top 10, age and where it trades. Live pair first (DexScreener, 60 s cache), then what the bases know.
@@ -1495,6 +1571,8 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
     from ui import redak as R
     b = [R.section("Tržište", "DexScreener" if url else None, url)]
     ch = (pair or {}).get("priceChange") or {}
+    from ui import zakljucci as Z
+    b.append(R.raw(Z.tekst(recenica_24h(ch) if pair else None)))
     if pair and any(ch.get(k) is not None for k in ("m5", "h1", "h6", "h24")):
         b.append('<div class="tkp-chg">' + "".join(
             f'<div><span>{lab}</span><b class="{R.tone(ch.get(k))}">{esc(R.pct(ch.get(k)))}</b></div>'
@@ -1554,7 +1632,7 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
     return "".join(b)
 
 
-def _callers_html(mint, mcap_now, now):
+def _callers_html(mint, mcap_now, now, cs_=None):
     """Tko ga je zvao: the four newest first calls with the one influencer verdict (ui/kolsummary), the mcap at the
     call and the rise since; "Svih N" opens the full table of posts and KOL wallet trades (ui/kol.token_section)."""
     import json
@@ -1566,7 +1644,9 @@ def _callers_html(mint, mcap_now, now):
         full = _kol.token_section(mint)
     except Exception:  # noqa: BLE001
         full = ""
-    head = R.section("Tko ga je zvao", f"Svih {len(cs)}" if len(cs) > 4 or (full and cs) else None, "#pozivi")
+    from ui import zakljucci as Z
+    head = (R.section("Tko ga je zvao", f"Svih {len(cs)}" if len(cs) > 4 or (full and cs) else None, "#pozivi")
+            + R.raw(Z.tekst(recenica_pozivi(cs_) if cs else None)))
     if not cs:
         from ui import xsvjeze
         od = None if xsvjeze.za_sada("influenceri", now) else xsvjeze.stanje("influenceri", now)["objava"]
@@ -1660,7 +1740,7 @@ def _smart_html(mint, det, now, sym=None):
     return head + R.rows(items) + dolje
 
 
-def _rug_html(top, rug, now, nezdrav=False):
+def _rug_html(top, rug, now, nezdrav=False, sym=None):
     """Provjera ruga: the fresh check of a recommended token (topcheck) or else the newest rug filter report. nezdrav:
     the page opens with the health rule's warning, so a passed check is not praised here; the text says what it is blind to."""
     from ui import redak as R, topcheckui
@@ -1693,7 +1773,9 @@ def _rug_html(top, rug, now, nezdrav=False):
             acc = _toc.CSS + _toc.line("rug", rug["verdict"], "Ova provjera")
     except Exception:  # noqa: BLE001 - the section stays up without it
         acc = ""
-    return (head + f'<div class="tkp-state">{R.dot(state[0], state[1])}{acc}</div>{more}' + lines)
+    from ui import zakljucci as Z
+    return (head + Z.tekst(recenica_provjera(sym, state) if sym else None)
+            + f'<div class="tkp-state">{R.dot(state[0], state[1])}{acc}</div>{more}' + lines)
 
 
 def _sum_row(title, sub=None, value=None):
@@ -1931,6 +2013,8 @@ def token(mint, qs):
     b.append(f'<div class="tkp-dh"><div><h1 class="ms-h1" translate=no>{esc(sym or _short_addr(mint))}</h1>'
              f'<div class="tkp-s">{sub}</div></div>{right}</div>')
 
+    pdd = (((tview or {}).get("pd") or (None, None, {}))[2] or {})
+    pdd = {"m": pdd.get("m") or {}, "calls_s": (pdd.get("calls") or {}).get("stats")}
     # verdict panel, buttons, outside sites
     vst, vrata_kod = {}, None
     if tracked and not analysed:   # 24.12.: a member the quality gate hides is on no list, so the page must not say it is
@@ -1943,13 +2027,16 @@ def token(mint, qs):
         sentence = narrative.token_sentence(why, word, zone_x, why_bad, h1)
         za, protiv = narrative.za_protiv(keyed, parts)
         zt, pt = narrative.za_protiv_line(za, protiv, html=True)
-        lbl = R.cat(R.dot(kind) if kind in ("warn", "bad") else "", f"Pouzdanost {conf} · šansa za skok {sn}")
+        # 25.12.: a chance for a jump is said only from a signal of the last day, never from an old one
+        svjez = bool(sig and now - (sig.get("ts") or 0) <= 86400)
+        lbl = R.cat(R.dot(kind) if kind in ("warn", "bad") else "", f"Pouzdanost {conf} · šansa za skok {sn}" if svjez else
+                    f"Pouzdanost {conf}")
         # 27.11. (vlasnik, tocnost/): the scores as shown now are written down; each gets its measured accuracy line
         from ui import tocnost as _toc
         _toc.log("pouzdanost", [(mint, confidence.level(conf)[0], conf, mcap_now)], now)
         _toc.log("sansa", [(mint, confidence.level(sn)[0], sn, mcap_now)], now)
         acc = (_toc.CSS + _toc.line("pouzdanost", confidence.level(conf)[0], "Pouzdanost")
-               + _toc.line("sansa", confidence.level(sn)[0], "Šansa za skok"))
+               + (_toc.line("sansa", confidence.level(sn)[0], "Šansa za skok") if svjez else ""))
         panel = (f'<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">{lbl}</div>{acc}<div class="ms-name">{esc(word)}</div>'
                  f'<p>{esc(sentence)}</p><div class="tkp-go"><b>Za:</b> {zt} <b>Protiv:</b> {pt}</div></div>')
     elif tracked and vrata_kod:
@@ -1983,6 +2070,11 @@ def token(mint, qs):
     except Exception as e:  # noqa: BLE001 - the page then stays as it was
         print(f"zdravlje: {type(e).__name__}: {e}"[:200])
         zpanel, nezdrav = "", False
+    # 25.12.: one sentence under the name, unless a warning has to be the first thing said
+    prva = None if locked or why_bad or nezdrav else recenica_token(sym or _short_addr(mint), pdd["m"])
+    if prva:
+        from ui import zakljucci as _Z
+        b.append(f'<div data-prva>{_Z.tekst(prva)}</div>')
     if zpanel:
         panel = zpanel if nezdrav or not analysed else panel + zpanel if why_bad else zpanel + panel
     buy_txt = (f"Kupnja je zaključana: {locked}." if locked else buy_line())
@@ -2046,12 +2138,12 @@ def token(mint, qs):
         print(f"provjera: {type(e).__name__}: {e}"[:200])
         _poc = ("", "")
     b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(_bond if _poc[0] else "", _poc[0],
-        rsp, '<section id="pratimo">' + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now, nezdrav) + "</section>",
+        rsp, '<section id="pratimo">' + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now, nezdrav, sym or _short_addr(mint)) + "</section>",
         "" if _poc[0] else _bond, _poc[1]))
 
     # how it got its grade: the full reading, the seven layers, live pulse (all one tap away)
     opened = qs.get("sve") == "1"
-    vise = ["<section>" + _callers_html(mint, mcap_now, now) + "</section>",
+    vise = ["<section>" + _callers_html(mint, mcap_now, now, pdd.get("calls_s")) + "</section>",
             "" if nezdrav else R.section("Kako je dobio ocjenu")]
     full = []
     if analysed and not nezdrav:

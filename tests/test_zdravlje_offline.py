@@ -846,10 +846,10 @@ class Stranice(Baza):
         self.addCleanup(c.close)
         c.execute("CREATE TABLE trziste_tok (token, symbol, n, corr, beta, corr30, isti_smjer, protiv, uz, protiv_udio, oznaka)")
         c.executemany("INSERT INTO trziste_tok VALUES (?,?,26,0.1,1,0.1,0.5,3,2,0.1,?)", [(GTFS, "GTFS", 1), (WIF, "WIF", 0)])
-        res = {"slijede": {"dovoljno": True, "corr_med": 0.1, "tokena": 2, "prate": 1, "beta_med": 1, "isti_smjer_med": 0.5, "protiv": 1}}
-        h = trziste._follow_html(c, res)
+        res = {"ts": 1, "slijede": {"dovoljno": True, "corr_med": 0.1, "tokena": 2, "prate": 1, "beta_med": 1, "isti_smjer_med": 0.5, "protiv": 1}}
+        h = trziste._follow_html(c, res, 1)
         self.assertNotIn(GTFS, h)
-        for x in (WIF, "Svi tokeni (1)", "(n=2)", "Bez tokena koji nisu prošli našu provjeru: 1."):
+        for x in (WIF, "1 od 2 tokena", "Bez tokena koji nisu prošli našu provjeru: 1."):
             self.assertIn(x, h)
         self.assertIn("Without tokens that did not pass our check: 1.", self.prijevod(h))
         c.execute("CREATE TABLE snap (mint, score, rank, price, liquidity, mcap, features, why, kind, day)")

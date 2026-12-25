@@ -351,6 +351,40 @@ class Popisi(Check):
         self.plain(U.recenica_kopija({}, NOW), "kopija_malo")
 
 
+class Token(Check):
+    """The sentences of a token's page."""
+
+    def test_age_and_top(self):
+        from ui import pages
+        r = lambda **m: pages.recenica_token("ABC", m)   # noqa: E731
+        self.assertEqual(self.plain(r(age_d=430, dd_ath=-.873), "token_od_vrha")["hr"], "ABC postoji 14 mjeseci i sada vrijedi 87 % "
+                                                                                       "manje nego na vrhu.")
+        self.assertIn("barem 1 dan ", self.plain(r(age_d=1.4, dd_ath=-.3, age_min=1))["hr"])
+        self.assertIn("2 godine", self.plain(r(age_d=800, dd_ath=-.01), "token_vrh")["hr"])
+        self.assertIsNone(r(age_d=5))
+        self.assertIsNone(r(age_d=.2, dd_ath=-.4))
+        self.assertIsNone(pages.recenica_token("ABC", None))
+
+    def test_day_and_hour(self):
+        from ui import pages
+        r = lambda d, h: pages.recenica_24h({"h24": d, "h1": h})   # noqa: E731
+        self.assertEqual(self.plain(r(12.4, -2))["hr"], "U 24 sata porastao je 12 %; zadnji sat pada.")
+        self.assertEqual(self.plain(r(-3.25, .1))["en"], "Down 3.2% in 24 hours; in the last hour it barely moves.")
+        self.plain(r(.3, 4), "sat_ravno")
+        self.assertIsNone(pages.recenica_24h({"h24": 3}))
+
+    def test_calls_and_check(self):
+        from ui import pages
+        r = lambda n, x: pages.recenica_pozivi({"n": n, "med24": x})   # noqa: E731
+        self.assertIn("Nakon 41 poziva cijena je dan kasnije obično bila oko 9 % niža. Ne znamo", self.plain(r(41, -.09), "pozivi")["hr"])
+        self.plain(r(41, .002), "pozivi_ravno")
+        self.assertIn("Zabilježili smo 1 poziv,", self.plain(r(1, .5), "pozivi_malo")["hr"])
+        self.assertIsNone(r(0, None))
+        self.plain(pages.recenica_provjera("ABC", ("good", "Prolazi sve provjere", 1)), "provjera_prosla")
+        for st in (None, ("warn", "Oprez", 1), ("bad", "Pao", 1)):
+            self.assertIsNone(pages.recenica_provjera("ABC", st))
+
+
 class Greske(Check):
     """The numbers that made a sentence say a wrong thing convincingly (25.12.)."""
 
