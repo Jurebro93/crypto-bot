@@ -98,14 +98,20 @@ def _paper_min_score():
 CAP = 3.0   # one copied trade counts at most +300% in the wallet ranking
 
 
+def _nezdrav(tok):
+    from kvaliteta import zdravlje
+    return zdravlje.odbijen(tok) is not None
+
+
 def wallet_rank(con, cfg):
     """[(wallet label, closed copies, mean return capped +300%, pnl $)] of the tracked wallets by how OUR copies of
     their buys did (same exits as every strategy), best first. Only this is a proven result: chain_trades has no
     sell amounts, and wallet buys are not part of the KOL call score."""
+    from kvaliteta import zdravlje
     per = {}
     # the old all-wallets account ('novcanici', until 4.11.) and the top-wallets one both count: same copies
     for why, ret, pnl in con.execute("SELECT why, ret, pnl_usd FROM positions WHERE strat IN ('novcanici', "
-                                     "'top_novcanici') AND status='closed'"):
+                                     "'top_novcanici') AND status='closed'" + zdravlje.bez_sql()):
         a = per.setdefault(why or "?", [0, 0.0, 0.0])
         a[0] += 1
         a[1] += min(CAP, ret or 0)
@@ -343,6 +349,8 @@ def step(now=None, cfg=None, path=None, market_fn=None, sources=None, ex=None, q
                 px, liq, mcap = m[0], m[1] or 0, m[2] or 0
                 if mcap and liq > mcap:
                     reason = "lažni pool"
+                elif _nezdrav(tok):   # 25.12.: looks staged (kvaliteta/zdravlje); a comparison account neither
+                    reason = "ne prolazi provjeru zdravlja"
                 elif liq < cfg["min_liq"]:
                     reason = "premala likvidnost"
                 elif mcap < cfg.get("min_mcap", 0):   # 9.11.: Jure's rule, tokens under $30k are not analysed; a $9k
@@ -440,7 +448,9 @@ def summary(con, cfg, ex=None):
     from strat import robust
     acc = accounts(con, cfg, ex=ex)
     out = []
-    closed = {s["key"]: store.rows(con, "strat=? AND status='closed'", (s["key"],)) for s in cfg["strategies"]}
+    from kvaliteta import zdravlje   # 25.12.: the evaluation leaves out tokens that look staged; the account keeps them
+    closed = {s["key"]: store.rows(con, "strat=? AND status='closed'" + zdravlje.bez_sql(), (s["key"],))
+              for s in cfg["strategies"]}
     ctrl = closed.get("kontrola") if "kontrola" in closed else None
     for s in cfg["strategies"]:
         k = s["key"]

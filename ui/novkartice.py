@@ -399,6 +399,7 @@ def more_html(g, s, now=None):
     """The fold under a row (closed by default): his result jump by jump as a chart, the typical timing, every shown
     jump with the token's move, his SOL in / out and a buy-peak-sale line, the wallets' whole history and what our
     following of him did."""
+    from kvaliteta import zdravlje
     from ui import novjasno as J
     js = s["jumps"]
     head = f'Pogledaj skokove i rezultat ({rd.num(s["n"])})'
@@ -430,22 +431,26 @@ def more_html(g, s, now=None):
     if facts:
         parts.append('<dl class=nk-dl>' + "".join(f'<div><dt>{rd.h(a)}</dt><dd>{rd.h(b)}</dd></div>' for a, b in facts)
                      + '</dl>')
-    shown = _pick(js)
+    # 25.12.: a token that looks staged is on no list; the figures above still count every jump
+    shown = _pick(zdravlje.bez(js, lambda j: j.get("token")))
     if shown:
         parts.append('<p class=nk-leg><span class="nk-tl-m nk-tl-b"></span> kupnja <span class=nk-lj></span> skok '
                      '<span class="nk-tl-m nk-tl-p"></span> vrh <span class="nk-tl-m nk-tl-s"></span> prva prodaja</p>'
                      '<ul class=nk-js>' + "".join(_jump_li(j) for j in shown) + '</ul>'
                      + (f'<p class=nk-tag>Prikazano {rd.num(len(shown))} od {rd.num(len(js))} skokova, najnoviji prvi.</p>'
                         if len(js) > len(shown) else ""))
+    elif js:
+        parts.append('<p class=nk-tag>Skokovi su bili na tokenima koji izgledaju namješteno, pa ih ne prikazujemo.</p>')
     else:
         parts.append('<p class=nk-tag>Pojedinačni skokovi još nisu spremljeni za ovaj novčanik.</p>')
     f = s.get("follow")
     ft = f'<p class=nk-fw>{rd.h(_follow_txt(f))}</p>'
-    if f and f.get("last"):
+    zadnji = zdravlje.bez((f or {}).get("last") or (), lambda x: x[1])
+    if zadnji:
         ft += '<p class=nk-fl>' + " ".join(
             f'<a href="/token/{quote(str(tok or ""))}" translate=no>{rd.h(sym or short(tok))}</a> '
             f'<span class="{rd.tone(net)}">{rd.h(rd.pct(net, 0, sign=True, frac=True))}</span>'
-            for sym, tok, net, _ts in f["last"]) + '</p>'
+            for sym, tok, net, _ts in zadnji) + '</p>'
     parts.append(ft)
     last = s.get("last")
     if last:

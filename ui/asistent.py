@@ -39,7 +39,7 @@ OTHER_EXACT = ("/mcp",)
 
 _ADDR = r"[1-9A-HJ-NP-Za-km-z]{32,44}"
 GET_OK = tuple(re.compile(p) for p in (
-    r"/(pregled|tokens|wallets|kol|market|trziste|racun|vodic|novo|pojmovnik|trazi)?",
+    r"/(pregled|tokens|wallets|kol|market|trziste|racun|vodic|novo|pojmovnik|trazi|obavijesti)?",
     rf"/token/{_ADDR}", rf"/wallet/{_ADDR}",
     r"/kol/[A-Za-z0-9_.\-]{1,64}", r"/kol-makro(/[A-Za-z0-9_]{1,64})?",
     r"/(telegram-kanali|ekipe|strategije|provjera-ruga|dugorocno|osobe)", r"/osobe/[A-Za-z0-9_\-]{1,80}",

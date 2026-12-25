@@ -685,6 +685,9 @@ def load_sets(p):
     finally:
         if con is not None:
             con.close()
+    from kvaliteta import zdravlje   # 25.12.: nothing is learned from a token that looks staged
+    lose = zdravlje.nezdravi_svi(p.get("midcap"))
+    out = {k: [r for r in v if r["token"] not in lose] for k, v in out.items()}
     return out
 
 

@@ -28,7 +28,9 @@ def rows(con, cfg=None, now=None):
     cfg = cfg or config()
     now = now or time.time()
     tiers = _tiers(con)
-    out = evaluate.outcomes(con, cfg["horizon_h"], hit=1.0, now=now)
+    from kvaliteta import zdravlje   # 25.12.: nothing is learned from a token that looks staged
+    lose = zdravlje.nezdravi_svi()
+    out = [r for r in evaluate.outcomes(con, cfg["horizon_h"], hit=1.0, now=now) if r["token"] not in lose]
     mcaps = {r[0]: r[1] for r in con.execute(
         "SELECT s.token, s.mcap FROM hype_signals s JOIN (SELECT token, MIN(ts) ts FROM hype_signals GROUP BY token) f "
         "ON s.token=f.token AND s.ts=f.ts")}

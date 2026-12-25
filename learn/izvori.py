@@ -67,8 +67,9 @@ def sources(cfg=None):
 def _closed(con, before, days):
     """{strat: [capped ret]} of closed trades in [before - days, before)."""
     out = {}
+    from kvaliteta import zdravlje
     for k, ret in con.execute("SELECT strat, ret FROM positions WHERE status='closed' AND closed_ts < ? AND "
-                              "closed_ts >= ?", (int(before), int(before - days * 86400))):
+                              "closed_ts >= ?" + zdravlje.bez_sql(), (int(before), int(before - days * 86400))):
         out.setdefault(k, []).append(min(CAP, ret or 0.0))
     return out
 
@@ -133,8 +134,9 @@ def current(path=None, now=None, ttl=600):
 def _signals(con):
     """{token: [(source key, ts)]}: when each source first had the token. The tool's own picks count from entry."""
     out = {}
+    from kvaliteta import zdravlje
     for k, token, sig, entry, status in con.execute(
-            "SELECT strat, token, signal_ts, entry_ts, status FROM positions"):
+            "SELECT strat, token, signal_ts, entry_ts, status FROM positions WHERE 1=1" + zdravlje.bez_sql()):
         key = "top_novcanici" if k in WALLET_KEYS else k
         if key.startswith("alat") or key == "kontrola":
             if key == "kontrola" or status not in ("open", "closed") or not entry:

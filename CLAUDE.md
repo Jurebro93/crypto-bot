@@ -97,7 +97,15 @@
 - Zdravi tokeni (23.12., vlasnik: „Ne zelim takve tokene prikazane. Samo one provjerene i filtrirane ... koji su zdravi”):
   popisi u aplikaciji i na webu prikazuju mlade Solana tokene tek nakon provjere tko ih kupuje i tko ih drži
   (kvaliteta/zdravlje.py, jedno pravilo za sve popise). Namješten token ima upozorenje na svojoj stranici: činjenice, bez
-  riječi „prevara”. Rast se ne obećava. Demo i knjiga sjene to pravilo ne čitaju dok vlasnik ne odluči drugačije.
+  riječi „prevara”. Rast se ne obećava. (Demo i knjiga sjene: vidi 25.12.)
+- Namješteni tokeni izvan svega (25.12., vlasnik: „Njih treba kompletno izbaciti sa stranice. Na njima ne kupujemo, ne
+  učimo ništa. Samo one kvalitetne tokene”): token koji padne provjeru zdravlja (kvaliteta/zdravlje.py) ne kupuje
+  nijedan demo račun, ne ulazi u knjigu sjene, iz njega se ne uči, nije ni na jednom popisu, a njegove javne stranice
+  odgovaraju 410 i nisu u sitemapu (ui/zatvoreno.py). Dokaz strategije izostavlja samo ulaze nastale kad je token već
+  bio označen: gubitak na tokenu koji je označen tek poslije ostaje u dokazu. Podaci se ne brišu, otvorene pozicije
+  zadržavaju izlaze, stranica tokena u aplikaciji ostaje s upozorenjem. Neprovjeren token se kupuje, uz oznaku. Ručna
+  kupnja vlasnika dobije upozorenje koje on može potvrditi (11.11.). To je čuvar kvalitete, ne filtar tržišta: demo i
+  dalje ne staje.
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.

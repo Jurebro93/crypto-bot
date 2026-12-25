@@ -762,7 +762,8 @@ def profile(handle, lang):
                 (t["inf"][2], _int(views[len(views) // 2], lang) if views else "–")]
     inf_html = ("<div class=tw><table><tbody>" + "".join(f"<tr><td>{a}</td><td class=n><b>{b}</b></td></tr>"
                                                       for a, b in inf_rows) + "</tbody></table></div>")
-    calls = clean[:200]   # 8.12.: "svi pozivi" under "Više" (long tables page themselves, ui/secnav)
+    from kvaliteta import zdravlje   # 25.12.: a token that looks staged is on no list; the account's figures keep it
+    calls = zdravlje.bez(clean)[:200]   # 8.12.: "svi pozivi" under "Više" (long tables page themselves, ui/secnav)
     # 21.12. (značajke, svjedodzba): the report card (what happened 1 hour, 1 day and 7 days after the call) and the
     # dated "listed by Bubblemaps" fact, both OFF unless the owner sets the switch: SVJEDODZBA_JAVNO names the handles
     # whose page gets the line, the card and the "7 d" column; SVJEDODZBA_OZNAKA=javno shows the fact on a listed
@@ -906,6 +907,10 @@ def coin_slugs(mints):
     token page with enough data (tokenstranice.db). Two primary-key lookups in chunks; {} when either file is missing."""
     mints = [m for m in mints if m]
     out = {}
+    if mints:
+        from kvaliteta import zdravlje
+        lose = zdravlje.javno_skriveni(mints)   # 25.12.: their public pages are closed, so nothing links there
+        mints = [m for m in mints if m not in lose]
     if not mints:
         return out
     try:
@@ -1055,7 +1060,7 @@ def core_links(section, lang, skip=()):
     try:
         from ui import seoindex
         paths = [p for p in seoindex.section_paths(section, lang) if p not in skip]
-        if section == "coin":   # 23.12.: a token that looks staged is not offered here; its page and index state stay
+        if section == "coin":   # 23.12.: a token that looks staged is not offered here (25.12.: its public pages are closed)
             paths = _bez_nezdravih(paths)
     except Exception as e:  # noqa: BLE001
         print(f"seo: poveznice jezgre: {type(e).__name__}: {e}"[:200], flush=True)
@@ -1305,7 +1310,7 @@ def _seo_page(path):
     return None
 
 
-GONE = b"410 Gone\n"   # 23.11. (SEO): Telegram channel pages that are not on the filtered list
+GONE = b"410 Gone\n"   # 23.11. (SEO): Telegram channel pages off the filtered list; 25.12.: coins (ui/zatvoreno)
 
 
 _ROBOTS_META = re.compile(r"<meta name=[\"']?robots[\"']?", re.I)
@@ -1339,6 +1344,9 @@ def route(path, gate=False):
     gate: a visitor's request (run_ui, not logged in): a page that is not cached is built only with a slot of
     ui/javniteret (at most UI_PUBLIC_BUILDS at once, none above UI_MEM_SHED_MB), else (503, tiny body, text/plain)
     and run_ui adds Retry-After. The same path asked by several visitors at once is built once (23.11., hitno)."""
+    from ui import zatvoreno
+    if zatvoreno.is_closed(path):   # 25.12.: a token that looks staged has no public page (before any build or cache)
+        return 410, GONE, "text/plain"
     if path in ("/robots.txt", "/sitemap.xml"):
         fn, ctype = (robots, "text/plain") if path == "/robots.txt" else (sitemap, "application/xml")
     elif path in ("/solana-meme-coins", "/hr/solana-meme-coini"):

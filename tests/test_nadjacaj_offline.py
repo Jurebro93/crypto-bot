@@ -148,6 +148,46 @@ class SoftWarning(OBase):
         self.assertIn("ulog 0.3 SOL je iznad tvog limita 0.1", ov)
         self.assertIn("uz potvrđeno nadjačavanje", self.log)
 
+    def staged(self):
+        """MINT found unhealthy by the health rule (kvaliteta/zdravlje), in its own midcap.db."""
+        from kvaliteta import zdravlje
+        from veliki import midcap
+        path = os.path.join(self.tmp.name, "midcap_z.db")
+        p = mock.patch.dict(os.environ, {"MIDCAP_DB": path})
+        p.start()
+        self.addCleanup(p.stop)
+        c = midcap.connect(path)
+        c.executescript(zdravlje.SCHEMA)
+        c.execute("INSERT INTO zdravlje (mint, ishod, od) VALUES (?,?,1)", (MINT, zdravlje.NEZDRAV))
+        c.commit()
+        c.close()
+
+    def test_a_staged_token_is_a_warning_the_owner_may_confirm(self):
+        """25.12.: no demo account buys it by itself; the owner's own buy (11.11.) gets the reason and his "Kupi svejedno"."""
+        self.staged()
+        loc = self.buy(sol="0,05")
+        self.assertIn("warn=", loc)
+        self.assertNotIn("err=", loc)
+        self.nothing_written()
+        ans = pravitrade.fetch_answer(loc)
+        self.assertEqual(len(ans["warn"]), 1)
+        self.assertIn("ne prolazi provjeru zdravlja", ans["warn"][0])
+        self.assertIn("ok=", self.buy(sol="0,05", override="1"))
+        (t,) = store.trades(self.lg, LU, "open")
+        self.assertEqual(self.lg.execute("SELECT zdravlje FROM trades WHERE id=?", (t["id"],)).fetchone()[0], "nezdrav")
+        self.assertEqual(settings.raw(self.con)["manual_override"][str(t["id"])]["keys"], ["zdravlje"])
+        self.mirror()
+        self.assertEqual([r[:3] for r in self.real()], [("dry", "open", 0.05)])
+
+    def test_a_staged_token_stays_refused_for_grok_and_the_demo(self):
+        self.staged()
+        with self.assertRaisesRegex(ValueError, "provjeru zdravlja"), mock.patch("sys.stdout", io.StringIO()):
+            pravitrade._post_buy(self.lg, self.con, {"token": MINT, "sol": "0,05", "exit": "smart", "override": "1"}, "Jure",
+                                 src="Grok auto (MCP)")
+        with self.assertRaisesRegex(ValueError, "provjeru zdravlja"):
+            store.buy(self.lg, LU, MINT, "HOPE", 25, 1.0, 1e6)
+        self.nothing_written()
+
     def test_without_the_mark_run_trade_would_block_the_same_buy(self):
         """The case the mark exists for: the page said "poslana", the real swap was blocked by the stake limit."""
         self.assertIn("ok=", self.buy(override="1"))

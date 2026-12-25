@@ -184,7 +184,7 @@ def _migrate(con):
     have = {r[1] for r in con.execute("PRAGMA table_info(trades)")}
     for col, typ in (("entry_mcap", "REAL"), ("exit_mcap", "REAL"),
                      ("realized", "REAL DEFAULT 0"), ("auto", "TEXT"), ("auto_state", "TEXT"),   # auto sell
-                     *DATA_COLS, ("makro", "TEXT")):   # 15.11.: the macro state at an Autopilot entry (_makro)
+                     *DATA_COLS, ("makro", "TEXT"), ("zdravlje", "TEXT")):   # 15.11.: the macro state at an Autopilot entry (_makro)
         if col not in have:
             try:
                 con.execute(f"ALTER TABLE trades ADD COLUMN {col} {typ}")
@@ -240,14 +240,34 @@ def _own_token(token):
         return False
 
 
+def _zdravlje(token):
+    """(why no demo account buys it or None, the entry's mark) in one read (kvaliteta/zdravlje.ulaz). Never raises."""
+    try:
+        from kvaliteta import zdravlje
+        return zdravlje.ulaz(token)
+    except Exception:  # noqa: BLE001
+        return None, None
+
+
+def nezdrav(token):
+    """25.12. (vlasnik: "Na njima ne kupujemo, ne učimo ništa"): why no demo account buys this token (it looks staged),
+    or None. A quality guard, not a market filter. Never raises."""
+    return _zdravlje(token)[0]
+
+
 def buy(con, user, token, symbol, size_usd, price, liq, source="", score=None, mcap=None, allow_open=False,
-        runup=AUTO, call_mcap=None):
+        runup=AUTO, call_mcap=None, i_nezdrav=False):
     """allow_open (10.11., Jure: "ako unesem adresu tokena koji je već u poziciji, pozicija se podeblja"): the
     Autopilot's manual buy opens one more lot of a token already held; everyone else keeps one position per token.
     runup / call_mcap (10.11. (Grok MCP audit 1)): the data columns of the new trade; league/copy passes them, and an
     Autopilot account's trade opened by anybody else (manual buy, SimianX, DCA) gets its run-up from kol.db here."""
     if _own_token(token):   # 25.11.: our own pump.fun launch (pumptokeni/own.py): no demo account ever buys it
         raise ValueError("vlastiti token pokusa: samotrgovanje je zabranjeno")
+    # 25.12.: a quality guard for every demo account; exits never ask. i_nezdrav: only the demo leg of the owner's own
+    # real buy, after he confirmed the warning (ui/pravitrade); the entry then carries the mark "nezdrav"
+    why, mark = _zdravlje(token)
+    if why and not i_nezdrav:
+        raise ValueError(why)
     if not price or price <= 0:
         raise ValueError("nema cijene za token")
     if not liq or liq < 1000:
@@ -277,7 +297,7 @@ def buy(con, user, token, symbol, size_usd, price, liq, source="", score=None, m
                 runup = lcopy.runup_from_first(token, price)
             except Exception:  # noqa: BLE001 - data only, never fails the buy
                 runup = None
-    set_data(con, cur.lastrowid, runup=runup, call_mcap=call_mcap)
+    set_data(con, cur.lastrowid, runup=runup, call_mcap=call_mcap, zdravlje=mark)
     con.commit()
     try:   # the player's TP/SL rule for new buys (league/auto.py, "primijeni i na nove kupnje")
         from league import auto

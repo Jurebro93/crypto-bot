@@ -262,6 +262,7 @@ def day_stats(con, now=None):
         floor = float(replay.RT_FLOOR)
     except Exception:  # noqa: BLE001
         floor = 0.03
+    from kvaliteta import zdravlje
     d0 = now - now % 86400
     out = {"otvoreno": 0, "danas_zatvoreno": 0}
     specs = (("pp_trades", "kind", "liq"), ("kopija_trades", "'kopija'", "liq"), ("insajderi2_trades", "'insajderi2'", "liq"))
@@ -273,7 +274,7 @@ def day_stats(con, now=None):
                                               (d0,)).fetchone()[0]
         for k, mc, ep, xp, size, liq in con.execute(
                 f"SELECT {kcol}, x.entry_mcap, t.entry_px, t.exit_px, t.size_usd, x.{lcol} FROM {table} x JOIN trades t "
-                f"ON t.id = x.trade_id WHERE x.status = 'closed'"):
+                f"ON t.id = x.trade_id WHERE x.status = 'closed'" + zdravlje.bez_sql_ulaz("x.token", "x.opened_ts")):
             r = _net((ep, xp, size, liq), floor)
             if r is None:
                 continue

@@ -155,11 +155,13 @@ def stats(con, now, days=DAYS):
         pr = live.PROOF_ROWS
     except Exception:  # noqa: BLE001 - an old database: no gated rows
         pr = ""
+    from kvaliteta import zdravlje
+    bez = zdravlje.bez_sql_ulaz()   # 25.12.: a token that looks staged is left out of the evaluation
     for v in VARIANTS:
         by[v] = _stat(con.execute("SELECT ret, pnl_usd FROM veliki_trades WHERE user=? AND varijanta=? AND "
-                                  f"status='closed' AND closed_ts>=?{pr}", (USER, v, t0)).fetchall())
+                                  f"status='closed' AND closed_ts>=?{pr}{bez}", (USER, v, t0)).fetchall())
     rule = _stat(con.execute("SELECT ret, pnl_usd FROM veliki_trades WHERE user=? AND kind='intra' AND status='closed' "
-                             f"AND closed_ts>=?{pr}", (settings.PAPER_USER, t0)).fetchall())
+                             f"AND closed_ts>=?{pr}{bez}", (settings.PAPER_USER, t0)).fetchall())
     gated = live.gated_stats(con, USER, t0) if pr else {"n": 0, "ev": None, "usd": 0.0, "open": 0}
     n_open = con.execute("SELECT COUNT(*) FROM veliki_trades WHERE user=? AND status='open'", (USER,)).fetchone()[0]
     n_day = con.execute("SELECT COUNT(*) FROM veliki_trades WHERE user=? AND opened_ts>=?",

@@ -391,7 +391,9 @@ def stats(path=None, days=7, now=None):
     out = []
     try:
         q = ",".join("?" * len(SOURCES))
-        rows = con.execute(f"SELECT point, ret, hit, varijante FROM points WHERE status='gotovo' AND point IN ({q}) AND ts>=?",
+        from kvaliteta import zdravlje
+        rows = con.execute(f"SELECT point, ret, hit, varijante FROM points WHERE status='gotovo' AND point IN ({q}) AND ts>=?"
+                           + zdravlje.bez_sql(),
                            (*SOURCES, int(now - days * 86400))).fetchall()
     except sqlite3.OperationalError:
         return []

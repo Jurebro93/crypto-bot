@@ -80,7 +80,8 @@ def page(qs):
     body.append(ai_html)
 
     # active now
-    act = snap.get("active") or []
+    from kvaliteta import zdravlje
+    act = zdravlje.bez(snap.get("active") or [])   # 25.12.: no token that looks staged
     body.append("<h2>Aktivno sada</h2>" + tdesc(
         "Tokeni koje poznata grupa dira u zadnjih nekoliko sati: dva ili više računa iste KOL grupe su ih pozvala ili "
         "su walleti iz iste grupe kupili. Ovo je mjesto za brz ulaz prije gomile ako grupa ima dobar rezultat."))

@@ -803,7 +803,8 @@ def bez_pohvale(rug_html, lang):
 
 def zdravlje_nota(mint, lang):
     """The notice on the public page of a token the health rule found unhealthy ("" otherwise): the facts seen, in
-    words. No noindex, no redirect: only the notice."""
+    words. Since 25.12. such a public page is closed (ui/zatvoreno, 410), so a reader sees this only in the minute
+    before the next look at the rule."""
     try:
         from kvaliteta import zdravlje as Z
         z = Z.stanje(mint)
@@ -1841,7 +1842,9 @@ def urls(now=None):
         top = {c["mint"] for c in _K().top()}
     except Exception:  # noqa: BLE001
         top = set()
-    return [(f"/coin/{s}", f"/hr/coin/{s}", "0.6") for m, s in rows if s and m not in top]
+    from ui import zatvoreno   # 25.12.: closed pages are in no sitemap
+    skr = zatvoreno.closed()
+    return [(f"/coin/{s}", f"/hr/coin/{s}", "0.6") for m, s in rows if s and m not in top and s not in skr]
 
 
 def drop_public_cache(mint):

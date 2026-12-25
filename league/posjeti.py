@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS posjeti_start (id INTEGER PRIMARY KEY CHECK (id = 1),
 WRITE_EVERY = 600
 TZ = zoneinfo.ZoneInfo("Europe/Zagreb")
 # not a visit: files, icons, images, the page's own live polls and streams, machine endpoints
-SKIP_EXACT = {"/mcp", "/healthz", "/sw.js", "/robots.txt", "/sitemap.xml", "/jezik", "/odjava", "/autopilot/zivo"}
+SKIP_EXACT = {"/mcp", "/healthz", "/sw.js", "/robots.txt", "/sitemap.xml", "/jezik", "/odjava", "/autopilot/zivo",
+              "/obavijesti/broj"}
 SKIP_PREFIX = ("/static/", "/img/", "/avatar/", "/api/", "/hook/", "/share/", "/admin/export/", "/pravi-trade/static/",
                "/pravi-trade/l/", "/favicon", "/apple-touch-icon", "/cekamo-deploy")
 SKIP_PART = ("/api/", "/static/", "/stream")

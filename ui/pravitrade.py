@@ -2620,6 +2620,8 @@ def gather_callers(now, window_s=CALLERS_WINDOW_S, kol_db=None, tg_db=None, hype
         finally:
             kc.close()
     rows = [r for r in rows if not converge.not_a_memecoin(r[0], syms.get(r[0]), liqs.get(r[0]))]
+    from kvaliteta import zdravlje
+    rows = zdravlje.bez(rows, lambda r: r[0])   # 25.12.: a token that looks staged is on no list
     # every token shown is checked live (DexScreener) right now: a pair must exist, the market cap must be 30k+, it
     # must not be a big liquid token, and the rug filter must not have archived it. No pair = no row, no link.
     lv = live if live is not None else _live_cached([r[0] for r in rows[:limit * 2]], now)
@@ -6041,7 +6043,8 @@ def _cost_reasons(tcon, cfg, sol, liq, form=None):
 def _owner_limits(con, tcon, cfg, token, sol, src=None, liq=None, form=None, now=None, balance=True):
     """(hard, soft): every reason the owner's own buy of `sol` SOL in `token` is refused, each (key, text). HARD
     from the gate (kill switch, wallet balance); SOFT: the stake per trade, the gate's limits (open positions, the day's
-    loss stop, his reserve), his per-token cap and the dca_cap flag (_owner_buy_rules), the cost and edge estimate."""
+    loss stop, his reserve), his per-token cap and the dca_cap flag (_owner_buy_rules), the cost and edge estimate, a token that
+    looks staged (25.12., kvaliteta/zdravlje)."""
     hard, soft = [], []
     lim = cfg["max_sol_per_trade"]
     if sol > lim + 1e-12:
@@ -6056,6 +6059,10 @@ def _owner_limits(con, tcon, cfg, token, sol, src=None, liq=None, form=None, now
         (hard if kind == executor.HARD else soft).append((key, text))
     _owner_buy_rules(con, tcon, token, sol, now, src=src, soft=soft, log=False)
     soft += _cost_reasons(tcon, cfg, sol, liq, form)
+    from league import store as lstore   # 25.12.: no demo account buys such a token; the owner may, after the warning
+    why = lstore.nezdrav(token)
+    if why:
+        soft.append(("zdravlje", why))
     return hard, soft
 
 
@@ -6623,7 +6630,7 @@ def _post_buy(con, tcon, form, user, src=None, plan=None, plan_client=None):
         _owner_buy_rules(con, tcon, token, sol, src=src, soft=[], log=True)
     # src (10.11., ui/grokauto): "Grok auto (MCP)" for Grok's autotrades, so the position says whose it is
     tid = store.buy(con, settings.LEAGUE_USER, token, sym, DEMO_USD, price, liq, src or "ručno (pravi trade)", None, mcap,
-                    allow_open=prev is not None)
+                    allow_open=prev is not None, i_nezdrav=any(k == "zdravlje" for k, _t in over))
     if over:   # before manual_size (run_trade reads both in one go)
         _mark_override(tcon, tid, over, user, form)
         _say_override(sym, token, over, form)

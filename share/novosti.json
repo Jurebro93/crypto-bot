@@ -1,6 +1,34 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Obavijesti na jednom mjestu",
+  "tekst": "Gore desno je novo zvono. Javlja kad se dogodi nešto važno: poziv influencera kojeg pratiš ili jednog od najboljih, kad netko promijeni mišljenje o tržištu, velika oklada na Hyperliquidu, nagli skok ili pad Bitcoina, nalaz koji je prošao našu provjeru i novosti u aplikaciji. Svaku vrstu možeš isključiti. Na mobitelu je u donjem izborniku sada i Početna. Obavijesti govore što se dogodilo, nisu financijski savjet.",
+  "naslov_en": "Notifications in one place",
+  "tekst_en": "There is a new bell at the top right. It tells you when something important happens: a call by an influencer you follow or one of the best, someone changing their mind about the market, a large bet on Hyperliquid, a sudden Bitcoin jump or fall, a finding that passed our check, and news in the app. You can turn off any type. On the phone, the bottom menu now also has Home. Notifications say what happened; they are not financial advice."
+ },
+ {
+  "datum": "2026-12-25",
+  "naslov": "Provjera ruga pokazuje svježe provjere",
+  "tekst": "Stranica Provjera ruga pokazivala je stare provjere, iako se oko stotinu tokena provjerava svakih nekoliko minuta. Sada su na popisu te svježe provjere, s vremenom kad su napravljene.",
+  "naslov_en": "The rug check page shows fresh checks",
+  "tekst_en": "The rug check page listed old checks, although about a hundred tokens are checked every few minutes. The list now shows those fresh checks, with the time they were made."
+ },
+ {
+  "datum": "2026-12-25",
+  "naslov": "Što je bilo sa 100 $ kad je Bitcoin došao na novi vrh",
+  "tekst": "Na stranici tokena u aplikaciji sada piše kako su prošli slični memeovi zadnja dva puta kad je Bitcoin iz velikog pada došao na novi vrh: koliko je tada vrijedilo 100 $ i koliko je ostalo pola godine poslije. Vidi se samo za zdrave tokene za koje imamo usporedbu. To je mjerenje prošlosti, nije prognoza ni financijski savjet. Upozorenje da se token ne može prodati ostaje.",
+  "naslov_en": "What $100 became when Bitcoin reached a new high",
+  "tekst_en": "The token page in the app now says how similar memes did the last two times Bitcoin climbed from a deep fall to a new high: what $100 was worth then, and what was left half a year later. It shows only for healthy tokens we can compare. This is a measurement of the past, not a forecast and not financial advice. The warning that a token cannot be sold stays."
+ },
+ {
+  "datum": "2026-12-25",
+  "naslov": "Namješteni tokeni više nisu na stranici",
+  "tekst": "Token kojem trgovanje ili vlasnici izgledaju namješteno više nije ni na jednom popisu ni u pretrazi po imenu, a njegova javna stranica je zatvorena. Demo takve tokene ne kupuje i iz njih ništa ne učimo. Ako u aplikaciji upišeš točnu adresu, i dalje dobiješ upozorenje i razloge. Token se vraća sam kad prođe provjeru.",
+  "naslov_en": "Staged tokens are off the site",
+  "tekst_en": "A token whose trading or holders look staged is no longer on any list or in search by name, and its public page is closed. The demo does not buy such tokens and we learn nothing from them. If you enter the exact address in the app, you still get the warning and the reasons. A token comes back by itself once it passes the check."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Glavne stranice se otvaraju brže",
   "tekst": "Pregled, Tokeni, Novčanici, Influenceri i Tržište sada odmah pokažu zadnju spremljenu stranicu, a nova se slaže u pozadini. Prvi put nakon ove nadogradnje neke se još mogu otvarati sporije. Ako su podaci stariji od deset minuta, na vrhu piše od kada su. Stranice Influenceri i popis svih novčanika sada su puno manje, pa se brže učitavaju na mobitelu.",
   "naslov_en": "The main pages open faster",

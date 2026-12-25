@@ -223,18 +223,24 @@ def backfill(mcon, wcon, now, btc_h, budget_s=BUDGET_S, max_tokens=300, sol=None
 
 def load(mcon, lcon, now, days=60):
     """The closed rows with a result: history (nauceno.db) + live (league.db), oldest first, each marked with its src."""
+    # 25.12.: an entry on a token already found staged is left out; one found LATER is marked nezdrav_od: the live model
+    # learns nothing from it, the walk-forward still scores it (learn())
+    from kvaliteta import zdravlje
+    od = zdravlje.nezdrav_od()
     out = []
     for con, table, src in ((mcon, TABLE_H, "povijest"), (lcon, "veliki_sjena", "uzivo")):
         if con is None:
             continue
         try:
             cur = con.execute(f"SELECT {', '.join(COLS)} FROM {table} WHERE status='closed' AND ret IS NOT NULL AND "
-                              "opened_ts>=?", (int(now) - days * D,))
+                              "opened_ts>=?" + zdravlje.bez_sql_ulaz(), (int(now) - days * D,))
         except sqlite3.Error:   # the table does not exist yet
             continue
         for r in cur:
             d = dict(zip(COLS, r))
             d["src"] = src
+            if d["token"] in od:
+                d["nezdrav_od"] = od[d["token"]]
             out.append(d)
     out.sort(key=lambda r: r["opened_ts"])
     return out
@@ -414,7 +420,8 @@ def learn(rows, min_train_days=MIN_TRAIN_DAYS, thr=THR, shrink=SHRINK, model=Non
     for d in days:
         while pending and pending[0][0] < d * D:      # the purge: only what was closed before this day began
             _c, _s, r0, f0 = heapq.heappop(pending)
-            m.add(r0, f0)
+            if r0.get("nezdrav_od", d * D) >= d * D:   # 25.12.: found staged before this day: known then, not learned
+                m.add(r0, f0)
         batch = [(r, facts(r)) for r in by_day[d]]
         if seen >= min_train_days:
             cand = {}
@@ -456,6 +463,12 @@ def learn(rows, min_train_days=MIN_TRAIN_DAYS, thr=THR, shrink=SHRINK, model=Non
             m.add(r0, f0)
         else:
             late += 1                                                # not closed by `now`: never in a model
+    lose = sum(1 for r in rows if "nezdrav_od" in r and r.get("closed_ts") is not None and (now is None or r["closed_ts"] <= now))
+    if lose:   # 25.12.: the live model learns nothing from a token found staged by now; the scores above keep them
+        m.tot, m.cell, m.clipped = {}, {}, 0
+        for r in rows:
+            if "nezdrav_od" not in r and r.get("closed_ts") is not None and (now is None or r["closed_ts"] <= now):
+                m.add(r)
     in_model = sum(t[0] for t in m.tot.values())
     eff = []
     for (p, k, v), c in m.cell.items():
@@ -465,7 +478,7 @@ def learn(rows, min_train_days=MIN_TRAIN_DAYS, thr=THR, shrink=SHRINK, model=Non
     eff.sort(key=lambda e: e["effect"])
     res = {"rows": len(rows), "live_rows": sum(1 for r in rows if r.get("src") == "uzivo"), "days": len(days),
            "test_days": max(0, len(days) - min_train_days), "thr": thr, "purge": True, "model_rows": in_model,
-           "not_closed": len(rows) - in_model - late, "closed_later": late,
+           "not_closed": len(rows) - in_model - late - lose, "nezdravi": lose, "closed_later": late,
            "picked": _stat(picks), "all": _stat(every), "izvan_cilja": n_out,
            "u_filtru": {"picked": _stat(g_picks), "all": _stat(g_every)},
            "by_profile": {p: {"all": _stat(prof_all.get(p, [])), "picked": _stat(prof_pick.get(p, [])),

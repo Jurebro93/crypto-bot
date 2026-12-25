@@ -84,9 +84,10 @@ def _trades(lcon, user, since, until=None):
     """[(opened_ts, closed_ts, token, ret)] closed demo trades of `user` opened in the window, time-ordered."""
     if lcon is None:
         return []
+    from kvaliteta import zdravlje   # 25.12.: the evaluation leaves out tokens that look staged
     try:
         return lcon.execute("SELECT opened_ts, closed_ts, token, ret FROM trades WHERE user = ? AND status = 'closed' "
-                            "AND opened_ts >= ? AND opened_ts < ? ORDER BY closed_ts",
+                            "AND opened_ts >= ? AND opened_ts < ?" + zdravlje.bez_sql() + " ORDER BY closed_ts",
                             (user, int(since), int(until or 4e9))).fetchall()
     except sqlite3.Error:
         return []
@@ -128,6 +129,8 @@ def flag_rows(name, st, lcon, econ, now, paper_flags=()):
                                     "ts >= ? ORDER BY ts", (name, since)).fetchall()
             except sqlite3.Error:
                 decs = []
+        from kvaliteta import zdravlje
+        decs = zdravlje.bez(decs, lambda d: d[1])   # 25.12.
         skips, other = [], []
         for ts, tok, old, new in decs:
             is_skip = (new or "").lower().startswith(SKIP_NEW) and (old or "").lower().startswith(ENTER_OLD)
@@ -181,9 +184,10 @@ def scan_rows(now, mode):
     con = sources._ro(sources.db_paths()["scan"])
     if con is None:
         return []
+    from kvaliteta import zdravlje
     try:
         rows = con.execute("SELECT source, found_ts, result, hi4h FROM shadow WHERE found_ts >= ? AND done = 1 AND "
-                           "bad IS NULL AND result IS NOT NULL AND tradeable = 1 ORDER BY found_ts",
+                           "bad IS NULL AND result IS NOT NULL AND tradeable = 1" + zdravlje.bez_sql() + " ORDER BY found_ts",
                            (now - WINDOW_D * 86400,)).fetchall()
     except sqlite3.Error:
         return []
@@ -244,9 +248,10 @@ def range_rows(now, mode, lcon, log=print):
     from trade import settings
     if lcon is None:
         return []
+    from kvaliteta import zdravlje
     try:
         rows = lcon.execute("SELECT closed_ts, ret FROM range_rounds WHERE user = ? AND status = 'closed' AND "
-                            "closed_ts >= ? ORDER BY closed_ts", (settings.PAPER_USER, now - WINDOW_D * 86400)).fetchall()
+                            "closed_ts >= ?" + zdravlje.bez_sql() + " ORDER BY closed_ts", (settings.PAPER_USER, now - WINDOW_D * 86400)).fetchall()
     except sqlite3.Error:
         return []
     s = summary([r for _, r in rows])
@@ -301,11 +306,13 @@ def range_source_rows(now, mode, lcon):
     source) = its baseline. Rounds, win rate, EV %, PnL $ (in the note) and the missed live gate's verdict.
     12.11. (Jure, točka 4): a token whose every rise was measured on fewer than 3 prices is nepouzdano, never a missed
     token (rangedca/missed.labelled), so in no round here: the note says how many the list left out."""
+    from kvaliteta import zdravlje
     from rangedca import gate, missed as rmissed
     from trade import settings
     try:
         rows = lcon.execute("SELECT closed_ts, ret, pnl_usd, levels FROM range_rounds WHERE user = ? AND status = 'closed' "
-                            "AND closed_ts >= ? ORDER BY closed_ts", (settings.PAPER_USER, now - WINDOW_D * 86400)).fetchall()
+                            "AND closed_ts >= ?" + zdravlje.bez_sql() + " ORDER BY closed_ts",
+                            (settings.PAPER_USER, now - WINDOW_D * 86400)).fetchall()
     except sqlite3.Error:
         return []
     part = {"missed": [], "ostali": []}
@@ -376,9 +383,10 @@ def momentum_rows(now, mode, lcon):
                       + (f"; nepouzdano (cijena > {rules.MAX_UP_X:.0f}x ulaza, nije u EV-u): {bad}" if bad else "")),
              "proposal": None}]
     if lcon is not None:
+        from kvaliteta import zdravlje
         try:
-            tr = lcon.execute("SELECT ret, hit FROM momentum_trades WHERE user = ? AND status = 'closed' AND closed_ts >= ? "
-                              "ORDER BY closed_ts", (settings.PAPER_USER, since)).fetchall()
+            tr = lcon.execute("SELECT ret, hit FROM momentum_trades WHERE user = ? AND status = 'closed' AND closed_ts >= ?"
+                              + zdravlje.bez_sql() + " ORDER BY closed_ts", (settings.PAPER_USER, since)).fetchall()
         except sqlite3.Error:
             tr = []
         p = summary([r for r, _h in tr])

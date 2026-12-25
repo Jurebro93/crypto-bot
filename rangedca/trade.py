@@ -478,6 +478,10 @@ def _guards(tok, m):
             _ARCH_SAID[tok] = now
             print(f"range {tok[:6]}: ulaz blokiran, {arch}", flush=True)
         return arch
+    from kvaliteta import zdravlje   # 25.12.: no entry into a token that looks staged
+    why = zdravlje.odbijen(tok)
+    if why:
+        return why
     price, liq, _url, mcap = m[:4]
     if copy._bonding_curve(m) or copy._dex_pair_empty(m):
         return "token je još na pump.fun krivulji ili bez DexScreener para (uzimaju se bondani)"

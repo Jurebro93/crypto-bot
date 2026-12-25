@@ -105,8 +105,9 @@ def proof(lcon=None, with_rets=False):
     try:
         if own:
             lcon = sqlite3.connect(f"file:{lstore.DB}?mode=ro", uri=True, timeout=5)
+        from kvaliteta import zdravlje
         rows = lcon.execute("SELECT pnl_usd, ret FROM fast_trades WHERE user=? AND status='closed' AND "
-                            "COALESCE(decision, '') != ?", (settings.PAPER_USER, SOFT_DECISION)).fetchall()
+                            "COALESCE(decision, '') != ?" + zdravlje.bez_sql_ulaz(), (settings.PAPER_USER, SOFT_DECISION)).fetchall()
     except sqlite3.Error:
         rows = []
     finally:

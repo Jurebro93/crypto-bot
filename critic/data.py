@@ -144,6 +144,8 @@ def strategy_stats(tcon=None, now=None, days=30, lpath=None, detail=True):
     except Exception:  # noqa: BLE001
         lcon = None
     if lcon is not None:
+        from kvaliteta import zdravlje
+        bez = zdravlje.bez_sql()   # 25.12.: the demo's results without tokens that look staged
         try:
             have = {r[1] for r in lcon.execute("PRAGMA table_info(trades)")}
             er = "exit_rule" if "exit_rule" in have else "NULL"
@@ -151,7 +153,7 @@ def strategy_stats(tcon=None, now=None, days=30, lpath=None, detail=True):
                 user = getattr(settings, attr)
                 for ots, ret, src, rule in lcon.execute(
                         f"SELECT opened_ts, ret, source, {er} FROM trades WHERE user=? AND status='closed' AND "
-                        "closed_ts >= ? AND ret IS NOT NULL ORDER BY closed_ts", (user, since)):
+                        f"closed_ts >= ? AND ret IS NOT NULL{bez} ORDER BY closed_ts", (user, since)):
                     raw.setdefault(executor.strategy_of(src), {}).setdefault(label, []).append((ots or 0, ret, rule))
         except sqlite3.Error:
             pass

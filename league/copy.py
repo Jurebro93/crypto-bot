@@ -400,8 +400,11 @@ def follow_results(con):
     from trade import cost
     adj = cost.demo_adjust()
     out = {}
-    for fid, status, pnl, size in con.execute("SELECT follow_id, status, pnl_usd, size_usd FROM trades WHERE "
-                                              "follow_id IS NOT NULL"):
+    from kvaliteta import zdravlje
+    # 25.12.: money totals keep every trade; "rets" (the proof) not an entry on a token already found staged
+    od = zdravlje.nezdrav_od()
+    for fid, status, pnl, size, tok, ots in con.execute("SELECT follow_id, status, pnl_usd, size_usd, token, opened_ts "
+                                                        "FROM trades WHERE follow_id IS NOT NULL"):
         r = out.setdefault(fid, {"n": 0, "open": 0, "closed": 0, "wins": 0, "pnl": 0.0, "rets": []})
         r["n"] += 1
         if status == "open":
@@ -410,7 +413,7 @@ def follow_results(con):
             r["closed"] += 1
             r["pnl"] += pnl or 0
             r["wins"] += 1 if (pnl or 0) > 0 else 0
-            if pnl is not None and size:
+            if pnl is not None and size and (ots or 0) < od.get(tok, zdravlje.INF):
                 r["rets"].append(pnl / size + adj)
     return out
 
@@ -852,10 +855,12 @@ def proven(con, follow_id, user=None):
             fid = r[0] if r else follow_id
     except Exception:  # noqa: BLE001 - no paper map yet: its own trades
         pass
+    from kvaliteta import zdravlje   # 25.12.: no proof from an entry on a token already found staged
     from trade import cost
     adj = cost.demo_adjust()
     rets = [p / s + adj for p, s in con.execute("SELECT pnl_usd, size_usd FROM trades WHERE follow_id = ? AND "
-                                                "status = 'closed'", (fid,)) if p is not None and s]
+                                                "status = 'closed'" + zdravlje.bez_sql_ulaz(), (fid,))
+            if p is not None and s]
     return proof_of(rets)[0]
 
 

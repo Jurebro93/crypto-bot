@@ -173,12 +173,13 @@ def priors_read(con, now, league_db=None, bench_path=None, wallet_db=None):
         pass
     try:
         import sqlite3
+        from kvaliteta import zdravlje
         from league import store as lstore
         lc = sqlite3.connect(f"file:{league_db or lstore.DB}?mode=ro", uri=True, timeout=5)
         try:
             r = lc.execute("SELECT COALESCE(SUM(t.ret > 0), 0), COUNT(*) FROM trades t JOIN follows f ON f.id = "
                            "t.follow_id WHERE f.kind = 'wallet' AND t.status = 'closed' AND t.ret IS NOT NULL AND "
-                           "t.closed_ts >= ?", (int(now) - 30 * 86400,)).fetchone()
+                           "t.closed_ts >= ?" + zdravlje.bez_sql("t.token"), (int(now) - 30 * 86400,)).fetchone()
             out["demo_wallet"] = (int(r[0] or 0), int(r[1] or 0))
         finally:
             lc.close()

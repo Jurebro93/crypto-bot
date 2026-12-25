@@ -44,6 +44,10 @@ Newer     the last 40 % of the days with measured signals. Verdict of an arm ("r
           needs the signals with a known outcome (nothing assumed) not above zero
 Copyable  sources whose arm A trades CLOSED before the newer part give kopirljivost.stats "kopirljivo"; shown beside
 
+25.12.2026. (vlasnik: "Na njima ne kupujemo, ne učimo ništa"), after the first results and not a tuning of any number above:
+signals made when the health rule had ALREADY found the token unhealthy (kvaliteta/zdravlje.py) are left out of every arm,
+A included (stored: van=1). A signal from before that verdict stays, or the losses would leave the measurement afterwards.
+
 cekanje.db (CEKANJE_DB, else DATA_DIR): signali (one row a signal), ulazi (one row a fill), izvori, tokeni, kv. A measured
 signal is kept when a later pass finds its dense prices already deleted (snapshots live 3-14 days), so weekly passes
 add up. cekanje.json next to it holds the full result (no addresses).
@@ -412,6 +416,9 @@ def _collect(con, p, lo, hi, stop):
     con.commit()
     for h, lst in K.call_signals(p, 0, hi).items():   # from the beginning: the first call ever, not in the window
         _put_signals(con, 1, h, [(m, t0, None, None, None) for m, t0 in lst if lo <= t0 <= top], lo, hi)
+    from kvaliteta import zdravlje   # 25.12.: also of a source that has no other signal left, so was not read above
+    con.executemany("UPDATE signali SET van=1 WHERE van=0 AND t0>=? AND tid=(SELECT tid FROM tokeni WHERE mint=?)",
+                    [(od, m) for m, od in zdravlje.nezdrav_od().items()])
     con.commit()
     return True
 

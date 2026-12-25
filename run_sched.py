@@ -33,6 +33,8 @@ process that ends and gives its memory back; this process only keeps the clock. 
   tjedno  report/pregled.py job once a day at 04:30 Zagreb: the owner's weekly text, one closed week a night; light
   cekanje run_wallets.py cekanje --job  every 60 min inside 01-06 Zagreb a look: does waiting for a dip below his entry
                                 pay (wallets/cekanje.py); nightly until complete, then weekly; takes heavy lane a itself
+  rotacija research/rotacija_kitova.py job  every 30 min a look: what big holders' buys of smaller tokens did; once after a
+                                deploy with a new version, then weekly 01-06 Zagreb; takes heavy lane a itself, under 10 min
   prijekupnje run_prijekupnje.py prolaz  every 6 h: "How this token started" of the coin pages from our own databases
                                 (prijekupnje/, its own switch, at most 40 tokens and about 60 s a pass, never 01-06); light
 
@@ -488,6 +490,13 @@ VAL2 = [
     # complete, then weekly). Light here: the job itself takes heavy lane a, at most 15 min a start, and stops by 05:45.
     # `every`, not daily_local: a restart by day must not count as the night's run.
     ("cekanje", every, (["run_wallets.py", "cekanje", "--job"], 60.0, True, True), "wallets/cekanje.py"),
+    # 25.12. (vlasnik: "za najveće holdere, odnosno whale-ove ... potencijalno možda rotacija profita"; research/
+    # rotacija_kitova.py): what the big holders' buys of smaller tokens did, read-only from our own databases, no network.
+    # A look every 30 min that ends at once when nothing is due: one pass after a deploy with a new version of the
+    # measurement (only when heavy lane a is free at that moment), then weekly in 01-06 Zagreb. Light here: the job
+    # itself takes heavy lane a, under 10 min. A pass that dies is started at most twice a day.
+    ("rotacija", every, (["research/rotacija_kitova.py", "job"], float(os.environ.get("ROTACIJA_EVERY_MIN", "30")),
+                         True), "research/rotacija_kitova.py"),
     # 22.12. (vlasnik: "ukomponiraj korisne podatke u samu aplikaciju"; run_prijekupnje.py): the stored answers of "How
     # this token started". Our own databases, no network; the pass ends itself at 40 tokens or 60 s, and at once inside
     # 01-06 Zagreb or with "ukljuceno" false in prijekupnje/config.json. The app computes a missing answer on view.

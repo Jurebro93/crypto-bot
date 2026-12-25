@@ -68,7 +68,8 @@ def _live_by_session():
         return {}
     try:
         con = sqlite3.connect(f"file:{data.PAPER_DB}?mode=ro", uri=True, timeout=10)
-        rows = con.execute("SELECT opened_ts, ret FROM trades WHERE status='closed'").fetchall()
+        from kvaliteta import zdravlje
+        rows = con.execute("SELECT opened_ts, ret FROM trades WHERE status='closed'" + zdravlje.bez_sql()).fetchall()
         con.close()
     except sqlite3.OperationalError:
         return {}

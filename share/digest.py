@@ -139,7 +139,9 @@ def strong_tokens(n=3):
         if not days:
             return []
         rows = con.execute("""SELECT s.mint, t.symbol, s.mcap FROM snap s JOIN tokens t ON t.mint=s.mint
-            WHERE s.kind='jaki' AND s.day=? ORDER BY s.rank LIMIT ?""", (days[0], n)).fetchall()
+            WHERE s.kind='jaki' AND s.day=? ORDER BY s.rank""", (days[0],)).fetchall()
+        from kvaliteta import zdravlje
+        rows = zdravlje.bez(rows, lambda r: r[0])[:n]   # 25.12.: no token that looks staged
         prev = {r[0] for r in con.execute("SELECT mint FROM snap WHERE kind='jaki' AND day=?", (days[1],))} \
             if len(days) > 1 else None
     finally:

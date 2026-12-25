@@ -257,7 +257,8 @@ def demo_stats(lcon=None):
             lcon = store.ro(lstore.DB)
         if lcon is not None:
             us = (settings.PAPER_USER, lstore.WALLET_DEMO_USER)   # 19.11.: both accounts (see run_once)
-            rows = lcon.execute("SELECT pnl_usd, ret FROM insajderi2_trades WHERE user IN (?, ?) AND status='closed'",
+            from kvaliteta import zdravlje
+            rows = lcon.execute("SELECT pnl_usd, ret FROM insajderi2_trades WHERE user IN (?, ?) AND status='closed'" + zdravlje.bez_sql_ulaz(),
                                 us).fetchall()
             n_open = lcon.execute("SELECT COUNT(*) FROM insajderi2_trades WHERE user IN (?, ?) AND status='open'",
                                   us).fetchone()[0]

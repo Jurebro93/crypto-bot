@@ -252,14 +252,23 @@ def _ticker(text):
 NO_TG = "handle NOT LIKE 'tg:%'"   # 19.11. (vlasnik: "Telegram KOLs makni iz izračuna"): Telegram callers not listed
 
 
-def hidden_calls(rows_html, n):
+def hidden_calls(rows_html, n, bez=0):
     """The one collapsed line under a call list: "još N poziva na tokene ..." (midcaplist.hidden_line; the rows
-    stay one tap away; display only, every statistic still counts them)."""
+    stay one tap away; display only, every statistic still counts them). bez: how many of the N are on tokens that look
+    staged; those are on no list, so only their number is said (25.12.)."""
     from ui import midcaplist
     if not n:
         return ""
     return (f'<details class="kl-dead"><summary class=ms-hint>{esc(midcaplist.hidden_line(n))}</summary>'
-            f'{rows_html}</details>')
+            + (rows_html if bez < n else "")
+            + (f'<p class=ms-hint>Bez {bez} poziva na tokene koji izgledaju namješteno.</p>' if bez else "") + '</details>')
+
+
+def _bez_namjestenih(hidden, key):
+    """(the folded calls that may be listed, how many are on tokens found unhealthy)."""
+    from kvaliteta import zdravlje
+    ok = zdravlje.bez(hidden, key)
+    return ok, len(hidden) - len(ok)
 
 
 def calls_table(con, where="1=1", args=(), limit=300, tid="calls", show_kol=True, mc_filter=True):
@@ -287,11 +296,12 @@ def calls_table(con, where="1=1", args=(), limit=300, tid="calls", show_kol=True
     tab = table(head, out, tid=tid, empty=("Nijedan poziv nije na token koji je prošao provjeru i danas vrijedi 30.000 $ ili više." if hidden
                                            else "Još nema poziva."))
     if hidden:
+        vidi, bez = _bez_namjestenih(hidden, lambda c: c["token"])
         dead = [[ts(c["ts"])] + ([klink(c["handle"])] if show_kol else []) + [
             tlink(c["token"], syms.get(c["token"]) or c["symbol"] or _ticker(c["text"])), usd(c["mcap0"]), post(c["url"])]
-            for c in hidden]
+            for c in vidi]
         tab += hidden_calls(table(["Vrijeme"] + (["Račun"] if show_kol else []) + ["Token", ("Mcap u pozivu", "n"), "Post"],
-                                  dead, tid=tid + "-dead"), len(hidden))
+                                  dead, tid=tid + "-dead"), len(hidden), bez)
     return tab
 
 
@@ -456,7 +466,8 @@ def _watch(con):
 
 def _groups(con):
     syms = _syms(con)
-    rows = _rows(con, "SELECT * FROM groups ORDER BY start_ts DESC LIMIT 200")
+    from kvaliteta import zdravlje
+    rows = zdravlje.bez(_rows(con, "SELECT * FROM groups ORDER BY start_ts DESC LIMIT 200"))   # 25.12.
     out = [[ts(g["start_ts"]), tlink(g["token"], syms.get(g["token"])), num(g["n_authors"]), num(g["good_authors"]),
             ((", ".join(klink(h) for h in json.loads(g["handles"]))), "", "wrap"),
             num((g["end_ts"] - g["start_ts"]) / 60, "{:.0f} min"), pct(g["r1h"]), pct(g["max24"]), lift(g["vol_lift"]),
@@ -826,7 +837,8 @@ def _recent_html(con, vs, now):
     rows = rows[:RECENT_N]
     items = []
     dead = []
-    for tok, hnd, t, mc, r1, r6, r24, sym, text in hidden:
+    vidi, bez = _bez_namjestenih(hidden, lambda r: r[0])
+    for tok, hnd, t, mc, r1, r6, r24, sym, text in vidi:
         dead.append(R.row(sym or _ticker(text) or tok[:6], R.cat(kname(hnd), " · ", R.ago(t, now)),
                           R.usd(mc) if mc else "–", "mcap kod poziva", href=f"/token/{quote(tok)}", muted=True))
     for tok, hnd, t, mc, r1, r6, r24, sym, text in rows:
@@ -844,7 +856,7 @@ def _recent_html(con, vs, now):
     head = R.colhead("Token · tko je zvao", "kretanje od poziva, prije troška") if items else ""
     return (head + R.rows(items, empty=("Nijedan od zadnjih poziva nije na token koji je prošao provjeru i danas vrijedi 30.000 $ ili više."
                                         if hidden else "Još nema poziva."))
-            + R.raw(hidden_calls(R.rows(dead), len(hidden)))
+            + R.raw(hidden_calls(R.rows(dead), len(hidden), bez))
             # 14.12. (val 2, spoji-influenceri): /kol/analize is the admin's archive, so the link is the admin's too
             + R.raw('<p class="ms-hint adm-only"><a class=ms-acc href="/kol/analize#pozivi">Svi pozivi s objavom i '
                     'brojkama</a></p>'))
@@ -1468,12 +1480,13 @@ def _last_calls(con, handle, now, n=5):
         mc = f" · na {R.usd(c['mcap0'])}" if c["mcap0"] else ""
         items.append(R.row(c["sym"] or _ticker(c["text"]) or c["token"][:6], f"{kolchart.when(c['ts'], now)}{mc}",
                            val, sub, href=f"/token/{quote(c['token'])}", value_tone=vt, sub_tone=st or "mut"))
+    vidi, bez = _bez_namjestenih(hidden, lambda c: c["token"])
     dead = [R.row(c["sym"] or _ticker(c["text"]) or c["token"][:6], kolchart.when(c["ts"], now),
                   R.usd(c["mcap0"]) if c["mcap0"] else "–", "mcap kod poziva", href=f"/token/{quote(c['token'])}",
-                  muted=True) for c in hidden[:50]]
+                  muted=True) for c in vidi[:50]]
     return (R.rows(items, empty=("Nijedan njegov poziv nije na token koji je prošao provjeru i danas vrijedi 30.000 $ ili više." if hidden
                                  else "Još nema njegovih poziva s adresom tokena."))
-            + R.raw(hidden_calls(R.rows(dead), len(hidden))))
+            + R.raw(hidden_calls(R.rows(dead), len(hidden), bez)))
 
 
 def _follow(con, k, handle, now):

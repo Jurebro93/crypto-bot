@@ -594,8 +594,9 @@ def _hl_strategy_trade(now):
     if con is None:
         return None
     try:
+        from kvaliteta import zdravlje
         r = con.execute("SELECT strat, token, symbol, pnl_usd, ret FROM positions WHERE status='closed' AND "
-                        "closed_ts >= ? ORDER BY pnl_usd DESC LIMIT 1", (now - WEEK,)).fetchone()
+                        "closed_ts >= ?" + zdravlje.bez_sql() + " ORDER BY pnl_usd DESC LIMIT 1", (now - WEEK,)).fetchone()
     except sqlite3.Error:
         return None
     finally:

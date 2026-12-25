@@ -1,0 +1,109 @@
+{
+ "izracunato": "2026-12-25",
+ "vrsta": "povijesno mjerenje, nije prognoza",
+ "btc_vrh": 124658.54,
+ "uvjet_btc_pad": [
+  -0.72,
+  -0.5
+ ],
+ "klase": {
+  "od_1M_do_10M": {
+   "mcap_od": 1000000.0,
+   "mcap_do": 10000000.0,
+   "usd_nisko": 30,
+   "usd_sredina": 90,
+   "usd_visoko": 160,
+   "ispod_uloga": 0.54,
+   "usd_pola_godine_poslije": 40,
+   "tokena": 91,
+   "uspona": 2,
+   "raspon_sredine_90": [
+    0.73,
+    1.06
+   ],
+   "mjereno": {
+    "p25": 0.3,
+    "p50": 0.9,
+    "p75": 1.56,
+    "ispod": 0.54
+   },
+   "pola_godine_poslije": {
+    "p25": 0.08,
+    "p50": 0.36,
+    "p75": 1.01,
+    "ispod": 0.75
+   },
+   "usponi": {
+    "2021-10-19": {
+     "pocetaka": 1,
+     "tokena": 55,
+     "p25": 0.31,
+     "p50": 0.77,
+     "p75": 1.42,
+     "ispod": 0.62
+    },
+    "2024-03-04": {
+     "pocetaka": 15,
+     "tokena": 48,
+     "p25": 0.29,
+     "p50": 1.06,
+     "p75": 1.64,
+     "ispod": 0.47
+    }
+   },
+   "tekst_hr": "**Kad je Bitcoin zadnja dva puta iz velikog pada došao na novi vrh, polovica memeova ove veličine od 100 $ napravila je između 30 i 160 $ (sredina 90 $).** Sredina znači: pola coina prošlo je lošije, pola bolje. Više od polovice vrijedilo je manje od uloženog. Pola godine poslije sredina je bila 40 $. Mjereno na samo dva uspona i 91 coin, gotovo svi s Ethereuma i BNB-a. Nije prognoza ni financijski savjet.",
+   "tekst_en": "**The last two times Bitcoin climbed from a deep fall to a new high, half of the memes of this size turned $100 into $30 to $160 (middle $90).** The middle means: half of the coins did worse, half better. More than half were worth less than was put in. Half a year later the middle was $40. Measured on only two climbs and 91 coins, almost all on Ethereum and BNB. Not a forecast, not financial advice.",
+   "metoda_hr": "Četvrtina coina prošla je gore od nižeg broja, četvrtina bolje od višeg. Gledali smo mjesec dana oko novog vrha; točno na dan vrha sredina je bila 90 $, tjedan prije 80 $. Ovisno o mjesecu kupnje sredina je bila od 40 do 180 $. U usponu 2021. kupnja je bila na samom dnu. Tko je kupio kad je Bitcoin bio bliže vrhu, prošao je slično (sredina 90 $). Oko polovice memeova s tadašnjih popisa nikad nije imalo cijenu, pa su pravi rezultati vjerojatno lošiji. Trošak kupnje i prodaje nije uračunat.",
+   "metoda_en": "A quarter of the coins did worse than the lower number, a quarter better than the higher one. We looked at the month around the new high; on the exact day the middle was $90, a week before it $80. Depending on the month of buying, the middle ranged from $40 to $180. In the 2021 climb the buying day was the very bottom. Those who bought when Bitcoin was closer to its high did about the same (middle $90). About half of the memes on the lists of that time never had a price, so real results were probably worse. Trading costs are not included."
+  },
+  "od_10M": {
+   "mcap_od": 10000000.0,
+   "mcap_do": null,
+   "usd_nisko": 70,
+   "usd_sredina": 140,
+   "usd_visoko": 250,
+   "ispod_uloga": 0.36,
+   "usd_pola_godine_poslije": 70,
+   "tokena": 37,
+   "uspona": 2,
+   "raspon_sredine_90": [
+    1.19,
+    1.61
+   ],
+   "mjereno": {
+    "p25": 0.71,
+    "p50": 1.41,
+    "p75": 2.54,
+    "ispod": 0.36
+   },
+   "pola_godine_poslije": {
+    "p25": 0.26,
+    "p50": 0.68,
+    "p75": 1.2,
+    "ispod": 0.71
+   },
+   "usponi": {
+    "2021-10-19": {
+     "pocetaka": 1,
+     "tokena": 25,
+     "p25": 0.75,
+     "p50": 1.57,
+     "p75": 3.2,
+     "ispod": 0.3
+    },
+    "2024-03-04": {
+     "pocetaka": 15,
+     "tokena": 22,
+     "p25": 0.7,
+     "p50": 1.2,
+     "p75": 2.08,
+     "ispod": 0.41
+    }
+   },
+   "tekst_hr": "**Kad je Bitcoin zadnja dva puta iz velikog pada došao na novi vrh, polovica memeova ove veličine od 100 $ napravila je između 70 i 250 $ (sredina 140 $).** Sredina znači: pola coina prošlo je lošije, pola bolje. Više od trećine vrijedilo je manje od uloženog. Pola godine poslije sredina je bila 70 $. Mjereno na samo dva uspona i 37 coina, gotovo svi s Ethereuma i BNB-a. Nije prognoza ni financijski savjet.",
+   "tekst_en": "**The last two times Bitcoin climbed from a deep fall to a new high, half of the memes of this size turned $100 into $70 to $250 (middle $140).** The middle means: half of the coins did worse, half better. More than a third were worth less than was put in. Half a year later the middle was $70. Measured on only two climbs and 37 coins, almost all on Ethereum and BNB. Not a forecast, not financial advice.",
+   "metoda_hr": "Četvrtina coina prošla je gore od nižeg broja, četvrtina bolje od višeg. Gledali smo mjesec dana oko novog vrha; točno na dan vrha sredina je bila 160 $, tjedan prije 110 $. Ovisno o mjesecu kupnje sredina je bila od 80 do 210 $. U usponu 2021. kupnja je bila na samom dnu. Tko je kupio kad je Bitcoin bio bliže vrhu, prošao je lošije (sredina 110 $). Oko polovice memeova s tadašnjih popisa nikad nije imalo cijenu, pa su pravi rezultati vjerojatno lošiji. Trošak kupnje i prodaje nije uračunat.",
+   "metoda_en": "A quarter of the coins did worse than the lower number, a quarter better than the higher one. We looked at the month around the new high; on the exact day the middle was $160, a week before it $110. Depending on the month of buying, the middle ranged from $80 to $210. In the 2021 climb the buying day was the very bottom. Those who bought when Bitcoin was closer to its high did worse (middle $110). About half of the memes on the lists of that time never had a price, so real results were probably worse. Trading costs are not included."
+  }
+ }
+}

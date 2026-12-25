@@ -152,6 +152,17 @@ def wallet_signals(p, lo, hi):
 
 
 def iter_wallet_signals(p, lo, hi, have=()):
+    """The positions of _iter_wallet_signals() without the buys of tokens ALREADY found staged at that moment (25.12.;
+    one found later stays: we would have copied it, and dropping it afterwards would flatter the source)."""
+    from kvaliteta import zdravlje
+    od = zdravlje.nezdrav_od()
+    for w, eps in _iter_wallet_signals(p, lo, hi, have):
+        eps = [e for e in eps if e[1] < od.get(e[0], zdravlje.INF)]
+        if eps:
+            yield w, eps
+
+
+def _iter_wallet_signals(p, lo, hi, have=()):
     """wallet_signals() one wallet at a time (22.12.: wallets/cekanje.py keeps none of them in memory). have: wallets
     whose positions the caller already holds; they are not read again."""
     out = set(have)
@@ -217,7 +228,11 @@ def call_signals(p, lo, hi):
     finally:
         con.close()
     out = {}
+    from kvaliteta import zdravlje
+    od = zdravlje.nezdrav_od()   # 25.12.: as in iter_wallet_signals
     for h, tok, ts in rows:
+        if ts >= od.get(tok, zdravlje.INF):
+            continue
         if h and not h.startswith("w:"):
             out.setdefault(h, []).append((tok, int(ts)))
     return out
@@ -497,10 +512,18 @@ def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, wo
             break
     meta["tokens"] = done
     res = {}
+    # 25.12.: a pass goes on over several nights, so the rows an earlier night stored are asked the same question again
+    # (iter_wallet_signals): was the token already found staged when we would have copied it
+    from kvaliteta import zdravlje
+    od = zdravlje.nezdrav_od() if work is not None else {}
+
+    def smije(d, token, ts):
+        return (ts or 0) - d < od.get(token, zdravlje.INF)
     # 16.12.: our shortfall behind his own fills, per delay, on the wallet copies priced both ways (the estimate)
     if work is not None:
-        sf = shortfall(work.execute("SELECT delay, his - ret FROM kp_rad WHERE kind = 'novcanik' AND ret IS NOT NULL "
-                                    "AND his IS NOT NULL"))
+        sf = shortfall((d, x) for d, x, tok, ts in work.execute(
+            "SELECT delay, his - ret, token, ts FROM kp_rad WHERE kind = 'novcanik' AND ret IS NOT NULL "
+            "AND his IS NOT NULL") if smije(d, tok, ts))
     else:
         sf = shortfall((d, x[6] - x[2]) for (kind, _s), by in trades.items() if kind == "novcanik"
                        for d, lst in by.items() for x in lst if x[2] is not None and len(x) > 6 and x[6] is not None)
@@ -509,6 +532,8 @@ def compute(p, now, budget_s=BUDGET_S, fee=None, max_days=MAX_DAYS, log=None, wo
         key, acc = None, []
         for r in work.execute("SELECT kind, source, delay, token, ts, ret, cost, lag, flag, his FROM kp_rad "
                               "ORDER BY kind, source, delay"):
+            if not smije(r[2], r[3], r[4]):
+                continue
             if (r[0], r[1], r[2]) != key:
                 if key is not None:
                     res.setdefault(key[:2], {})[key[2]] = stats([_trade_of(x) for x in acc], sf=sf.get(key[2]))

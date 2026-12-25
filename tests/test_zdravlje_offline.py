@@ -277,6 +277,7 @@ class Pravilo(unittest.TestCase):
 
 class Baza(unittest.TestCase):
     def setUp(self):
+        Z._SVI.clear()                               # the 60-second copy of another test's database
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.path = os.path.join(self.dir.name, "midcap.db")
@@ -737,7 +738,7 @@ class Stranice(Baza):
             self.assertNotIn(x, h[o:h.index("tkp-mk")] if x == "Pouzdanost " else h)
 
     def test_prolazna_provjera_ruga_nije_pohvala(self):
-        from ui import provjeraruga
+        from ui import data, provjeraruga
         rug = {"symbol": "S", "verdict": "PROLAZI", "score": 0, "ts": NOW, "mint": GTFS, "checked_at": NOW, "data": {}}
         top = {"token": GTFS, "verdict": "prolazi", "ts": NOW}
         with mock.patch("ui.topcheckui.check_rows", side_effect=lambda t: [("RugCheck", "bez rizika", "")] if t else []), \
@@ -750,10 +751,11 @@ class Stranice(Baza):
                     self.assertIn(y, h)
             self.assertIn("Odbačen", pages._rug_html(None, {**rug, "verdict": "ODBAČEN"}, NOW, True))
         self.standard()
-        with mock.patch.object(provjeraruga, "zadnje", return_value=[rug, {**rug, "mint": NOVI}]):
+        with mock.patch.object(data, "GROUPS", {"rug": ["x"]}), \
+                mock.patch.object(data, "q", return_value=[rug, {**rug, "mint": NOVI}]):
             h = provjeraruga._list(NOW)
-        self.assertEqual(h.count("nije prošao provjeru"), 1)
-        self.assertLess(h.index("nije prošao provjeru"), h.index(NOVI))
+        self.assertIn(NOVI, h)                       # 25.12.: a token that looks staged is on no list, this one included
+        self.assertNotIn(GTFS, h)
 
     def test_javni_api(self):
         from ui import javniapi as A
@@ -815,7 +817,7 @@ class Stranice(Baza):
                for m, s in ((GTFS, "GTFS"), (WIF, "WIF"))]
         with mock.patch.object(coins, "top", return_value=red):
             self.assertEqual([r["mint"] for r in coins.shown()], [WIF])
-            self.assertEqual(len(coins.top()), 2)                                   # what the sitemap reads
+            self.assertEqual(len(coins.top()), 2)                                   # the stored rows stay
         with mock.patch("tokenstranice.store.slugs_by_mint", return_value={GTFS: "gtfs", WIF: "wif"}):
             self.assertEqual(public._bez_nezdravih(["/coin/gtfs", "/coin/wif"]), ["/coin/wif"])
 
@@ -870,8 +872,10 @@ class Stranice(Baza):
         with mock.patch.object(search.data, "HYPE_DB", hype), mock.patch.object(search, "_db", return_value=None), \
                 mock.patch.object(search.data, "PAPER_DB", None):
             r = search.tokens("GTFS")
-            h = search.page({"q": "GTFS"})[1]
-        self.assertEqual([(x["mint"], x["oprez"]) for x in r], [(WIF, False), (GTFS, True)])
+            a = search.tokens(GTFS)
+            h = search.page({"q": GTFS})[1]
+        self.assertEqual([(x["mint"], x["oprez"]) for x in r], [(WIF, False)])      # 25.12.: by name never offered
+        self.assertEqual([(x["mint"], x["oprez"]) for x in a], [(GTFS, True)])      # by its address: with the mark
         self.assertEqual(h.count("nije prošao provjeru"), 1)
         self.assertIn("did not pass our check", self.prijevod(h))
         from ui import html

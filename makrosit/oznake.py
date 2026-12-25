@@ -368,6 +368,7 @@ def _cols(con):
 
 
 def _rows(con, now, days):
+    from kvaliteta import zdravlje
     from veliki import nauceno
     have = _cols(con)
     if not have:
@@ -376,7 +377,8 @@ def _rows(con, now, days):
     out = []
     for tok, ts, prof, ret, *fs in con.execute(
             f"SELECT s.token, s.opened_ts, s.profil, s.ret, {cols} FROM veliki_sjena s JOIN {TABLE} o "
-            "ON o.tbl='veliki_sjena' AND o.rid=s.id WHERE s.status='closed' AND s.ret IS NOT NULL AND s.closed_ts>=?",
+            "ON o.tbl='veliki_sjena' AND o.rid=s.id WHERE s.status='closed' AND s.ret IS NOT NULL AND s.closed_ts>=?"
+            + zdravlje.bez_sql("s.token"),
             (int(now) - days * D,)):
         out.append({"token": tok, "opened_ts": ts, "profil": prof, "ret": nauceno._clip(prof, ret),
                     **dict(zip(FACTORS, fs))})

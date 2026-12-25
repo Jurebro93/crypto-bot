@@ -433,8 +433,9 @@ def prvi_pozivi(now=None, path=None):
     finally:
         con.close()
     known = public.known_handles()
+    from kvaliteta import zdravlje
     out, seen = [], set()
-    for h, tok, sym, r24, ts in rows:
+    for h, tok, sym, r24, ts in zdravlje.bez(rows, lambda r: r[1]):   # 25.12.: no token that looks staged
         key = (h or "").lower()
         sym = (sym or "").strip().lstrip("$")
         if not key or key in seen or key not in known or not sym or r24 is None:

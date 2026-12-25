@@ -113,7 +113,11 @@ def evaluate(con, zs, snaps, now, rug_fn=None, uniq_fn=None):
         if ev:
             fired.append((z, ev, s, extra))
     out, debounced = [], 0
+    from kvaliteta import zdravlje   # 25.12.: no alarm that invites an entry into a token that looks staged; a zone
+    lose = zdravlje.nezdravi([z["mint"] for z, *_ in fired if z["source"] != "manual"])   # set by hand stays
     for z, ev, s, extra in fired:
+        if z["mint"] in lose and z["source"] != "manual":
+            continue
         k = (z["mint"], z["zone_type"], ev)
         if k in seen:   # the same zone from another source in this pass: one alarm
             continue

@@ -208,10 +208,12 @@ class Sources(kandidati.Sources):
                 ec.close()
         if not fids:
             return {"n": 0, "hits": 0}
+        from kvaliteta import zdravlje
         lc = kandidati._ro(lstore.DB)
         try:
             rets = [r for (r,) in kandidati._q(lc, f"SELECT ret FROM trades WHERE user = ? AND status = 'closed' AND ret IS "
-                                                   f"NOT NULL AND follow_id IN ({kandidati._in(fids)})",
+                                                   f"NOT NULL AND follow_id IN ({kandidati._in(fids)})"
+                                                   + zdravlje.bez_sql_ulaz(),
                                                (settings.PAPER_USER, *fids))]
         finally:
             if lc is not None:

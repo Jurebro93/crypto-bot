@@ -613,6 +613,67 @@ def with_open_real(raw, gz, line=None):
     return body[:i] + new + body[i:], None
 
 
+TOKEN_LINK_RE = re.compile(rb'(?:href="/token/|data-mint=")([1-9A-HJ-NP-Za-km-z]{32,44})')
+
+
+# what ui/html.tlink prints right after the link: the copy button and the outside icons, both with the token's address
+TLINK_REP_RE = re.compile(rb"\s*(?:<a [^>]*\bclass=.?cpy\b[^>]*>[^<]*</a>\s*)?(?:<span class=.?xl\b[^>]*>(?:<a .*?</a>)*</span>)?", re.S)
+RED_MAX = 20000   # a row starts at most this far before its link: the search never goes back over the whole page
+
+
+def _van(body, i):
+    """(start, end) of what to cut for the token link at i: its list row (<li>, <tr>) when that token is the first link
+    in the row, else only the link with its copy button and icons (a wallet's or an influencer's row stays)."""
+    best, od = None, max(0, i - RED_MAX)
+    for tag in (b"li", b"tr", b"a"):
+        s = max(body.rfind(b"<" + tag + b" ", od, i), body.rfind(b"<" + tag + b">", od, i))
+        end = b"</" + tag + b">"
+        if s < 0 or body.find(end, s, i) >= 0:
+            continue
+        e = body.find(end, i)
+        if e < 0:
+            continue
+        if tag == b"a":
+            return best or (s, TLINK_REP_RE.match(body, e + len(end)).end())
+        first = TOKEN_LINK_RE.search(body, s)
+        href = body.find(b'href="', s, i + 6)
+        if first and first.start() == i and (href < 0 or href >= i) and (best is None or s > best[0]):
+            best = (s, e + len(end))
+    return best
+
+
+def keeps_staged(path):
+    """The pages that show such a token on purpose, freshly built too: its own page and the search by exact address (with
+    the warning), and the demo account, whose open positions must stay in sight."""
+    return path.startswith("/token/") or path in ("/trazi", "/paper")
+
+
+def without_staged(raw, gz, ts, disk=False):
+    """(raw, gz) of a stored page without the tokens found staged AFTER its data was read (25.12.): a stored copy is
+    answered at once, also hours old, and such a token must be on no list (kvaliteta/zdravlje). disk: the copy comes
+    from an earlier process, maybe from code before the rule, so every staged token is looked for. Nothing newly found
+    = the page is not even unpacked."""
+    try:
+        from kvaliteta import zdravlje
+        # two minutes back: the build may have read the rule from its own one-minute memory
+        lose = {m for m, od in zdravlje.nezdrav_od(timeout=zdravlje.ULAZ_S).items() if disk or od > ts - 120}
+        if not lose:
+            return raw, gz
+        body = raw if raw is not None else gzip.decompress(gz)
+        out, end = [], 0
+        for m in TOKEN_LINK_RE.finditer(body):
+            if m.start() < end or m.group(1).decode() not in lose:
+                continue
+            cut = _van(body, m.start())
+            if cut and cut[0] >= end:
+                out.append(body[end:cut[0]])
+                end = cut[1]
+        return (b"".join(out) + body[end:], None) if end else (raw, gz)
+    except Exception as e:  # noqa: BLE001 - the page is answered as it was stored
+        print(f"zdravlje: spremljena stranica: {type(e).__name__}: {e}"[:200], flush=True)
+        return raw, gz
+
+
 def with_age(raw, gz, ts, before, lang="hr", href="", now=None, failed=False):
     """(raw, gz) of a stored page, with a line on top saying from when its data is, when that is more than AGE_NOTE_S
     ago or before the last change made in the app (25.12.). A page inside the limit is returned untouched. failed: the
@@ -1417,6 +1478,21 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 html = page("Greška", _error_html(), path)
             return self._send(200, html.encode("utf-8"))
+        if path in ("/obavijesti/broj", "/obavijesti"):   # 25.12. (upozorenja/centar): the bell's number and the page, per
+            import upozorenja as upz                      # user, never cached; both only read
+            from ui import centar as cui
+            tko = self.user or self.who
+            if path == "/obavijesti/broj":
+                if not upz.smije_centar(tko):
+                    return self._send(404, b"", "text/plain")
+                return self._send(200, cui.broj_json(tko), "application/json")
+            if not upz.smije_centar(tko):
+                return self._redirect("/racun", code=302)
+            try:
+                html = page(*cui.page(tko, qs), path)
+            except Exception:
+                html = page("Greška", _error_html(), path)
+            return self._send(200, html.encode("utf-8"))
         if path == "/pravi-trade/log":   # live order log on the Autopilot page, re-fetched every few seconds
             from ui import pravitrade
             frag = pravitrade.log_fragment(self.user)
@@ -1561,6 +1637,7 @@ class Handler(BaseHTTPRequestHandler):
         # answered for a newer page, and its age is the age of the data, not of the copying
         ts = pagecache.served()[0]
         failed = pagecache.failing(key)
+        disk = key in pagecache._from_disk
         # 14.12. (val 2, spoji-trziste): a part for friends and above is cut out first, for every role below a friend
         # (an unknown role too: denied by default). The key carries it, so every copy made below (English, noadm,
         # noown, nofree) is this role group's own and none is served across roles.
@@ -1583,6 +1660,8 @@ class Handler(BaseHTTPRequestHandler):
                                              lambda c=code, r=raw, g=gz: _no_free(c, r, g))
         if code == 200:
             ts, before = pagecache.served()
+            if not keeps_staged(path):   # every other page too: its copy can be hours old as well
+                raw, gz = without_staged(raw, gz, ts, disk)
             if path == "/pregled":
                 raw, gz = with_open_real(raw, gz)
             raw, gz = with_age(raw, gz, ts, before, lang=self.lang, href=self.path, failed=failed)
@@ -1871,6 +1950,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._tokenstranica_post(path)
         if path in ("/upozorenja/ukljuci", "/upozorenja/iskljuci"):   # 21.12. (upozorenja): no cached page changes
             return self._upozorenja_post(path)
+        if path.startswith("/obavijesti/"):   # 25.12. (upozorenja/centar): small per-user marks, no cached page changes
+            return self._obavijesti_post(path)
         if path == "/token-provjera/natrag":   # 22.12. (ui/tokenprovjere): quotes only, no cached page changes
             return self._natrag_post(path)
         self._promjena = path   # a run or a trade changes what the pages show: send_response forgets them (25.12.)
@@ -2428,6 +2509,36 @@ class Handler(BaseHTTPRequestHandler):
             frag = page("Token", tokenprovjere.CSS + f"<div class=tkx>{frag}</div>", "/tokens")
         return self._send(200, frag.encode("utf-8"), translated=True)
 
+    def _obrazac(self, path):
+        """The small form of a per-user page, or None after a 403: a same-site Origin and the form token are required."""
+        form = dict(parse_qsl(self._read_body(2_000).decode("utf-8", "replace")))
+        origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
+        same_site = urlsplit(origin).netloc == self.headers.get("Host") if origin else not AUTH
+        want = csrf_token(self._session_value())
+        token_ok = not AUTH or bool(want) and hmac.compare_digest(form.get("_csrf", "").encode(), want.encode())
+        if same_site and token_ok:
+            return form
+        print(f"csrf: odbijeno {self.who or '-'} POST {path} (origin={'da' if origin else 'prazan'})", flush=True)
+        self.send_response(403)
+        self.end_headers()
+        return None
+
+    def _obavijesti_post(self, path):
+        """The four forms of the notification centre (ui/centar.post): 404 while it is off or not for this login. ajax=1: an
+        empty 200 (503 when the database is busy); else back to the page."""
+        import upozorenja as upz
+        from ui import centar as cui
+        tko = self.user or self.who
+        if path not in cui.POSTS or not upz.smije_centar(tko):
+            return self._send(404, b"", "text/plain")
+        form = self._obrazac(path)
+        if form is None:
+            return
+        ok, natrag = cui.post(path, form, tko)
+        if form.get("ajax") != "1":
+            return self._redirect(natrag)
+        return self._send(200 if ok else 503, b"", "text/plain")
+
     def _upozorenja_post(self, path):
         """The two forms of the alerts (ui/upozorenja.post): 404 while the switch is off or the page is not for this
         login; else a same-site Origin and the form token, like the token page's forms. ajax=1: the refreshed
@@ -2436,15 +2547,8 @@ class Handler(BaseHTTPRequestHandler):
         from ui import upozorenja as upzui
         if not upz.smije(self.user):
             return self._send(404, b"", "text/plain")
-        form = dict(parse_qsl(self._read_body(2_000).decode("utf-8", "replace")))
-        origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
-        same_site = urlsplit(origin).netloc == self.headers.get("Host") if origin else not AUTH
-        want = csrf_token(self._session_value())
-        token_ok = not AUTH or bool(want) and hmac.compare_digest(form.get("_csrf", "").encode(), want.encode())
-        if not same_site or not token_ok:
-            print(f"csrf: odbijeno {self.who or '-'} POST {path} (origin={'da' if origin else 'prazan'})", flush=True)
-            self.send_response(403)
-            self.end_headers()
+        form = self._obrazac(path)
+        if form is None:
             return
         ok, kod, mint = upzui.post(path, form, self.user)
         if form.get("ajax") != "1":

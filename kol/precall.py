@@ -1156,11 +1156,12 @@ def live_refusal(con, now=None, path=None, league_db=None, cfg=None):
         ec.close()
     rets = []
     if fids:
+        from kvaliteta import zdravlje   # 25.12.: no proof from a token that looks staged
         from league import store as lstore
         lc = _ro(league_db or lstore.DB)
         for ch in _chunks(fids):
             for ret, pnl, size in _q(lc, f"SELECT ret, pnl_usd, size_usd FROM trades WHERE user = ? AND status = 'closed' "
-                                         f"AND opened_ts >= ? AND follow_id IN ({_in(ch)})", (settings.PAPER_USER, since, *ch)):
+                                         f"AND opened_ts >= ? AND follow_id IN ({_in(ch)})" + zdravlje.bez_sql_ulaz(), (settings.PAPER_USER, since, *ch)):
                 r = ret if ret is not None else (pnl / size if pnl is not None and size else None)
                 if r is not None:
                     rets.append(r)

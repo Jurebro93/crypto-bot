@@ -519,13 +519,15 @@ def stats(con, now, user=None):
         pr = " AND COALESCE(gate, '') = ''"
     except sqlite3.Error:
         pr = ""
+    from kvaliteta import zdravlje
+    bez = zdravlje.bez_sql_ulaz()   # 25.12.: a token that looks staged is no proof
     try:
         rows = con.execute("SELECT id, token, opened_ts, ret, pnl_usd, varijanta FROM veliki_trades WHERE user=? AND "
-                           f"varijanta LIKE ? AND status='closed' AND ret IS NOT NULL{pr} ORDER BY closed_ts",
+                           f"varijanta LIKE ? AND status='closed' AND ret IS NOT NULL{pr}{bez} ORDER BY closed_ts",
                            (user, tag)).fetchall()
         if pr:
             gated = con.execute("SELECT token, opened_ts, ret, pnl_usd FROM veliki_trades WHERE user=? AND varijanta "
-                                "LIKE ? AND status='closed' AND ret IS NOT NULL AND COALESCE(gate, '')<>''",
+                                "LIKE ? AND status='closed' AND ret IS NOT NULL AND COALESCE(gate, '')<>''" + bez,
                                 (user, tag)).fetchall()
         n_open = con.execute("SELECT COUNT(*) FROM veliki_trades WHERE user=? AND varijanta LIKE ? AND status='open'",
                              (user, tag)).fetchone()[0]

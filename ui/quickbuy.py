@@ -61,6 +61,8 @@ def strong(n=N_STRONG):
             ON t.mint=s.mint WHERE s.day=? AND s.kind IN ('jaki','dugorocni') AND t.status IS NOT 'mrtav'
             ORDER BY CASE s.kind WHEN 'jaki' THEN 0 ELSE 1 END, s.rank LIMIT 40""", (day,)).fetchall()
         # alternate strong / long-term so both lists show up
+        from kvaliteta import zdravlje
+        rows = zdravlje.bez(rows, lambda r: r["mint"])   # 25.12.
         jaki = [r for r in rows if r["kind"] == "jaki"]
         dug = [r for r in rows if r["kind"] == "dugorocni"]
         for pair in zip(jaki + [None] * len(dug), dug + [None] * len(jaki)):
