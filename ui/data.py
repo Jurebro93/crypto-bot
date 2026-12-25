@@ -161,6 +161,32 @@ def ttl_cache(name, seconds, fn):
     return val
 
 
+SHARED = False   # 25.12.: run_ui.main() turns it on (the server and its --render children); tests and scripts always read
+
+
+def shared(name, seconds, fn):
+    """25.12. (brzina): ttl_cache for sums over whole tables that every page build read again. Only inside the running
+    dashboard (SHARED); anywhere else fn() is called, so a test or a script always sees the database as it is now.
+    `name` must carry the paths of the databases it reads. An empty answer is not kept: the readers answer {} or None
+    while a database is locked, and that must not stay on the page for the whole time."""
+    if not SHARED:
+        return fn()
+    try:
+        return ttl_cache(name, seconds, lambda: _full(fn()))
+    except _Empty as e:
+        return e.args[0]
+
+
+class _Empty(Exception):
+    pass
+
+
+def _full(v):
+    if not v:
+        raise _Empty(v)
+    return v
+
+
 def stage(label, t0):
     """One "ui-tijek" line on stderr for a slow part of a page build (run_ui forwards a child's lines to the log)."""
     import sys

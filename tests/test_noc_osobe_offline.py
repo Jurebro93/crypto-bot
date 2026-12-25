@@ -45,6 +45,16 @@ class NocOsobeTest(unittest.TestCase):
             self.assertEqual(_ev(new), _ev(old), chunk)
         self.assertTrue(any("isti_blok" in v for v in _ev(old).values()))
 
+    def test_two_buys_in_the_same_second_one_without_a_slot(self):
+        """23.-25.12.: the job died every night with "'<' not supported between NoneType and int"."""
+        fb = dokazi.FirstBuys()
+        rows = [(w, m, NOW, slot, "buy", 1.0, None) for m in ("m1", "m2", "m3", "m4", "m5")
+                for w, slot in (("A", None), ("B", 7), ("C", 7))]
+        fb.add(rows, {"A", "B", "C"})
+        links = dokazi.Links()
+        dokazi.add_cobuys_first(links, fb)
+        self.assertIn("isti_blok", links.ev[("B", "C")])
+
     def test_never_reads_every_candidates_trades(self):
         sizes = []
         real = dokazi.trades

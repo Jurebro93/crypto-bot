@@ -299,11 +299,14 @@ class UiChildRenderTest(unittest.TestCase):
         import run_ui
         # 9.11. 19:32: /ekipe (180 s) and /kol (30 s) joined, built in this process they took it to 818 MB (watchdog)
         # 10.11. (prijedlog 3.3): /kol/analize (pairs, correlations, together; was folded under /kol) joined them
-        self.assertEqual(run_ui.HEAVY, ("/tokens", "/tokens/jaki", "/pregled", "/ekipe", "/kol", "/kol/analize"))
-        self.assertTrue(set(run_ui.WARM) <= set(run_ui.HEAVY))
+        # 25.12. (brzina): the token lists read a few hundred rows now, so with no copy at all they are built for the
+        # visitor; behind a copy every main view is still built by a child
+        self.assertEqual(run_ui.HEAVY, ("/pregled", "/ekipe", "/kol", "/kol/analize"))
+        for v in ("/pregled", "/tokens", "/tokens?t=novi", "/wallets", "/trziste", "/kol"):
+            self.assertIn(v, run_ui.WARM)
         self.assertTrue(set(run_ui.SNAPSHOT_ONLY) <= set(run_ui.HEAVY))
-        self.assertIn("build_in_child(path)) if heavy_page", src)
-        self.assertIn("pagecache.get_bg(k, b, lambda: _building_html(path))) if heavy_page", src)
+        self.assertIn("pagecache.get_bg(key, lambda: build_in_child(view), lambda: _building_html(path))", src)
+        self.assertIn("refresh=(lambda: build_in_child(view)) if main_page else None", src)
 
     def test_child_failure_never_builds_here(self):
         """9.11. (audit P33): a failed child serves the last saved copy or a 503; build() never runs in this process."""

@@ -167,6 +167,26 @@ def _names(path, mints):
         con.close()
 
 
+GROUPS_TTL_S = 900   # the groups change only when the wallet job ends a pass (every few hours)
+
+
+def _group_counts(con):
+    """{eid: groups of the class "kupuje prije pumpe" that bought before that jump}. 25.12. (brzina): read from the few
+    groups to their buys (i2_part_owner / i2_part_wallet); it went from every jump to all its buyers (hundreds of
+    thousands of rows spread over the file) and joined each one, on every build of every list."""
+    owners = [r[0] for r in _q(con, "SELECT owner FROM i2_pp WHERE cls = 'prije_pumpe'") if r[0]]
+    got = {}
+    for i in range(0, len(owners), 500):
+        part = owners[i:i + 500]
+        ph = ",".join("?" * len(part))
+        # the owner of a buy is COALESCE(owner, wallet): a row without an owner counts under its wallet
+        for col, extra in (("owner", ""), ("wallet", " AND owner IS NULL")):
+            for eid, who in _q(con, f"SELECT eid, {col} FROM i2_part WHERE {col} IN ({ph}){extra} "
+                                    "AND bought_before = 1", part):
+                got.setdefault(eid, set()).add(who)
+    return {e: len(s) for e, s in got.items()}
+
+
 def pumps(path, now, days=PUMP_LIST_DAYS):
     """[{eid, token, symbol, t0, peak_ts, pct, peak_mc, tier, groups}] newest first (tiered market jumps)."""
     con = _ro(path)
@@ -182,15 +202,8 @@ def pumps(path, now, days=PUMP_LIST_DAYS):
                 "peak_mc": pmc, "tier": t, "groups": None} for e, tok, sym, t0, pk, px, pmc, t in rows]
         if out and _q(con, "SELECT name FROM sqlite_master WHERE name = 'i2_pp'") \
                 and _q(con, "SELECT name FROM sqlite_master WHERE name = 'i2_part'"):
-            eids = [p["eid"] for p in out]
-            got = {}
-            for i in range(0, len(eids), 500):
-                part = eids[i:i + 500]
-                for eid, n in _q(con, "SELECT p.eid, COUNT(DISTINCT COALESCE(p.owner, p.wallet)) FROM i2_part p "
-                                      "JOIN i2_pp g ON g.owner = COALESCE(p.owner, p.wallet) "
-                                      "WHERE g.cls = 'prije_pumpe' AND p.bought_before = 1 "
-                                      f"AND p.eid IN ({','.join('?' * len(part))}) GROUP BY p.eid", part):
-                    got[eid] = n
+            from ui import data
+            got = data.shared(f"pumpe_grupe:{path}", GROUPS_TTL_S, lambda: _group_counts(con))
             for p in out:
                 p["groups"] = got.get(p["eid"], 0)
         return out
@@ -334,12 +347,11 @@ def mcap_now(mints, now=None, p=None):
     con = _ro(p.get("kol"))
     if con is not None and rest:
         try:
-            for i in range(0, len(rest), 500):
-                part = rest[i:i + 500]
-                for m, mc, ts in _q(con, "SELECT token, mcap, MAX(ts) FROM snaps WHERE token IN "
-                                         f"({','.join('?' * len(part))}) GROUP BY token", part):
-                    if mc is not None and (ts or 0) >= now - MC_FRESH_S:
-                        out[m] = (mc, False)
+            for m in rest:   # 25.12. (brzina): one seek to the newest row; MAX(ts) read every stored row of the token
+                r = _q(con, "SELECT mcap FROM snaps WHERE token = ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
+                       (m, now - MC_FRESH_S))
+                if r and r[0][0] is not None:
+                    out[m] = (r[0][0], False)
         finally:
             con.close()
     return out

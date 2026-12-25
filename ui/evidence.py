@@ -64,9 +64,11 @@ def details(mint):
 
 
 def live_pair(mint):
+    """The token's biggest pair now, None when DexScreener does not answer. 25.12. (brzina): read while a visitor waits
+    for the page, so one try of at most 5 s (it was up to 30 s with repeats); the answer is kept 60 s as before."""
     try:
         from dexscreener import client
-        pairs = client.tokens("solana", [mint])
+        pairs = client.tokens_live("solana", [mint], ttl=client.CACHE_TTL)
     except Exception:
         return None
     pairs = [p for p in pairs if p["baseToken"]["address"] == mint]

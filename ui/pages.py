@@ -599,7 +599,15 @@ def wallets(qs):
                   + "".join(f'<span class="d">{t}</span>' for t in ("Ocjena", "Zarada", "U plusu", "Drži", "Novije u plusu",
                                                                      "Naše kopije", "Zadnji trade"))
                   + '<span class="p">zarada · u plusu</span><span class="d"></span></div>')
+    from ui.html import SHOW_ALL
+    n_ws = len(ws)
+    if not SHOW_ALL.get():   # 25.12. (brzina): 22,000 rows were 10 MB of page; an address opens from the search too
+        ws = ws[:SVI_SHOW]
     rows = "".join(_wrow(w, marks, now, show_bad=show_all) for w in ws)
+    if n_ws > len(ws):
+        rows += (f'<p class="ms-hint">Prikazano prvih {rd.num(len(ws))} od {rd.num(n_ws)} novčanika. Ostale nađi u '
+                 f'<a class="ms-acc" href="/trazi">tražilici</a> po adresi ili <a class="ms-acc" '
+                 f'href="/wallets?v=svi&amp;s={srt}&amp;sve=1">prikaži sve</a>.</p>')
     if not rows:
         rows = '<div class="ms-empty"><b>Još nema novčanika</b><p>Bot ih skuplja i ocjenjuje sam, noću.</p></div>'
     body = (head + hero + rd.hint(sub) + sw + fld + cols + f'<div class="ms-wl">{rows}</div>'
@@ -608,6 +616,7 @@ def wallets(qs):
 
 
 RANG_FEW_SHOW = 60
+SVI_SHOW = 500
 
 
 def rangtable_rows():

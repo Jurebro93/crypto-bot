@@ -43,7 +43,7 @@ DEFAULT = {
     # wave1_*: what the first wave was ordered with (its discovery never goes past them, discover._w1)
     "pilot_n": 50, "expand_n": 800, "expand_min": 300, "min_followers": 30_000, "seed_min_followers": 30_000,
     "wave1_n": 500, "wave1_min_followers": 100_000,
-    "active_days": 30, "circle_max": 4, "circle_min_mentions": 3, "min_market_share": 0.20, "max_promo_share": 0.5,
+    "active_days": 30, "active_read_days": 25, "active_read_posts": 20, "circle_max": 4, "circle_min_mentions": 3, "min_market_share": 0.20, "max_promo_share": 0.5,
     "profile_every_d": 7,
     # discovery (makroinf/discover.py): followings pages of every measured account, user searches, one probe page each
     "disc_follow_pages": 3, "disc_mention_lookups": 150, "disc_probe_max": 900, "disc_probe_min_followed": 2,

@@ -525,8 +525,15 @@ def build(path, qs, lang="hr"):
 # pages that read every hype signal (or, /ekipe and /kol, every minute candle / every call): built by build_in_child,
 # never in this process. 9.11. 19:32: /ekipe (180 s) and /kol (30 s) built here took the UI process to 818 MB, the
 # memory watchdog stopped it and every visitor saw Cloudflare's 502 and then the deploy page for a minute.
-HEAVY = ("/tokens", "/tokens/jaki", "/pregled", "/ekipe", "/kol", "/kol/analize")
-WARM = ("/pregled", "/tokens")   # pre-rendered every few minutes; the others are built on the first visit
+# 25.12. (brzina): the token lists read a few hundred rows now (0.1 s), so they are no longer among them: with no copy at
+# all a visitor gets the page itself, not the "being built" one.
+HEAVY = ("/pregled", "/ekipe", "/kol", "/kol/analize")
+# 25.12.: the main screens with their filters. Every one has a copy in memory and on disk (served at once, also right
+# after a deploy); the warmer rebuilds a view while somebody is looking at it, else once an hour if its data changed
+WARM = ("/pregled", "/tokens", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=novi", "/tokens?t=skok", "/wallets",
+        "/wallets?v=aktivnost", "/trziste", "/kol")
+MAIN_VIEWS = tuple(tuple(v.partition("?")[::2]) for v in WARM + ("/wallets?v=svi",))   # kept the same way, not warmed
+WARM_IDLE_S = int(os.environ.get("UI_WARM_IDLE_S", "3600"))
 SNAPSHOT_ONLY = ("/ekipe", "/kol", "/kol/analize")   # not warmed (180 s / 30 s of CPU), their last good build is kept on disk
 # 10.11.: /kol/analize holds what /kol built before (pairs, correlations, together): same child build and snapshot
 BUILDING_REFRESH_S = int(os.environ.get("UI_BUILDING_REFRESH_S", "20"))
@@ -548,6 +555,102 @@ def _nice_child():
         pass
 
 
+# address parameters that never change a page (ads, shares): without this each one was a page of its own, built anew
+TRACKING = ("fbclid", "gclid", "ref", "_")
+
+
+def canon(path, query):
+    """The query string `path` is stored under: only what the page reads, so every road to one view shares one copy."""
+    if not query:
+        return ""
+    pairs = [(k, v) for k, v in parse_qsl(query) if not k.startswith("utm_") and k not in TRACKING]
+    if path in ("/pregled", "/kol"):   # these pages read no parameter but the "show every row" switch
+        pairs = [p for p in pairs if p[0] == "sve"]
+    elif path == "/tokens":
+        pairs = [p for p in pairs if p[0] == "sve" or (p[0] == "t" and p[1] in tokens.TAB_KEYS)]
+    return urlencode(pairs)
+
+
+def data_changed(since):
+    """True when any database file was written after `since` (the warmer's reason to rebuild a view nobody looks at).
+    Unreadable = True: never keep an old page because the check failed."""
+    import glob
+    from ui import data as ui_data
+    root = os.environ.get("DATA_DIR") or ui_data.HERE
+    try:
+        files = [f for ext in ("*.db", "*.db-wal") for f in glob.glob(os.path.join(root, ext))]
+        return not files or any(os.path.getmtime(f) > since for f in files)
+    except OSError:
+        return True
+
+
+AGE_NOTE_S = int(os.environ.get("UI_AGE_NOTE_S", "600"))   # an older copy says from when it is
+
+
+OPEN_RE = re.compile(rb"<!--pg-open-->.*?<!--/pg-open-->", re.S)   # ui/pocetna.page puts the money line between these
+
+
+def with_open_real(raw, gz, line=None):
+    """(raw, gz) of a stored /pregled with the line about open real-money positions as it is NOW (25.12.): a stop or a
+    take-profit closes a position without any click, and a stored page can be an hour old. One small read of trade.db
+    per view; when it cannot be read, the stored line stays. Copies saved before the markers existed get them here."""
+    from ui import pocetna
+    if line is None:
+        o = pocetna.open_real()
+        if o is None:
+            return raw, gz
+        line = pocetna.open_real_line(o) if o[0] else ""
+    new = b"<!--pg-open-->" + i18n.translate(line).encode("utf-8") + b"<!--/pg-open-->"
+    body = raw if raw is not None else gzip.decompress(gz)
+    m = OPEN_RE.search(body)
+    if m:
+        if m.group(0) == new:
+            return raw, gz
+        return body[:m.start()] + new + body[m.end():], None
+    body = re.sub(rb'<a class="pg-open".*?</a>', b"", body, flags=re.S)
+    i = body.find(b"<main>")
+    i = i + len(b"<main>") if i >= 0 else 0
+    return body[:i] + new + body[i:], None
+
+
+def with_age(raw, gz, ts, before, lang="hr", href="", now=None, failed=False):
+    """(raw, gz) of a stored page, with a line on top saying from when its data is, when that is more than AGE_NOTE_S
+    ago or before the last change made in the app (25.12.). A page inside the limit is returned untouched. failed: the
+    last build of it did not succeed, so no new one is promised."""
+    now = now or time.time()
+    age = max(0, now - ts)
+    if age < AGE_NOTE_S and not before:
+        return raw, gz
+    from ui import redak
+    en = lang == "en"
+    t = redak.zg(ts)
+    at = time.strftime("%H:%M", t) if age < 20 * 3600 else f"{t.tm_mday}.{t.tm_mon}. " + time.strftime("%H:%M", t)
+    m = int(age // 60)
+    ago = f"{m} min" if m < 120 else f"{m // 60} h"
+    if before:
+        txt = (f"This copy is from {at}, before the last change in the app." if en else
+               f"Ova je kopija od {at}, prije zadnje promjene u aplikaciji.")
+    else:
+        txt = f"Data from {at} ({ago} ago)." if en else f"Podaci od {at} (prije {ago})."
+    tail = (f'A newer page is being prepared: <a href="{esc(href)}">reload</a> in a moment.' if en else
+            f'Novija se stranica priprema: <a href="{esc(href)}">učitaj ponovno</a> za koji trenutak.')
+    if failed:
+        tail = ("The last attempt to prepare a newer page failed; the app keeps trying." if en else
+                "Zadnji pokušaj da se složi novija stranica nije uspio; aplikacija pokušava ponovno.")
+    note = (f'<p id=pc-age translate=no style="margin:0 0 12px;font-size:14px;color:var(--mut)">{txt} {tail}</p>').encode()
+    body = raw if raw is not None else gzip.decompress(gz)
+    i = body.find(b"<main>")
+    if i < 0:   # no place for it: still never silently old
+        return note + body, None
+    i += len(b"<main>")
+    return body[:i] + note + body[i:], None
+
+
+# POSTs that cannot change what a main screen shows (settings, invitations, our token, API keys, starting a job): they
+# leave the main copies as they are. Every other POST marks them as older than the change (ui/pagecache.changed)
+POST_BEZ_GLAVNIH = ("/postavke/", "/korisnici/", "/zahtjevi/", "/natjecanje/", "/nas-token/", "/api-kljucevi/", "/run/")
+
+
 def warm_build(path):
     """build_in_child for the warmer: when the page was built less than WARM_SKIP_FRESH_S ago (a visitor's refresh or
     the previous pass) the cached copy is kept, instead of another 22-45 s child build next to the heavy jobs every
@@ -555,7 +658,7 @@ def warm_build(path):
     skips such a page before calling this (skip_fresh_s), so the stored copy is not re-packed with a new time; this
     check stays as the guard for a visitor's build that landed in between."""
     with pagecache._lock:
-        hit = pagecache._store.get((path, "", None))
+        hit = pagecache._store.get((*path.partition("?")[::2], None))
     if hit and time.time() - hit[0] < WARM_SKIP_FRESH_S:
         return 200, gzip.decompress(hit[3])
     return build_in_child(path)
@@ -579,16 +682,24 @@ def _last_copy(path, why):
     a 200 so the visitor sees data; its age shows in the page), or the self-refreshing 503 (_building_html). 9.11.
     (audit P33): never build(path) here instead; the HEAVY pages hold ~200 MB of rows and this process also runs the
     copy/auto-sell loop and the webhooks, so an OOM or a watchdog SIGTERM here stops real-money copies for 30 s+."""
-    snap = pagecache._load_snap((path, "", None), stale_ok=True)
+    p, _, q = path.partition("?")
+    snap = pagecache._load_snap((p, q, None), stale_ok=True)
     if snap:
         print(f"ui: {why}, služim zadnju spremljenu kopiju {path}", flush=True)
-        return 200, gzip.decompress(snap[3])
+        return pagecache.Old((200, gzip.decompress(snap[3])))   # 25.12.: it keeps its own time, never "built now"
     print(f"ui: {why}, nema spremljene kopije {path}", flush=True)
-    return _building_html(path)
+    return _building_html(p)
+
+
+def _light_slot():
+    """25.12.: the child of a light page (not in HEAVY) reads little, so it does not take the lock of the heavy jobs."""
+    import contextlib
+    return contextlib.nullcontext(None)
 
 
 def build_in_child(path):
-    """(code, html bytes) of `path` rendered by a short child process (`run_ui.py --render PATH`).
+    """(code, html bytes) of `path` ("/tokens" or "/tokens?t=novi") rendered by a short child process
+    (`run_ui.py --render PATH`).
 
     The overview and the token list read every hype signal; built inside this long-lived server that memory stayed
     with it (~200 MB) and the 512 MB server ran out of memory every few minutes (1.11.). A child gives it all back
@@ -601,8 +712,13 @@ def build_in_child(path):
         # after another, every visit to Pregled after a click waited the full minute and the browser showed the deploy
         # page. Now: lock free -> build under it; busy but RAM for a child (UI_BUILD_FREE_MB) -> build next to the
         # heavy job (the lock guards memory, 2.11. was a 512 MB server); busy and tight -> last copy at once.
-        with heavy.slot(wait=0, label="gradnja stranice") as got:
-            if not got:
+        light = path.partition("?")[0] not in HEAVY
+        with (_light_slot() if light else heavy.slot(wait=0, label="gradnja stranice")) as got:
+            if light:
+                free = health.container_free_mb()
+                if free is not None and free < float(os.environ.get("UI_LIGHT_FREE_MB", "250")):
+                    return _last_copy(path, f"slobodno {free:.0f} MB, dijete za {path} ne krećem")
+            elif not got:
                 free = health.container_free_mb()
                 who = heavy.holder() or "nepoznat posao"
                 if heavy.holder("b"):   # 8.12. (noc): a lane-b job can hold memory while lane a is busy too
@@ -678,6 +794,7 @@ class Handler(BaseHTTPRequestHandler):
     user = os.environ.get("UI_LOCAL_USER") if not AUTH else None   # local run without passwords: play as this name
     who = user
     role = "admin" if not AUTH else "osnovni"   # league/roles.py; set again by _authorized on every request
+    _promjena = None   # 25.12.: path of the POST being answered, when it may change what pages show
     asistent = False   # 22.12. (ui/asistent.py): True only while a request with the assistant's valid key is answered
 
     def _asistent_gate(self):
@@ -735,8 +852,18 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
         return True
 
+    def _zaboravi(self, code):
+        """25.12.: the page copies a POST changed are forgotten when its answer starts: after the change is saved and
+        before the browser can ask for the next page (they were emptied before the change, so a page built meanwhile
+        kept the old state). A refused POST (403) changed nothing."""
+        path, self._promjena = self._promjena, None
+        if path and code != 403:
+            pagecache.changed(main=not path.startswith(POST_BEZ_GLAVNIH))
+
     def send_response(self, code, message=None):
         self._asistent_status = code
+        if self._promjena:
+            self._zaboravi(code)
         super().send_response(code, message)
 
     def send_header(self, keyword, value):
@@ -813,7 +940,11 @@ class Handler(BaseHTTPRequestHandler):
         with mem.watch("POST " + urlsplit(self.path).path):
             if self._asistent_gate():
                 return None
-            return self._do_post()
+            try:
+                return self._do_post()
+            finally:
+                if self._promjena:   # 25.12.: it raised before any answer, maybe after the change was saved
+                    self._zaboravi(500)
 
     def _do_get(self):
         self._index = False   # every page is noindex unless it is one of the public, indexable ones
@@ -1405,34 +1536,56 @@ class Handler(BaseHTTPRequestHandler):
             return self._redirect("/telegram-kanali", code=301)
         if path == "/":   # the app opens on Pregled (4.11.: one page with the most important things, then Tokeni)
             return self._redirect("/pregled" + (f"?{u.query}" if u.query else ""), code=302)
-        key = (path, u.query, None)    # route() pages are the same for every user
+        query = canon(path, u.query)
+        key = (path, query, None)    # route() pages are the same for every user
+        view = path + (f"?{query}" if query else "")
+        qs = dict(parse_qsl(query))
         # the heaviest pages always in a child process, also when a visitor comes before the warm-up finished
         # (right after a deploy: built here they pushed this process to ~200 MB, 1.11.)
-        heavy_page = path in HEAVY and not u.query
-        mk = (lambda: build_in_child(path)) if heavy_page else (lambda: build(path, qs))
+        heavy_page = path in HEAVY
+        main_page = pagecache.is_main(key)
+        if main_page and not self.asistent:
+            pagecache.looked(key)
         # 9.11. 19:32: a heavy page that is in neither memory nor on disk is built in the background and the visitor
         # gets the self-refreshing "being built" page at once, instead of a request that hangs 60-180 s (Cloudflare
-        # gives up at 100 s) while the child renders
-        fetch = (lambda k, b: pagecache.get_bg(k, b, lambda: _building_html(path))) if heavy_page else pagecache.get
-        code, raw, gz = fetch(key, mk)   # the cached Croatian page, the same for every role
+        # gives up at 100 s) while the child renders. 25.12.: the other pages are built here only when no copy exists;
+        # behind an existing copy of a main view the child does it, below the visitors' requests
+        if heavy_page:
+            code, raw, gz = pagecache.get_bg(key, lambda: build_in_child(view), lambda: _building_html(path))
+        else:
+            code, raw, gz = pagecache.get(key, lambda: build(path, qs),
+                                          refresh=(lambda: build_in_child(view)) if main_page else None,
+                                          # the token page has the buy button: at most 15 minutes old, as before
+                                          max_age=pagecache.STALE_S if path.startswith("/token/") else None)
+        # 25.12.: every copy below is made from this one page and carries its time (pagecache.derive): it is never
+        # answered for a newer page, and its age is the age of the data, not of the copying
+        ts = pagecache.served()[0]
+        failed = pagecache.failing(key)
         # 14.12. (val 2, spoji-trziste): a part for friends and above is cut out first, for every role below a friend
         # (an unknown role too: denied by default). The key carries it, so every copy made below (English, noadm,
         # noown, nofree) is this role group's own and none is served across roles.
         if (AUTH and code == 200 and path in PRI_DIJELOVI
                 and roles.RANK.get(self.role, 0) < roles.RANK["prijatelj"]):
             key = key + ("nopri",)
-            code, raw, gz = pagecache.get(key, lambda c=code, r=raw, g=gz: _no_pri(c, r, g), light=True)
+            code, raw, gz = pagecache.derive(key, ts, lambda c=code, r=raw, g=gz: _no_pri(c, r, g))
         if self.lang != "hr" and code == 200:   # English = the (pre-rendered) Croatian page translated, as fast as it
-            code, raw, gz = pagecache.get(key + (self.lang,), lambda r=raw, g=gz: english(r, g, self.lang), light=True)
-        # 23.12.: these copies are text edits of a finished page (light): behind the one build slot a visitor waited up to
+            code, raw, gz = pagecache.derive(key + (self.lang,), ts, lambda r=raw, g=gz: english(r, g, self.lang), behind=True)
+            ts = pagecache.served()[0]
+        # 23.12.: these copies are text edits of a finished page: behind the one build slot a visitor waited up to
         # 150 s for somebody else's heavy page although the page itself was ready
         if AUTH and self.role != "admin":   # non-admins get a copy without the adm-only parts (audit 4.11. §4.2)
-            code, raw, gz = pagecache.get(key + (self.lang, "noadm"), lambda c=code, r=raw, g=gz: _no_admin(c, r, g), light=True)
+            code, raw, gz = pagecache.derive(key + (self.lang, "noadm"), ts, lambda c=code, r=raw, g=gz: _no_admin(c, r, g))
         elif AUTH and not _owner(self.user):   # 25.11.: an admin who is not the owner: without the own-only parts
-            code, raw, gz = pagecache.get(key + (self.lang, "noown"), lambda c=code, r=raw, g=gz: _no_owner(c, r, g), light=True)
+            code, raw, gz = pagecache.derive(key + (self.lang, "noown"), ts, lambda c=code, r=raw, g=gz: _no_owner(c, r, g))
         if AUTH and path == "/pregled" and self.role != "osnovni":   # 1.12.: the plans line only for the free role
-            code, raw, gz = pagecache.get(key + (self.lang, self.role, "nofree"),
-                                          lambda c=code, r=raw, g=gz: _no_free(c, r, g), light=True)
+            # 25.12.: the owner's copy apart from another admin's (their role is the same, their parts are not)
+            code, raw, gz = pagecache.derive(key + (self.lang, self.role, _owner(self.user), "nofree"), ts,
+                                             lambda c=code, r=raw, g=gz: _no_free(c, r, g))
+        if code == 200:
+            ts, before = pagecache.served()
+            if path == "/pregled":
+                raw, gz = with_open_real(raw, gz)
+            raw, gz = with_age(raw, gz, ts, before, lang=self.lang, href=self.path, failed=failed)
         self._send(code, raw, gz=gz, translated=True)
 
     EXPORTABLE = ("kol.db", "strat.db", "shadow.db", "paper.db", "hype.db", "league.db", "wallets.db", "tg.db", "market.db",
@@ -1720,7 +1873,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._upozorenja_post(path)
         if path == "/token-provjera/natrag":   # 22.12. (ui/tokenprovjere): quotes only, no cached page changes
             return self._natrag_post(path)
-        pagecache.clear()   # a run or a trade changes what the pages show
+        self._promjena = path   # a run or a trade changes what the pages show: send_response forgets them (25.12.)
         origin = self.headers.get("Origin") or self.headers.get("Referer") or ""
         same_site = not origin or urlsplit(origin).netloc == self.headers.get("Host")
         if path.startswith(CSRF_STRICT) and AUTH:
@@ -1995,7 +2148,7 @@ class Handler(BaseHTTPRequestHandler):
         loc, extra = settings.post(path, form, self.user, kind, lambda u, pw: check_password(u, pw)[1] == u)
         msg = loc.split("err=", 1)[1].split("#")[0] if "err=" in loc else "ok"
         print(f"postavke: {self.user} {path[len('/postavke/'):]} -> {unquote(msg)[:120]}", flush=True)
-        pagecache.clear()
+        pagecache.changed(main=False)   # 25.12.: his own settings are on none of the main screens
         secure = _secure_flag(self.headers)
         if extra == "relogin":
             cookie = (f"{COOKIE}={make_cookie(self.user)}; Max-Age={COOKIE_DAYS * 86400}; Path=/; HttpOnly; "
@@ -2023,7 +2176,7 @@ class Handler(BaseHTTPRequestHandler):
                 profiles.set_lang(name, "en")
             except Exception:  # noqa: BLE001  the cookie still holds
                 pass
-        pagecache.clear()
+        pagecache.changed(main=False)
         _note_visit(name, "/registracija")   # 19.11.: registering is a visit
         secure = _secure_flag(self.headers)
         cookie = (f"{COOKIE}={make_cookie(name)}; Max-Age={COOKIE_DAYS * 86400}; Path=/; HttpOnly; "
@@ -2548,8 +2701,11 @@ def main(argv=None):
     p.add_argument("--verbose", action="store_true")
     p.add_argument("--render", metavar="PATH", help="ispiši jednu stranicu na stdout i izađi (za build_in_child)")
     a = p.parse_args(argv)
+    from ui import data as ui_data
+    ui_data.SHARED = True   # 25.12.: sums over whole tables are shared by the page builds (server and child)
     if a.render:
-        code, raw = build(a.render, {})
+        p, _, q = a.render.partition("?")
+        code, raw = build(p, dict(parse_qsl(q)))
         if code != 200:
             sys.exit(1)
         sys.stdout.buffer.write(raw)
@@ -2596,8 +2752,9 @@ def main(argv=None):
         ga4.start()   # GA4 Data API, same key, only with GA4_PROPERTY_ID
     except Exception as e:  # noqa: BLE001
         print(f"gsc: {e}", flush=True)
+    pagecache.views(MAIN_VIEWS)
     pagecache.warm(list(WARM), warm_build, every_s=int(os.environ.get("UI_WARM_EVERY_S", "300")),
-                   skip_fresh_s=WARM_SKIP_FRESH_S)   # 9.11. (audit): the skip lives in warm(), so a kept page keeps its age
+                   skip_fresh_s=WARM_SKIP_FRESH_S, idle_s=WARM_IDLE_S, data_changed=data_changed)   # 9.11. (audit): the skip lives in warm(), so a kept page keeps its age
     pagecache.snapshot(SNAPSHOT_ONLY)   # 9.11.: /ekipe and /kol keep their last good build on disk (served while rebuilt)
     if os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("I18N_OFF"):
         import threading
