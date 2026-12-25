@@ -4,7 +4,8 @@ card: they sit in the blocks the page already has.
     dvojnik_mjesto(mint, sym, mcap)        under the buttons (next to "Kopiraj adresu"): the empty place of the namesake line
     dvojnik(mint)                          its content (GET /token-provjera/ime?m=): league/namesake.py, or ""
     promet_html(mint, pair, top, rug)      at the end of Tržište: does the trading look real (topcheck/promet.py)
-    vrh_html(mint, pair, rug, now)         under it: what $100 became in similar memes when Bitcoin reached a new high
+    vrh_html(mint, pair, rug, now)         under it: what $100 became in similar memes when Bitcoin reached a new high, and
+                                           when trading on Solana grew back to its record (two separate comparisons)
     natrag_mjesto(mint, pair)              under it: the empty place of the small line "what buying and selling costs"
     natrag(form, user)                     its content (POST /token-provjera/natrag): topcheck/jupred.py, or ""
 
@@ -13,6 +14,8 @@ the calculator "put in x dollars, get x back" made no sense): one line without b
 25.12. (vlasnik: "if you put in $100 now, how much could you have if Bitcoin reaches a new all-time high"): vrh_html() is
 that line, a measurement of the past from kvaliteta/vrh_tablica.json; the cost stays under it as a small line, and the
 warning that the token cannot be sold stays as it was.
+25.12. (vlasnik: "ako se vrati volumen na Solani na all time high"): the second line of vrh_html(), a measurement of the one
+past rise from kvaliteta/volumen_tablica.json. The two are never added or multiplied, and nothing that trades reads them.
 Both languages are written here and marked translate=no, so nothing goes to the translation queue. Texts are facts with
 a reason, never a limit or a formula, never advice. Nothing raises into the page.
 """
@@ -59,6 +62,8 @@ T = {
         "ok_r": "Cijena mora narasti barem {u} da budeš na nuli (za ulog od {i}).",
         "skupo": "To je puno: u poolu je malo novca.",
         "vrh_kako": "Kako je mjereno",
+        "sredina": "Sredina znači: pola coina prošlo je lošije, pola bolje.",
+        "odvojeno": "To su dvije odvojene usporedbe iz prošlosti. Ne zbrajaj ih i ne množi.",
         "nema_kupnje": "Jupiter trenutačno ne nalazi gdje bi se ovaj token kupio.",
         "nema_prodaje": "Oprez: Jupiter trenutačno ne nalazi gdje bi se ovaj token prodao.",
     },
@@ -80,6 +85,8 @@ T = {
         "ok_r": "The price must rise by at least {u} for you to break even (for a stake of {i}).",
         "skupo": "That is a lot: there is little money in the pool.",
         "vrh_kako": "How it was measured",
+        "sredina": "The middle means: half of the coins did worse, half better.",
+        "odvojeno": "These are two separate comparisons with the past. Do not add or multiply them.",
         "nema_kupnje": "Jupiter does not find a place to buy this token right now.",
         "nema_prodaje": "Careful: Jupiter does not find a place to sell this token right now.",
     },
@@ -232,11 +239,15 @@ def promet_html(mint, pair, top=None, rug=None, now=None):
         return ""
 
 
-# ---------- what $100 became when Bitcoin reached a new high ------------------------------------------------------------
+# ---------- what $100 became when Bitcoin reached a new high, or trading on Solana its record -----------------------------
 
 VRH_TABLICA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kvaliteta", "vrh_tablica.json")
 VRH_STAROST_D = 90       # a pair younger than this has no comparison (agreed, not measured)
 BTC_SVJEZ_S = 2 * 86400  # an older Bitcoin price is no "now"
+VOL_TABLICA = os.path.join(os.path.dirname(VRH_TABLICA), "volumen_tablica.json")
+VOL_DANA, VOL_BAREM = 30, 25   # the level of trading is the average of 30 days, with at least this many stored
+VOL_SVJEZ_S = 4 * 86400        # the newest stored day older than this is no "now"
+_VOL_LOG = {}                  # {"dan": day}: the coverage line of the server's log, once a day
 LOS_RUG = ("ODBAČEN", "VISOK RIZIK")
 
 
@@ -245,6 +256,41 @@ def _vrh_tablica():
     """The measured sizes, the conditions and both texts (made outside the app on 25.12.)."""
     with open(VRH_TABLICA, encoding="utf-8") as f:
         return json.load(f)
+
+
+@functools.lru_cache(maxsize=1)
+def _vol_tablica():
+    """The same for the rise of trading on Solana to its record (measured once, 25.12.)."""
+    with open(VOL_TABLICA, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _promet(now, path=None):
+    """Average $ a day traded on all Solana exchanges over the newest 30 stored days (market.db, filled every hour from
+    DefiLlama anyway), or None when too few days or nothing fresh is stored. Read-only, no network."""
+    from kvaliteta import zdravlje
+    from market import collect, store
+    p = path or store.DB
+    if not os.path.exists(p):
+        return None
+    con = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=zdravlje.ULAZ_S)
+    try:
+        r = con.execute("SELECT day, volume FROM daily WHERE slug=? AND day>? AND day<=? ORDER BY day DESC",
+                        (collect.WHOLE, int(now - (VOL_DANA + 5) * 86400), int(now))).fetchall()
+    except sqlite3.OperationalError as e:
+        if "no such table" in str(e):
+            return None
+        raise
+    finally:
+        con.close()
+    r = [(d, v) for d, v in r if v and d > r[0][0] - VOL_DANA * 86400] if r else []
+    x = sum(v for _d, v in r) / len(r) if len(r) >= VOL_BAREM and now - r[0][0] <= VOL_SVJEZ_S else None
+    if _VOL_LOG.get("dan") != int(now // 86400):
+        _VOL_LOG["dan"] = int(now // 86400)
+        lo, hi = _vol_tablica()["uvjet_promet"]
+        print(f"tokenprovjere promet Solane: {len(r)} dana, prosjek "
+              + (f"{x / 1e9:.2f} mlrd $, redak {'da' if lo <= x <= hi else 'ne'}" if x else "nepoznat, redak ne"), flush=True)
+    return x
 
 
 def _btc(now, vrh, path=None):
@@ -277,50 +323,93 @@ def _btc(now, vrh, path=None):
         con.close()
 
 
-def _vrh_klasa(mint, pair, rug=None, now=None):
-    """The row of the table this token is compared with, or None: its value is outside the measured sizes, its pair is
-    young, it does not pass the quality gate, the health rule has not found it healthy, the rug check is
-    bad, Bitcoin is too near its high or too far under it, or any of this is unknown."""
-    now = now or time.time()
-    mc, od = _mc(pair), (pair or {}).get("pairCreatedAt")
-    if not mc or not od or not MINT.fullmatch(mint or "") or (rug or {}).get("verdict") in LOS_RUG:
-        return None
+def _klasa(t, mc):
+    return next((k for k in t["klase"].values() if k["mcap_od"] <= float(mc) < (k["mcap_do"] or float("inf"))), None)
+
+
+def _bitcoin_kao_tada(now):
     t = _vrh_tablica()
-    k = next((k for k in t["klase"].values() if k["mcap_od"] <= float(mc) < (k["mcap_do"] or float("inf"))), None)
-    if k is None or now - float(od) / 1000 < VRH_STAROST_D * 86400:
-        return None
-    from kvaliteta import vrata, zdravlje
     btc = _btc(now, t["btc_vrh"])
     lo, hi = t["uvjet_btc_pad"]
-    if btc is None or not lo <= btc[0] / btc[1] - 1 <= hi:
-        return None
+    return btc is not None and lo <= btc[0] / btc[1] - 1 <= hi
+
+
+def _promet_kao_tada(now):
+    """Today's average trading on Solana when it is about the level the measured rise started from, else None."""
+    x = _promet(now)
+    lo, hi = _vol_tablica()["uvjet_promet"]
+    return x if x is not None and lo <= x <= hi else None
+
+
+def _usporediv(mint, pair, now):
+    """Can the token be compared with the measured coins at all: found healthy by the stored verdict (not one that waits,
+    was not checked or has no row) and a meme that passes the quality gate."""
+    from kvaliteta import vrata, zdravlje
     lose, procitano = zdravlje.javno_svi(timeout=zdravlje.ULAZ_S)
-    # healthy = the stored verdict says so: not a token that waits, was not checked or has no row
     if not procitano or mint in lose or zdravlje.oznaka(mint) != zdravlje.ZDRAV:
-        return None
+        return False
     b = pair.get("baseToken") or {}
     p = vrata.ocijeni({"mint": mint, "symbol": b.get("symbol"), "name": b.get("name"), "mcap": pair.get("marketCap"),
                        "fdv": pair.get("fdv"), "liq": (pair.get("liquidity") or {}).get("usd"),
                        "vol24": (pair.get("volume") or {}).get("h24")}, now=now)
-    return k if p.ok and p.meme is True else None
+    return bool(p.ok and p.meme is True)
+
+
+def _vrh_redci(mint, pair, rug, now):
+    """(the row of the Bitcoin table, the row of the trading table with today's level) this token is compared with; None
+    for each that does not apply: the value is outside the measured sizes, the pair is young, the token is not healthy, the
+    rug check is bad, or Bitcoin / the trading on Solana is not where the measured rises started (or is unknown)."""
+    mc, od = _mc(pair), (pair or {}).get("pairCreatedAt")
+    if not mc or not od or not MINT.fullmatch(mint or "") or (rug or {}).get("verdict") in LOS_RUG:
+        return None, None
+    if now - float(od) / 1000 < VRH_STAROST_D * 86400:
+        return None, None
+
+    def btc():
+        k = _klasa(_vrh_tablica(), mc)
+        return k if k and _bitcoin_kao_tada(now) else None
+
+    def vol():
+        k = _klasa(_vol_tablica(), mc)
+        x = _promet_kao_tada(now) if k else None
+        return {**k, "sad": x} if x else None
+    red = []
+    for sto, f in (("vrh", btc), ("promet Solane", vol)):   # one that fails leaves the other one on the page
+        try:
+            red.append(f())
+        except Exception as e:  # noqa: BLE001
+            _log(sto, e)
+            if "locked" in str(e):      # both read market.db: the page waits for a busy file once, not twice
+                return None, None
+            red.append(None)
+    return tuple(red) if any(red) and _usporediv(mint, pair, now) else (None, None)
 
 
 def vrh_html(mint, pair, rug=None, now=None):
-    """What $100 became in memes of this size the last two times Bitcoin came back to a new high (25.12.): the range,
-    the middle and half a year later at first sight, how it was measured on a tap; "" when it does not apply. A past
-    measurement, never a forecast. Reads only what is stored."""
+    """What $100 became in memes of this size (25.12.): the last two times Bitcoin came back to a new high, and the one time
+    trading on Solana grew from today's level to its record. The range, the middle and half a year later at first sight, how
+    it was measured on a tap; each only when it applies, "" when neither does. Past measurements, never a forecast, and never
+    put together into one number. Reads only what is stored."""
     try:
-        k = _vrh_klasa(mint, pair, rug, now)
-        if not k:
+        btc, vol = _vrh_redci(mint, pair, rug, now or time.time())
+        if not btc and not vol:
             return ""
 
-        def tekst(ime, j):   # Croatian: a number and its $ stay on one line
-            x = esc(k[f"{ime}_{j}"])
-            return re.sub(r"(\d) \$", "\\1\u00a0$", x) if j == "hr" else x
+        def redak(k, j, dodatak=""):
+            def tekst(ime):   # Croatian: a number and its $ stay on one line
+                x = k[f"{ime}_{j}"]
+                if k.get("sad"):
+                    x = x.replace("{sad}", _n(k["sad"] / 1e9, j, 1))
+                x = esc(x)
+                return re.sub(r"(\d) \$", "\\1\u00a0$", x) if j == "hr" else x
+            return ("<p>" + re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", tekst("tekst")) + dodatak + "</p><details><summary>"
+                    + T[j]["vrh_kako"] + "</summary>"
+                    + "".join(f"<p class=m>{x}</p>" for x in tekst("metoda").split("\n")) + "</details>")
 
         def f(j):
-            return ("<p>" + re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", tekst("tekst", j)) + "</p><details><summary>"
-                    + T[j]["vrh_kako"] + f"</summary><p class=m>{tekst('metoda', j)}</p></details>")
+            return ((redak(btc, j) if btc else "")
+                    + (redak(vol, j, "" if btc else " " + T[j]["sredina"]) if vol else "")     # "the middle" is explained once
+                    + (f"<p class=m>{T[j]['odvojeno']}</p>" if btc and vol else ""))
         return f"<div class=tkx id=tkx-vrh>{_par(f)}</div>"
     except Exception as e:  # noqa: BLE001
         _log("vrh", e)
