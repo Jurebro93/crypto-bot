@@ -181,7 +181,7 @@ class Verdict(unittest.TestCase):
         self.assertEqual(narrative.token_verdict(90, 25_000), ("Ispod 30k $", ""))
         self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=1.0), ("Blizu cijene iz analize", "good"))
         self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=1.3), ("Naglo je skočio", "warn"))
-        self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=0.7), ("Pada, ne juri", "warn"))
+        self.assertEqual(narrative.token_verdict(90, 400_000, zone_x=0.7), ("Pao od analize", "warn"))
         self.assertEqual(narrative.token_verdict(90, 400_000), ("Dobra šansa", "good"))
         self.assertEqual(narrative.token_verdict(40, 400_000), ("Umjerena šansa", "warn"))
         self.assertEqual(narrative.token_verdict(10, 400_000), ("Premalo dokaza", ""))
