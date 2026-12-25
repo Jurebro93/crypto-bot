@@ -97,7 +97,9 @@ color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent);box-shadow
 @media(min-width:900px){.bm{padding:20px 22px}.bm .bm-w{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:0 34px;
 align-items:start}.bm-c{height:190px}.bm .bm-w h3:first-child{margin-top:14px}}
 """
-APP_CSS = (".bm-en{display:none}html[lang=en] .bm-en{display:block}html[lang=en] .bm-hr{display:none}")
+APP_CSS = (".bm-en{display:none}html[lang=en] .bm-en{display:block}html[lang=en] .bm-hr{display:none}"
+           ".bm .bm-vise{margin:8px 0 4px}.bm .bm-vise>summary{padding:8px 0;color:var(--acc)}")
+VISE = {"hr": "Više", "en": "More"}
 
 T = {
  "hr": {
@@ -763,9 +765,11 @@ def head_text(d, t, lang, now):
     return t["head"][kind][i].format(w=daypart(mv["t0"], now, t, lang))
 
 
-def card(lang, d, now=None, hid="", after=""):
+def card(lang, d, now=None, hid="", after="", kratko=False):
     """The card in one language, "" without a report. hid: attributes of its heading (id on the public page); after: ready
-    HTML under the answer to "spot or leverage?" (the app's conclusion), left out with the verdict when the data is too old."""
+    HTML under the answer to "spot or leverage?" (the app's conclusion), left out with the verdict when the data is too old.
+    kratko (25.12., /pregled): open are the answer, the conclusion, one sentence and the chart; all the rest of the same card
+    is folded behind "Više". The public page keeps the whole card open."""
     if not d or not d.get("ts"):
         return ""
     now = now or time.time()
@@ -796,6 +800,13 @@ def card(lang, d, now=None, hid="", after=""):
     v, dot, v2 = head_text(d, t, lang, now).partition(". ")      # the reason big, what helped it smaller
     v += dot.strip()
     past, fold = next_html(d, t, lang)
+    if kratko:
+        return (top + (f"<p class=bm-late>{esc(t['late'].format(t=at))}</p>" if late else "") + label_html(d, t) + after
+                + f"<p class=bm-v>{esc(v)}</p>{chart(d, t, lang, late)}<details class=bm-vise><summary>{esc(VISE[lang])}</summary>"
+                + (f"<p class=bm-v2>{esc(v2)}</p>" if v2 else "") + f"<p>{esc(line)}</p>{days_html(d, t, lang, now)}{market_line(d, t, lang)}"
+                  f"<div class=bm-w><div><ul class=bm-s>{rows}</ul><p class='bm-m bm-key'>{esc(t['key'])}</p></div>"
+                  f"<div>{past}<div class=bm-f>{fold}{how_html(t)}</div></div></div></details><p class=bm-m>{t['nfa']}</p>"
+                ).replace(" %", "\u00a0%").replace(" $", "\u00a0$")
     return (top + (f"<p class=bm-late>{esc(t['late'].format(t=at))}</p>" if late else "")
             + label_html(d, t) + after
             + f"<p class=bm-v>{esc(v)}</p>{f'<p class=bm-v2>{esc(v2)}</p>' if v2 else ''}<p>{esc(line)}</p>{days_html(d, t, lang, now)}{market_line(d, t, lang)}<div class=bm-w><div>{chart(d, t, lang, late)}"
@@ -816,7 +827,7 @@ def app_html(d=None, now=None, after=None):
     {lang: HTML} for card()."""
     from makrosit import btcminuta as B
     d = B.load() if d is None else d
-    cs = {lang: card(lang, d, now, " class=nosec", (after or {}).get(lang, "")) for lang in ("hr", "en")}
+    cs = {lang: card(lang, d, now, " class=nosec", (after or {}).get(lang, ""), kratko=True) for lang in ("hr", "en")}
     if not cs["hr"]:
         return ""
     return "".join(f'<section class="bm bm-{lang}" lang={lang} translate=no>{c}</section>' for lang, c in cs.items()) \
