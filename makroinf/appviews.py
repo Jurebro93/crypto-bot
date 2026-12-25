@@ -194,11 +194,12 @@ def _mood_card(key, b, active):
 
 def mood_html(m):
     """The two mood cards, the rule and the sources (24 h, 7 d)."""
-    from ui import redak as R
+    from ui import redak as R, xsvjeze
     if not m or not m.get("okviri"):
         return str(R.hint("Raspoloženje se računa nakon prvog izračuna ocjena."))
     t = m.get("t") or time.time()
     out = [str(R.section("Raspoloženje makro influencera", sid="makro-raspolozenje"))]
+    out.append(xsvjeze.hint("makro"))   # 25.12.: dated while new posts do not arrive; "" otherwise
     b24 = m["okviri"].get("24h")
     out.append(f"<p class=mi-rule style='font-size:15px;color:var(--fg);margin-top:6px'>{_esc(mood.line(b24))}</p>")
     out.append("<div class=mi-mood>" + "".join(_mood_card(k, m["okviri"][k], (m.get("aktivnih") or {}).get(k, 0))
@@ -220,8 +221,12 @@ def mood_html(m):
 
 
 def topics_html(tp, public_links=False):
-    from ui import redak as R
+    from ui import redak as R, xsvjeze
     out = [str(R.section("Teme dana", sid="makro-teme"))]
+    if (not tp or not tp.get("topics")) and xsvjeze.stanje("makro")["staro"]:
+        out.append(str(R.hint(R.raw("Novih tema nema: zadnje objave su od "
+                                    + xsvjeze.datum(xsvjeze.stanje("makro")["objava"])))))
+        return "".join(out)
     if not tp or not tp.get("topics"):
         out.append(str(R.hint("Teme se slažu iz makro objava zadnja 24 sata, četiri puta dnevno; još ih nema.")))
         return "".join(out)
@@ -250,13 +255,28 @@ def topics_html(tp, public_links=False):
 
 
 def flips_html(m, limit=12):
-    from ui import redak as R
+    from ui import redak as R, xsvjeze
     fl = (m or {}).get("promjene") or []
+    x = xsvjeze.stanje("makro")
+    if x["staro"] or x["neobradeno"]:   # 25.12.: without new posts "nobody flipped" is not known, nor is the list whole
+        out = [str(R.section("Promjene stava" + (f" · {len(fl)}" if fl else ""), sid="makro-promjene"))]
+        d = xsvjeze.datum(x["objava"] if x["staro"] else x["obradeno"])
+        out.append(str(R.hint(R.raw(("Ne znamo je li još tko promijenio stav" if fl else "Ne znamo je li tko promijenio stav")
+                                    + (": zadnje objave su od " if x["staro"] else ": zadnje obrađene objave su od ") + d))))
+        if not fl:
+            return "".join(out)
+        return "".join(out) + _flips_table(R, fl, limit)
     out = [str(R.section(f"Promjene stava · {len(fl)}", sid="makro-promjene"))]
     if not fl:
         out.append(str(R.hint("U zadnjih 7 dana nitko nije okrenuo stav (prema svojoj izjavi unutar 60 dana prije).")))
         return "".join(out)
     out.append(str(R.hint("Najnovija izjava u zadnjih 7 dana u suprotnom smjeru od prethodne o istoj imovini.")))
+    return "".join(out) + _flips_table(R, fl, limit)
+
+
+def _flips_table(R, fl, limit):
+    out = []
+
     def side(d, ts, i, h):
         return (f"{_dir_html(d)}<div class=sm><a href='{_post(h, i)}' target=_blank rel='noopener nofollow'>"
                 f"{_date(ts, '%d.%m.')} ↗</a></div>")

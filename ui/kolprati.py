@@ -26,6 +26,7 @@ import sqlite3
 import statistics
 import time
 
+from ui import xsvjeze
 from ui.html import esc
 
 EARLY_MIN = 5            # tokens with a known price before the post, before "early or late" is said
@@ -183,7 +184,8 @@ def first_calls(con, handle, now=None, days=None):
         except sqlite3.Error:
             return []
         return [{"ts": ts, "token": tok, "symbol": sym, "r24h": r, "pre2h": pre, "deleted": bool(dts),
-                 "checked": bool(cts or dts), "biased": (src or "") in KS.BIASED_SOURCES, "clean": bool(m)}
+                 "checked": bool(cts or dts), "biased": (src or "") in KS.BIASED_SOURCES, "clean": bool(m),
+                 "checked_ts": cts}
                 for ts, tok, sym, r, pre, dts, cts, src, m in got]
     return []
 
@@ -263,8 +265,9 @@ def power(handle, now=None, path=None, wide=False):
     try:
         for r in power_rows(now, path, wide)["rows"]:
             if str(r.get("handle") or "").lstrip("@").lower() == handle.lower():
+                do = xsvjeze.objave_moci(now, path)
                 return {"x24h": float(r["x24h"]), "posts": int(r.get("posts") or 0), "tokens": int(r.get("tokens") or 0),
-                        "lo": r.get("lo"), "hi": r.get("hi")}
+                        "lo": r.get("lo"), "hi": r.get("hi"), **({"do": do} if do else {})}
     except (TypeError, ValueError, AttributeError):
         return None
     return None
@@ -287,7 +290,8 @@ def detail(con, handle, now=None, days=None, minute_path=None, moc_path=None, wi
                 "losers": sum(1 for c in gone_known if c["r24h"] < 0)} if chk else None)
     return {"days": days or N.KOL_DAYS, "called": len(fc), "s": s, "late": late,
             "fade": fade(handle, now, days, minute_path, firsts={c["token"]: c["ts"] for c in fc}),
-            "deleted": deleted, "power": power(handle, now, moc_path, wide)}
+            "deleted": deleted, "checked_last": max((c["checked_ts"] or 0 for c in chk), default=0) or None,
+            "power": power(handle, now, moc_path, wide)}
 
 
 API_VERDICT = {"isplatilo_se": "paid_to_follow", "jedan_token": "one_token_carries_the_plus",
@@ -370,6 +374,7 @@ TXT = {
                 "od {known} s poznatom cijenom.",
         del_some="Provjerenih objava: {checked}. Na X-u više nije dostupno: {deleted}.",
         del_none="Provjerenih objava: {checked}. Nijedna nije nestala s X-a.",
+        del_kad="Zadnja provjera: {d}", power_kad="Izračunato iz objava do {d}",
         power="Na većim tokenima koje pratimo (tokena: {tokens}, objava: {posts}) cijena je dan nakon njegovih objava "
               "u prosjeku bila {x} prema uobičajenom kretanju tog tokena. Dio objava nalazimo pretragom koja vraća samo "
               "popularnije objave, pa je slika vjerojatno ljepša od stvarne.",
@@ -423,6 +428,7 @@ TXT = {
                 "{known} with a known price.",
         del_some="Posts re-checked: {checked}. No longer available on X: {deleted}.",
         del_none="Posts re-checked: {checked}. None has disappeared from X.",
+        del_kad="Last check: {d}.", power_kad="Computed from posts up to {d}.",
         power="On the larger tokens we track (tokens: {tokens}, posts: {posts}) the price a day after their posts was "
               "on average {x} against that token's usual move. Some posts come from a search that returns only the more "
               "popular ones, so the picture is probably rosier than the truth.",
@@ -532,6 +538,8 @@ def reasons(d, lang, wrap=None):
             txt = say(lang, "del_some", wrap, checked=n_(de["checked"]), deleted=n_(de["deleted"]))
         else:
             txt = say(lang, "del_none", wrap, checked=n_(de["checked"]))
+        if d.get("checked_last"):   # 25.12.: "none has disappeared" is worth as much as its last check
+            txt += " " + say(lang, "del_kad", wrap, d=xsvjeze.dan(d["checked_last"], lang))
         out.append((2.8 if de["deleted"] and de["losers"] * 2 > de["known"] else 1.8 if de["deleted"] else 0.5,
                     "deleted", txt))
     po = d.get("power")
@@ -539,8 +547,10 @@ def reasons(d, lang, wrap=None):
         clear = po.get("lo") is not None and po.get("hi") is not None and (po["lo"] > 0 or po["hi"] < 0)
         from ui import redak as R
         x = (R.pct(po["x24h"], 1, sign=True, frac=True) if lang == "hr" else f"{po['x24h'] * 100:+.1f}%")
-        out.append((1.9 if clear else 0.8, "power", say(lang, "power", wrap, tokens=n_(po["tokens"]),
-                                                        posts=n_(po["posts"]), x=x)))
+        txt = say(lang, "power", wrap, tokens=n_(po["tokens"]), posts=n_(po["posts"]), x=x)
+        if po.get("do"):   # 25.12.: no new posts: up to which day the ones behind the number go
+            txt += " " + say(lang, "power_kad", wrap, d=xsvjeze.dan(po["do"], lang))
+        out.append((1.9 if clear else 0.8, "power", txt))
     out.sort(key=lambda x: -x[0])
     return [(k, t) for _w, k, t in out]
 

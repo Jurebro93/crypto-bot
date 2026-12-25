@@ -104,6 +104,9 @@ def winners(con, cfg, get=None, now=None):
     row = con.execute("SELECT value FROM kv WHERE key = ?", (f"twwin:{day}",)).fetchone()
     mine = float(row[0]) if row else 0.0
     n = 0
+    if twapi.stoji():   # 25.12.: said once, nothing is marked as searched
+        print(f"kol winners: {twapi.xprekid.tekst()}", flush=True)
+        return 0
     for tok, since, until in winner_targets(con, cfg, now)[:d["win_per_run"]]:
         left = min(d["winners_usd"] - mine, disc_left(con, cfg, now))
         if left <= 0 or not twapi._room("otkrivanje", twapi.MAX_PAGE, now):   # 27.11.: + the X budget
@@ -113,9 +116,13 @@ def winners(con, cfg, get=None, now=None):
         try:
             items = twapi.search(con, tok, since, budget, get=get, max_pages=d["win_pages"], now=now, until_ts=until,
                                   cat="otkrivanje", job="discover")
+        except twapi.Stoji as e:
+            print(f"kol winners: {e}", flush=True)
+            break
         except Exception as e:  # noqa: BLE001 - one bad query must not stop the round
             print(f"kol winners: upit nije uspio ({type(e).__name__}: {e})", flush=True)
-            items = []
+            mine += _charge(con, now, before)
+            continue   # 25.12.: a failed search is not a search: the token stays on the list for the next round
         mine += _charge(con, now, before)
         collect._searched(con, f"win:{tok}", "winner", now)
         n += collect.save(con, [c for it in items for c in collect.calls_from_tweet(it, tok, None, "kol_win")])
@@ -283,6 +290,10 @@ def audit(con, cfg, client=None, get=None, now=None):
                                  created=u.get("createdAt") or "?", followers=u.get("followers") or 0,
                                  pinned=pinned[:400], posts="\n".join(f"- {(p or '')[:280]}" for p in posts) or "-")
             v, usd = _ask(client, a["model"], text)
+        except twapi.Stoji as e:   # 25.12.: the source is off: no account is judged
+            print(f"kol audit: {e}", flush=True)
+            _charge(con, now, before)
+            break
         except Exception as e:  # noqa: BLE001 - one account must not stop the round
             print(f"kol audit @{h}: {type(e).__name__}: {e}", flush=True)
             _charge(con, now, before)
@@ -348,6 +359,9 @@ def graph(con, cfg, get=None, now=None):
         before = twapi.spent(con, now)
         try:
             fs = twapi.followings(con, h, g["page"], get=get, now=now, cat="otkrivanje", job="discover")
+        except twapi.Stoji as e:
+            print(f"kol graph: {e}", flush=True)
+            break
         except Exception as e:  # noqa: BLE001
             print(f"kol graph @{h}: {type(e).__name__}: {e}", flush=True)
             continue

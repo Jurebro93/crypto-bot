@@ -161,6 +161,12 @@ def line(tables=False):
             print(a, flush=True)
     except Exception:  # noqa: BLE001 - the health line above matters more
         pass
+    try:   # 25.12.: one line while posts from X do not arrive (kol/xprekid + the last successful reads)
+        x = x_line()
+        if x:
+            print(x, flush=True)
+    except Exception:  # noqa: BLE001
+        pass
     if tables:
         for n, mb, p in files:
             if mb >= 20:
@@ -173,6 +179,24 @@ def line(tables=False):
                 print("zdravlje: " + note, flush=True)
         except Exception as e:  # noqa: BLE001 - the line without it
             print(f"zdravlje: popis pauziranog nije uspio: {type(e).__name__}: {e}", flush=True)
+
+
+def x_line(now=None):
+    """"zdravlje: X: ..." while the X source is off or its last successful read is too old; None when all is fine."""
+    from kol import xprekid
+    from ui import xsvjeze
+    now = now or time.time()
+
+    def when(ts):
+        return time.strftime("%d.%m. %H:%M", time.gmtime(ts)) + " UTC" if ts else "nikad"
+    s = xprekid.stanje()
+    st = {k: xsvjeze.stanje(k, now) for k in ("influenceri", "makro")}
+    if not s and not any(x["staro"] for x in st.values()):
+        return None
+    head = (f"izvor twitterapi.io stoji od {when(s['since'])} (HTTP {s.get('kod')}), idući pokušaj {when(s.get('until'))}"
+            if s else "prekidač nije otvoren, ali nove objave ne stižu")
+    return ("zdravlje: X: " + head + f"; influenceri zadnji put pročitani {when(st['influenceri']['citano'])}, "
+            f"makro {when(st['makro']['citano'])}")
 
 
 def complete_line(now=None):

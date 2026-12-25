@@ -22,3 +22,4 @@ longtail_sample/
 longtail_data/
 # the sample list `sample --fetch-list` downloads from the live site (README step 2)
 longtail/sample_pools.tsv
+x_prekid.json*

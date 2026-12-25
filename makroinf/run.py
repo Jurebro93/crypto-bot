@@ -264,7 +264,9 @@ def _krug(now, log, cfg, get, call, path, budget_s, refresh_prices):
         if pilot:
             r = fetch.backfill(con, c, now, get, log, deadline, handles=normal)
             out["pilot"] = r
-            if r.get("cap") and "nema ključa" not in r["cap"]:
+            if xapi.ugasen():   # 25.12.: the source is off: nothing was fetched, the pilot is not done
+                pass
+            elif r.get("cap") and "nema ključa" not in r["cap"]:
                 store.kv(con, "pilot_twapi_done", str(now))
                 store.kv(con, "pilot_twapi_why", f"strop pilota: {r['cap']}; ostatak povijesti ide pod dnevni strop")
                 log(store.PREFIX + f"pilot dohvat: {r['cap']}; ostatak ({r['left']} jedinica) pod dnevnim stropom")
@@ -277,7 +279,7 @@ def _krug(now, log, cfg, get, call, path, budget_s, refresh_prices):
             # the daily fetch first (the day's posts of every active account; only those not fetched in 20 h, the
             # most regular first), then the deletion checks, both under the daily cap
             out["dnevno"] = fetch.incremental(con, c, now, get, log, deadline)
-            if _due(con, "deleted_ts", c["deleted_every_s"], now) and time.time() < deadline:
+            if _due(con, "deleted_ts", c["deleted_every_s"], now) and time.time() < deadline and not xapi.ugasen():
                 out["brisanja"] = deleted.check(con, c, now, get, log)
                 store.kv(con, "deleted_ts", str(now))
             if order:

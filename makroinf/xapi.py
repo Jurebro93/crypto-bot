@@ -8,7 +8,7 @@ test seam (tests pass a fake; nothing then reaches the network). The key is read
 never logged."""
 import time
 
-from kol import twapi
+from kol import twapi, xprekid
 from makroinf import store
 
 USER_SEARCH_URL = "https://api.twitterapi.io/twitter/user/search"
@@ -21,6 +21,17 @@ class CapReached(Exception):
 
 class NoCredit(CapReached):
     """twitterapi.io answered HTTP 402 (the account's credits are spent): nothing is fetched until it is topped up."""
+
+
+class Ugasen(CapReached, xprekid.Stoji):
+    """25.12.: the source answered HTTP 410 (switched off), here or in any other process (kol/xprekid): no request for
+    24 h, then one try. The callers stop on it like on a cap, but nothing may be marked finished because of it
+    (ugasen() tells them)."""
+
+
+def ugasen():
+    """True while the source is off for every process."""
+    return xprekid.stoji()
 
 
 # 16.11.: from 05:45 UTC every call answered "402 Payment Required" and the discovery kept probing account after
@@ -43,7 +54,9 @@ def reset():
 
 def _call(get, url, params):
     try:
-        return _get(get)(url, params)
+        return xprekid.zovi(_get(get), url, params)
+    except xprekid.Stoji as e:
+        raise Ugasen(str(e)) from None
     except Exception as e:  # noqa: BLE001 - only the 402 is ours, the rest goes up unchanged
         if getattr(e, "code", None) == 402:
             _NC["until"] = time.time() + NO_CREDIT_S
@@ -70,6 +83,8 @@ def _get(get):
 
 
 def _need(con, kind_usd, ph, c, now):
+    if ugasen():
+        raise Ugasen(xprekid.tekst())
     if no_credit():
         raise NoCredit(NO_CREDIT_TEXT)
     left = store.left(con, "twapi", ph, now, c)

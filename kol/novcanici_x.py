@@ -101,6 +101,9 @@ def search(con, cfg, get=None, now=None, wallets=None, wpath=None, log=print):
         try:
             items = twapi.search(con, mint, first - c["pre_s"], float("inf"), get=get, max_pages=c["pages"],
                                  now=now, cat="pozivi", job="novcanici")
+        except twapi.Stoji as e:   # 25.12.: the source is off: the next mints would get the same answer
+            log(f"novčanici X: {e}")
+            break
         except Exception as e:  # noqa: BLE001 - one bad query must not stop the round
             log(f"novčanici X: upit nije uspio ({type(e).__name__}: {str(e)[:80]})")
             continue

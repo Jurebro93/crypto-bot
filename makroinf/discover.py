@@ -852,6 +852,9 @@ def step(con, c=None, now=None, get=None, log=print, deadline=None):
                     log(done_line(con, c, st))
             store.kv(con, "otkrivanje", st)
             con.commit()
+    except xapi.Ugasen as e:   # 25.12.: the source is off: the step stays where it is, the wave is not finished
+        out["cap"] = str(e)
+        log(store.PREFIX + f"otkrivanje: {e}; nastavlja se kad proradi")
     except xapi.CapReached as e:
         out["cap"] = str(e)
         log(store.PREFIX + f"otkrivanje: {e}; odabir iz onoga što je probano")
@@ -990,6 +993,9 @@ def step2(con, c=None, now=None, get=None, log=print, deadline=None):
                     log(done2_line(con, c, st))
             store.kv(con, "otkrivanje2", st)
             con.commit()
+    except xapi.Ugasen as e:   # 25.12.: the source is off: the step stays, the wave is not finished
+        out["cap"] = str(e)
+        log(store.PREFIX + f"2. val: {e}; nastavlja se kad proradi")
     except xapi.CapReached as e:
         out["cap"] = str(e)
         log(store.PREFIX + f"2. val: {e}; odabir iz onoga što je probano")

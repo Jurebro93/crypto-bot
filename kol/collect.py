@@ -581,6 +581,9 @@ def timeline_twapi(con, cfg, get=None, now=None):
         return 0
     dead = {}
     # 14.12. (val 2, x-dubina): dubina=True; the depth list applies only from its date (kol/dubina_x.u_dubini)
+    if twapi.stoji():   # 25.12.: the source is off for everybody: no list, no round, nothing is marked as read
+        print(f"kol influenceri: {twapi.xprekid.tekst()}; nijedan račun nije pročitan", flush=True)
+        return 0
     handles = timeline_handles(con, dict(cfg, timeline=t), now, stats=dead, dubina=True)
     if not handles:
         return 0
@@ -636,7 +639,7 @@ def timeline_twapi(con, cfg, get=None, now=None):
     tl_spent = float(row[0]) if row else 0.0
     if capped:   # 21.12. (val 2, fix C-2): the ceiling also counts what rounds killed before their commit spent
         tl_spent = max(tl_spent, _tl_ledger(now))
-    done = []
+    done, stao = [], False
     for chunk in chunks:
         if tl_spent >= budget:
             print(f"kol twitterapi: do sada dopušteno ${budget:.2f} danas potrošeno, ostatak u sljedećem krugu",
@@ -652,6 +655,10 @@ def timeline_twapi(con, cfg, get=None, now=None):
         try:
             items = twapi.search(con, " OR ".join(f"from:{h}" for h in chunk), since, before + budget - tl_spent,
                                  get=get, now=now, cat="otkrivanje", job=job)
+        except twapi.Stoji as e:   # the next accounts would get the same answer: they stay for the next round
+            print(f"kol influenceri: {e}", flush=True)
+            stao = True
+            break
         except Exception as e:  # noqa: BLE001 - one bad query must not stop the round
             body = ""
             try:
@@ -667,7 +674,8 @@ def timeline_twapi(con, cfg, get=None, now=None):
                         (tl_key, str(used), used))
         n += save(con, [c for it in items for c in calls_from_tweet(it, source="kol_timeline")])
         done += chunk
-    _searched(con, "timeline_tw", "timeline", now)
+    if done or not stao:   # a round the switched-off source stopped before its first account did not happen
+        _searched(con, "timeline_tw", "timeline", now)
     for h in done:
         _searched(con, f"tl:{h}", "timeline_kol", now)
     dset = set(done)
@@ -707,10 +715,47 @@ def _ticker_map():
     return {k: next(iter(v)) for k, v in seen.items() if len(v) == 1}
 
 
+def _stars_state(con):
+    """kv "stars_od": {"od": the last read that brought posts, "prazno": when the "since" query came back empty,
+    "ne": the source does not understand "since"}."""
+    r = con.execute("SELECT value FROM kv WHERE key = 'stars_od'").fetchone()
+    try:
+        d = json.loads(r[0]) if r else {}
+    except (ValueError, TypeError):
+        d = {}
+    return d if isinstance(d, dict) else {}
+
+
+def _stars_query(handles, st):
+    """(query, asked with "since"?). Nobody has checked that the source understands since_time (that would be a paid
+    try), so an empty answer to it is not believed: the next round asks as before 25.12. and compares (_stars_note)."""
+    who = " OR ".join(f"from:{h}" for h in handles)
+    if st.get("od") and not st.get("prazno") and not st.get("ne"):
+        return f"({who}) since_time:{int(st['od']) - 300}", True
+    return who, False
+
+
+def _stars_note(con, st, since, items, now):
+    ts = [t for t in (tweet_ts(it.get("createdAt")) for it in items if isinstance(it, dict)) if t]
+    if since and not ts:
+        st["prazno"] = int(now)
+    elif ts:
+        if not since and st.get("prazno") and st.get("od"):
+            # posts the "since" query should have returned: it does not work there, never ask it again
+            if any(st["od"] < t < st["prazno"] - 600 for t in ts):
+                st["ne"] = 1
+        st["od"] = int(now)
+        st.pop("prazno", None)
+    con.execute("INSERT OR REPLACE INTO kv VALUES ('stars_od', ?)", (json.dumps(st),))
+    con.commit()
+
+
 def stars(con, cfg, run=None, now=None):
     """'Stars': the famous crypto influencers (Murad, Ansem...) who are followed by the masses and rarely post an
-    address. One query every stars.every_h hours (~$0.40 per 1000 tweets: 30 tweets x 8 runs a day = ~$3 a month);
-    calls by address and by $TICKER of a top-100 meme coin."""
+    address. One query every stars.every_h hours (~$0.40 per 1000 tweets: 30 tweets x 8 runs a day = ~$3 a month at
+    most); calls by address and by $TICKER of a top-100 meme coin.
+    25.12.: only the posts since the last good read are asked for (_stars_query), so the same post is not paid for
+    every 3 h; never more runs or more posts per run than before."""
     from hype import apify
     run = run or apify.run
     now = now or int(time.time())
@@ -720,9 +765,11 @@ def stars(con, cfg, run=None, now=None):
     last = con.execute("SELECT last_ts FROM searches WHERE target = 'stars'").fetchone()
     if last and now - last[0] < s["every_h"] * 3600:
         return 0
-    query = " OR ".join(f"from:{h}" for h in s["handles"])
+    st = _stars_state(con)
+    query, since = _stars_query(s["handles"], st)
     items = run("kol_stars", X_ACTOR, {"searchTerms": [query], "maxItems": s["max_items"], "sort": "Latest"})
     _searched(con, "stars", "stars", now)
+    _stars_note(con, st, since, items, now)
     tick = _ticker_map()
     calls = []
     for it in items:

@@ -544,6 +544,8 @@ T = {
         prices="Cijene",
         proof_eye="Izmjereno", proof_h="Što pokazuju naši podaci.",
         proof_p="Brojevi iz naših mjerenja, svaki s veličinom uzorka i datumom. Osvježavaju se svaki dan.",
+        proof_x="Brojevi iz naših mjerenja, svaki s veličinom uzorka i datumom. Osvježavaju se svaki dan, osim dijela o "
+                "influencerima: nove objave trenutačno ne stižu, zadnje su od {d}",
         p_sp="poziva najboljih 10 % influencera bilo je u plusu dan kasnije, nakon troška. Prosjek svih: {all}.",
         p_sp_m="najbolji izabrani samo na prethodnih 30 dana, zatim izmjereni na sljedećih 30 · n = {n} poziva · do {d}",
         p_kol2="poziva influencera bilo je u plusu dan nakon objave, nakon troška od 3 %. Ljestvica pokazuje tko je u toj manjini.",
@@ -643,6 +645,8 @@ T = {
         cta1="Check an influencer for free", cta2="See pricing", login="Log in", app="Open the app", prices="Pricing",
         proof_eye="Measured", proof_h="What our data shows.",
         proof_p="Numbers from our measurements, each with its sample size and date. Refreshed every day.",
+        proof_x="Numbers from our measurements, each with its sample size and date. Refreshed every day, except the "
+                "influencer part: new posts are not arriving right now, the latest are from {d}.",
         p_sp="of calls by the best 10% of influencers were up a day later, after cost. Everyone's average: {all}.",
         p_sp_m="the best picked only on the previous 30 days, then measured on the next 30 · n = {n} calls · up to {d}",
         p_kol2="of influencer calls were up a day after the post, after a 3% cost. The ranking shows who is in that minority.",
@@ -898,8 +902,11 @@ def proof_html(lang, d):
         return ""
     body = "".join(f"<div><b>{esc(v)}</b><span>{esc(lab)}</span><small>{esc(m)}</small>"
                    f"<a class=ns-pl href=\"{esc(h)}\">{esc(lt)}</a></div>" for v, lab, m, h, lt in cards)
+    from ui import xsvjeze
+    old = xsvjeze.od_kad("influenceri", lang)   # 25.12.: the influencer part is dated while new posts do not arrive
+    lead = t["proof_x"].format(d=old) if old else t["proof_p"]
     return (f"<section id=dokaz style='padding-top:48px'><div class=w><div class=eyebrow>{t['proof_eye']}</div>"
-            f"<h2>{t['proof_h']}</h2><p class=lead>{t['proof_p']}</p><div class=ns-proof>{body}</div></div></section>")
+            f"<h2>{t['proof_h']}</h2><p class=lead>{lead}</p><div class=ns-proof>{body}</div></div></section>")
 
 
 def _pl(n, lang, t):

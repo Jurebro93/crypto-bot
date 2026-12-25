@@ -110,7 +110,8 @@ def status_line(cfg=None):
     return "apify: " + (" | ".join(parts) if parts else "svi izvori po dnevnim budžetima (hype/apify.json)")
 
 
-def check(source):
+def check(source, x_usd=0.005):
+    """x_usd: the most this run can cost, for the room under the X budget."""
     cfg = config()
     why = off(source, cfg)
     if why:
@@ -122,7 +123,7 @@ def check(source):
         from usage import xbudzet
         xcat = xbudzet.APIFY_X.get(source)
         # kol_monitor is billed by the hours it ran and its STOP goes through here too: booked, never blocked
-        if xcat and source != "kol_monitor" and not xbudzet.room(xcat, 0.005):
+        if xcat and source != "kol_monitor" and not xbudzet.room(xcat, x_usd):
             raise BudgetExceeded(f"{source}: X budžet ({xcat}) za danas potrošen")
     except ImportError:
         pass
@@ -146,8 +147,12 @@ def run(source, actor, actor_input, cache_secs=0, max_usd=None, wait=60, max_wai
     con.close()
     if hit and time.time() - hit[0] < cache_secs:
         return json.loads(hit[1])
-    check(source)
-    params = {"waitForFinish": wait, **config().get("run_options", {}).get(source, {})}  # memory/timeout cap compute
+    cfg = config()
+    unit = cfg.get("unit_usd", {}).get(source, 0)
+    larger = source in (cfg.get("trosak_veci") or ())
+    # 25.12.: kol_stars is asked for room with the most it can cost (the posts it may return x the price of one)
+    check(source, max(0.005, unit * int(actor_input.get("maxItems") or 0)) if larger else 0.005)
+    params = {"waitForFinish": wait, **cfg.get("run_options", {}).get(source, {})}  # memory/timeout cap compute
     if max_usd:
         params["maxTotalChargeUsd"] = max_usd
     r = _api(f"/acts/{actor.replace('/', '~')}/runs", actor_input, params, timeout=wait + 30)["data"]
@@ -160,8 +165,11 @@ def run(source, actor, actor_input, cache_secs=0, max_usd=None, wait=60, max_wai
         r = _api(f"/actor-runs/{r['id']}")["data"]
     items = _api(f"/datasets/{r['defaultDatasetId']}/items", params={"clean": "true", "format": "json"})
     # PPE charges are not in the run object; estimate from the per-result price, plus platform usage
-    unit = config().get("unit_usd", {}).get(source, 0)
-    cost = (r.get("usageTotalUsd") or 0) + unit * (units if units is not None else 1 if source == "gmgn" else len(items))
+    n = units if units is not None else 1 if source == "gmgn" else len(items)
+    if larger:   # 25.12.: the reported amount already holds the price of the posts, or is still 0: booked once
+        cost = max(r.get("usageTotalUsd") or 0, unit * n)
+    else:
+        cost = (r.get("usageTotalUsd") or 0) + unit * n
     con = _db()
     con.execute("INSERT INTO apify_runs VALUES (?,?,?,?,?,?,?)",
                 (int(time.time()), source, actor, r["id"], len(items), cost, r["status"]))

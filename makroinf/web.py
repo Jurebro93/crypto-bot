@@ -512,12 +512,15 @@ def _profile(handle, now=None):
         out.append(str(R.verdict(PRED_WORD.get(me["presuda"], me["presuda"]), sent, label="Prediktivna kvaliteta",
                                  facts=f"#{rank} od {len(v['ranked'])} s dovoljno dokaza", kind=tone)))
     st = me["stav"]
+    from ui import xsvjeze
+    old = xsvjeze.stanje("makro", now)["staro"]   # 25.12.: no "fresh" while new posts do not arrive
     st_txt = R.raw(_stance_html(st).replace("<span class=", "<b class=").replace("</span>", "</b>"))
     post = (f"https://x.com/{h}/status/{st['id']}" if st and st.get("id") and str(st["id"]).isdigit() else None)
     out.append(str(R.section("Stav sada")))
-    out.append(str(R.rows([R.row(st_txt, "svježe, bez odgode od 7 dana" if st else
+    out.append(str(R.rows([R.row(st_txt, ("zadnja izjava koju imamo" if old else "bez odgode od 7 dana") if st else
                                  "nema izjave o BTC-u koja još vrijedi", "objava ↗" if post else None,
                                  href=post, value_tone="acc")])))
+    out.append(xsvjeze.hint("makro", now))
     e95 = e.get("razlika95") or [None, None]
     cards = [("Prediktivno", _pct(me["pogodak"]) if not me["few"] else "–",
               f"95 % interval <b>{_ci(lo, hi) or '–'}</b> · n {me['n_epizoda']}" + (
@@ -558,7 +561,8 @@ def _profile(handle, now=None):
     out.append(str(R.rows(items)))
     eps, gone = episodes(h, fresh=True, now=now)
     out.append(str(R.section(f"Izjave · {len(eps)}")))
-    out.append(str(R.hint("Najnovije prve, uključujući zadnjih 7 dana (javna stranica ih pokazuje tek nakon tjedan dana). "
+    out.append(str(R.hint("Najnovije prve. Ponovljena ista izjava je jedna epizoda." if old else
+                          "Najnovije prve, uključujući zadnjih 7 dana (javna stranica ih pokazuje tek nakon tjedan dana). "
                           "Ponovljena ista izjava je jedna epizoda.")))
     ep = []
     for _eid, asset, dr, hzb, ts, res, fid in eps:

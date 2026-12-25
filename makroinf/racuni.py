@@ -287,6 +287,8 @@ def resolve(con, c, now=None, get=None, log=print, ph=None, limit=None):
     for key, name in pend:   # a search a week at most per name (an empty answer must not repeat every round)
         if not store.q(con, "SELECT 1 FROM candidates WHERE for_name = ?", (name,)) and \
                 now - float(store.kv(con, f"kandidati:{name}") or 0) >= 7 * 86400:
+            if xapi.ugasen():   # 25.12.: a search that cannot go out does not count as this week's
+                break
             store.kv(con, f"kandidati:{name}", str(now))
             find_candidates(con, c, name, now, get, log, ph)
     con.commit()
@@ -359,6 +361,9 @@ def circle(con, c, now=None, get=None, log=print, ph=None):
                 break
             try:
                 u = xapi.user(con, h, ph or store.phase(con, "twapi"), c, now, get)
+            except xapi.Ugasen:   # 25.12.: the source is off: this circle is looked at again when it works
+                con.commit()
+                return added
             except xapi.CapReached:
                 break
             except Exception:  # noqa: BLE001

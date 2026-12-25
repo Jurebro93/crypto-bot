@@ -301,12 +301,12 @@ def save_calls(con, calls, now):
 def fetch_posts(con, c, now, infs, get=None, log=print):
     """The OPTIONAL X read (see the module text): the newest posts of the seeded handles, one request each (about 20
     posts, ~$0.003), least recently read first, into ik_posts (only posts that name a token address). Returns
-    {"state": "isključeno" | "nema ključa" | "nema kredita" | "strop" | "ok", "posts": n, "usd": x}. Never raises."""
+    {"state": "isključeno" | "nema ključa" | "nema kredita" | "izvor stoji" | "strop" | "ok", "posts": n, "usd": x}. Never raises."""
     cap = float(c.get("kol_x_usd_day") or 0)
     if cap <= 0:
         return {"state": "isključeno", "posts": 0, "usd": 0.0}
     try:
-        from kol import twapi
+        from kol import twapi, xprekid
         from kol.collect import calls_from_tweet
     except Exception:  # noqa: BLE001
         return {"state": "nema ključa", "posts": 0, "usd": 0.0}
@@ -329,7 +329,10 @@ def fetch_posts(con, c, now, infs, get=None, log=print):
             state = "strop"
             break
         try:
-            d = get(f"from:{h} since_time:{int(max(last, now - int(c['kol_x_days']) * 86400))}", "")
+            d = xprekid.zovi(get, f"from:{h} since_time:{int(max(last, now - int(c['kol_x_days']) * 86400))}", "")
+        except xprekid.Stoji:   # 25.12.: switched off for every process (kol/xprekid)
+            state = "izvor stoji"
+            break
         except Exception as e2:  # noqa: BLE001 - a refusal or an outage: this pass reads nothing more from X
             if getattr(e2, "code", None) == 402:
                 state = "nema kredita"

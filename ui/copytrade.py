@@ -9,6 +9,7 @@ import time
 from urllib.parse import quote
 
 from league import copy, store
+from ui import xsvjeze
 from ui.html import ago, badge, esc, num, signed, table, tdesc, tlink, usd, wlink
 from ui.kol import MINUTE_HEAD, hook_handles, klink, minute_cells, minute_stats, pct, share, speed_badge
 
@@ -72,6 +73,7 @@ def kol_rows(now=None):
             bots = set()
         live = {h for (h,) in copy._q(con, "SELECT handle FROM monitor")}
         hook = hook_handles(con)
+        arrives = xsvjeze.dojava(con)   # 25.12.: False = no pushed post in 24 h, so no "live" badge on the page
         week = dict(copy._q(con, "SELECT handle, COUNT(DISTINCT token) FROM calls WHERE kind='call' AND ts >= ? "
                                  "GROUP BY handle", (int(time.time()) - 7 * 86400,)))
         last = dict(copy._q(con, "SELECT handle, MAX(ts) FROM calls WHERE kind='call' GROUP BY handle"))
@@ -91,7 +93,7 @@ def kol_rows(now=None):
         mon, wh = h in live, h.lower() in hook
         out.append({"handle": h, "followers": fol, "score": sc, "s": s, "live": mon, "hook": wh, "fast": mon or wh,
                     "ms": ms.get(h), "hot": h in hot, "week": week.get(h, 0),
-                    "last": last.get(h), "kt": kt.get(h, {}).get("x")})
+                    "last": last.get(h), "dojava": arrives, "kt": kt.get(h, {}).get("x")})
     # delivered in seconds first (webhook or monitor): only their calls arrive fast enough to be copied; then the
     # hot list (measured +10 % before the stop on recent calls), then call power
     return sorted(out, key=lambda r: (r["fast"], r["hot"], r["score"] or 0), reverse=True)
@@ -217,7 +219,7 @@ def _kol_table(rows, mine, user, q):
     out = []
     for r in rows[:KOL_ROWS]:
         s = r["s"]
-        speed = speed_badge(r.get("hook"), r["live"])
+        speed = (speed_badge(False, False) if r.get("dojava") is False else speed_badge(r.get("hook"), r["live"]))
         out.append([klink(r["handle"]) + " " + speed + (" " + badge("🔥 vruća lista", "good") if r.get("hot") else ""),
                     num(r["followers"]), (f"<b>{r['score']:.0f}</b>", r["score"], "n"),
                     num(s.get("measured")), *minute_cells(r.get("ms")),

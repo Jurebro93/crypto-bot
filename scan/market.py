@@ -782,7 +782,7 @@ def x_momentum(con, cfg, now, p, net):
         for tok, sym in rows:
             r = xmom.measure(tok, sym, now, con, kcon, cfg, get=net.x_get, known=known, bots=bots, log=log)
             if r is None:
-                if store.budget_left(con, "xusd", cfg["x_usd_day"], now) < twapi.MIN_REQ * int(cfg["x_max_pages"]):
+                if twapi.stoji() or store.budget_left(con, "xusd", cfg["x_usd_day"], now) < twapi.MIN_REQ * int(cfg["x_max_pages"]):
                     break
                 continue
             usd += r.get("usd") or 0.0

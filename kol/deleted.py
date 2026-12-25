@@ -55,7 +55,7 @@ def check(con, cfg, now=None, fetch=None, log=print):
     """One round: re-read due calls in batches. A batch whose answer is empty is treated as an API hiccup, not as
     'everything deleted'. Returns (checked, deleted)."""
     from kol import twapi
-    if not twapi.key() and fetch is None:
+    if fetch is None and (not twapi.key() or twapi.stoji()):   # 25.12.: the source is off: nothing is judged
         return 0, 0
     now = now or int(time.time())
     c = config(cfg)
@@ -121,7 +121,7 @@ def mark_flash(con, tweet_id, now, why=""):
 def flash_check(con, cfg, now=None, fetch=None, log=print):
     """One quick pass over fresh X calls. Returns (checked, flashed)."""
     from kol import twapi
-    if not twapi.key() and fetch is None:
+    if fetch is None and (not twapi.key() or twapi.stoji()):   # 25.12.: the source is off: nothing is judged
         return 0, 0
     now = int(now or time.time())
     c = flash_config(cfg)
