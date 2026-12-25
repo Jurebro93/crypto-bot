@@ -8,6 +8,8 @@ import os
 import sqlite3
 import time
 
+from orderflow import store as orderflow
+
 HYPE_DB = os.environ.get("HYPE_DB") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hype.db")
 
 SCHEMA = """
@@ -33,6 +35,7 @@ def connect(path=None):
     con.executescript(SCHEMA)
     if "balance_after" not in {r[1] for r in con.execute("PRAGMA table_info(live_trades)")}:
         con.execute("ALTER TABLE live_trades ADD COLUMN balance_after REAL")   # 5.11.: proportional selling
+    orderflow.ensure(con)
     return con
 
 

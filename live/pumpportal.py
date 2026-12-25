@@ -12,6 +12,9 @@ import os
 import sqlite3
 import time
 
+from orderflow import store as orderflow
+from orderflow.metrics import OrderFlowBook
+
 URL = os.environ.get("PUMPPORTAL_WS", "wss://pumpportal.fun/api/data")
 
 
@@ -189,12 +192,13 @@ _LAST_BALANCE_LOG = [0.0]
 class Feed:
     """Collects parsed rows and writes them in batches (one commit a second, not one per trade)."""
 
-    def __init__(self, con, followed=frozenset(), log=print, store_launches=True, mjera=None):
+    def __init__(self, con, followed=frozenset(), log=print, store_launches=True, mjera=None, flow=None):
         self.con, self.followed, self.log = con, set(followed), log
         # 25.11. (pump mjerenje, live/pumpmjerenje.py): while the launch subscription exists ONLY for the measurement
         # (fokus midcap on), `create` rows never reach live_launches (scanner, precall, topics, learning read it);
         # they go to the measurement's own database through `mjera`
         self.store_launches, self.mjera = store_launches, mjera
+        self.flow = flow   # 25.12.: orderflow.OrderFlowBook, or None
         self.trades, self.launches = [], []
         self.n_trades = self.n_launches = self.n_other = 0
         self.per_token = {}   # mint -> trades since the last refresh (hot-token detection)
@@ -205,6 +209,8 @@ class Feed:
         kind, row = parse(msg, now)
         if kind == "trade":
             self.trades.append(row)
+            if self.flow is not None:
+                self.flow.add(*orderflow.from_live_row(row))
             m = msg.get("mint") if isinstance(msg, dict) else None
             if m:
                 self.per_token[m] = self.per_token.get(m, 0) + 1
@@ -248,6 +254,8 @@ class Feed:
             store.add_trades(self.con, self.trades)
             store.mirror_chain(self.con, self.trades, self.followed)
             store.add_launches(self.con, self.launches)
+            if self.flow is not None:
+                orderflow.save(self.con, self.flow.pending(now))
             self.con.commit()
         except sqlite3.OperationalError as e:
             try:
@@ -263,6 +271,8 @@ class Feed:
                 self.launches = self.launches[-self.MAX_BUFFER:]
             self.last_flush = now
             return 0
+        if self.flow is not None:
+            self.flow.saved()
         self.n_trades += len(self.trades)
         self.n_launches += len(self.launches)
         if self.launches:
@@ -299,13 +309,14 @@ async def run(con, log=print, refresh_s=60, new_tokens=False, migrations=True, s
     import websockets
     from live import pulse, store
     backoff = 5
+    flow = OrderFlowBook()
     while not (stop and stop()):
         fk = _fokus()   # 15.11. (owner switch fokus_midcap): no launch firehose, no migrations, positions + follows only
         tokens, wallets, open_tokens = wanted(fokus=fk)
         mj = _mjera(log)   # 25.11. (vlasnik: „mjerenje da”): None unless PUMP_MJERENJE_DO is set and not yet past
         new_sub = (new_tokens and not fk) or mj is not None
         only_mj = mj is not None and not (new_tokens and not fk)   # the subscription exists only for the measurement
-        feed = Feed(con, followed=set(wallets), log=log, store_launches=not only_mj, mjera=mj)
+        feed = Feed(con, followed=set(wallets), log=log, store_launches=not only_mj, mjera=mj, flow=flow)
         cur = (set(), set())
         try:
             async with websockets.connect(ws_url(), ping_interval=20, ping_timeout=20, max_queue=4096) as ws:
@@ -324,6 +335,7 @@ async def run(con, log=print, refresh_s=60, new_tokens=False, migrations=True, s
                 for m in subscribe_msgs(tokens, wallets, cur):
                     await ws.send(json.dumps(m))
                 cur = (set(tokens), set(wallets))
+                orderflow.refill(con, flow, flow.follow(tokens), time.time())
                 store.set_state(con, "connected_ts", int(time.time()))
                 store.set_state(con, "subscribed", json.dumps({"tokens": len(tokens), "wallets": len(wallets)}))
                 con.commit()
@@ -411,6 +423,7 @@ async def run(con, log=print, refresh_s=60, new_tokens=False, migrations=True, s
                         for m in subscribe_msgs(tokens, wallets, cur):
                             await ws.send(json.dumps(m))
                         cur = (set(tokens), set(wallets))
+                        orderflow.refill(con, flow, flow.follow(tokens), now)
                         store.set_state(con, "subscribed", json.dumps({"tokens": len(tokens), "wallets": len(wallets)}))
                         store.set_state(con, "counts", json.dumps({"trades": feed.n_trades, "launches": feed.n_launches}))
                         con.commit()
