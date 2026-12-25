@@ -201,7 +201,7 @@ ul.lk{list-style:none;padding:0;margin:12px 0 16px;display:grid;gap:8px;color:#c
 .gi{border:1px solid var(--line);border-radius:16px;padding:16px;background:#fff;display:block}.gi:hover{border-color:#cfd5e1}.gi b{display:block;color:var(--acc)}.gi span{color:var(--mut);font-size:14px;line-height:1.45;display:block;margin-top:4px}
 .fl{margin:0 0 10px}.fl a{color:var(--fg);font-weight:500}
 .gbody{max-width:720px;font-size:17.5px}.gbody p{margin:0 0 14px}
-.cbr{display:grid;grid-template-columns:130px 1fr 70px;gap:10px;align-items:center;font-size:14px;margin:4px 0}.cbr i{height:10px;background:var(--soft);border-radius:8px;overflow:hidden;display:block}.cbr em{display:block;height:100%;border-radius:8px}.cbr b{text-align:right}.lbt{margin:0 0 12px}
+.cbr{display:grid;grid-template-columns:130px 1fr 70px;gap:10px;align-items:center;font-size:14px;margin:4px 0}.cbr i{height:10px;background:var(--soft);border-radius:8px;overflow:hidden;display:block}.cbr em{display:block;height:100%;border-radius:8px}.cbr b{text-align:right;white-space:nowrap}.lbt{margin:0 0 12px}
 .rng{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:4px}
 .vdc{white-space:nowrap}.vd{display:inline-block;width:8px;height:8px;border-radius:50%;background:#cfd5e1;margin:0 6px 1px 0;vertical-align:middle}
 .vd.good{background:#16a34a}.vd.warn{background:#d97706}.vd.bad{background:#dc2626}
@@ -457,10 +457,12 @@ def _shell(lang, title, desc, path_en, path_hr, body, canonical_lang=None, jsonl
 <script>{secnav.JS}{TABLE_JS}</script>{_ga_tag(lang)}</body></html>"""
 
 
+# 25.12. (pregled dizajna, vlasnik odobrio): the groups are named by size, not "rising stars" "worth finding early": the
+# page's own chart says their typical call lost more in a day than the big names'. rising_minus is said only while the
+# measured calls of the group say so (_mostly_minus)
 LB_T = {
-    "en": dict(rising="Rising stars", stars="Stars",
-               rising_note="Lesser-known influencers with a measured record: fewer followers, fewer bots waiting for their "
-                           "calls. These are the ones worth finding early.",
+    "en": dict(rising="Smaller accounts", stars="Big accounts",
+               rising_note="Lesser-known accounts.", rising_minus="Most of their calls are down a day later too.",
                stars_note="The most famous crypto influencers ({f}+ followers or on our list: Murad, Ansem and co.). "
                           "Measured the same way.",
                stars_wait="Also followed: {h}. Their numbers appear here after their first measured calls.",
@@ -470,16 +472,14 @@ LB_T = {
                     "(or Jito tip) first. Bots pay more than you, so they always get the lowest price.",
                     "Your buy lands after theirs and pushes the price up; the bots sell to you within minutes. This is "
                     "<a href=/glossary/front-running>front-running</a>.",
-                    "Rising stars have fewer followers and fewer bots watching them, so a good call leaves room for you.",
                     "<a href=/blog/why-big-influencer-calls-are-hard-to-trade>Read the full explanation, with a bot-queue calculator →</a>"),
                cmp_h="What happened after their calls (median)", cmp=("24 hours after", "1 hour after", "Calls measured"),
                collect_h="Too few measured calls",
                collect_note="Too few measured calls in the last {d} days to say anything. Their profiles show what we "
                             "have measured so far.",
                none_enough="In the last {d} days no account has enough measured calls for a result yet."),
-    "hr": dict(rising="Rastuće zvijezde", stars="Zvijezde",
-               rising_note="Manje poznati influenceri s izmjerenom poviješću: manje pratitelja, manje botova koji čekaju "
-                           "njihove pozive. Takve vrijedi naći rano.",
+    "hr": dict(rising="Manji računi", stars="Veliki računi",
+               rising_note="Manje poznati računi.", rising_minus="I kod njih je većina poziva dan kasnije u minusu.",
                stars_note="Najpoznatiji kripto influenceri ({f}+ pratitelja ili s našeg popisa: Murad, Ansem i ekipa). "
                           "Mjereni na isti način.",
                stars_wait="Pratimo i: {h}. Njihove brojke pojavit će se ovdje nakon prvih izmjerenih poziva.",
@@ -489,7 +489,6 @@ LB_T = {
                     "(ili Jito tipom). Botovi plate više od tebe, pa uvijek dobiju najnižu cijenu.",
                     "Tvoja kupnja dođe iza njihove i gura cijenu gore, a botovi ti prodaju u par minuta. To je "
                     "<a href=/hr/rjecnik/front-running>front-running</a>.",
-                    "Rastuće zvijezde imaju manje pratitelja i manje botova koji ih prate, pa dobar poziv ostavlja prostora i tebi.",
                     "<a href=/hr/blog/zasto-je-tesko-trgovati-pozive-velikih-influencera>Cijelo objašnjenje s kalkulatorom reda botova →</a>"),
                cmp_h="Što se dogodilo nakon njihovih poziva (medijan)", cmp=("Dan nakon", "Sat nakon", "Izmjerenih poziva"),
                collect_h="Premalo izmjerenih poziva",
@@ -616,6 +615,15 @@ def follow_of(handle, fol=None):
     return b.get(handle) or b.get(fol["low"].get((handle or "").lower()) or "")
 
 
+MINUS_MIN_N = 10   # calls a group needs before the page says what most of them did (as the chart of the two groups)
+
+
+def _mostly_minus(sums):
+    """True when under half of the measured calls of these accounts (follow_of summaries) were up a day later."""
+    n = sum(s.get("n") or 0 for s in sums)
+    return n >= MINUS_MIN_N and sum(s.get("plus") or 0 for s in sums) * 2 < n
+
+
 def _lb_answer(lang, tot):
     """The leaderboard's first line: the home page's own influencer number (ui/naslovnica.kol_number: the same rows,
     cost and words), from the totals of the board below it; "" below the home page's minimum."""
@@ -681,26 +689,28 @@ def leaderboard(lang):
     nice = {h.lower(): h for h in STARS_DEFAULT}
     wait_txt = (f"<p class=mut style='font-size:14px'>{x['stars_wait'].format(h=', '.join('@' + esc(nice.get(h, h)) for h in waiting))}</p>"
                 if waiting else "")
-    # visual: stars vs rising stars after their calls
+    # visual: the two groups after their calls
     cs, cr = _call_stats([r["handle"] for r in star_rows]), _call_stats([r["handle"] for r in rising])
     cmp = ""
     if cs and cr and cs[2] >= 10 and cr[2] >= 10:   # too few calls would make the comparison noise
         top = max(abs(cs[0] or 0), abs(cr[0] or 0), 0.01)
-        def bar(label, v, col):
+        def bar(label, v):   # 25.12.: red = down, green = up (was one colour per group, orange and purple for losses)
             w = max(2, min(100, abs(v or 0) / top * 100))
+            col = "#94a3b8" if not round((v or 0) * 100) else "#dc2626" if v < 0 else "#16a34a"
             return (f"<div class=cbr><span>{label}</span><i><em style='width:{w:.0f}%;background:{col}'></em></i>"
-                    f"<b>{_pct(v, True)}</b></div>")
+                    f"<b style='font-size:16px'>{KP.fmt_pct(v, lang, True)}</b></div>")
         cmp = (f"<div class=card style='margin:18px 0;padding:20px'><b style='font-size:16px'>{x['cmp_h']}</b>"
                f"<p class=mut style='margin:10px 0 4px;font-size:13px'>{x['cmp'][0]}</p>"
-               + bar(x["rising"], cr[0], "#4f46e5") + bar(x["stars"], cs[0], "#f59e0b")
+               + bar(x["rising"], cr[0]) + bar(x["stars"], cs[0])
                + f"<p class=mut style='margin:12px 0 4px;font-size:13px'>{x['cmp'][1]}</p>"
-               + bar(x["rising"], cr[1], "#4f46e5") + bar(x["stars"], cs[1], "#f59e0b")
+               + bar(x["rising"], cr[1]) + bar(x["stars"], cs[1])
                + f"<p class=mut style='font-size:12.5px;margin:10px 0 0'>{x['cmp'][2]}: {x['rising']} {cr[2]} · "
                  f"{x['stars']} {cs[2]}</p></div>")
     why = "".join(f"<li>{w}</li>" for w in x["why"])
-    tabs = (f"<div class='btabs lbt'><button type=button data-t=rising class=on>⭐ {x['rising']} ({len(rising)})</button>"
-            f"<button type=button data-t=stars>🌟 {x['stars']} ({len(star_rows)})</button></div>"
-            f"<div class=bp data-p=rising><p class=mut>{x['rising_note']}</p>{table(rising)}</div>"
+    note = x["rising_note"] + (" " + x["rising_minus"] if _mostly_minus([fs[r["handle"]] for r in rising]) else "")
+    tabs = (f"<div class='btabs lbt'><button type=button data-t=rising class=on>{x['rising']} ({len(rising)})</button>"
+            f"<button type=button data-t=stars>{x['stars']} ({len(star_rows)})</button></div>"
+            f"<div class=bp data-p=rising><p class=mut>{note}</p>{table(rising)}</div>"
             f"<div class=bp data-p=stars hidden><p class=mut>{x['stars_note'].format(f=_int(STAR_FOLLOWERS, lang))}</p>"
             f"{table(star_rows)}{wait_txt}</div>")
     js = ("<script>document.querySelectorAll('.lbt button').forEach(t=>t.onclick=()=>{document.querySelectorAll('.lbt button')"
