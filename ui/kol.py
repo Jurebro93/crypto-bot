@@ -1290,24 +1290,26 @@ def rang_pane(now=None):
 # 14.12. (val 2, spoji-influenceri): an old /kol#<analysis id> goes to /kol/analize only when the admin block is in
 # the page: /kol/analize answers a member with a 303 back to /kol (spojeno), and a 303 keeps the visitor's fragment,
 # so without the guard a member would bounce for ever. #kopiranje opens the admin's archive fold, and for a member
-# (no fold in the page) leads to /wallets; #pozivi and #moc open their folds under the ranking
+# (no fold in the page) leads to /wallets; #pozivi and #moc open their folds under the ranking. 25.12.: read on every
+# change of the fragment too, so a link of the overview (ui/html.PREGLED_SVEGA) works while /kol itself is open
 KL_JS = """<script>(()=>{const qa=s=>[...document.querySelectorAll(s)],q=s=>document.querySelector(s);
-const hs=decodeURIComponent(location.hash.slice(1));if(__OLD__.includes(hs)&&q('#kl-adm')){location.replace('/kol/analize#'+hs);return}
+const hod=()=>{const hs=decodeURIComponent(location.hash.slice(1));if(__OLD__.includes(hs)&&q('#kl-adm')){location.replace('/kol/analize#'+hs);return}
+const k=q('#kopiranje');if(hs==='kopiranje'){if(k){k.open=true;k.scrollIntoView()}else{location.replace('/wallets');return}}
+if(hs==='pozivi'||hs==='moc'){pane('ljestvica');const f=q('#'+hs);if(f){f.open=true;f.scrollIntoView()}}
+if(hs==='makro'||hs==='ljestvica')pane(hs);if(hs==='zvijezde'&&g){g.value='stars';g.dispatchEvent(new Event('change'))}};
+const g=q('#kl-g'),d=q('#kl-d'),so=q('#kl-so');
 const load=p=>{const e=q('.kl-pane[data-pane="'+p+'"] [data-src]');if(!e||e.dataset.ok)return;e.dataset.ok=1;
 fetch(e.dataset.src,{credentials:'same-origin'}).then(r=>r.ok?r.text():Promise.reject(r.status)).then(t=>{e.innerHTML=t})
 .catch(()=>{e.dataset.ok='';e.innerHTML='<p class=ms-hint>Makro influenceri se trenutno ne mogu učitati. Pokušaj ponovno za minutu.</p>'})};
 const pane=p=>{qa('.kl-pane').forEach(e=>e.hidden=e.dataset.pane!==p);qa('.kl-tabs .ms-seg a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+p));load(p)};
 qa('.kl-tabs .ms-seg a').forEach(a=>a.onclick=e=>{e.preventDefault();const p=a.getAttribute('href').slice(1);pane(p);history.replaceState(null,'','#'+p)});
-const g=q('#kl-g'),d=q('#kl-d'),so=q('#kl-so');if(!g)return;
+addEventListener('hashchange',()=>{hod();if(/^#(makro|ljestvica)$/.test(location.hash))scrollTo(0,0)});if(!g){hod();return}
 const show=()=>qa('.kl-set').forEach(e=>e.hidden=!(e.dataset.g===g.value&&e.dataset.d===d.value));
 qa('.kl-sel select').forEach(x=>x.addEventListener('change',()=>{x.previousElementSibling.textContent=x.selectedOptions[0].text}));
 g.addEventListener('change',show);d.addEventListener('change',show);qa('[data-d30]').forEach(a=>a.onclick=e=>{e.preventDefault();d.value='30';d.dispatchEvent(new Event('change'))});
 so.addEventListener('change',()=>{const k=so.value;qa('.kl-top').forEach(l=>{const rs=[...l.children];rs.sort((a,b)=>(+b.dataset[k])-(+a.dataset[k]));
 rs.forEach((r,i)=>{l.appendChild(r);const n=r.querySelector('.rk');if(n)n.textContent=i+1})})});
-qa('.kl-more').forEach(b=>b.onclick=()=>{b.previousElementSibling.classList.add('open');b.remove()});
-const k=q('#kopiranje');if(hs==='kopiranje'){if(k){k.open=true;k.scrollIntoView()}else{location.replace('/wallets');return}}
-if(hs==='pozivi'||hs==='moc'){pane('ljestvica');const f=q('#'+hs);if(f){f.open=true;f.scrollIntoView()}}
-if(hs==='makro'||hs==='ljestvica')pane(hs);if(hs==='zvijezde'){g.value='stars';g.dispatchEvent(new Event('change'))}})()</script>"""
+qa('.kl-more').forEach(b=>b.onclick=()=>{b.previousElementSibling.classList.add('open');b.remove()});hod()})()</script>"""
 
 # the profile's "Više" opens itself for a link to something inside it (/kol/<ime>#brojke)
 VISE_JS = ("<script>(()=>{const d=document.getElementById('ostalo');if(!d)return;const o=()=>{const h=decodeURIComponent("

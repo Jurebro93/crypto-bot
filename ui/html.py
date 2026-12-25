@@ -510,6 +510,74 @@ def pod_links(path):
     return f'<nav class=ms-pod aria-label="{esc(strana(top)["name"])}">{links}</nav>'
 
 
+# 25.12. (vlasnik: "da u svakom trenutku mogu doći do najvažnijih informacija"): the overview, one tap from every screen:
+# the button "Izbornik" in the top bar opens this list. Static links, no request, no number or time in it, so it cannot
+# go stale. A group holds 3 to 5 links; the page's own rule (league/roles.PAGES) hides a link from a role that cannot
+# open it. The four main groups come first: they fit the first screen of a small phone.
+PREGLED_SVEGA = (
+    ("Tržište", (("/trziste", "Stanje sada"), ("/trziste?v=top30", "30 najvećih valuta"), ("/trziste?v=makro", "Makro"),
+                 ("/trziste?v=vijesti", "Vijesti i datumi"), ("/market", "Meme tržište"))),
+    ("Tokeni koje pratimo", (("/tokens?t=najveci", "Najveći"), ("/tokens?t=raspon", "Blizu dna raspona"),
+                             ("/tokens?t=skok", "Skočili nedavno"), ("/tokens?t=novi", "Novi"), ("/bnb/tokeni", "BNB tokeni"))),
+    ("Influenceri", (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro influenceri"),
+                     ("/telegram-kanali", "Telegram kanali"))),
+    ("Novčanici", (("/wallets", "Rani kupci"), ("/wallets?v=aktivnost", "Aktivnost"), ("/wallets?v=svi", "Svi novčanici"),
+                   ("/osobe", "Osobe"))),
+    ("Više o tokenima", (("/provjera-ruga", "Provjera ruga"), ("/dugorocno", "Dugoročni"), ("/bnb", "Pumpe na BNB-u"),
+                         ("/strategije", "Strategije"), ("/ocjena-kvalitete", "Ocjena kvalitete"))),
+)
+SVE_GUMB = ("<button type=button class=izb data-sve aria-haspopup=dialog>"
+            + _SVG.format("".join(f'<rect x="{x}" y="{y}" width="6.5" height="6.5" rx="1.5"/>' for y in (4, 13.5) for x in (4, 13.5)))
+            + "Izbornik</button>")
+
+
+def sve_html():
+    """The overview as a native <dialog>: Esc and "Zatvori" close it, the focus stays in it and returns to the button."""
+    def link(href, name):
+        cls = _role_cls(href.partition("#")[0].partition("?")[0]).strip()
+        return f'<li{f" class={cls}" if cls else ""}><a href="{href}">{esc(name)}</a></li>'
+    groups = "".join(f"<section><h3>{esc(name)}</h3><ul>{''.join(link(*x) for x in links)}</ul></section>"
+                     for name, links in PREGLED_SVEGA)
+    return ("<dialog class=sve id=sve aria-labelledby=sve-h><div class=sve-g><h2 id=sve-h class=nosec tabindex=-1 autofocus>Izbornik</h2>"
+            f"<button type=button data-sve-x>Zatvori</button></div><div class=sve-t>{groups}</div></dialog>")
+
+
+SVE_CSS = """
+.izb{flex:none;min-width:52px;height:46px;margin-left:auto;padding:0 2px;border:0;background:none;color:var(--fg);font-size:11px;font-weight:600;
+ line-height:1.1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:10px}
+.zv:not([hidden])+.izb{margin-left:0}
+.izb svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8}
+.izb:focus-visible,.sve a:focus-visible,.sve-g button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+dialog.sve{border:0;padding:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;background:#fff;color:var(--fg);
+ overscroll-behavior:contain}
+dialog.sve::backdrop{background:rgba(11,18,32,.45)}
+.sve-g{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;padding:5px 6px 5px 16px;
+ background:#fff;border-bottom:1px solid var(--line)}
+.sve-g h2{font-size:20px;margin:0;padding:0;border:0;outline:0}
+.sve-g button{min-height:44px;padding:0 12px;border:0;background:none;color:var(--acc);font-size:16px;font-weight:600}
+.sve-t{padding:0 16px calc(28px + env(safe-area-inset-bottom,0px))}.sve h3{font-size:14px;font-weight:600;color:var(--mut);margin:10px 0 0}
+.sve ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+.sve li{margin:0;border-bottom:1px solid var(--line)}
+.sve a{display:flex;align-items:center;min-height:44px;color:var(--fg);text-decoration:none;font-size:16px;line-height:1.25}
+.sve a[aria-current]{color:var(--acc);font-weight:600}
+@media(max-width:1000px){html:has(dialog.sve[open]){overflow:hidden}}
+@media(max-width:359px){.sve ul{column-gap:12px}.sve a{font-size:15px}}
+@media(min-width:701px){dialog.sve{margin:auto;width:min(960px,calc(100% - 40px));height:fit-content;max-height:86vh;border-radius:22px}
+ .sve-g{padding:10px 14px 10px 24px}.sve-t{padding:6px 24px 26px;display:grid;grid-template-columns:1fr 1fr;column-gap:36px}}
+@media(min-width:1001px){.sve-t{grid-template-columns:repeat(3,1fr);column-gap:32px}.sve ul{grid-template-columns:1fr}.sve a:hover{color:var(--acc)}
+ .izb{flex-direction:row;font-size:14px;gap:8px;padding:0 14px;border:1px solid var(--line);border-radius:12px;height:42px}}
+"""
+# a tap on a link closes it too: a link to the page the reader is on (/kol#makro) loads nothing, and "Back" must not bring
+# the open list again. Double quotes only: ui/i18n.js reads single-quoted strings as words
+SVE_JS = ("(function(){var d=document.getElementById(\"sve\");if(!d||!d.showModal)return;"
+          "document.querySelectorAll(\"[data-sve]\").forEach(function(b){b.addEventListener(\"click\",function(){"
+          "d.querySelectorAll(\"a\").forEach(function(a){if(a.href===location.href)a.setAttribute(\"aria-current\",\"page\");"
+          "else a.removeAttribute(\"aria-current\")});d.showModal();d.scrollTop=0})});"
+          "d.addEventListener(\"click\",function(e){if(e.target===d){var r=d.getBoundingClientRect();"
+          "if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}"
+          "else if(e.target.closest(\"a,[data-sve-x]\"))d.close()})})();")
+
+
 BAR_CSS = """
 /* 10.11. (Jure, prijedlog 3.5): no ☰ (the bottom bar does its job); 8.12. (IZBORNIK): five items, the fifth is Račun */
 .menu-btn{display:none!important}
@@ -1153,7 +1221,7 @@ def page(title, body, path="/"):
               f'<a class=brand href="/pregled" title="Pregled">{svg}<span>{esc(name)}</span></a>'
               '<form class=srch action="/trazi" role=search autocomplete=off><span class=si>🔍</span>'
               '<input id=q name=q placeholder="Traži token, adresu ili KOL" aria-label="Traži" enterkeyhint=search>'
-              f'<kbd>/</kbd><div class=sdrop id=sdrop hidden></div></form>{zvono()}</header>')
+              f'<kbd>/</kbd><div class=sdrop id=sdrop hidden></div></form>{zvono()}{SVE_GUMB}</header>')
     bbar = bottom_bar(path, cur)
     from ui import deploypage, i18n, secnav
     try:
@@ -1169,9 +1237,9 @@ def page(title, body, path="/"):
     return (f"<!doctype html><html lang={i18n.lang()}><head><meta charset=utf-8><meta name=viewport content='width=device-width,"
             f"initial-scale=1'><meta name=color-scheme content=light><title>{esc(title)} · {esc(name)}</title>{_fav.HEAD}"
             f"<meta name=novo content=\"{esc(nk)}\" data-t=\"{esc(nt)}\" translate=no><script>{ADMIN_JS}</script>"
-            f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{ZV_CSS}{MS_CSS}{TABLE_CSS}</style></head><body>"
+            f"<style>{CSS}{COLS_CSS}{NAV_CSS}{CH_CSS}{secnav.CSS}{LIGHT_CSS}{SIMPLE_CSS}{ADMIN_CSS}{BAR_CSS}{ZV_CSS}{SVE_CSS}{MS_CSS}{TABLE_CSS}</style></head><body>"
             f"{header}{ban}<div class=shell>{side_menu(cur, path)}<div class=scrim data-nav></div><main>{pod_links(path)}{secnav.markup()}{annotate(body)}</main></div>"
-            f"{bbar}<script>{(JS + GL_JS + CH_JS + COLS_JS + NAV_JS).replace('__PAGES__', _pages_json())}{secnav.JS}{TABLE_JS}{ZV_JS}</script>{deploypage.register_tag()}</body></html>")
+            f"{bbar}{sve_html()}<script>{(JS + GL_JS + CH_JS + COLS_JS + NAV_JS).replace('__PAGES__', _pages_json())}{secnav.JS}{TABLE_JS}{ZV_JS}{SVE_JS}</script>{deploypage.register_tag()}</body></html>")
 
 
 def note(text):
