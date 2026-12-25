@@ -379,15 +379,15 @@ class Depth2(Base):
         self.con.commit()
         self.assertEqual(len(classify.pending(self.con, 100, which="povijest", wave=2)), 40)
         self.assertEqual(len(classify.pending(self.con, 100, which="povijest", wave=1)), 20)
-        c = cfg(expand2_openai_usd=0.012, cls_workers=1)
-        store.kv(self.con, "prosirenje2", {"twapi_usd": 1, "openai_usd": 0.012})
+        c = cfg(expand2_openai_usd=0.005, cls_workers=1)
+        store.kv(self.con, "prosirenje2", {"twapi_usd": 1, "openai_usd": 0.005})
         logs = []
         out = run._classify_order(self.con, c, NOW, logs.append, time.time() + 60, fake_llm())
         self.assertIsNone(out["povijest"]["cap"])                                  # the first wave's 20: all done
         self.assertEqual(out["povijest"]["batches"], 1)
         self.assertIn("strop OpenAI (prosirenje2)", out["povijest2"]["cap"])
         self.assertTrue(any("2. val proširenja: strop OpenAI" in x and "dnevnim stropom" in x for x in logs))
-        self.assertLessEqual(store.spent(self.con, "openai", "prosirenje2"), 0.012 + 1e-9)
+        self.assertLessEqual(store.spent(self.con, "openai", "prosirenje2"), 0.005 + 1e-9)
         self.assertEqual(store.spent(self.con, "openai", "prosirenje"), 0.002)     # one request, on its own cap
         self.assertGreater(store.spent(self.con, "openai", "dan"), 0)              # the rest under the daily cap
         self.assertEqual(out["povijest2_dan"]["batches"], 1)

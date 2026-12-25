@@ -220,7 +220,7 @@ def markdown(d):
           f"- košara memeova: bez podataka za {', '.join(d['meme_cov']['bez_podataka']) or 'nijedan'} (pristranost "
           "preživjelih gdje CoinGecko više nema povijest)",
           "- ukupno tržište mjereno BTC-om; altovi = jednaka težina ETH, SOL, XRP, ADA, LINK, AVAX, DOGE",
-          "- oznake izjava daje gpt-5-mini (provjera: output/makroinf_provjera.md)", ""]
+          "- oznake izjava daje gpt-6-luna (do 11.12. gpt-5-mini) (provjera: output/makroinf_provjera.md)", ""]
     return "\n".join(L) + "\n"
 
 

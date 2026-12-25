@@ -7,6 +7,20 @@
   "tekst_en": "Overview, Tokens, Wallets, Influencers and Market now show the last saved page at once, while a new one is prepared in the background. The first time after this update some of them can still be slower. When the data is more than ten minutes old, the top of the page says from when it is. The Influencers page and the list of all wallets are now much smaller, so they load faster on a phone."
  },
  {
+  "datum": "2026-12-25",
+  "naslov": "Ispravljene tri greške zbog kojih je pisalo „premalo podataka”",
+  "tekst": "Ocjena koliko često smo pogodili brisala se pri svakoj nadogradnji, izračun koje novčanike vrijedi kopirati svake je noći kretao ispočetka, a stranica Osobe se rušila. Sve troje sada nastavlja tamo gdje je stalo. Prvi rezultati stižu kroz nekoliko dana.",
+  "naslov_en": "Three errors behind \"not enough data\" fixed",
+  "tekst_en": "The record of how often our scores were right was wiped at every update, the check of which wallets are worth copying started from zero every night, and the People page crashed. All three now go on from where they stopped. First results come in a few days."
+ },
+ {
+  "datum": "2026-12-25",
+  "naslov": "AI opet čita objave influencera i piše mišljenje o tokenima",
+  "tekst": "Od 11.12. AI nije čitao objave makro influencera ni pisao nova mišljenja o tokenima, jer je model koji smo koristili ugašen. Prešli smo na noviji model. Objave koje smo u međuvremenu skupili bit će pročitane naknadno.",
+  "naslov_en": "AI reads influencers' posts and writes token opinions again",
+  "tekst_en": "Since 11 December the AI had not read macro influencers' posts or written new token opinions, because the model we used was shut down. We moved to a newer one. The posts we collected in the meantime will be read now."
+ },
+ {
   "datum": "2026-12-24",
   "naslov": "Koliko te košta ući u token i izaći iz njega",
   "tekst": "Na stranici tokena nema više kalkulatora „Koliko dobijem natrag?”. Umjesto njega jedna rečenica kaže koliko košta kupnja pa prodaja i koliko cijena mora narasti da budeš na nuli. Ako se token trenutačno ne može prodati, piše upozorenje.",

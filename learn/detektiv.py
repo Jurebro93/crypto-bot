@@ -1,6 +1,6 @@
 """AI detective + hypothesis queue: ideas are tested automatically on the shadow book, never applied on trust.
 
-Once a day Claude Opus 5.5 reads the week's biggest shadow-book wins, worst losses and missed winners (with the
+Once a day Claude Opus 5.6 reads the week's biggest shadow-book wins, worst losses and missed winners (with the
 signals they had at the decision moment), the open hypotheses and Nicholas's ideas (`run_learn.py ideja "..."`),
 and proposes up to 5 hypotheses as machine-checkable rules: "signal op value" conditions (AND).
 
@@ -19,8 +19,8 @@ import time
 
 from learn import postai
 
-MODEL = os.environ.get("DETEKTIV_MODEL", "claude-opus-5-5")
-PRICE = (4.0, 20.0)  # $ per million tokens in / out, Claude Opus 5.5
+MODEL = os.environ.get("DETEKTIV_MODEL", "claude-opus-5-6")
+PRICE = (4.0, 20.0)  # $ per million tokens in / out, Claude Opus 5.6
 DEFAULT = {"enabled": True, "max_new": 5, "min_n": 80, "max_days": 21, "points": ["mc100k", "kandidat"], "days": 7}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS hipoteze (
@@ -218,8 +218,15 @@ def propose(path=None, now=None, shadow_path=None, client=None):
         except Exception:  # noqa: BLE001
             pass
         n_new = 0
-        if resp.stop_reason != "refusal":
-            out = json.loads("".join(blk.text for blk in resp.content if blk.type == "text"))
+        out = {}
+        if resp.stop_reason == "end_turn":   # refusal, schema_enforcement_failed, max_tokens: nothing usable, but paid
+            try:
+                out = json.loads("".join(blk.text for blk in resp.content if blk.type == "text"))
+            except ValueError:
+                note += "; odgovor nije valjan JSON"
+        else:
+            note += f"; bez prijedloga ({resp.stop_reason})"
+        if out:
             known = set(b["signali"])
             for h in out.get("hipoteze", [])[:cfg["max_new"]]:
                 conds = [c for c in h.get("uvjeti") or [] if c.get("signal") in known and c.get("op") in OPS]

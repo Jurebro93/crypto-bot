@@ -6,7 +6,7 @@ set -u
 cd "$(dirname "$0")"
 DATA_DIR="${DATA_DIR:-/var/data}"
 mkdir -p "$DATA_DIR/output"
-for f in xfeat.db calendar.db hype.db paper.db rug.db wallets.db trade.db usage.db league.db market.db kol.db watch.db corr.db dugo.db tg.db koltest.db strat.db shadow.db ai.db nastoken.db public.db analytics.db topcheck.db scan.db simianx.db minute.db; do
+for f in xfeat.db calendar.db hype.db paper.db rug.db wallets.db trade.db usage.db league.db market.db kol.db watch.db corr.db dugo.db tg.db koltest.db strat.db shadow.db ai.db nastoken.db public.db analytics.db topcheck.db scan.db simianx.db minute.db tocnost.db; do
   touch "$DATA_DIR/$f"
   ln -sfn "$DATA_DIR/$f" "$f"
 done
@@ -357,7 +357,7 @@ if [ "${INSAJDERI_INCR:-1}" = "1" ]; then ( sleep "${INSAJDERI_INCR_FIRST_S:-360
 # 15.11. (vlasnik: "Slažem se s prijedlogom koraka za plan makroinfluencera s dopunama kritičara"; makroinf/,
 # run_makroinf.py): the PILOT of 50 macro accounts starts soon after a deploy (MAKROINF_FIRST_S, 480 s; the owner wants
 # the work to start at once, it is small) and continues in short rounds every MAKROINF_KRUG_S (600 s) at low priority
-# (nice 10, network bound: twitterapi.io, OpenAI gpt-5-mini, CoinGecko; NOT under the heavy lock, a round is at most
+# (nice 10, network bound: twitterapi.io, OpenAI gpt-6-luna, CoinGecko; NOT under the heavy lock, a round is at most
 # ~7 min; while the pilot has paid work left the round answers 3 and the next one starts a minute later): the backfill (monthly quotas over 12 months + the last 100 posts) under the one-off cap 5 $, its
 # classification under 4 $, then the day's posts, deletion checks (+1 / +7 / +30 d) and the light scoring under
 # 0,50 $ / 0,25 $ a day; one line "makroinf: sat: ..." an hour. The heavy re-scoring (clusters, the walk-forward of the
