@@ -70,42 +70,82 @@ def pages(q):
 
 # ---------- tokens ----------
 
+MC_OLD_S = 2 * 86400     # a market value older than this is not printed as today's
+NAJVECI = "najveći s tim imenom"
+BEZ_MC = "vrijednost nije poznata"
+
+
+def _sym(s):
+    """A stored symbol as it is compared and shown: "$WIF" is WIF."""
+    return str(s or "").strip().lstrip("$").strip()
+
+
+def _vrijednosti(found):
+    """{mint: market value}: the newest reading of the midcap and call databases (ui/midcaplist.mcap_now), else the
+    value the coin list or the long-term database holds, when it is not old."""
+    out = {m: t["mc"] for m, t in found.items() if t.get("mc")}
+    try:
+        from ui import midcaplist
+        out.update({m: v[0] for m, v in midcaplist.mcap_now(list(found)).items() if v and v[0]})
+    except Exception:  # noqa: BLE001 - the results then come without a fresh value
+        pass
+    return out
+
+
 def tokens(q, limit=10):
-    q = q.strip().lstrip("$")
+    """Tokens by address, symbol or name. 25.12. (design check, item 3): "wif" did not find dogwifhat, because each
+    database gave its 20 newest matches and a stored "$WIF" was no match for "wif". Now every database gives its exact
+    matches first, the "$" is ignored, and among equal names the largest market value stands first and says so.
+    t["src"]: the facts shown beside the address, here and in the drop-down of the search box (its key there)."""
+    q = _sym(q)
     if not q:
         return []
     found = {}
+    now = time.time()
 
-    def add(mint, sym, name, ts=0, url=None, src=""):
+    def add(mint, sym, name, ts=0, url=None, mc=None, mc_ts=None):
         if not mint:
             return
-        t = found.setdefault(mint, {"mint": mint, "sym": sym, "name": name, "ts": 0, "url": url, "src": set()})
-        t["sym"] = t["sym"] or sym
+        t = found.setdefault(mint, {"mint": mint, "sym": None, "name": None, "ts": 0, "url": None, "mc": None})
+        t["sym"] = t["sym"] or _sym(sym) or None
         t["name"] = t["name"] or name
         t["url"] = t["url"] or url
         t["ts"] = max(t["ts"], ts or 0)
-        if src:
-            t["src"].add(src)
+        if mc and (mc_ts or 0) >= now - MC_OLD_S:
+            t["mc"] = t["mc"] or mc
 
-    if ADDR.match(q):
-        cond, args = "token = ?", (q,)
-    else:
-        like = f"%{q}%"
-        cond, args = "(symbol LIKE ? OR name LIKE ?)", (like, like)
-    for r in _rows(data.HYPE_DB, f"SELECT token, symbol, name, url, MAX(ts) ts FROM hype_signals WHERE {cond} "
-                                 "GROUP BY token ORDER BY ts DESC LIMIT 40", args):
-        add(r["token"], r["symbol"], r["name"], r["ts"], r["url"], "skener")
-    for r in _rows(_db("dugo.db", "DUGO_DB"), f"SELECT mint token, symbol, name FROM tokens WHERE "
-                                              f"{cond.replace('token =', 'mint =')} LIMIT 20", args):
-        add(r["token"], r["symbol"], r["name"], 0, None, "dugoročni")
-    for r in _rows(_db("kol.db", "KOL_DB"), f"SELECT token, symbol, name, updated ts FROM tokens WHERE {cond} "
-                                            "ORDER BY updated DESC LIMIT 20", args):
-        add(r["token"], r["symbol"], r["name"], r["ts"], None, "KOL pozivi")
-    pc = "token = ?" if ADDR.match(q) else "symbol LIKE ?"
-    pa = (q,) if ADDR.match(q) else (f"%{q}%",)
-    for r in _rows(data.PAPER_DB, f"SELECT token, symbol, first_ts ts, url FROM candidates WHERE {pc} "
-                                  "ORDER BY first_ts DESC LIMIT 20", pa):
-        add(r["token"], r["symbol"], None, r["ts"], r["url"], "demo")
+    adr = bool(ADDR.match(q))
+
+    def rows(path, polja, tablica, mint="token", ime=True, red="", grupa="", n=20):
+        """The matches of one table, those whose whole symbol or name is the query first, then by `red`."""
+        if adr:
+            where, first, args = f"{mint} = ?", "", (q,)
+        else:
+            kol = ["symbol"] + (["name"] if ime else [])
+            where = "(" + " OR ".join(f"{k} LIKE ?" for k in kol) + ")"
+            first = "(" + " OR ".join(f"LTRIM(TRIM({k}), '$') = ? COLLATE NOCASE" for k in kol) + ") DESC, "
+            args = (f"%{q}%",) * len(kol) + (q,) * len(kol)
+        return _rows(path, f"SELECT {mint} AS mint, {polja} FROM {tablica} WHERE {where} {grupa} "
+                           f"ORDER BY {first}{red} LIMIT {n}", args)
+
+    for r in rows(_db("public.db", "PUBLIC_DB"), "symbol, name, mcap, updated", "coins", "mint", red="mcap DESC"):
+        add(r["mint"], r["symbol"], r["name"], mc=r["mcap"], mc_ts=r["updated"])
+    from ui import midcaplist
+    try:
+        mdb = midcaplist.paths().get("midcap")
+    except Exception:  # noqa: BLE001
+        mdb = None
+    for r in rows(mdb, "symbol", "tokens", "mint", ime=False, red="mcap DESC"):
+        add(r["mint"], r["symbol"], None)
+    for r in rows(data.HYPE_DB, "symbol, name, url, MAX(ts) AS ts", "hype_signals", red="MAX(ts) DESC",
+                  grupa="GROUP BY token", n=40):
+        add(r["mint"], r["symbol"], r["name"], r["ts"], r["url"])
+    for r in rows(_db("dugo.db", "DUGO_DB"), "symbol, name, mcap, last_dex", "tokens", "mint", red="mcap DESC"):
+        add(r["mint"], r["symbol"], r["name"], mc=r["mcap"], mc_ts=r["last_dex"])
+    for r in rows(_db("kol.db", "KOL_DB"), "symbol, name, updated AS ts", "tokens", red="updated DESC"):
+        add(r["mint"], r["symbol"], r["name"], r["ts"])
+    for r in rows(data.PAPER_DB, "symbol, first_ts AS ts, url", "candidates", ime=False, red="first_ts DESC"):
+        add(r["mint"], r["symbol"], None, r["ts"], r["url"])
     f = fold(q)
     # 25.12. (vlasnik: "kompletno izbaciti sa stranice"): a token that looks staged is found only by its full address,
     # marked, because a person checking a scam needs its warning page; a name or ticker never offers it
@@ -114,17 +154,38 @@ def tokens(q, limit=10):
         lose = zdravlje.nezdravi(list(found))
     except Exception:  # noqa: BLE001
         lose = set()
-    if not ADDR.match(q):
+    if not adr:
         found = {m: t for m, t in found.items() if m not in lose}
+    mc = _vrijednosti(found)
 
     def rank(t):
-        s = fold(t["sym"]).strip()
-        # exact ticker first; among equals the token more parts of the tool know (e.g. the real Fartcoin is in
-        # Dugoročni and KOL calls, its copies only in the scanner), then the most recently seen
-        return (t["mint"] in lose, 0 if s == f else 1 if s.startswith(f) else 2, -len(t["src"]), -t["ts"])
-    out = sorted(found.values(), key=rank)[:limit]
+        s, n = fold(t["sym"]), _sym(fold(t["name"]))
+        # the whole symbol or name first; among equals the largest market value (a copy is never above the token it
+        # copies), then the most recently seen
+        return (t["mint"] in lose, 0 if f in (s, n) else 1 if s.startswith(f) else 2, -(mc.get(t["mint"]) or 0), -t["ts"])
+    out = sorted(found.values(), key=rank)
+    imena = {}
     for t in out:
-        t["src"] = sorted(t["src"])
+        if t["sym"]:
+            imena.setdefault(fold(t["sym"]), []).append(mc.get(t["mint"]) or 0)
+    out = out[:limit]
+    bez = tuple(t["mint"] for t in out if not t["name"])
+    if bez:   # the midcap table holds no name; the call and token-page databases may (by key)
+        ime = {r["token"]: r["name"] for r in _rows(_db("kol.db", "KOL_DB"), "SELECT token, name FROM tokens WHERE token "
+                                                    f"IN ({','.join('?' * len(bez))})", bez) if r["name"]}
+        for t in out:
+            if not t["name"]:
+                try:
+                    t["name"] = ime.get(t["mint"]) or midcaplist.info(t["mint"])[1]
+                except Exception:  # noqa: BLE001 - a row without a name still has its address
+                    pass
+    from ui import redak as R
+    for t in out:
+        t["mc"] = v = mc.get(t["mint"])
+        isti = imena.get(fold(t["sym"])) or []
+        t["src"] = [R.usd(v)] if v else [BEZ_MC]
+        if v and len(isti) > 1 and v == max(isti):
+            t["src"].append(NAJVECI)
         t["oprez"] = t["mint"] in lose
     return out
 
@@ -187,13 +248,6 @@ def api(q):
     return json.dumps(search(q), ensure_ascii=False)
 
 
-def _ago(ts):
-    if not ts:
-        return ""
-    d = time.time() - ts
-    return f"prije {d / 60:.0f} min" if d < 3600 else f"prije {d / 3600:.0f} h" if d < 86400 else f"prije {d / 86400:.0f} d"
-
-
 NIJE = " " + badge("nije prošao provjeru", "warn")
 
 
@@ -215,10 +269,11 @@ def page(qs):
     if r["tokens"]:
         n += len(r["tokens"])
         rows = "".join(
-            f'<li><a href="/token/{quote(t["mint"])}"><b>{esc(t["sym"] or t["mint"][:6])}</b></a> '
-            f'<span class=mut>{esc(t["name"] or "")}</span>{NIJE if t["oprez"] else ""} {ext_icons(t["mint"], t["url"])}'
-            f'<div class=mut style="font-size:12px"><code>{esc(t["mint"])}</code> · viđen u: {esc(", ".join(t["src"]))}'
-            f'{" · " + _ago(t["ts"]) if t["ts"] else ""}</div></li>' for t in r["tokens"])
+            f'<li><a href="/token/{quote(t["mint"])}"><b translate=no>{esc(t["sym"] or t["mint"][:6])}</b></a>'
+            + "".join(f" · <span>{esc(x)}</span>" for x in t["src"])
+            + f'{NIJE if t["oprez"] else ""} {ext_icons(t["mint"], t["url"])}<div class=mut style="font-size:12px">'
+            + (f'<span translate=no>{esc(t["name"])}</span> · ' if t["name"] and fold(t["name"]) != fold(t["sym"]) else "")
+            + f'<code>{esc(t["mint"])}</code></div></li>' for t in r["tokens"])
         b.append(f"<h2>Tokeni</h2><ul class=sres>{rows}</ul>")
     if r["kols"]:
         n += len(r["kols"])
