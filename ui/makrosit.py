@@ -68,7 +68,8 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "hl_kitovi": "whale positions (Hyperliquid)", "zidovi": "SOL order books",
                    "cg_vol": "exchange volume (CoinGecko)", "korel": "what moves together",
                    "likv": "liquidation heat map (Binance)", "novac": "money supply (Federal Reserve, ECB)",
-                   "likv_test": "the liquidation map's history", "odbijanje": "bounces after a fall (BTC, ETH)"},
+                   "likv_test": "the liquidation map's history", "odbijanje": "bounces after a fall (BTC, ETH)",
+                   "signali": "signs on the chart (Binance)"},
             "hr": {"okx": "OKX (funding, open interest, long/short)", "okx_liq": "likvidacije (OKX)",
                    "hyperliquid": "futuresi coina (Hyperliquid)", "coinbase": "Coinbase premija",
                    "cg_global": "dominacija Bitcoina (CoinGecko)", "okx_fhist": "povijest fundinga (OKX)",
@@ -79,7 +80,7 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq":
                    "zidovi": "knjige naloga za SOL", "cg_vol": "volumen burzi (CoinGecko)",
                    "korel": "što se s čim poklapa", "likv": "toplinska karta likvidacija (Binance)",
                    "novac": "novčana masa (Federal Reserve, ECB)", "likv_test": "povijest karte likvidacija",
-                   "odbijanje": "odbijanja nakon pada (BTC, ETH)"}}
+                   "odbijanje": "odbijanja nakon pada (BTC, ETH)", "signali": "znakovi na grafu (Binance)"}}
 
 T = {
     "en": dict(
@@ -1563,6 +1564,11 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
     makro = [k for k in cs if k != "fng"]
     if M.get("no_db") or not makro:
         parts.append(f"<p class=ms-late>{esc(t['nodata'])}</p>")
+    try:   # 25.12.: what the signs on the chart meant for memecoins before (makrosit/signali.py), first on the page
+        from ui import makro_signali
+        parts.append(makro_signali.card_html(lang, M, sm))
+    except Exception as e:  # noqa: BLE001 - the section never takes the page down
+        print(f"makro situacija: znakovi: {type(e).__name__}: {e}"[:200], flush=True)
     try:   # 23.12.: what carried BTC's last move and what came after such moves (makrosit/btcminuta.py)
         from ui import btcminuta
         parts.append(btcminuta.public_html(lang, M.get("btcminuta")))
@@ -1573,6 +1579,11 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
     if late and makro:
         parts.append(f"<p class=ms-late>{esc(t['late'].format(s=', '.join(late)))}</p>")
     parts.append(now_html(lang, M, cs, mkt, lt))
+    try:   # 25.12.: SOL's order books and volume by price (makrosit/zidovi.py, makrosit/signali.py)
+        from ui import makro_signali
+        parts.append(makro_signali.flow_html(lang, M))
+    except Exception as e:  # noqa: BLE001 - the section never takes the page down
+        print(f"makro situacija: tko gura cijenu: {type(e).__name__}: {e}"[:200], flush=True)
     try:   # 17.12.: the liquidation heat map (makrosit/likvkarta.py), right under the main chart
         from ui import makro_likv
         parts.append(makro_likv.likv_html(lang, M))

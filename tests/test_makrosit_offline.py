@@ -666,8 +666,9 @@ class TestSources(Base):
         n1 = sum(1 for u in net.seen if "fundingRate?symbol" in u and "limit=200" not in u)   # not odbijanje's
         self.assertEqual(n1, 3)                                  # BTC, ETH, SOL once
         hl_hist = sum(1 for u in net.seen if "hyperliquid" in u)
-        # metaAndAssetCtxs + one history per coin + clearinghouseState of the 6 whale accounts (hl_kitovi)
-        self.assertEqual(hl_hist, 1 + len(C.MAJORS + C.MEMES) + 6)
+        # metaAndAssetCtxs + one history per coin + clearinghouseState of the 6 whale accounts (hl_kitovi) + 25.12. the
+        # SOL order book (zidovi)
+        self.assertEqual(hl_hist, 1 + len(C.MAJORS + C.MEMES) + 6 + 1)
         net2 = Net()
         for i in range(1, 4):                                    # later hourly passes: no backfill again
             self.collect(net2, now=NOW + i * H)
@@ -935,7 +936,10 @@ class TestPage(Base):
             self.assertIn("class=sc>", html)                       # the Fear & Greed scale
             self.assertIn(U.T[lang]["explain"], html)               # the clearly marked expander
             # + the "What moves together" section and (17.12.) the liquidation heat map
-            self.assertEqual(html.count("<details class=mx>"), len(cs) + 3)   # + the correlations, the map, the bounces
+            # + the correlations, the map, the bounces, 25.12. the signs and "who pushes the price"
+            self.assertEqual(html.count("<details class=mx>"), len(cs) + 5)
+            self.assertIn("id=g-znak", html)
+            self.assertIn("id=g-gura", html)
             self.assertIn("id=g-odb", html)
             self.assertIn("id=lkv-c", html)
             self.assertEqual(html.count("<details class=edu>"), 7)  # "How the market really works"

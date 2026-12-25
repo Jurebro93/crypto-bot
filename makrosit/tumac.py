@@ -209,6 +209,19 @@ def snapshot(now=None, path=None, market_path=None):
         zd = fresh("zidovi")
         if zd:
             M["zidovi"] = zd
+            try:   # 25.12.: buy against sell orders near the price, per exchange (its own table)
+                from makrosit import zidovi
+                kb = zidovi.stored_balance(con)
+                if kb and now - kb["ts"] < 3 * H:
+                    M["knjige"] = kb
+            except sqlite3.Error:
+                pass
+        if fresh("signali"):   # 25.12.: signs on the chart and volume by price (makrosit/signali.py)
+            from makrosit import signali
+            try:
+                M["signali"] = signali.stored(con)
+            except (sqlite3.Error, ValueError):
+                pass
         kr = fresh("korel")
         if kr:
             M["korel"] = kr

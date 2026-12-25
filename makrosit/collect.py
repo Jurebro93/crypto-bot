@@ -19,7 +19,8 @@ Sources (all free, keyless; every one independent: one failing source never stop
   every 6 h      cg_global (CoinGecko /global: BTC dominance, total market cap)
   every 8 h      okx_fhist (OKX funding history, 100 settlements = ~33 days, BTC and SOL)
     zidovi       SOL order books of Binance spot + futures, OKX, Coinbase, Kraken (5 requests): the biggest walls
-                 within +-10 % (makrosit/zidovi.py; only the walls are stored)
+                 within +-10 % (makrosit/zidovi.py; only the walls are stored). 25.12.: also the balance of buy and
+                 sell orders near the price per exchange, with Hyperliquid (one more request)
   every 6 h      hl_kitovi: Hyperliquid whales (makrosit/kitovi.py): ~120 clearinghouseState reads a pass (~480 a
                  day, weight 2 each, paced 0.3 s) + the public leaderboard once a day (read as a stream). 8.12.
                  (revizija 7.12.): was every 2 h (~1,440 reads a day); the card says when it was read
@@ -44,6 +45,8 @@ Sources (all free, keyless; every one independent: one failing source never stop
                  the year is in; the maps go to kv "likv_karta"
   hourly         btcminuta: 23.12. "Bitcoin in a minute" (makrosit/btcminuta.py): what carried BTC's last move; one
                  request (Binance spot 1 h candles) plus one a day (daily candles); the rest is already stored
+  hourly         signali: 25.12. trend and RSI signs of the coins in MAKRO_SIG_COINS and volume by price
+                 (makrosit/signali.py): Binance spot candles, 6 to 18 requests a pass for 6 coins, 186 a day
   hourly         zakljucak: 23.12. one conclusion from all of the above (makrosit/zakljucak.py): local data and at most 10
                  calls of a cheap AI model a day (own cap), a new text every 6 h or when BTC's last move changed its kind
   live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,
@@ -109,6 +112,8 @@ try:   # the websocket job's hourly sums (makrosit/wsliq.py): created here too, 
     SCHEMA += _WS_SCHEMA
 except ImportError:  # pragma: no cover
     pass
+from makrosit.signali import SCHEMA as _SI_SCHEMA  # noqa: E402 - 25.12.: signs and order book balance, never pruned
+SCHEMA += _SI_SCHEMA
 
 
 def connect(path=None):
@@ -917,9 +922,14 @@ def src_hl_kitovi(now, con):
     return kitovi.src_hl_kitovi(now, con)
 
 
-def src_zidovi(now):
+def src_zidovi(now, con):
     from makrosit import zidovi
-    return zidovi.src_zidovi(now)
+    return zidovi.src_zidovi(now, con)
+
+
+def src_signali(now, con):
+    from makrosit import signali
+    return signali.src_signali(now, con)
 
 
 def src_korel(now, con):
@@ -1007,7 +1017,8 @@ SOURCES = {
     "stable": (D, True, src_stable, False),
     "deribit": (D, True, src_deribit, False),
     "hl_kitovi": (KITOVI_EVERY_H * H, False, src_hl_kitovi, True),   # whales on Hyperliquid (makrosit/kitovi.py)
-    "zidovi": (H, False, src_zidovi, False),            # SOL order-book walls (makrosit/zidovi.py)
+    "zidovi": (H, False, src_zidovi, True),             # SOL order-book walls and balance (makrosit/zidovi.py)
+    "signali": (H, False, src_signali, True),           # signs on the chart, volume by price (makrosit/signali.py)
     "cg_vol": (D, True, src_cg_vol, False),             # big exchanges' spot volume (CoinGecko, 4 calls a day)
     "likv": (H, False, lambda now, con: _likv().src_likv(now, con), True),         # liquidation map (17.12.)
     "btcminuta": (H, False, lambda now, con: _btcm().src_btcminuta(now, con), True),   # BTC's day in one report (23.12.)
