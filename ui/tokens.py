@@ -521,7 +521,7 @@ EMPTY_ON = "Popis se puni: prvi podaci nakon sljedećeg osvježavanja."
 EMPTY_SKR = "Trenutno nijedan praćeni token nije prošao provjeru."
 EMPTY_OFF = "Popis midcap tokena se trenutno ne puni: sakupljač je isključen."
 DUGO_LINK = ('<p class="ms-hint r-pri" style="margin-top:14px"><a class="ms-acc" href="/dugorocno">Dugoročni</a>: stariji tokeni '
-             's ocjenom preživljavanja, poseban popis.</p>')
+             's istom ocjenom kvalitete, poseban popis.</p>')
 # 20.11. (market/trziste.py): the tokens against BTC, Fear & Greed and the meme platforms' volume
 # 21.12. (val 2, integration): that analysis is now the closed last block of /trziste (ui/trziste.blok), which arrives
 # open when a range is asked for, so the link goes straight to it, as the block on a token's page does
@@ -624,14 +624,18 @@ def _sym(t):
 # numbers come from the token's stored record (ui/midcaplist.zapis)
 FDV_TITLE = ("FDV je potpuno razrijeđena vrijednost: vrijednost svih tokena koji će ikad postojati, ne samo onih u "
              "optjecaju. Tržišnu vrijednost za ovaj token nemamo.")
+# 25.12. (kvaliteta/ocjena.py through ui/ocjenastr): the orders of the view "Najveći", (data-* of the row, words)
+REDOSLIJED = (("oc", "Ocjena"), ("mc", "Vrijednost"), ("vo", "Volumen"), ("lq", "Likvidnost"), ("ch", "24 h"))
 LIQ_TITLE = {"all": "Likvidnost svih poolova", "pool": "Likvidnost jednog poola"}
 
 
-def mid_row(t, pump=None, show_date=False, note=None):
+def mid_row(t, pump=None, show_date=False, note=None, ocj=None):
     """One token: symbol + name, MC, 24 h change, 24 h volume, liquidity; under the name the pump and the groups when
     known. 8.12.: the volume is on the row (a real zero reads "0 $", a dash only when the number is missing) and a
     value that is the fully diluted one says so (the mark "FDV" and, on the cell, what it means).
-    14.12.: note = one more phrase, the first of the line under the name (the age on the view "Novi")."""
+    14.12.: note = one more phrase, the first of the line under the name (the age on the view "Novi").
+    25.12.: ocj = ui/ocjenastr.za_redak(): the row then has the score as a column (on a phone at the left edge) and its
+    reasons, or why there is no score, under the name."""
     mint = t.get("mint") or t.get("token")
     sym, name = _sym(t), t.get("name") or ""
     mc, ch, lq, vol = t.get("mcap"), t.get("c24"), t.get("liq"), t.get("vol24")
@@ -648,11 +652,20 @@ def mid_row(t, pump=None, show_date=False, note=None):
     liq_t = f' title="{esc(LIQ_TITLE[t["liq_kind"]])}"' if lq is not None and t.get("liq_kind") in LIQ_TITLE else ""
     # each part its own <span>: one dictionary entry per phrase, not per combination (ui/i18n)
     sub_txt = " · ".join(f"<span>{esc(x)}</span>" for x in sub)
+    o_cls = o_cell = o_attr = ""
+    if ocj:
+        from ui import ocjenastr
+        r = ocjenastr.dva(ocj) or [ocj["bez"] or R.DASH]
+        sub_txt = f"<span>{esc(r[0])}</span>" + "".join(f'<span class="mc-r2"> · <span>{esc(x)}</span></span>' for x in r[1:])
+        o_cls, o_cell = " mc-oc", ocjenastr.celija(ocj)
+        o_attr = "".join(f' data-{k}="{v}"' for k, v in (
+            ("oc", ocj["n"]), ("vo", None if vol is None else int(vol)), ("lq", None if lq is None else int(lq)),
+            ("ch", None if ch is None else round(ch, 2))) if v is not None)
     nm = f'<span class="mc-nm" translate=no>{esc(name)}</span>' if name and name.lower() != sym.lower() else ""
     chs = f'<span class="{R.tone(ch)}">{esc(R.pct(ch))}</span>' if ch is not None else esc(R.DASH)
     attrs = (f'data-s="{esc((sym + " " + name + " " + mint).lower())}" data-mc="{int(mc or 0)}" '
              f'data-ts="{int((pump or {}).get("t0") or 0)}"')
-    return (f'<a class="mc-r mc-5" href="/token/{esc(mint)}" {attrs}>'
+    return (f'<a class="mc-r mc-5{o_cls}" href="/token/{esc(mint)}" {attrs}{o_attr}>{o_cell}'
             f'<span class="mc-n"><b translate=no>{esc(sym)}</b>{nm}</span>'
             f'<span class="mc-w">{sub_txt or esc(R.DASH)}</span>'
             f'<span class="mc-m"{fdv_t}>{esc(mcs)}</span>'
@@ -709,6 +722,65 @@ const f=()=>{const s=q.value.trim().toLowerCase();let n=0;rows.forEach(r=>{const
 q.addEventListener('input',f);document.getElementById('tk-f').addEventListener('submit',e=>{const v=q.value.trim();
  if(MINT.test(v)){e.preventDefault();location.href='/token/'+v;return}
  const vis=rows.filter(r=>!r.hidden);if(v&&vis.length===1){e.preventDefault();location.href=vis[0].getAttribute('href')}})})()</script>"""
+
+
+# 25.12.: the score column and the buttons of the orders, only on "Najveći" while there are scores
+OC_CSS = """<style>
+.mc-r.mc-oc{grid-template-columns:40px minmax(0,1fr) auto 14px;grid-template-areas:"o n m v" "o w c v"}
+.mc-o{grid-area:o;font-size:17px;font-variant-numeric:tabular-nums;position:relative}.mc-o b{font-weight:700}
+.mc-o small{display:none;font-size:12px;color:var(--mut)}.mc-o.mut{color:var(--mut)}
+.mc-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--mut);margin:0 0 9px 2px}
+.mc-oc .mc-r2{display:none}
+.mc-ord{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}.mc-ord[hidden],.mc-bez[hidden]{display:none}
+.mc-ord button{all:unset;box-sizing:border-box;cursor:pointer;font-size:14px;line-height:20px;padding:7px 11px;border-radius:999px;background:var(--soft);color:var(--mut)}
+.mc-ord button:focus-visible{outline:2px solid var(--acc)}
+.mc-ord button[aria-pressed=true]{background:var(--fg);color:#fff}
+.mc-bez{font-size:14px;font-weight:600;color:var(--mut);padding:18px 0 6px;border-bottom:1px solid var(--line)}
+.mc-skor{font-size:15px;line-height:1.45;color:var(--mut);margin:14px 0 0}
+@media(min-width:900px){
+ .mc-r.mc-5.mc-oc,.mc-head.mc-5.mc-oc{grid-template-columns:minmax(0,1fr) 80px 120px 90px 110px 110px 14px;grid-template-areas:none}
+ .mc-oc .mc-o{grid-area:auto;grid-column:2;grid-row:1/3;text-align:right}
+ .mc-o small{display:block;line-height:1.1}.mc-dot{display:none}.mc-oc .mc-r2{display:inline}
+ .mc-oc .mc-m{grid-column:3}.mc-oc .mc-c{grid-column:4}.mc-5.mc-oc .mc-l{grid-column:6}.mc-5.mc-oc .mc-l.mc-vo{grid-column:5}
+ .mc-r.mc-5.mc-oc .ms-chev{grid-column:7}
+ .mc-head.mc-oc .d:first-child{text-align:left}
+}
+</style>"""
+
+# the page opens in the order it was printed in; a button only moves the rows (55 of them), unknown numbers last
+OC_JS = r"""<script>(()=>{const o=document.getElementById('mc-ord'),l=document.querySelector('#mc-root .mc-list');if(!o||!l)return;
+const kids=[...l.children],rows=kids.filter(x=>x.matches('.mc-r')),bez=l.querySelector('.mc-bez'),q=document.getElementById('tk-q'),bs=[...o.querySelectorAll('button')];
+let k=o.dataset.k;const naslov=()=>{if(bez)bez.hidden=k!=='oc'||!!(q&&q.value.trim())};
+const v=(r,k)=>r.dataset[k]===undefined?-Infinity:+r.dataset[k];
+const red=()=>{(k===o.dataset.k?kids:[...rows].sort((a,b)=>{const x=v(a,k),y=v(b,k);return x===y?v(b,'mc')-v(a,'mc'):y-x})).forEach(x=>l.appendChild(x));
+ bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k?'true':'false'));naslov()};
+o.addEventListener('click',e=>{const b=e.target.closest('button');if(b){k=b.dataset.k;red()}});if(q)q.addEventListener('input',naslov);o.hidden=false})()</script>"""
+
+
+def najveci(toks, now=None, st=None):
+    """(rows, lead, head class) of the view "Najveći": by the quality score while it is fresh and covers enough of the
+    list, else by value as before. st: test seam (ui/ocjenastr.stanje())."""
+    from ui import ocjenastr as S
+    sel = sorted((x for x in toks if x.get("tier") in ("15", "2")), key=lambda x: -(x.get("mcap") or 0))
+    if not sel:
+        return [], "", ""
+    st = S.stanje(now) if st is None else st
+    if not st["svjeze"]:
+        return [mid_row(x) for x in sel], f'<p class="ms-sub">{S.NEMA_IZRACUNA}</p>', ""
+    par = [(x, S.za_redak(x, st, now)) for x in sel]
+    prvi = "oc" if st["zadano"] else "mc"
+    if prvi == "oc":
+        par.sort(key=lambda p: S.kljuc(*p))
+    items = [mid_row(x, ocj=o) for x, o in par]
+    bez = next((i for i, (_x, o) in enumerate(par) if o["red"] == 2), None)
+    if prvi == "oc" and bez:
+        items.insert(bez, '<div class="mc-bez">Bez ocjene</div>')
+    gumbi = "".join(f'<button type="button" data-k="{k}" aria-pressed="{"true" if k == prvi else "false"}">{esc(n)}</button>'
+                    for k, n in REDOSLIJED)
+    recenice = S.UVOD if prvi == "oc" else S.UVOD[1:]
+    lead = (OC_CSS + '<p class="mc-skor">' + " ".join(f"<span>{esc(r)}</span>" for r in recenice) + f" {S.KAKO}</p>"
+            f'<div class="mc-ord" id="mc-ord" role="group" aria-label="Poredaj" data-k="{prvi}" hidden>{gumbi}</div>')
+    return items, lead, " mc-oc"
 
 
 # ---------- "U rasponu sada" (8.12., prijedlog 5) ------------------------------------------------------------------------
@@ -944,12 +1016,12 @@ def skriveno_html(sk):
             '<p>Vraćaju se sami kad prođu provjeru.</p></details>')
 
 
-def page(qs, now=None, d=None, raspon=None):
+def page(qs, now=None, d=None, raspon=None, ocj=None):
     """/tokens: ONE list with four filters (14.12., val 2: U rasponu sada · Najveći · Novi · BNB) of the midcap tokens
     the tool follows now, and the recent pumps (?t=skok, no chip). Without ?t= it opens on the range list while that
     list is fresh and has a token, else on "Najveći". d: test seam (midcaplist.load()). raspon: test seam, the rows
     _raspon_rows() would return ([] = fresh and nobody in a range; left out = read), so a test never depends on the
-    range data of the machine it runs on."""
+    range data of the machine it runs on. ocj: test seam, the scores (ui/ocjenastr.stanje())."""
     from ui import midcaplist
     now = now or time.time()
     t0 = time.time()
@@ -971,7 +1043,7 @@ def page(qs, now=None, d=None, raspon=None):
     head5 = ('<div class="mc-head mc-5"><span>{0}</span><span class="r p">mcap · 24 h</span>'
              '<span class="r d">Mcap</span><span class="r d">24 h</span><span class="r d">Volumen 24 h</span>'
              '<span class="r d">Likv.</span><span></span></div>')
-    lead = after = ""
+    lead = after = js = ""
     if tab == "raspon":
         items, head, empty = [], "", ""
         b += [RS_CSS, raspon_tab(now, rows=rows or [], svjez=rows is not None)]
@@ -1002,9 +1074,12 @@ def page(qs, now=None, d=None, raspon=None):
                  "Danas nema novih tokena koji su prošli provjeru.")
         after = skriveno_html(sk)
     else:   # "najveci": what the two old size tabs showed, as one list
-        sel = sorted((x for x in toks if x.get("tier") in ("15", "2")), key=lambda x: -(x.get("mcap") or 0))
-        items = [mid_row(x) for x in sel]
+        items, lead, oc = najveci(toks, now, ocj)
         head = head5.format("Token")
+        if oc:   # 25.12.: the column "Ocjena" after the token; on a phone one word pair over the number and the name
+            js = OC_JS
+            head = (head5.replace('mc-head mc-5"><span>{0}</span>', 'mc-head mc-5 mc-oc"><span class="d">Token</span>'
+                                  '<span class="p">Ocjena i token</span><span class="r d">Ocjena</span>', 1))
         empty = "Trenutno nijedan praćeni token ne vrijedi 2 M $ ili više." if toks else answer(d, now)
         after = skriveno_html([x for x in d.get("skriveni") or () if (x.get("mcap") or 0) >= midcaplist.TIER_LO])
         after += ('<p class="ms-hint"><a class="ms-acc" href="/tokens?t=skok">Skočili nedavno</a>: tokeni koji su naglo '
@@ -1021,7 +1096,7 @@ def page(qs, now=None, d=None, raspon=None):
     b.append(DUGO_LINK)
     b.append(TRZISTE_LINK)
     b.append(LONGTAIL_LINK)   # 2.12. (Long Tail hackathon): the public graduation survival page
-    b.append("</div>" + MC_JS)
+    b.append("</div>" + MC_JS + js)
     try:
         from ui import data as _d
         _d.stage("/tokens midcap", t0)

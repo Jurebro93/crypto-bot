@@ -287,13 +287,16 @@ class NobodyTrades(unittest.TestCase):
     # 14.12. (val 2, helius-poslovi): holderi/popis.py is the census writer zapis/pisi.py's docstring names (the weekly
     # holder count). It reads the record's holder number only to size and sanity-check a count and writes the census
     # hook table; it decides no trade and no demo entry.
-    IMPORTS = ["bnb/pogled.py", "holderi/popis.py", "tokenstranice/podaci.py"]
+    # 25.12.: kvaliteta/ocjena.py, the quality score a list shows (tests/test_ocjena_offline.py: nothing that trades reads
+    # it), and its test fixture
+    IMPORTS = ["bnb/pogled.py", "holderi/popis.py", "kvaliteta/ocjena.py", "scripts/seed_ocjena.py", "tokenstranice/podaci.py"]
     # who may mention the record at all: the reader, the display modules that call it, the schedule entry
     # prijedlog 8 (8.12., the token pages' wallet block): wallets/potoken asks podaci.zapis_of for the price that values
     # the net flow; only ui/tokenstranica imports it (display only)
     # 22.12. (alerts): upozorenja/likvidnost asks whether the pool we read is only a smaller pool of the token (then no
     # alert); it writes alert rows for a page and decides no trade and no demo entry
-    MENTIONS = ["bnb/pogled.py", "holderi/popis.py", "run_sched.py", "tokenstranice/podaci.py", "ui/coins.py",
+    MENTIONS = ["bnb/pogled.py", "holderi/popis.py", "run_sched.py", "scripts/seed_ocjena.py",
+                "tokenstranice/podaci.py", "ui/coins.py",
                 "ui/coinseo.py", "ui/dugo.py", "ui/javniapi.py", "ui/midcaplist.py", "ui/pages.py",
                 "ui/pregledsvjeze.py", "ui/public.py", "ui/tokenstranica.py", "upozorenja/likvidnost.py",
                 "wallets/potoken.py"]
