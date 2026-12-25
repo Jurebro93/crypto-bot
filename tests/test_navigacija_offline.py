@@ -130,6 +130,19 @@ class Pogledi(TS.MakroData):
         m = re.search(rf"<details class=mk-z id={anchor}><summary><b>[^<]*</b><small>(.*?)</small></summary>", part)
         return m.group(1).replace("\u00a0", " ").replace("&#x27;", "'")
 
+    def test_a_reader_gets_one_copy_of_every_block(self):
+        import run_ui
+        page = H.page("Makro situacija", A.makro(self.data()), "/trziste").encode()
+        for lang, other in (("hr", "en"), ("en", "hr")):
+            code, raw = run_ui._dio(200, page, None, False, lang)
+            out = raw.decode()
+            self.assertIn(f'<div class="ms ms-app-{lang}"', out)
+            self.assertNotIn(f'ms-app-{other}"', out)
+            self.assertTrue(out.endswith("</body></html>"))                          # balanced: nothing after it is lost
+            self.assertLess(len(raw), .8 * len(page))
+            for a in ANCHORS:
+                self.assertEqual(out.count(f" id={a}>"), 1, a)
+
     def test_makro_without_a_database(self):
         for d in ({}, {"M": {"no_db": True, "now": 1}, "en": ({}, None), "hr": ({}, None)}):
             html = A.makro(d)

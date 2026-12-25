@@ -881,9 +881,19 @@ class AppRoles(unittest.TestCase):
     def assert_stripped(self, body, who):
         for s in self.BLOCK + (self.rule(), "Market and tokens", "Timeline"):
             self.assertNotIn(s, body, (who, s))
-        self.assertIn('<div class="ms ms-app-hr" lang=hr translate=no>', body, who)     # the view's own blocks
+        self.assert_one_language(body, "en" if "en" in who else "hr", who)
         self.assertTrue(body.rstrip().endswith("</body></html>"), who)                  # nothing after it was cut
         self.assertIn("</main>", body, who)
+
+    def assert_one_language(self, body, lang, who):
+        """25.12. (navigacija): the stored page holds both finished copies, a reader gets his own: every id once."""
+        import re
+        other = "hr" if lang == "en" else "en"
+        self.assertEqual(body.count(f'<div class="ms ms-app-{lang}" lang={lang} translate=no>'), 1, who)
+        for s in (f'class="ms ms-app-{other}"', f'class="mut ms-app-{other}"', f"gf-ms-app-{other}"):
+            self.assertNotIn(s, body, who)
+        ids = re.findall(r'<[a-zA-Z][^>]*?\sid="?([\w-]+)', body.split("<main>")[1].split("</main>")[0])
+        self.assertEqual(sorted(ids), sorted(set(ids)), who)
 
     def assert_whole(self, body, who):
         self.assertEqual(body.count('<section class="pri-only r-pri" id="trziste-tokeni">'), 1, who)
@@ -1042,7 +1052,7 @@ class AppRoles(unittest.TestCase):
             self.assertTrue(cut.endswith(tail))                               # balanced: nothing after the block is lost
             self.assertEqual(len(whole) - len(cut),
                              len(whole[whole.index(start):whole.rindex("</main>")]))
-            code, raw = self.run_ui._no_pri(200, whole.encode("utf-8"), None)
+            code, raw = self.run_ui._dio(200, whole.encode("utf-8"), None, False, "hr")
             self.assertEqual((code, raw.decode("utf-8")), (200, cut))
 
     def test_a_merged_public_page_answers_301_through_the_handler(self):

@@ -462,11 +462,15 @@ def _no_free(code, raw, gz):
 PRI_DIJELOVI = ("/trziste",)
 
 
-def _no_pri(code, raw, gz):
-    """14.12.: (code, html bytes) of a cached page without its pri-only elements (the friends' analysis on /trziste)."""
+def _dio(code, raw, gz, pri, lang):
+    """(code, html bytes) of a cached page for one group of readers: without its pri-only elements (the friends' analysis on
+    /trziste, 14.12.) unless pri, and (25.12.) without the finished copy in the other language (ui/makrosit.app_frame):
+    half the page, and every id in it once."""
     from ui import admstrip
-    body = raw if raw is not None else gzip.decompress(gz)
-    return code, admstrip.strip(body.decode("utf-8"), "pri-only").encode("utf-8")
+    body = (raw if raw is not None else gzip.decompress(gz)).decode("utf-8")
+    for cls in ("ms-app-hr" if lang == "en" else "ms-app-en",) + (() if pri else ("pri-only",)):
+        body = admstrip.strip(body, cls)
+    return code, body.encode("utf-8")
 
 
 def _no_admin(code, raw, gz):
@@ -1666,10 +1670,11 @@ class Handler(BaseHTTPRequestHandler):
         # 14.12. (val 2, spoji-trziste): a part for friends and above is cut out first, for every role below a friend
         # (an unknown role too: denied by default). The key carries it, so every copy made below (English, noadm,
         # noown, nofree) is this role group's own and none is served across roles.
-        if (AUTH and code == 200 and path in PRI_DIJELOVI
-                and roles.RANK.get(self.role, 0) < roles.RANK["prijatelj"]):
-            key = key + ("nopri",)
-            code, raw, gz = pagecache.derive(key, ts, lambda c=code, r=raw, g=gz: _no_pri(c, r, g))
+        # 25.12.: the same step leaves the reader his own language's copy of the blocks that are written in both
+        if code == 200 and path in PRI_DIJELOVI:
+            pri = not AUTH or roles.RANK.get(self.role, 0) >= roles.RANK["prijatelj"]
+            key = key + ("dio", "pri" if pri else "nopri", self.lang)
+            code, raw, gz = pagecache.derive(key, ts, lambda c=code, r=raw, g=gz: _dio(c, r, g, pri, self.lang))
         if self.lang != "hr" and code == 200:   # English = the (pre-rendered) Croatian page translated, as fast as it
             code, raw, gz = pagecache.derive(key + (self.lang,), ts, lambda r=raw, g=gz: english(r, g, self.lang), behind=True)
             ts = pagecache.served()[0]
