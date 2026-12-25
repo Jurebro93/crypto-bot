@@ -290,15 +290,18 @@ def doknjizi(sources, now=None, limit=20):
             con.commit()
             for run_id, source, ts, cost, status in rows:
                 r = _api(f"/actor-runs/{run_id}")["data"]
-                if r.get("status") in ("READY", "RUNNING"):
+                if r.get("status") in U_TIJEKU:
                     continue
                 pravi, izgubljen = float(r.get("usageTotalUsd") or 0), status in ("POKRENUTO", "NEPOZNATO")
                 raz = pravi - float(cost or 0)
                 if raz < 0 and not (izgubljen and pravi > 0):   # an amount of 0 says nothing: ours stays
                     raz = 0.0
+                # the mark goes in first, in the same transaction: of two processes that look at one run only one corrects it
+                if not con.execute("INSERT OR IGNORE INTO apify_doknjizeno VALUES (?,?)", (run_id, int(now))).rowcount:
+                    con.commit()
+                    continue
                 if abs(raz) > 1e-6:
                     con.execute("UPDATE apify_runs SET cost_usd = cost_usd + ? WHERE run_id = ?", (raz, run_id))
-                con.execute("INSERT OR IGNORE INTO apify_doknjizeno VALUES (?,?)", (run_id, int(now)))
                 con.commit()
                 if abs(raz) > 1e-6:
                     dodano += raz
@@ -311,6 +314,11 @@ def doknjizi(sources, now=None, limit=20):
 
 
 OK_ROK = 10
+
+
+def _novi_citac():
+    from kol import xizvor
+    return xizvor.ukljuceno()
 
 
 def _prekini(r):
@@ -347,6 +355,9 @@ def run(source, actor, actor_input, cache_secs=0, max_usd=None, wait=60, max_wai
     cfg = config()
     unit = cfg.get("unit_usd", {}).get(source, 0) if unit is None else unit
     larger = bool(max_usd) or source in (cfg.get("trosak_veci") or ())
+    if larger and not max_usd and actor_input.get("maxItems") and _novi_citac():
+        # with the new reader on they share its 1 $ a day: this price is reserved too, else both could take the last cents
+        max_usd = round(unit * (int(actor_input["maxItems"]) + 1), 6)
     # 25.12.: kol_stars is asked for room with the most it can cost (the posts it may return x the price of one)
     check(source, max(0.005, max_usd or 0, unit * int(actor_input.get("maxItems") or 0)) if larger else 0.005)
     params = {"waitForFinish": wait, **cfg.get("run_options", {}).get(source, {})}  # memory/timeout cap compute
@@ -368,7 +379,11 @@ def run(source, actor, actor_input, cache_secs=0, max_usd=None, wait=60, max_wai
                 r = _prekini(r) if rok else _ponovi(f"/actor-runs/{r['id']}/abort", {})["data"]
                 break
             time.sleep(5)
-            r = _ponovi(f"/actor-runs/{r['id']}")["data"]
+            try:
+                r = _ponovi(f"/actor-runs/{r['id']}")["data"]
+            except Exception:  # noqa: BLE001 - a run with a hard limit is not left alone with its paid rows: asked again
+                if not rok:    # until the limit, then stopped and read
+                    raise
         items = _ponovi(f"/datasets/{r['defaultDatasetId']}/items", params={"clean": "true", "format": "json"})
     except Exception as e:
         if rid is not None:   # it runs (or may run) and we do not know its price: the reservation stays in full

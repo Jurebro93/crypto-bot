@@ -581,6 +581,41 @@ class Novac(Baza):
             self.assertEqual(apify.doknjizi(["x_makro"]), 0)
             self.assertAlmostEqual(apify.spent("x_makro"), 0.05)
 
+    def test_two_processes_correct_a_run_only_once(self):
+        x = self.platforma([objava(k, "aa", NOW - 60 - k) for k in range(5)])
+        x.mreza = 3                                                        # the rows did not come: the highest price stays
+        with self.assertRaises(RuntimeError):
+            xi.search([self.upit("aa")], "influenceri", 100)
+        self.assertAlmostEqual(xbudzet.state()["today"], 101 * 0.0004)
+        x.usage, stvarno, unutra = 0.002, x.__call__, []
+
+        def drugi(path, *a, **k):
+            if path.startswith("/actor-runs/") and not unutra:             # the other process looks at the same run
+                unutra.append(1)
+                apify.doknjizi(["x_influenceri"])
+            return stvarno(path, *a, **k)
+        with self.kasnije(2 * H), mock.patch.object(apify, "_api", drugi):
+            apify.doknjizi(["x_influenceri"])
+        self.assertAlmostEqual(apify.spent("x_influenceri"), 0.002)
+        self.assertAlmostEqual(sum(xbudzet._spent(xbudzet.connect(), xbudzet._day(NOW)).values()), 0.002)
+
+    def test_the_old_stars_query_reserves_its_price_under_the_same_cap(self):
+        self.postavi(redoslijed=["apidojo"], strop_dan_usd=0.0156)
+        x = self.platforma([objava(k, "aa", NOW - 60 - k) for k in range(30)])
+        stvarno, drugi = x.odgovor, []
+
+        def usred(body):                                                   # another process, while the run goes on
+            if not drugi:
+                drugi.append(1)
+                with self.assertRaises((xbudzet.Cap, apify.BudgetExceeded)):
+                    xi.search([self.upit("bb")], "influenceri", 20)
+            return stvarno(body)
+        x.odgovor = usred
+        with mock.patch.object(xbudzet, "_frac", lambda now: 1.0):
+            apify.run("kol_stars", collect.X_ACTOR, {"searchTerms": ["from:aa"], "maxItems": 30, "sort": "Latest"})
+        self.assertEqual((drugi, len(x.runs)), ([1], 1))
+        self.assertLessEqual(xbudzet.state()["today"], 0.0156 + 1e-9)
+
     def test_the_key_is_in_the_header_only(self):
         with mock.patch("urllib.request.urlopen", side_effect=http(500)) as u, self.assertRaises(urllib.error.HTTPError):
             apify._api("/acts/a~b/runs", {"x": 1}, {"waitForFinish": 1})
@@ -605,17 +640,38 @@ class Krug(Baza):
         svijet = [objava(1000 * j + k, h, NOW - 60 - 97 * k - j) for j, h in enumerate(hs) for k in range(30)]
         x = self.platforma(svijet)
         r, sve, oz = self.citaj([(h, NOW - H) for h in hs])
-        self.assertEqual((oz, r["ostalo"] > 0), (hs, True))
+        self.assertEqual((oz, r["ostalo"] > 0), (hs[:2], True))            # the second query was not reached
         self.assertTrue(xi.rupe(self.con, NOW))
+        ceka = hs[2:]
         for k in range(20):
-            r, novo, oz = self.citaj([], NOW + k)
-            self.assertEqual(oz, [])
+            r, novo, oz = self.citaj([(h, NOW - H) for h in ceka], NOW + k)
+            self.assertLessEqual(set(oz), set(ceka))                       # nobody is marked twice
+            ceka = [h for h in ceka if h not in oz]
             sve += novo
             if not r["ostalo"]:
                 break
+        self.assertEqual(ceka, [])
         self.assertEqual(sorted(set(sve)), sorted(p["id"] for p in svijet if collect.tweet_ts(p["createdAt"]) >= NOW - H))
         self.assertLessEqual(len(sve) - len(set(sve)), len(x.runs) * 2)       # only the post on the edge of a gap
         self.assertEqual(xi.rupe(self.con, NOW), [])
+
+    def test_accounts_a_cut_run_did_not_reach_stay_due_whatever_the_upper_limit_does(self):
+        for until in ("radi", "gluh", "prazno"):
+            with self.subTest(until):
+                self.con.execute("DELETE FROM kv")
+                self.postavi(redoslijed=["apidojo"], objava_po_pokretu=40, racuna_po_upitu=2)
+                hs = [f"izmisljeni{k}" for k in range(4)]
+                svijet = [objava(1000 * j + k, h, NOW - 60 - 97 * k - j) for j, h in enumerate(hs) for k in range(30)]
+                self.platforma(svijet, until=until)
+                r, _s, oz = self.citaj([(h, NOW - H) for h in hs])
+                self.assertEqual((oz, r["racuna"]), (hs[:2], 2))
+                self.assertEqual([g[2] for g in xi.rupe(self.con, NOW)], [hs[:2]])
+                novo, oz = [], []
+                for k in range(3):
+                    _r, n, o = self.citaj([(h, NOW - H) for h in hs[2:] if h not in oz], NOW + 60 + k)
+                    novo, oz = novo + n, oz + o
+                self.assertEqual(oz, hs[2:])
+                self.assertTrue({p["id"] for p in svijet if p["author"]["userName"] in hs[2:]} & set(novo))
 
     def test_an_error_of_one_query_leaves_its_accounts_unread(self):
         hs = [f"izmisljeni{k:02d}" for k in range(50)]
@@ -853,7 +909,7 @@ class Tisina(Baza):
     citaj = Krug.citaj
     HS = [f"izmisljeni{k:02d}" for k in range(20)]
 
-    def test_a_query_that_is_silently_not_understood_stays_unread(self):
+    def test_a_silent_query_is_asked_again_and_believed_only_next_to_a_control(self):
         x = self.platforma([objava(k, h, NOW - 60 - k) for k, h in enumerate(self.HS)], gluhi=[self.HS[0]])
         r, sve, oz = self.citaj([(h, NOW - 4 * H) for h in self.HS])
         self.assertEqual((len(x.runs), len(oz), r["ostalo"]), (2, 20, 0))   # asked again next to a control: believed
@@ -1022,6 +1078,33 @@ class Visi(Baza):
         with self.kasnije(2 * H):
             apify.doknjizi(["x_influenceri"])
         self.assertAlmostEqual(apify.spent("x_influenceri"), 0.002)
+
+    def test_a_failed_question_about_a_run_does_not_leave_it(self):
+        x = self.platforma([objava(k, "aa", NOW - 60 - k) for k in range(30)], visi={"xquik": 5})
+        stvarno, padova = x.__call__, [0]
+
+        def mreza(path, *a, **k):
+            if path.startswith("/actor-runs/") and not path.endswith("/abort") and padova[0] < 4:
+                padova[0] += 1
+                raise http(502)
+            return stvarno(path, *a, **k)
+        with mock.patch.object(apify, "_api", mreza):
+            r = xi.search([self.upit("aa")], "influenceri", 100)
+        self.assertEqual((len(r.objave), x.prekinuti, padova[0]), (5, ["r1"], 4))   # its paid rows are kept, it is stopped
+        self.assertAlmostEqual(apify.spent("x_influenceri"), 5 * 0.00015)
+
+    def test_a_failed_run_by_number_is_no_answer_either(self):
+        self.postavi(redoslijed=["xquik"], poslovi=["pozivi"])
+        x = self.platforma()
+
+        def pao(path, *a, **k):
+            r = X.__call__(x, path, *a, **k)
+            if path.endswith("/runs"):
+                r["data"]["status"] = "FAILED"
+            return r
+        with mock.patch.object(X, "odgovor", lambda s, b: [dict(objava(1, "aa", NOW), author={"username": "aa"})]), \
+                mock.patch.object(apify, "_api", pao), self.assertRaises(RuntimeError):
+            xi.by_ids(["1", "2"])
 
     def test_a_partial_answer_by_number_is_no_answer(self):
         self.postavi(redoslijed=["xquik"], poslovi=["pozivi"])

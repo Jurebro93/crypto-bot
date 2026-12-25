@@ -16,7 +16,8 @@ limits of this file (strop_dan_usd, strop_mjesec_usd) hold together with usage/x
 Cut runs: maxItems holds for the whole run and the newest posts come first, so a run that returned as many rows as we
 asked for (or did not finish) may miss the OLDER posts of every query. The missing part of the window is kept in kv
 'x_rupe' as [since, until, accounts] and asked first in the next round; the accounts are marked as read because their
-newer part was read and the older one is on that list, so nothing is skipped and nothing is bought twice.
+newer part was read and the older one is on that list, so nothing is skipped and nothing is bought twice. A query that
+brought no post in a cut run was not reached: its accounts stay due.
 
 Silence: a tool that does not understand a query answers with 0 rows and "SUCCEEDED" (apidojo and since_time, measured
 25.12.). So no big group of accounts is marked as read because of an empty answer: its queries are asked once more in a
@@ -473,6 +474,8 @@ def by_ids(ids, posao="pozivi"):
     if _visi(ime, info):   # a part of the answer would make the other posts look deleted
         raise Stoji(xprekid.tekst(ime))
     _ocijeni(ime, kvar)
+    if info.get("status") != "SUCCEEDED":
+        raise RuntimeError("čitanje objava po broju nije završilo, odgovor nije potpun")
     return [p for p in r.objave if p["id"] in set(ids)]
 
 
@@ -615,7 +618,9 @@ def citaj(con, racuni, posao, spremi, oznaci, dodatak="", now=None, deadline=Non
     def upisi(dio, r, provjereno=False):
         n = 0
         for u, g, p in ((u, g, p) for (u, g), p in zip(dio, r.po_upitu)):
-            if not p["objave"] and (p["greska"] or not r.gotov):   # not read: the gap stays, the accounts stay due
+            # not read (an error, a run that hung or was cut before this query's turn): the gap stays, the accounts stay
+            # due. Not a gap instead: it would hang on the upper limit, which nobody has tried live
+            if not p["objave"] and (p["greska"] or not r.gotov or (r.odrezano and g is None)):
                 continue
             if g is not None and not rupa(u, g, p, r):
                 continue
@@ -629,7 +634,7 @@ def citaj(con, racuni, posao, spremi, oznaci, dodatak="", now=None, deadline=Non
                 out["racuna"] += len(u.racuni)
                 oznaci(u.racuni, p["objave"])
             if r.odrezano or p["greska"]:   # everything newer than the oldest post we got is here, the rest is to be read
-                do = p["najstarija"] + 1 if p["najstarija"] else (u.until or now)
+                do = p["najstarija"] + 1
                 if do > u.since + 1:
                     ostale.append([int(u.since), int(do), list(u.racuni)])
         _kv(con, "x_rupe", ostale)
