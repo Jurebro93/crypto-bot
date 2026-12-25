@@ -119,7 +119,7 @@ def _sol(con):
     r = con.execute("SELECT v FROM kv WHERE k='uzorak_sol'").fetchone()
     if r:
         return json.loads(r[0])
-    s = secrets.token_hex(16)
+    s = "-".join(secrets.token_hex(4) for _ in range(4))   # in groups: 32 signs in a row can look like an address
     con.execute("INSERT INTO kv VALUES ('uzorak_sol', ?)", (json.dumps(s),))
     con.commit()
     return s
