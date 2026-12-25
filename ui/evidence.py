@@ -199,16 +199,17 @@ def fragment(mint):
         tx = (pair.get("txns") or {}).get("h24") or {}
         vol = pair.get("volume") or {}
         chg = pair.get("priceChange") or {}
-        age_h = (time.time() * 1000 - (pair.get("pairCreatedAt") or time.time() * 1000)) / 3.6e6
+        from ui import pages     # 25.12.: the token's age as on its page; the pool's only by that name
+        age_lab, age = pages.starost_tokena(mint, None, pair)
         b.append("<h3>Tržište sada</h3>")
         b.append(table(["Cijena", ("Mcap", "n"), ("Likvidnost", "n"), ("Volumen 1h / 24h", "n"), ("Promjena 1h / 24h", "n"),
-                        ("Kupnje / prodaje 24h", "n"), ("Starost", "n")],
+                        ("Kupnje / prodaje 24h", "n"), (age_lab, "n")],
                        [[price(pair.get("priceUsd")), usd(pair.get("marketCap") or pair.get("fdv")),
                          usd((pair.get("liquidity") or {}).get("usd")),
                          f"${vol.get('h1') or 0:,.0f} / ${vol.get('h24') or 0:,.0f}",
                          f"{chg.get('h1') or 0:+.0f}% / {chg.get('h24') or 0:+.0f}%",
                          f"{tx.get('buys', 0)} / {tx.get('sells', 0)}",
-                         f"{age_h:.0f} h" if age_h < 72 else f"{age_h / 24:.0f} d"]]))
+                         age or "–"]]))
         info = pair.get("info") or {}
         links = [(s.get("type") or "link", s.get("url")) for s in info.get("socials") or []] + \
                 [(w.get("label") or "web", w.get("url")) for w in info.get("websites") or []]

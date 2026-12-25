@@ -324,7 +324,9 @@ def _op_clean(o):
 # written once a day and stood under live numbers ("+4.1 %" beside a tile that said -1.9 %). New opinions are no longer
 # given these figures (podaci.basis); a stored one loses the sentences that quote them when it is shown.
 _VRIJEDNOST = re.compile(r"market[- ]?cap|market value|valuation|fully diluted|\bFDV\b|tržišn\w+ (vrijednost|kapitalizacij)|"
-                         r"kapitalizacij|razrijeđen\w+ vrijednost", re.I)
+                         r"kapitalizacij|razrijeđen\w+ vrijednost|vrijednost\w* (tokena|coina)|"
+                         r"(?<!liquidity )(?<!trades )(?<!volume )\b(worth|valued at)\s+(\w+\s+){0,2}\$\s?\d|"
+                         r"\bvrijedi\s+((?!istak|spom|napom|nagla)\w+\s+){0,2}\$?\s?\d", re.I)
 _CIJENA = re.compile(r"\b(price|cijen\w+)\b[^.;]{0,25}\$\s?\d|\b(price|cijen\w+)\b[^.;]{0,25}\d\s?\$|\$\s?0[.,]\d|\b0[.,]\d+\s?\$", re.I)
 _POSTO = re.compile(r"\d\s?%")
 _PREDZNAK = re.compile(r"(?<![\w\d])[+\-−–]\s?\d+(?:[.,]\d+)?\s?%")
@@ -332,8 +334,20 @@ _POMAK = re.compile(r"\b(up|down|rose|risen|rising|fell|fallen|falling|gain\w*|l
                     r"increas\w*|decreas\w*|slid|slipp\w*|higher|lower|move[ds]?|return\w*|poras\w*|rast\w*|naras\w*|pad\w*|"
                     r"pao|pala|palo|skoči\w*|promjen\w*|promijeni\w*|dobi\w*|izgubi\w*|viš[aeiu]|niž[aeiu]|minus\w*|plus\w*)\b", re.I)
 _ROK = re.compile(r"\b(7|seven|sedam|30|thirty|trideset|90|ninety|devedeset)[- ]?(d\b|day|dan|dnevn)|\b(week|month|tjed\w+|mjesec\w*)\b", re.I)
-_ROK24 = re.compile(r"\b24[- ]?(h\b|hour|sat)|\b(past|last) day\b|\bzadnj\w+ dan\b", re.I)
+_ROK24 = re.compile(r"\b24[- ]?(h\b|hour|sat)|\b(past|last) day\b|\bzadnj\w+ dan\b|\btoday\b|\bdanas\b|\byesterday\b|\bjučer\b",
+                    re.I)
 _POZIV = re.compile(r"\bcall|\bpoziv", re.I)
+# "Holders rose 5 % in 7 days", "Likvidnost je pala 12 % u tjedan dana": a change of something that is not the price
+_DRUGO = re.compile(r"\b(holders?( count)?|liquidity( across its pools)?|volume|likvidnost|volumen|promet|broj (holdera|vlasnika))\s+"
+                    r"((has|have|je|su|se)\s+)?" + _POMAK.pattern, re.I)
+_CIJENA_RIJEC = re.compile(r"\bprice|\bcijen", re.I)
+_SKRACENICA = r"(?<!mil\.)(?<!mlrd\.)(?<!tis\.)"      # "119 mil. $" is one sentence
+_RECENICE = re.compile(r"(?<=[.!?])" + _SKRACENICA + r"\s+(?=[A-ZČĆĐŠŽ$„\"“])")
+# a sentence that only makes sense after the one before it: such an opinion is not shown when that one was taken out
+_NASTAVAK = re.compile(r"(it|its|this|that|these|those|they|their|such|however|but|still|yet|instead|meanwhile|on the other hand|"
+                       r"in contrast|by contrast|even so|to|toj?|taj|ta|ovaj|ova|ovo|ove|ovi|takv\w+|njegov\w*|njezin\w*|njen\w*|"
+                       r"međutim|ipak|ali|dok|s druge strane|nasuprot tome|uz to|osim toga|pritom|time)\b", re.I)
+_JOS = re.compile(r"\b(also|another|additional\w*|further|likewise|također|dodatn\w+|još jed\w+)\b", re.I)
 
 
 def _dnevna(s):
@@ -343,6 +357,8 @@ def _dnevna(s):
         return True
     if not _POSTO.search(s) or not (_POMAK.search(s) or _PREDZNAK.search(s)):
         return False
+    if _DRUGO.search(s) and len(_POSTO.findall(s)) == 1 and not _CIJENA_RIJEC.search(s):
+        return False
     return bool(_ROK.search(s) or (_ROK24.search(s) and not _POZIV.search(s)))
 
 
@@ -350,13 +366,29 @@ def bez_dnevnih(o):
     """An opinion {"text", "risks"} without the sentences, the clauses after a semicolon and the risks that quote the
     day's price numbers."""
     rec = []
-    for x in re.split(r"(?<=[.!?])\s+(?=[A-ZČĆĐŠŽ$„\"“])", str(o.get("text") or "").strip()):
+    for x in _RECENICE.split(str(o.get("text") or "").strip()):
         kraj = x[-1:] if x[-1:] in ".!?" else ""
         dio = [c for c in re.split(r";\s+", x[:-1] if kraj else x) if c.strip() and not _dnevna(c)]
         if dio:
             y = "; ".join(dio)
             rec.append(y[0].upper() + y[1:] + kraj)
     return dict(o, text=" ".join(rec), risks=[r for r in o.get("risks") or [] if not _dnevna(str(r))])
+
+
+def op_prikaz(o):
+    """bez_dnevnih() of an opinion, or None when what is left does not read as an opinion: one sentence of several, or a beginning
+    that points back to a sentence taken out ("It is also 65 % below ..."). The page then says there is none yet; the
+    daily job writes a clean one."""
+    n = bez_dnevnih(o)
+    bilo, sad = (_RECENICE.split(str(x.get("text") or "").strip()) for x in (o, n))
+    if [x.lower() for x in sad] == [x.lower() for x in bilo]:     # nothing taken out
+        return n if sad[0] else None
+    if not sad[0] or len(sad) == 1 < len(bilo):
+        return None
+    if not bilo[0].lower().startswith(sad[0].rstrip(".!?").lower()):      # the first sentence, or its beginning, was taken out
+        if sad[0] not in bilo or _NASTAVAK.match(sad[0]) or _JOS.search(sad[0]):
+            return None
+    return n
 
 
 def _fb(mint, user=None, mod=False):
@@ -536,7 +568,7 @@ def opinion_html(op, d, lang, private=False):
     if not d.get("enough"):
         return ""
     head = f"<h2 class=s>{t['op_h']}</h2>"
-    o = bez_dnevnih(op[lang]) if op and op.get(lang) and _op_clean(op[lang]) else None
+    o = op_prikaz(op[lang]) if op and op.get(lang) and _op_clean(op[lang]) else None
     if not o or not o.get("text"):
         return head + f"<p class=mut>{t['op_none']}</p>"
     tn = " translate=no" if private else ""

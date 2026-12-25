@@ -80,6 +80,32 @@ class Trazi(unittest.TestCase):
         self.assertEqual(sum("najveći s tim imenom" in x for x in r.values()), 1)
         self.assertNotIn(m("Stari"), [t["mint"] for t in search.tokens("wif") if t["mc"]])   # an old value is no value
 
+    def test_an_old_reading_keeps_the_real_token_above_its_copies(self):
+        """25.12. (review): with the real token's reading 4 days old a 41k copy stood first as "the largest"."""
+        con = sqlite3.connect(os.environ["MIDCAP_DB"])
+        con.execute("UPDATE tokens SET last_ts = ? WHERE mint = ?", (NOW - 4 * 86400, FART))
+        con.commit()
+        con.close()
+        r = search.tokens("fartcoin")
+        self.assertEqual((r[0]["mint"], r[0]["src"]), (FART, ["vrijednost nije poznata"]))   # its old value is not printed
+        self.assertEqual((r[1]["mint"], r[1]["src"]), (m("KopijaF1"), ["41k\xa0$"]))
+        self.assertFalse([t for t in r if search.NAJVECI in t["src"]])
+
+    def test_the_same_for_a_value_only_the_coin_list_or_the_calls_hold(self):
+        con = sqlite3.connect(os.environ["PUBLIC_DB"])
+        con.execute("UPDATE coins SET updated = ?", (NOW - 5 * 86400,))
+        con.commit()
+        con.close()
+        con = sqlite3.connect(os.environ["KOL_DB"])
+        con.execute("INSERT INTO snaps VALUES (?, ?, 41000)", (m("KopijaB1"), NOW - 60))
+        con.execute("INSERT INTO snaps VALUES (?, ?, 5e6)", (m("KopijaB2"), NOW - 6 * 86400))
+        con.execute("INSERT INTO snaps VALUES (?, ?, 7e9)", (m("KopijaB3"), NOW - 60 * 86400))   # too old even for the order
+        con.commit()
+        con.close()
+        r = search.tokens("bonk")
+        self.assertEqual([t["mint"] for t in r[:3]], [BONK, m("KopijaB2"), m("KopijaB1")])
+        self.assertFalse([t for t in r if search.NAJVECI in t["src"]])
+
     def test_page_and_dropdown_say_it(self):
         html = search.page({"q": "bonk"})[1]
         row = html[html.index("<ul class=sres>"):].split("</li>")[0]

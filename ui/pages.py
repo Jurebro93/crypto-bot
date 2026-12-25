@@ -1386,6 +1386,18 @@ def _starost(mint, view=None, pair=None, now=None):
     return "Starost poola", _age_txt((pair or {}).get("pairCreatedAt"))
 
 
+def starost_tokena(mint, view=None, pair=None):
+    """_starost() for a caller outside the token page (ui/narrative, ui/evidence): without the page's view it is read
+    here, so the pop-up, the full reading and the page print one age."""
+    if view is None:
+        try:
+            from ui import tokenstranica
+            view = tokenstranica.app_view(mint, pair)
+        except Exception as e:  # noqa: BLE001 - the databases' dates are left
+            print(f"token view: {type(e).__name__}: {e}"[:200])
+    return _starost(mint, view, pair)
+
+
 def _token_status(mint):
     """The token's hype/tokenstatus row by its key (the page used to read the whole table for one row)."""
     rows = data.q(data.HYPE_DB, "SELECT * FROM token_status WHERE token=?", (mint,))

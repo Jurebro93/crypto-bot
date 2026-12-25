@@ -79,6 +79,31 @@ class Misljenje(RB.Base):
                      "Zadnja cijena je 72 % ispod najviše točke u 400 dana povijesti."):
             self.assertEqual(T.bez_dnevnih({"text": keep})["text"], keep)
 
+    def test_other_ways_to_say_the_price_and_changes_that_are_not_the_price(self):
+        for s in ("The coin gained 4.1% today.", "Cijena je danas porasla 4,1 %.", "It is worth about $119M.",
+                  "Token vrijedi oko 119 mil. $.", "Vrijednost tokena je oko 119M $.", "It is valued at $3.2M.",
+                  "It has 22,598 holders and is down 9% in 30 days.", "Liquidity fell 12% and the price 9% in 7 days."):
+            self.assertEqual(T.bez_dnevnih({"text": s})["text"], "", s)
+        for s in ("Holders rose 5% in 7 days.", "Liquidity fell 12% in the last week.", "Likvidnost je pala 12 % u 7 dana.",
+                  "Volatility and holder concentration are worth noting.", "It has $50k trading days worth noting on 29 of 30 days.",
+                  "Vrijedi istaknuti 29 od 30 dana s prometom iznad 50k $."):
+            self.assertEqual(T.bez_dnevnih({"text": s})["text"], s)
+        self.assertEqual(T.bez_dnevnih({"text": "Token vrijedi oko 119 mil. $. Likvidnost je 3,5 mil. $."})["text"],
+                         "Likvidnost je 3,5 mil. $.")
+
+    def test_an_opinion_that_no_longer_reads_as_one_is_not_shown(self):
+        ok = "It trades on 29 of 30 days. Its market cap is $3M. Liquidity is $300k."
+        self.assertEqual(T.op_prikaz({"text": ok})["text"], "It trades on 29 of 30 days. Liquidity is $300k.")
+        self.assertEqual(T.op_prikaz({"text": "wif is up 9% in 7 days; liquidity is $3M. A typical day spans 7 %. No day was empty."}), None)
+        self.assertTrue(T.op_prikaz({"text": "wif has 9 holders. A typical day spans 7 %."}))
+        self.assertTrue(T.op_prikaz({"text": "Its market cap is $3M. A typical day spans 7 %. No day was empty."}))
+        for bad in ("It is up 9% in 30 days. Its 10,960 holders are additional strengths. The top 10 hold 40 %.",
+                    "It is up 9% in 30 days. The price is also 76 % below the highest point. The top 10 hold 40 %.",
+                    "Its market cap is $3M. The top 10 other holders own 43.1 % of the supply.",
+                    "Cijena je porasla 9 % u 30 dana. Ipak, 10 najvećih drži 40 % ponude. Tipičan dan ima raspon od 7 %.", ""):
+            self.assertIsNone(T.op_prikaz({"text": bad}), bad)
+            self.assertIn(T.L["en"]["op_none"], T.opinion_html({"ts": NOW, "en": {"text": bad, "risks": []}}, {"enough": 1}, "en"))
+
     def test_page_block_has_no_model_and_no_numbers(self):
         op = {"ts": NOW, "model": "gpt-6-luna", "en": {"text": STARO, "risks": []}, "hr": {"text": STARO_HR, "risks": []}}
         for lang in ("en", "hr"):
@@ -104,6 +129,27 @@ class Misljenje(RB.Base):
 
 
 class Starost(RB.Base):
+    def test_full_reading_and_popup_print_the_same_age(self):
+        """25.12. (review): "Starost 120 d", "Dob 120 dana" and "MIDA je star 9 dana" on one page: a pool younger than its
+        token."""
+        from ui import evidence
+        self.refresh()
+        pair = {"pairCreatedAt": (NOW - 9 * D) * 1000, "priceUsd": "1", "marketCap": 5e6, "baseToken": {"symbol": "MIDA"}}
+        with mock.patch.object(evidence, "live_pair", lambda mint: pair if mint == A else None):
+            h = self.app(A)
+            dob = re.search(r"Dob</td><td class=n><b>(\d+) dana", h).group(1)
+            self.assertNotEqual(dob, "9")
+            pop = evidence.fragment(A)
+            for x in (h, pop):
+                self.assertNotRegex(x, r"\b9 (d|dana)\b")
+            self.assertIn(f"MIDA je star {dob} dana", h)
+            self.assertIn(f"MIDA je star {dob} dana", pop)
+            self.assertRegex(pop, rf"Starost</th>.*?>{dob} d</td>")
+            with mock.patch.object(pages, "_starost", lambda *a, **k: ("Starost poola", "9 d")):
+                self.assertIn("pool koji čitamo star je 9 dana", evidence.fragment(A))
+        self.assertEqual(RB.walk_en("<p><b>Stanje:</b> pool koji čitamo star je 9 dana;</p>"),
+                         ([], "<p><b>Now:</b> the pool we read is 9 days old;</p>"))
+
     def test_age_of_the_token_not_of_the_pool(self):
         self.refresh()
         redak = lambda h: re.search(r"<div><span>Starost( poola)?</span><b>([^<]*)</b>", h).groups()  # noqa: E731

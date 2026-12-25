@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -110,6 +111,20 @@ class Stars(unittest.TestCase):
         self.assertFalse(public._mostly_minus([{"n": 12, "plus": 12}]))
         self.assertFalse(public._mostly_minus([{"n": 9, "plus": 0}]))       # too few to say it
         self.assertTrue(public._mostly_minus([{"n": 9, "plus": 4}, {"n": 3, "plus": 1}, {}]))
+
+    def test_the_app_names_the_groups_the_same(self):
+        """25.12. (review): /kol/analize still said "Rastuće zvijezde ... ima mjesta za ulaz"."""
+        from ui import kol
+        with mock.patch.object(kol, "_leaderboard", lambda *a, **k: ("<table></table>", 3)), \
+                mock.patch.object(kol, "tdesc", lambda t: f"<p>{t}</p>"):
+            h = kol._star_tabs(None, 0, 1)
+        self.assertIn(">Manji računi (3)</button>", h)
+        self.assertIn(">Veliki računi (3)</button>", h)
+        for gone in ("astuće zvijezde", "Zvijezde", "mjesta", "Njih tražimo", "⭐"):
+            self.assertNotIn(gone, h)
+        with open(os.path.join(os.path.dirname(public.__file__), "i18n_en.json"), encoding="utf-8") as f:
+            en = json.load(f)
+        self.assertEqual((en["Manji računi ({0})"], en["Veliki računi ({0})"]), ("Smaller accounts ({0})", "Big accounts ({0})"))
 
 
 if __name__ == "__main__":

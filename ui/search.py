@@ -71,6 +71,7 @@ def pages(q):
 # ---------- tokens ----------
 
 MC_OLD_S = 2 * 86400     # a market value older than this is not printed as today's
+MC_RED_S = 30 * 86400    # an older one still orders equal names, up to this age; at any age it withholds the label
 NAJVECI = "najveći s tim imenom"
 BEZ_MC = "vrijednost nije poznata"
 
@@ -92,6 +93,27 @@ def _vrijednosti(found):
     return out
 
 
+def _spremljene(found):
+    """{mint: [(market value, ts)]}: the last stored readings of any age (by key): for the order and the label only."""
+    ms, out = list(found), {}
+    try:
+        from ui import midcaplist
+        mdb = midcaplist.paths().get("midcap")
+    except Exception:  # noqa: BLE001
+        mdb = None
+    for i in range(0, len(ms), 400):
+        dio = ms[i:i + 400]
+        upit = ",".join("?" * len(dio))
+        for r in (_rows(mdb, f"SELECT mint, mcap, last_ts AS ts FROM tokens WHERE mint IN ({upit})", dio)
+                  + _rows(_db("kol.db", "KOL_DB"),       # one seek per token to its newest reading
+                          "SELECT t.token AS mint, s.mcap, s.ts FROM tokens t JOIN snaps s ON s.token = t.token AND s.ts = "
+                          "(SELECT ts FROM snaps WHERE token = t.token ORDER BY ts DESC LIMIT 1) "
+                          f"WHERE t.token IN ({upit})", dio)):
+            if r["mcap"]:
+                out.setdefault(r["mint"], []).append((r["mcap"], r["ts"] or 0))
+    return out
+
+
 def tokens(q, limit=10):
     """Tokens by address, symbol or name. 25.12. (design check, item 3): "wif" did not find dogwifhat, because each
     database gave its 20 newest matches and a stored "$WIF" was no match for "wif". Now every database gives its exact
@@ -106,13 +128,15 @@ def tokens(q, limit=10):
     def add(mint, sym, name, ts=0, url=None, mc=None, mc_ts=None):
         if not mint:
             return
-        t = found.setdefault(mint, {"mint": mint, "sym": None, "name": None, "ts": 0, "url": None, "mc": None})
+        t = found.setdefault(mint, {"mint": mint, "sym": None, "name": None, "ts": 0, "url": None, "mc": None, "bilo": []})
         t["sym"] = t["sym"] or _sym(sym) or None
         t["name"] = t["name"] or name
         t["url"] = t["url"] or url
         t["ts"] = max(t["ts"], ts or 0)
-        if mc and (mc_ts or 0) >= now - MC_OLD_S:
-            t["mc"] = t["mc"] or mc
+        if mc:
+            t["bilo"].append((mc, mc_ts or 0))
+            if (mc_ts or 0) >= now - MC_OLD_S:
+                t["mc"] = t["mc"] or mc
 
     adr = bool(ADDR.match(q))
 
@@ -157,17 +181,23 @@ def tokens(q, limit=10):
     if not adr:
         found = {m: t for m, t in found.items() if m not in lose}
     mc = _vrijednosti(found)
+    # 25.12. (review): a real token whose reading is some days old stood below its copies, and a copy was called the
+    # largest. Its last stored value keeps its place (never printed), and the label needs to beat every stored value
+    bilo = {m: t.pop("bilo") for m, t in found.items()}
+    for m, xs in _spremljene(found).items():
+        bilo[m] += xs
+    red = {m: mc.get(m) or max((v for v, ts in xs if ts >= now - MC_RED_S), default=0) for m, xs in bilo.items()}
 
     def rank(t):
         s, n = fold(t["sym"]), _sym(fold(t["name"]))
         # the whole symbol or name first; among equals the largest market value (a copy is never above the token it
         # copies), then the most recently seen
-        return (t["mint"] in lose, 0 if f in (s, n) else 1 if s.startswith(f) else 2, -(mc.get(t["mint"]) or 0), -t["ts"])
+        return (t["mint"] in lose, 0 if f in (s, n) else 1 if s.startswith(f) else 2, -red[t["mint"]], -t["ts"])
     out = sorted(found.values(), key=rank)
     imena = {}
     for t in out:
         if t["sym"]:
-            imena.setdefault(fold(t["sym"]), []).append(mc.get(t["mint"]) or 0)
+            imena.setdefault(fold(t["sym"]), []).append(max([mc.get(t["mint"]) or 0] + ([] if mc.get(t["mint"]) else [v for v, _ in bilo[t["mint"]]])))
     out = out[:limit]
     bez = tuple(t["mint"] for t in out if not t["name"])
     if bez:   # the midcap table holds no name; the call and token-page databases may (by key)

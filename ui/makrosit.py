@@ -329,8 +329,6 @@ EDU = {
                 "Macro does not pick a coin; it sets the wind. Use it to size positions, not as a buy or sell signal.",
                 "When leverage is overheated and the mood is greedy, keep positions smaller and avoid buying right "
                 "after a sharp jump.",
-                "When longs were just wiped out and fear is high, forced selling is mostly done, but wait for buyers to "
-                "come back.",
                 "Check funding on the coin itself: if longs pay a lot there, a drop can be sudden.",
                 "When the dollar and yields rise and stablecoins shrink, the smallest coins usually lose most.",
                 "No single number is a signal. Not financial advice."))]),
@@ -387,8 +385,6 @@ EDU = {
                 "ili prodaju.",
                 "Kad je poluga pregrijana, a raspoloženje pohlepno, drži manje pozicije i ne kupuj odmah nakon naglog "
                 "skoka.",
-                "Kad su longovi upravo očišćeni, a strah je velik, prisilne prodaje su uglavnom gotove, ali pričekaj "
-                "da se kupci vrate.",
                 "Pogledaj funding na samom coinu: ako tamo longovi puno plaćaju, pad može biti nagao.",
                 "Kad dolar i prinosi rastu, a stablecoini se smanjuju, najmanji coini obično najviše gube.",
                 "Nijedan broj sam po sebi nije signal. Nije financijski savjet."))]),
@@ -445,6 +441,7 @@ GROUPS = (("lev", "g_lev", "lev_p"), ("flow", "g_flow", None), ("mood", "g_mood"
           ("tradfi", "g_tradfi", "tradfi_p"))
 WIDE = ("fcoins",)
 STATE_COLOR = {"calm": "#16a34a", "overheated": "#e0702e", "washed": "#2a78d6", "riskoff": "#b0397a"}
+STATE_TEXT = {"calm": "#166534", "overheated": "#9a3412", "washed": "#1d4ed8", "riskoff": "#9d174d"}   # its words (4.5:1)
 # 8.12. (proposal 11): the static SVG charts without real axes. Each becomes one line with its numbers (fact_html);
 # a card in KEEP renders every chart exactly as before (the owner's 8.12. decision on the Hyperliquid whale card).
 STATIC = ("line", "cols", "xcols", "dual")
@@ -463,7 +460,7 @@ CSS = """
 .ms .asof{color:var(--mut);font-size:14px;margin:-6px 0 18px}
 .ms-sum{border:1px solid var(--line);border-radius:18px;background:var(--ms-card);padding:18px 18px 14px;margin:0 0 14px}
 .ms-badge{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:5px 12px 5px 10px;font-weight:700;
-font-size:15px;background:color-mix(in srgb,var(--sc) 12%,transparent);color:var(--sc)}
+font-size:15px;background:color-mix(in srgb,var(--sc) 12%,transparent);color:var(--sct,var(--fg))}
 .ms-badge i{width:9px;height:9px;border-radius:50%;background:var(--sc)}
 .ms-st{display:block;font-weight:500;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em;
 margin:0 0 6px}
@@ -497,7 +494,7 @@ display:flex;flex-direction:column;scroll-margin-top:80px}
 .db{font-size:13px;--lw:62px}.db .ax{display:grid;grid-template-columns:var(--lw) minmax(0,1fr) 80px;column-gap:6px;color:var(--mut);font-size:11.5px;
 margin:0 0 4px}.db .ax span:nth-child(2){display:flex;justify-content:space-between}
 .db h4{margin:8px 0 3px;font-size:12px;font-weight:650;text-transform:uppercase;letter-spacing:.04em}
-.db h4.l{color:var(--warn-t,#b45309)}.db h4.s{color:var(--ms-short)}
+.db h4.l{color:var(--warn-t,#b45309)}.db h4.s{color:#1d4ed8}
 .ms-dr{display:grid;grid-template-columns:var(--lw) minmax(0,1fr) 80px;column-gap:6px;align-items:center;min-height:22px}
 .ms-dr .ms-lb{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ms-dr .ms-tk{display:block;position:relative;height:12px;background:linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat}
@@ -1545,7 +1542,7 @@ def sum_html(lang, sm):
         return ""
     t = T[lang]
     reasons = "".join(f"<li>{esc(r[:1].upper() + r[1:])}</li>" for r in sm["reasons"][:3])
-    return (f"<section class=ms-sum style='--sc:{STATE_COLOR[sm['state']]}'>"
+    return (f"<section class=ms-sum style='--sc:{STATE_COLOR[sm['state']]};--sct:{STATE_TEXT[sm['state']]}'>"
             f"<small class=ms-st>{t['state']}</small><span class=ms-badge><i></i>{esc(sm['label'])}</span>"
             f"<h2>{t['today']}</h2><p>{esc(sm.get('short') or sm['paragraph'])}</p>"
             + (f"<b class=why>{t['why']}</b><ul>{reasons}</ul>" if reasons else "") + "</section>")

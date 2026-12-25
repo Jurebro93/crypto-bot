@@ -378,7 +378,8 @@ def _leaderboard(con, minf, minc, star=None, tid="kols", count=False):
 
 
 def _star_tabs(con, minf, minc):
-    """Leaderboard in two tabs: rising stars (lesser-known accounts, the ones worth finding; default) and stars."""
+    """Leaderboard in two tabs: smaller accounts (default) and big ones. 25.12. (owner, design check item 7): named by size
+    and without encouragement, as on the public page (ui/public.LB_T)."""
     from ui.public import STAR_FOLLOWERS
     from ui.html import info
     rising, n_r = _leaderboard(con, minf, minc, star=False, tid="kols", count=True)
@@ -386,20 +387,18 @@ def _star_tabs(con, minf, minc):
     btn = ("padding:7px 14px;border:1px solid var(--line,#ddd);border-radius:8px;cursor:pointer;font-weight:600;"
            "margin:0 6px 10px 0;background:var(--card,#fff)")
     return (
-        f'<div class=kst><button type=button data-t=rising class=on style="{btn}">⭐ Rastuće zvijezde ({n_r})'
-        f'</button><button type=button data-t=stars style="{btn}">🌟 Zvijezde ({n_s})</button> '
-        f'{info("Zvijezde i rastuće zvijezde", "zvijezde-i-rastuce-zvijezde")}</div>'
+        f'<div class=kst><button type=button data-t=rising class=on style="{btn}">Manji računi ({n_r})'
+        f'</button><button type=button data-t=stars style="{btn}">Veliki računi ({n_s})</button></div>'
         '<div class=ksp data-p=rising>' + tdesc(
-            "Manje poznati računi (ispod " + f"{STAR_FOLLOWERS:,}".replace(",", ".") + " pratitelja) koji rano zovu "
-            "tokene koji kasnije porastu. Njih tražimo: malo ih ljudi prati, pa nakon njihovog poziva još ima mjesta "
-            "za ulaz.") + rising + "</div>"
+            "Manje poznati računi (ispod " + f"{STAR_FOLLOWERS:,}".replace(",", ".") + " pratitelja). Mjereni na "
+            "isti način.") + rising + "</div>"
         '<div class=ksp data-p=stars hidden>' + tdesc(
             "Najpoznatiji influenceri (" + f"{STAR_FOLLOWERS:,}".replace(",", ".") + "+ pratitelja ili s naše liste: "
             "Murad, Ansem i ekipa). Njihov poziv vidi masa ljudi u istoj sekundi, a snajper botovi čekaju baš njihove "
             "objave. Na Solani, kad puno kupnji stigne odjednom, mreža prvo obradi one s većom prioritetnom naknadom "
             f"{info('prioritetna naknada', 'prioritetna-naknada')}: bot plati više i kupi prije svih, a ljudi kupe "
-            f"njemu po višoj cijeni (front-running {info('front-running', 'front-running')}). Zato su pozivi zvijezda "
-            "lošiji za trgovanje nego što izgleda, iako najviše pomaknu cijenu.") + stars + "</div>"
+            f"njemu po višoj cijeni (front-running {info('front-running', 'front-running')}). Zato su pozivi velikih "
+            "računa lošiji za trgovanje nego što izgleda, iako najviše pomaknu cijenu.") + stars + "</div>"
         "<script>document.querySelectorAll('.kst button').forEach(t=>t.onclick=()=>{"
         "document.querySelectorAll('.kst button').forEach(b=>{b.classList.toggle('on',b===t);"
         "b.style.background=b===t?'var(--accent,#4f46e5)':'';b.style.color=b===t?'#fff':''});"

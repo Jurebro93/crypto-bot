@@ -33,6 +33,19 @@ class Boje(unittest.TestCase):
             self.assertGreaterEqual(contrast(app[k], app[bg]), 4.5, k)
             self.assertEqual(app[k], pub[k])
 
+    def test_words_coloured_by_the_market_state(self):
+        """The colour of the macro page's state badge comes through a variable, so the search below does not see it."""
+        from ui import makrosit as M
+        self.assertEqual(set(M.STATE_TEXT), set(M.STATE_COLOR))
+        for k, c in M.STATE_COLOR.items():
+            tint = "#" + "".join(f"{round(int(c[i:i + 2], 16) * .12 + 255 * .88):02x}" for i in (1, 3, 5))
+            self.assertGreaterEqual(contrast(M.STATE_TEXT[k], tint), 4.5, k)
+        self.assertIn("transparent);color:var(--sct,var(--fg))}", M.CSS)
+        self.assertNotIn(";color:var(--sc)", M.CSS)
+        self.assertGreaterEqual(contrast(re.search(r"\.db h4\.s\{color:(#\w{6})\}", M.CSS).group(1), "#ffffff"), 4.5)
+        h = M.sum_html("en", {"state": "washed", "label": "x", "paragraph": "y", "reasons": []})
+        self.assertIn(f"--sc:{M.STATE_COLOR['washed']};--sct:{M.STATE_TEXT['washed']}", h)
+
     def test_no_text_in_the_pale_shades(self):
         bad = []
         for p in sorted(glob.glob(os.path.join(HERE, "ui", "*.py"))):

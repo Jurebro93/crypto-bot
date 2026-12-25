@@ -889,6 +889,9 @@ class TestInterpretation(unittest.TestCase):
         fear = self.M(funding={"BTC": {"okx": -0.0001}}, funding_hist={"BTC": hist},
                       fng=[(NOW // D * D, 10, "Extreme Fear")], ls=self.hist([1.5] * 31))
         self.assertEqual(T.summary(fear, "en")["state"], "washed")
+        from ui import makrosit
+        for w in ("forced selling is mostly done", "wait for buyers", "prisilne prodaje su uglavnom", "da se kupci vrate"):
+            self.assertNotIn(w, json.dumps([makrosit.T, makrosit.EDU], ensure_ascii=False))    # the same claim, lower on the page
         # 25.12.: the state says what happened, never that a bottom is near or what to do (the page itself says a bottom
         # cannot be told)
         for lang, says, never in (("en", "That does not reliably tell where the price goes next.",

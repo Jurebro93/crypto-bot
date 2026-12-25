@@ -724,10 +724,10 @@ details.homemap{background:var(--card);border:1px solid var(--line);border-radiu
 .quick a{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 13px;
  text-decoration:none;color:var(--fg);font-weight:600;font-size:14px}.quick a:hover{border-color:var(--acc)}
 .quick a span{font-size:20px}.quick a.hot{border-color:#f59f00;background:color-mix(in srgb,#f59f00 9%,var(--card))}
-.sform{display:flex;gap:8px;max-width:640px}.sform input{flex:1;padding:9px 12px;font-size:15px}
+.sform{display:flex;gap:8px;max-width:640px}.sform input{flex:1;min-width:0;padding:9px 12px;font-size:15px}
 button,.btn{font:inherit}.sform button{padding:8px 16px;border-radius:8px;border:0;background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
 ul.sres{list-style:none;padding:0;margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px}
-ul.sres li{padding:10px 14px;border-bottom:1px solid var(--line)}ul.sres li:last-child{border-bottom:0}
+ul.sres li{padding:10px 14px;border-bottom:1px solid var(--line)}ul.sres li:last-child{border-bottom:0}ul.sres code{overflow-wrap:anywhere}
 a.mapcard.pillar{border-color:color-mix(in srgb,var(--acc) 35%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 7%,var(--card)),var(--card))}
 .pillars{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:4px}
 @media(max-width:700px){.pillars{grid-template-columns:1fr;gap:8px}.pillars a.mapcard{padding:10px 14px}.core-list .xl,.core-list .cpy,.core-list [title*='Kopiraj']{display:none!important}.core-list li{padding:9px 12px;gap:4px 10px}.core-list .st{gap:4px 10px}}
