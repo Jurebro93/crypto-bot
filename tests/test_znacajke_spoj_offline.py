@@ -43,13 +43,13 @@ def clean_env(**more):
 class Schedule(unittest.TestCase):
     def test_exactly_three_new_entries_follow_the_wave_two_jobs(self):
         self.assertEqual([e[0] for e in run_sched.VAL2], ["dubina", "popis"] + [n for n, *_ in NEW]
-                         + ["cekanje", "rotacija", "ocjena", "prijekupnje"])   # 25.12.: research/rotacija_kitova.py, kvaliteta/ocjena.py
+                         + ["cekanje", "rotacija", "ocjena", "objave", "prijekupnje"])   # 25.12.: research/rotacija_kitova.py, kvaliteta/ocjena.py
         for (name, args, need), got in zip(NEW, run_sched.VAL2[2:]):
             self.assertEqual(got, (name, run_sched.daily_local, args, need))
             self.assertIs(got[2][2], True)                                 # light: never holds a heavy lane itself
         names = [j[0] for j in run_sched.JOBS]
-        self.assertEqual(names[-9:], ["dubina", "popis", "paket", "svjedodzba7", "tjedno", "cekanje", "rotacija",
-                                      "ocjena", "prijekupnje"])
+        self.assertEqual(names[-10:], ["dubina", "popis", "paket", "svjedodzba7", "tjedno", "cekanje", "rotacija",
+                                      "ocjena", "objave", "prijekupnje"])
         self.assertEqual(len(names), len(set(names)))
 
     def test_an_entry_needs_its_file(self):

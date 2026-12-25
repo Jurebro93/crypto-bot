@@ -51,7 +51,8 @@ FINAL_OUT = 10000
 EFFORT = "medium"
 SCHEMA_TTL_S = 24 * 3600
 DENY_DBS = {"analytics.db",   # the public site's visitors
-            "ocjena.db"}      # 25.12.: nothing that may propose or decide trades reads the quality score
+            "ocjena.db",      # 25.12.: nothing that may propose or decide trades reads the quality score
+            "objave.db"}      # 25.12.: nor the post drafts (objave/)
 DENY_TABLES = {"settings", "invites", "access_requests", "ap_chat", "ap_chat_votes", "members", "profiles",
                "live_state", "site_log", "critic_kv", "sqlite_master", "sqlite_schema", "sqlite_sequence"}
 DENY_PREFIX = ("ga_", "gsc_", "sqlite_")

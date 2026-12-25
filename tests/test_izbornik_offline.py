@@ -255,7 +255,7 @@ class RacunVodic(unittest.TestCase):
     def test_owner_and_admin_entries_only_under_racun_and_only_in_their_copy(self):
         body = racun.page({})[1]
         self.assertEqual(set(OWNER_PAGES), {"/stanje", "/kol-insajderi", "/pump-tokeni", "/tocnost", "/prijave",
-                                            "/api-kljucevi", "/novcanici-admin", "/tjedni-pregled"})
+                                            "/api-kljucevi", "/novcanici-admin", "/objave", "/tjedni-pregled"})
         for need in ("/pravi-trade", "/izvjestaj", "/usage", "/korisnici", "/criteria"):
             self.assertIn(need, ADMIN_PAGES)
         for role in ("osnovni", "prijatelj"):                              # a user's and a friend's copy: none of them
