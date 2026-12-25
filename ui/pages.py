@@ -252,10 +252,30 @@ def _mark_cells(w, marks):
 MARK_HEAD = [("U plusu i na novijima", "n"), ("Pratimo ga", "n"), ("Naše kopije 14 d", "n")]
 
 
-def _wallet_hero(ws, marks, now=None):
+KOPIJA_NE = "zarađuje, ali kopiranje ne bi zaradilo"
+KOPIJA_NAPOMENA = "Nije kopirljiv ni kad naše mjerenje kaže da kopija ne bi zaradila. "
+
+
+def _ne_kopiraju():
+    """The wallets the copy measurement says no to (wallets/kopirljivost.py); an empty set when it cannot be read."""
+    try:
+        from wallets import kopirljivost
+        return kopirljivost.ne_kopiraju()
+    except Exception:  # noqa: BLE001 - the pages then say what they said without the measurement
+        return set()
+
+
+def _drzi(w, rk=None):
+    """25.12.: the ONE holding time of a wallet, on its page, in the hero and in the tables: the median of all its
+    closed positions. The copy ranking's median of 30 days (another number for the same words) only without it."""
+    m = (w.get("stats") or {}).get("median_hold_min")
+    return m if m is not None else (rk or {}).get("hold_min")
+
+
+def _wallet_hero(ws, marks, now=None, ne=()):
     """Hero "Na vrhu liste" (8.12.; prije "Koga kopirati"): prvi s popisa preporuke (ui/preporuka.rank_wallets:
     pouzdanost, ocjena, isti red kao prijedlog na Pregledu) koji je i u plusu i na novijima (wallets/dokazani); bez
-    takvih prvi s preporuke. None bez ikoga."""
+    takvih prvi s preporuke. None bez ikoga. ne: novčanici kojima mjerenje kopije kaže ne (isto kao na stranici)."""
     from ui import preporuka
     from wallets import dokazani
     try:
@@ -268,8 +288,12 @@ def _wallet_hero(ws, marks, now=None):
     s, addr = w.get("stats") or {}, w["wallet"]
     proven = addr in marks["proven"]
     cop = dokazani.copyable(s, w.get("labels") or []) and bool((w.get("rang") or {}).get("copyable"))
-    facts = rd.cat(*((rd.dot("good"), "u plusu i na novijim tradeovima", " · ") if proven else ()),
-                   "kopirljiv" if cop else "nije kopirljiv", " · ocjena" + rd.NBSP, rd.num(w.get("ocjena"), 1))
+    if proven and addr in ne:
+        facts = rd.cat(rd.dot("warn"), KOPIJA_NE, " · ocjena" + rd.NBSP, rd.num(w.get("ocjena"), 1))
+    else:
+        facts = rd.cat(*((rd.dot("good"), "u plusu i na novijim tradeovima", " · ") if proven else ()),
+                       "kopirljiv" if cop and addr not in ne else "nije kopirljiv", " · ocjena" + rd.NBSP,
+                       rd.num(w.get("ocjena"), 1))
     n = s.get("closed") or 0
     lead = {"visoka": "Najviše dokaza", "srednja": "Dovoljno dokaza"}.get(r.get("tier"), "Malo dokaza")
     rk = w.get("rang") or {}
@@ -278,7 +302,7 @@ def _wallet_hero(ws, marks, now=None):
         why = (f"{lead}: {rd.num(n)} {_pl(n, 'zatvorena', 'zatvorene', 'zatvorenih')} u 30 dana, ROI "
                f"{rd.pct(rk.get('roi'), sign=True, frac=True)}, medijan po tradeu {rd.pct(rk.get('median'), sign=True, frac=True)}, "
                f"win (donja granica) {rd.pct(rk.get('win_lo'), sign=False, frac=True)}"
-               + (", prije i poslije reza u plusu" if proven else "") + f". Drži oko {_hold(rk.get('hold_min'))}.")
+               + (", prije i poslije reza u plusu" if proven else "") + f". Drži oko {_hold(_drzi(w, rk))}.")
     else:
         why = (f"{lead}: {rd.sol(s.get('closed_pnl_sol'), 1, sign=True)} na {rd.num(n)} "
                f"{_pl(n, 'zatvorenoj', 'zatvorene', 'zatvorenih')}, {rd.pct(s.get('win_rate'), sign=False, frac=True)} u plusu"
@@ -401,11 +425,11 @@ def _wallets_hint():
     # wallet page); everybody else reads what "u plusu i na novijima" and "kopirljiv" mean
     return rd.raw('<p class="ms-hint nadm" style="margin-top:4px">' + rd.h(
         "U plusu i na novijima: u plusu na starijim tradeovima i opet na novijima koje odabir nije vidio. Kopirljiv: ne trguje "
-        "prebrzo ni prečesto, nije bot ni sniper. Zarada je njegova, na lancu, ne naša kopija. ") + links
+        "prebrzo ni prečesto, nije bot ni sniper. " + KOPIJA_NAPOMENA + "Zarada je njegova, na lancu, ne naša kopija. ") + links
         + '<p class="ms-hint adm-only" style="margin-top:4px">' + rd.h(
         f"U plusu i na novijima: u plusu na {r['min_closed']}+ zatvorenih prije reza od {r['cut_days']} dana (pola ili više "
         f"u plusu) i opet u plusu poslije njega. Kopirljiv: drži {r['min_hold_min']}+ min, do {r['max_tpd']} tradeova "
-        "dnevno, nije bot ni sniper. Zarada je njegova, na lancu, ne naša kopija. ") + links
+        "dnevno, nije bot ni sniper. " + KOPIJA_NAPOMENA + "Zarada je njegova, na lancu, ne naša kopija. ") + links
         # 14.12. (val 2, spoji-tokeni): this is the one wallet list, so the BNB Chain wallets (another address format,
         # their own table) are one tap from it. A paragraph of its own, seen by every role: a third link in the line
         # above would make that sentence a new segment of the English app
@@ -562,8 +586,9 @@ def wallets(qs):
     scored = [w for w in ws if w.get("stats")]
     sub = (f"{rd.num(len(scored))} {_pl(len(scored), 'ocijenjen', 'ocijenjena', 'ocijenjenih')} · "
            f"{rd.num(len(marks['proven']))} u plusu i na novijima")
+    ne = _ne_kopiraju()
     try:
-        hero = _wallet_hero(scored, marks, now) or ""
+        hero = _wallet_hero(scored, marks, now, ne) or ""
     except Exception:  # noqa: BLE001 - the answer is a nicety; the list below still works
         hero = ""
     fld = ('<label class="ms-fld"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/>'
@@ -575,7 +600,10 @@ def wallets(qs):
         # not-yet-proven ones are one tap below. Client-side sort on every header, details row per wallet.
         from ui import rangtable
         bad = {w["wallet"] for w in ws if _bad(w)}
-        allr = rangtable_rows()
+        by_w = {w["wallet"]: w for w in ws}
+        # 25.12.: the holding time and "Kopirljivo" of a row are the ones of the wallet's own page
+        allr = [dict(r, hold_min=_drzi(by_w.get(r["target"]) or {}, r), kopija_ne=r["target"] in ne)
+                for r in rangtable_rows()]
         rk = [r for r in allr if r["target"] not in bad]
         top_ = [r for r in rk if r["proven"]]
         few = [r for r in rk if not r["proven"]][:RANG_FEW_SHOW]
@@ -730,9 +758,11 @@ def _smart(addr):
     return rows[0] if rows else None
 
 
-def _verdict(w, row, now=None):
+def _verdict(w, row, now=None, ne=False):
     """(word, kind of dot, facts, sentence) for the wallet page: the Autopilot's own judgement (wallets/dokazani:
-    passed in the latest run, copyable), said with its numbers. Judges nothing itself."""
+    passed in the latest run, copyable), said with its numbers. Judges nothing itself.
+    ne (25.12.): the copy measurement of the box "Kopirljivost" on the same page says no (kopirljivost.ne_kopira): the
+    verdict then never calls the wallet copyable."""
     from wallets import dokazani
     s, labs = w.get("stats") or {}, w.get("labels") or []
     cs = f"ocjena za kopiranje{rd.NBSP}{rd.num(w.get('ocjena'), 1)}" if w.get("ocjena") is not None else ""
@@ -745,7 +775,7 @@ def _verdict(w, row, now=None):
     rk = w.get("rang")   # 11.11. (wallets/rang.py): "nije kopirljivo" / n < 10 never goes to real money
     rk_no = rk is not None and not miss_c and (not rk.get("copyable") or not rk.get("proven"))
     facts = rd.cat("dokazan dvaput" if proven else "nije dokazan dvaput", " · ",
-                   "kopirljiv" if not miss_c and not rk_no else "nije kopirljiv", (" · " + cs) if cs else "")
+                   "kopirljiv" if not miss_c and not rk_no and not ne else "nije kopirljiv", (" · " + cs) if cs else "")
     hold = _hold(s.get("median_hold_min"))
     if rk_no:
         # 8.12. (audit, proposal 4): the reason in plain words, without the limit it failed and without the Autopilot
@@ -756,10 +786,10 @@ def _verdict(w, row, now=None):
                 + (f" Prije i poslije reza {cut} bio je u plusu." if proven else ""))
     if proven:
         nb, na = row.get("closed_before") or 0, row.get("closed_after") or 0
-        return ("Vrijedi kopirati", "good", facts,
+        return (KOPIJA_NE[0].upper() + KOPIJA_NE[1:] if ne else "Vrijedi kopirati", "warn" if ne else "good", facts,
                 f"U plusu i prije i poslije reza {cut}: {rd.sol(row.get('realized_before'), 1, sign=True)} na {rd.num(nb)} "
                 f"{_pl(nb, 'zatvorenoj', 'zatvorene', 'zatvorenih')}, pa {rd.sol(row.get('realized_after'), 1, sign=True)} "
-                f"na {rd.num(na)}. Drži oko {hold}, pa ga bot stigne pratiti.")
+                f"na {rd.num(na)}. Drži oko {hold}" + ("." if ne else ", pa ga bot stigne pratiti."))
     if miss_c:
         say = []
         for k, have, need in miss_c:
@@ -899,7 +929,12 @@ def wallet(addr, qs):
     now = time.time()
     s = w["stats"]
     row = dokazani.for_wallet(addr)
-    word, kind, facts, sentence = _verdict(w, row, now)
+    try:   # 25.12.: read once, for the verdict; the box below prints the same rows
+        from wallets import kopirljivost
+        kop_ne = not samo_skok and kopirljivost.ne_kopira(kopirljivost.for_source("novcanik", addr))
+    except Exception:  # noqa: BLE001 - the page then says what it said without the measurement
+        kop_ne = False
+    word, kind, facts, sentence = _verdict(w, row, now, kop_ne)
     if samo_skok:
         sentence = ("Vidjeli smo ga samo oko skokova cijene. Cijelu povijest trgovanja još nismo pročitali, pa ne znamo je "
                     "li ukupno u plusu.")
@@ -1039,10 +1074,10 @@ def wallet(addr, qs):
     # 27.11. (vlasnik: bez pragova u tekstu za korisnike): the exact cut is adm-only, everyone reads the plain line
     out.append(rd.raw('<p class="ms-hint nadm">' + rd.h(
         "Dokazan dvaput: u plusu na starijim tradeovima i opet na novijima koje odabir nije vidio. Kopirljiv: ne trguje "
-        "prebrzo ni prečesto, nije bot ni sniper. ") + '<a href="/pojmovnik">Pojmovnik</a></p>'))
+        "prebrzo ni prečesto, nije bot ni sniper. " + KOPIJA_NAPOMENA) + '<a href="/pojmovnik">Pojmovnik</a></p>'))
     out.append(rd.raw('<p class="ms-hint adm-only">' + rd.h(
         f"Dokazan dvaput: u plusu na {r['min_closed']}+ zatvorenih prije reza od {r['cut_days']} dana i opet poslije "
-        f"njega. Kopirljiv: drži {r['min_hold_min']}+ min, do {r['max_tpd']} tradeova dnevno, nije bot ni sniper. ")
+        f"njega. Kopirljiv: drži {r['min_hold_min']}+ min, do {r['max_tpd']} tradeova dnevno, nije bot ni sniper. " + KOPIJA_NAPOMENA)
         + '<a href="/pojmovnik">Pojmovnik</a></p>'))
     return f"Novčanik {short(addr)}", (W_CSS + walletchart.CSS + novgraf.CSS + (novkartice.CSS if sk else "")
                                        + '<div class="ms-page ms-wide">' + "".join(out) + "</div>"

@@ -108,6 +108,8 @@ def details(r, kind):
         from ui import explain
         cp += (f'. <span class="warn nadm">Nije kopirljivo: {rd.h(explain.copy_why(r))}</span>'
                f'<span class="warn adm-only">Nije kopirljivo: {rd.h(r.get("why") or "")}</span>')
+    elif r.get("kopija_ne"):
+        cp += '. <span class="warn">Nije kopirljivo: po našem mjerenju kopija ne bi zaradila</span>'
     out.append(cp + ".")
     parts = " · ".join(f"{lbl} {rd.num(100 * (p.get(k) or 0))}" for k, lbl in
                        (("win", "win"), ("median", "medijan"), ("pf", "profit factor"), ("copy", "kopirljivost"),
@@ -145,7 +147,7 @@ def _name(r, kind, names=None, tags=None):
 
 def row_html(r, kind, now=None, names=None, tags=None):
     conc = r.get("conc")
-    cp = r.get("copyable")
+    cp = r.get("copyable") and not r.get("kopija_ne")   # 25.12.: the copy measurement of the wallet's page says no
     liq = r.get("liq")
     cps = (f'<span class=pos>da</span> <span class=mut>{rd.h(_liq(liq))}</span>' if cp else
            f'<span class=warn>ne</span> <span class=mut>{rd.h(_liq(liq))}</span>')
