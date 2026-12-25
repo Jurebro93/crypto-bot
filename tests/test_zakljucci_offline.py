@@ -244,5 +244,43 @@ class Trziste(Check):
         self.plain(r(.66, day=NOW - 9 * D), "staro")
 
 
+class Greske(Check):
+    """The numbers that made a sentence say a wrong thing convincingly (25.12.)."""
+
+    def test_demo_without_a_new_price_has_no_result(self):
+        from ui import dugo
+        con = sqlite3.connect(":memory:")
+        con.row_factory = sqlite3.Row
+        con.execute("CREATE TABLE book (id INTEGER, mint, symbol, kind, entry_ts, entry_price, usd, sol_entry, exit_ts, exit_price, "
+                    "sol_exit, reason)")
+        con.execute("CREATE TABLE candles (mint, day, c)")
+        con.execute("CREATE TABLE ref (name, day, c)")
+        con.execute("INSERT INTO ref VALUES ('SOL', ?, 100)", (NOW - D,))
+        for i, (px, day) in enumerate(((1.0, NOW - D), (1.0, NOW), (1.2, NOW - D), (1.5, NOW - 9 * D), (1.1, NOW))):
+            con.execute("INSERT INTO book VALUES (?,?,?,'jaki',?,1.0,100,100,NULL,NULL,NULL,NULL)", (i, f"m{i}", f"T{i}", NOW - 5 * D))
+            con.execute("INSERT INTO candles VALUES (?,?,?)", (f"m{i}", day, px))
+        rows, inv, tot, _sol, n, stale = dugo._book(con, NOW)
+        self.assertEqual((len(rows), inv, n, stale), (5, 200, 5, 3))            # the same price, twice; one nine days old
+        self.assertAlmostEqual(tot, 30)
+        self.assertIn("Za 3 od 5", self.plain(dugo.recenica_demo(n, stale))["hr"])
+        self.assertIsNone(dugo.recenica_demo(8, 2))
+        self.assertIsNone(dugo.recenica_demo(0, 0))
+
+    def test_call_power_no_market_gives(self):
+        from ui import kolprati as KP
+        self.assertTrue(KP.nemoguce({"x24h": 5019.036, "lo": -.1, "hi": 1}))
+        self.assertTrue(KP.nemoguce({"x24h": .1, "lo": None, "hi": 90}))
+        self.assertFalse(KP.nemoguce({"x24h": .4, "lo": -.1, "hi": 1.2}))
+
+    def test_the_copy_table_prints_a_number(self):
+        from ui import strategije
+        k = {"presuda": "x", "redovi": [{"naziv": "Svi", "n": 280, "izbaceno": 7, "ev_pct": -2.6, "ci": [-6, 1], "pogodak": .3}],
+             "ulog_sol": .1, "dana_izvan": 14}
+        with mock.patch("report.midcap.kopija", lambda now: k):
+            h = strategije.kopija_html(NOW)
+        self.assertIn("280<br><small class=mut>izbačeno 7", h)
+        self.assertNotIn("(&#x27;", h.replace("('", "(&#x27;"))
+
+
 if __name__ == "__main__":
     unittest.main()

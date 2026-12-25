@@ -231,7 +231,7 @@ def kopija_html(now):
 
     def row(r):
         n = (num(r.get("n")) if not r.get("izbaceno") else
-             (f'{num(r.get("n"))}<br><small class=mut>izbačeno {r["izbaceno"]}</small>', r.get("n") or 0, "n"))
+             (f'{num(r.get("n"))[0]}<br><small class=mut>izbačeno {r["izbaceno"]}</small>', r.get("n") or 0, "n"))
         if r.get("malo"):
             return [esc(r["naziv"]), n, ("premalo podataka", -1e18, "n mut"), "–", "–"]
         if r.get("sumnja") or razumno.sumnja(r, k.get("ulog_sol") or 0.1):   # 25.11.: never an impossible number

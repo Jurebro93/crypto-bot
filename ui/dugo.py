@@ -8,6 +8,7 @@ import os
 import time
 
 from dugo import store
+from ui import zakljucci
 from ui.html import ago, badge, esc, num, signed, table, tdesc, tlink, usd
 
 D = 86400
@@ -124,15 +125,37 @@ def _flagged_note(con):
             f"({len(rows)}): {names}. Vraćaju se kad se izvori slože.</p>")
 
 
-def _book(con):
+PRICE_D = 3                # an older last daily price is no price for an open demo position
+
+
+def recenica_demo(n_open, stale):
+    """Said instead of the demo's result while over a quarter of its open positions have no new price; else None."""
+    Z = zakljucci
+    if not n_open or stale * 4 <= n_open:
+        return None
+    return Z.S("dugo_cijene", "Za {k} od {n} demo pozicija još nemamo novu cijenu, pa ukupan rezultat sada ne pokazujemo.",
+               "For {k} of {n} demo positions we have no new price yet, so we do not show the total result now.", k=stale, n=n_open)
+
+
+def _book(con, now=None):
+    """(rows, invested, result, SOL's result, open positions, those without a new price). 25.12.: 43 of 47 open positions
+    stood at exactly +0 % and the page still said "+683 $ bolje od SOL-a": a position whose price has not moved since the
+    entry, or whose last daily price is over PRICE_D days old, has no result and is in no sum."""
+    now = now or time.time()
     rows = con.execute("SELECT * FROM book ORDER BY exit_ts IS NOT NULL, entry_ts DESC").fetchall()
-    last = {m: p for m, p in con.execute(
-        "SELECT mint, c FROM candles WHERE (mint, day) IN (SELECT mint, MAX(day) FROM candles GROUP BY mint)")}
+    last = {m: (p, d) for m, p, d in con.execute(
+        "SELECT mint, c, day FROM candles WHERE (mint, day) IN (SELECT mint, MAX(day) FROM candles GROUP BY mint)")}
     sol = store.ref(con, "SOL")
     sol_now = sol[max(sol)] if sol else None
-    out, tot, tot_sol, inv = [], 0.0, 0.0, 0.0
+    out, tot, tot_sol, inv, n_open, stale = [], 0.0, 0.0, 0.0, 0, 0
     for r in rows:
-        px = r["exit_price"] if r["exit_ts"] else last.get(r["mint"])
+        px = r["exit_price"]
+        if not r["exit_ts"]:
+            px, day = last.get(r["mint"]) or (None, 0)
+            n_open += 1
+            if px == r["entry_price"] or day < now - PRICE_D * D:
+                px = None
+            stale += px is None
         se = r["sol_exit"] if r["exit_ts"] else sol_now
         ret = px / r["entry_price"] - 1 if px and r["entry_price"] else None
         sret = se / r["sol_entry"] - 1 if se and r["sol_entry"] else None
@@ -144,7 +167,7 @@ def _book(con):
                     (time.strftime("%d.%m.", time.gmtime(r["entry_ts"])), r["entry_ts"], ""), usd(r["usd"]), _pct(ret),
                     _pct(sret), _pct(None if ret is None or sret is None else ret - sret),
                     esc(r["reason"]) if r["exit_ts"] else badge("otvoreno", "good")])
-    return out, inv, tot, tot_sol
+    return out, inv, tot, tot_sol, n_open, stale
 
 
 def page(qs):
@@ -170,7 +193,9 @@ def page(qs):
         dug, bud, jak = (_rows(con, k, day, zm, ocj, fdv=fdv) for k in ("dugorocni", "budjenje", "jaki"))
         from ui import simianx as sxui
         sx_ops, sx_ins, sx_con = sxui.load()
-        brows, inv, tot, tot_sol = _book(con)
+        brows, inv, tot, tot_sol, n_open, stale = _book(con)
+        bez = recenica_demo(n_open, stale)
+        inv = 0 if bez else inv
         b.append((f"<p>{' '.join(f'<span>{esc(x)}</span>' for x in S.UVOD)} {S.KAKO}</p>" if ocj["svjeze"] else
                   f"<p class=mut>{S.NEMA_IZRACUNA}</p>")
                  + "<h2>Dugoročni kandidati</h2>" + tdesc("Tokeni koji postoje mjesecima, imaju dobru likvidnost i nisu mali.")
@@ -235,7 +260,7 @@ def page(qs):
         b.append("<h2>Brojke</h2>" + stats)
         b.append(_whales(con, cfg))
         b.append(_listings(con, day))
-        b.append("<h2>Demo dugoročni portfelj</h2>" + tdesc(
+        b.append("<h2>Demo dugoročni portfelj</h2>" + zakljucci.tekst(bez) + tdesc(
             "Bez pravog novca i odvojeno od demo tradinga. Bot povremeno kupi nekoliko velikih, srednjih i malih tokena s ovih "
             "popisa i drži ih dok ne ispadnu. Kupuje po svom starijem poretku, ne po ocjeni kvalitete. "
             "Stupac \"Bolje od SOL-a\" kaže je li izbor bio bolji od jednostavnog držanja SOL-a u istom razdoblju."))

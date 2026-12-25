@@ -543,7 +543,7 @@ def _profile(handle, now=None):
     try:
         from ui import kolprati as KP
         po = KP.power(h, now, wide=True)
-        if po:
+        if po and not KP.nemoguce(po):
             # 21.12. (review): the title in full as a heading and a short row name: as a row name it was cut off
             # at every phone width
             out.append(str(R.section(kol.MOC_TITLE)) + str(R.rows([kol.moc_row(po, name=kol.MOC_ROW)], cls="kl-moc")))

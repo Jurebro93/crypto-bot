@@ -1104,8 +1104,8 @@ def moc_fold(now=None, known=None, path=None):
         pr = KP.power_rows(now, path)
         ok = lambda r: bool(str(r.get("handle") or "").lstrip("@")) and r.get("x24h") is not None   # noqa: E731
         low = lambda r: str(r["handle"]).lstrip("@").lower()   # noqa: E731
-        top = [r for r in pr["top"] if ok(r)]
-        bottom = [r for r in pr["bottom"] if ok(r)]
+        top = [r for r in pr["top"] if ok(r) and not KP.nemoguce(r)]
+        bottom = [r for r in pr["bottom"] if ok(r) and not KP.nemoguce(r)]
         if not top and not bottom:
             return ""
         # 21.12. (review): the job stores the first 20 and the last 5 of the ranking (no "weakest" up to 5 ranked), so
@@ -1501,6 +1501,8 @@ def _follow(con, k, handle, now):
         from ui import bogatije as B, kolprati as KP, kolstats as KST, redak as R
         from ui.public import _sym
         d = KP.detail(con, handle, now)
+        if d.get("power") and KP.nemoguce(d["power"]):
+            d["power"] = None
         t, f = KP.TXT["hr"], d["s"]
         rs = KP.reasons(d, "hr", wrap=_n)
         top, rest = rs[:3], rs[3:]
