@@ -25,6 +25,7 @@ D = 86400
 UZORAK = 16
 STARI_OD_D, STARI_DO_D = 28, 35      # how old the list of the largest holders is that a read is compared with
 STROGO, KOPIRLJIV, STRPLJIV = 1, 2, 4
+DOBRI = STROGO | KOPIRLJIV        # a trading result was checked; a large patient holder (STRPLJIV) is a whale and no more
 LOSE = {"bot", "sniper", "bundler", "mev", "rugger", "cex", "dev", "insider", "funder_of_rugger", "izbačen"}
 IZVAN = ("lp", "burn", "exchange")
 SCHEMA = """
@@ -254,14 +255,29 @@ def prosjek_od(pojasi, prag, najvecih=()):
     return s / n if n >= 1 and s > 0 else None
 
 
-def sumnjiv_rast(stari, novi, prag, jedna=0.7, od=0.1):
-    """True when real holders jumped between two reads and nearly all the new ones hold the same amount: that is one
-    person with many wallets, not a crowd."""
+def skok(stari, novi, prag, jedna=0.7, od=0.1):
+    """(band, how many) when real holders jumped between two reads and nearly all the new ones hold the same amount: that is
+    one person with many wallets, not a crowd. Else None."""
     a, b = _p(stari), _p(novi)
     x = math.log2(max(1.0, prag))
     rast = {k: b.get(k, (0, 0))[0] - a.get(k, (0, 0))[0] for k in set(a) | set(b) if k + 1 > x}
     gore = sum(v for v in rast.values() if v > 0)
-    return gore > max(50, od * broj_od(stari, prag)) and max(rast.values()) >= jedna * gore
+    if not gore > max(50, od * broj_od(stari, prag)):
+        return None
+    k = max(rast, key=rast.get)
+    return (k, rast[k]) if rast[k] >= jedna * gore else None
+
+
+def namjesteni(citanja, prag):
+    """How many holders of the newest read came in such jumps and are still there. citanja: [bands], the newest first."""
+    x, uk = math.log2(max(1.0, prag)), 0.0
+    sada = _p(citanja[0]) if citanja else {}
+    for novi, stari in zip(citanja, citanja[1:]):
+        s = skok(stari, novi, prag)
+        if s:
+            k, n = s
+            uk += min(n, max(0, sada.get(k, (0, 0))[0] - _p(stari).get(k, (0, 0))[0])) * max(0.0, min(1.0, k + 1 - x))
+    return uk
 
 
 def ostali(uzorak, sada, prije, k_min):

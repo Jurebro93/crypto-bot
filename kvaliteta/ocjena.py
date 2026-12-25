@@ -819,11 +819,14 @@ def _povijest(con, iz, log):
     _reci(log, f"prepisano {len(red)} starih dnevnih očitanja holdera")
 
 
-def _pamti(con, m):
-    """(ts, top 10, source) of the newest reading in our own rows, for a token holderi.db no longer has one of."""
-    for dan, cj in con.execute("SELECT dan, cinj FROM dan WHERE mint=? AND cinj IS NOT NULL ORDER BY dan DESC", (m,)):
+def _pamti(con, m, izvor=True):
+    """(ts, top 10, source) of the newest reading in our own rows, for a token holderi.db no longer has one of. izvor: the
+    figure as the source gave it; False = with what version 2 added to it."""
+    for dan, cj in con.execute("SELECT dan, cinj FROM dan WHERE mint=? AND cinj IS NOT NULL ORDER BY dan DESC, verzija DESC", (m,)):
         c = _js(cj, {}) or {}
         x = _f(c.get("top10") if c.get("top10") is not None else c.get("top10_staro"))
+        if izvor and c.get("top10_izvor") is not None:
+            x = _f(c["top10_izvor"])
         if x is not None:
             ts = c.get("top10_ts") or int(dt.datetime.fromisoformat(dan + "T12:00:00+00:00").timestamp())
             return ts, x, c.get("top10_src")

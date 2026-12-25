@@ -194,6 +194,9 @@ def seed2(d, now=None, citano=None):
                 z.spremi(h, "das")
         if ime not in ("NOVINE", "MALI4"):       # two tokens nobody searched for on X
             x.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (f"s:{a}", str(X_KRAJ)))
+            sve = [[X_KRAJ - 46 * D, X_KRAJ]]         # searched every week; the searches of DIVLJI were cut short
+            x.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (f"doseg:{a}", json.dumps(
+                {"prvi": X_KRAJ, "trazeno": sve, "pokriveno": [[X_KRAJ - 10 * D, X_KRAJ]] if ime == "DIVLJI" else sve})))
             for dan in dani:
                 for r in range((i * 7 + dan) % 5):
                     x.execute("INSERT OR REPLACE INTO posts VALUES (?,?,?,?,40,3,?,900,?,?)", (f"{ime}{dan}{r}", f"racun{(i * 3 + dan * 5 + r) % 60}", dan * D + H * (r % 7), f"gm ${ime} " + a,

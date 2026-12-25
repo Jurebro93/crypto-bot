@@ -31,6 +31,7 @@ def prvi_ispis(con, p, ver, danas):
            "nasih": {"po_vrsti_citanja": {k: dict(collections.Counter(min(3, d["nasi"]["n"]) for d in det.values() if (d.get("nasi") or {}).get("potpuno") is (k == "svi")))
                                           for k in ("svi", "samo_20")}},
            "x_trazeno": sum(1 for d in det.values() if (d.get("x") or {}).get("stanje") == "ima"),
+           "x_odrezano": sum(1 for d in det.values() if (d.get("x") or {}).get("najmanje")),
            "x_nejasan": sum(1 for d in det.values() if (d.get("x") or {}).get("stanje") == "nejasan")}
     od = {}
     for ime, baza, sql in (("coin_hist", "public", "SELECT MIN(ts) FROM coin_hist"), ("safety", "midcap", "SELECT MIN(ts) FROM safety"),
@@ -139,11 +140,17 @@ def unatrag(p, mints, now):
 POLJA = {"px": "px", "vol": "vol", "liq": "liq", "stvarni": "json_extract(cinj, '$.stvarni_n')"}
 
 
-def naprijed(con, w, danas, ver, rep=O.REP):
-    """ocjena.naprijed() on this version's rows, only days with the newest list of active facts, beside version 1, the raw
-    holder count and each part on the same rows (information only: so many looks would find a "pass" by luck)."""
+def _popis(con, ver, do):
+    """The list of active facts on the newest scored day up to `do`, None without one."""
     r = con.execute("SELECT json_extract(cinj, '$.akt') FROM dan WHERE verzija=? AND ulaz=1 AND ocjena IS NOT NULL AND dan <= ? ORDER BY dan DESC LIMIT 1",
-                    (ver, O._prije(danas, w))).fetchone()
+                    (ver, do)).fetchone()
+    return r[0] if r else None
+
+
+def naprijed(con, w, danas, ver, rep=O.REP, akt=None):
+    """ocjena.naprijed() on this version's rows, only days with one list of active facts (akt, else the newest), beside version 1, the raw
+    holder count and each part on the same rows (information only: so many looks would find a "pass" by luck)."""
+    akt = akt or _popis(con, ver, O._prije(danas, w))
     popis = {d: a for d, a in con.execute("SELECT dan, MIN(json_extract(cinj, '$.akt')) FROM dan WHERE verzija=? AND ulaz=1 GROUP BY dan", (ver,))}
 
     def dodatno(d):
@@ -153,7 +160,7 @@ def naprijed(con, w, danas, ver, rep=O.REP):
             if m in out:
                 out[m]["ocjena_1"] = o
         return out
-    return O.naprijed(con, w, danas, ver, rep, POLJA, dodatno, lambda d: r is not None and popis.get(d) == r[0])
+    return O.naprijed(con, w, danas, ver, rep, POLJA, dodatno, lambda d: akt is not None and popis.get(d) == akt)
 
 
 def _upisi(con, now, vrsta, ver, w, r):
@@ -162,8 +169,10 @@ def _upisi(con, now, vrsta, ver, w, r):
 
 
 def provjere(now, path, p, log=print, ver=2):
-    """The first print once a version, the look back once, the progress weekly from the 30th day, one verdict a window on
-    the day version 1's rule fixes (ocjena.PRESUDA), counted from this version's first day."""
+    """The first print once a version, the look back once, the progress weekly from the 30th day, one verdict a window
+    on the day version 1's rule fixes (ocjena.PRESUDA), counted from the first day of the list of active facts in use: with
+    another list it is another score, and its days are never mixed. Too few separate windows by then (days without a pass) is
+    no verdict; it is asked again every day until there are enough."""
     con = O.connect(path)
     danas = O._datum(now).isoformat()
     ima = lambda v, w=0: con.execute("SELECT MAX(ts) FROM test WHERE vrsta=? AND verzija=? AND prozor_d=?", (v, ver, w)).fetchone()[0]   # noqa: E731
@@ -178,15 +187,25 @@ def provjere(now, path, p, log=print, ver=2):
                 _upisi(con, now, "unatrag", ver, 0, r)
             T._reci(log, "pogled unatrag (slab, samo današnji popis, nije dokaz): " + json.dumps(r, ensure_ascii=False))
         prvi = con.execute("SELECT MIN(dan) FROM dan WHERE verzija=? AND ocjena IS NOT NULL", (ver,)).fetchone()[0]
+        akt = _popis(con, ver, danas)
+        od = con.execute("SELECT MIN(dan) FROM dan WHERE verzija=? AND ocjena IS NOT NULL AND json_extract(cinj, '$.akt')=?", (ver, akt)).fetchone()[0]
+        presudeno = lambda w: {O._js(x, {}).get("akt") for (x,) in con.execute(   # noqa: E731
+            "SELECT rez FROM test WHERE vrsta='presuda' AND verzija=? AND prozor_d=?", (ver, w))}
         for w, d in O.PRESUDA.items():
             if prvi and prvi <= O._prije(danas, w) and now - (ima("naprijed", w) or 0) >= 7 * D - 7200:
                 r = naprijed(con, w, danas, ver)
                 if r["ulaza"]:
                     _upisi(con, now, "naprijed", ver, w, r)
                     T._reci(log, "naprijed (samo tijek, nije presuda): " + json.dumps(r))
-            if prvi and prvi <= O._prije(danas, d) and not ima("presuda", w):
-                kraj = O._prije(prvi, -d)
-                r = dict(naprijed(con, w, kraj, ver, O.REP_PRESUDA), dan=kraj)
+            if od and od <= O._prije(danas, d) and akt not in presudeno(w):
+                for kraj in (O._prije(od, -d), danas):      # the fixed day, else the first later one with enough windows
+                    r = naprijed(con, w, kraj, ver, O.REP_PRESUDA, akt)
+                    if (r.get("px") or {}).get("prozora", 0) >= O.PROLAZ["prozora"]:
+                        break
+                else:
+                    T._reci(log, f"presuda, {w} dana: još premalo dana s istim stavkama ({r['ulaza']} ulaza), čeka")
+                    continue
+                r.update(dan=kraj, akt=akt)
                 _upisi(con, now, "presuda", ver, w, r)
                 prosli = [k for k in ("px", "vol", "liq") if (r.get(k) or {}).get("prolazi")]
                 T._reci(log, f"PRESUDA verzije {ver}, {w} dana: " + (f"PROLAZI za {', '.join(prosli)}, tekst mijenja samo vlasnik" if prosli else "ne prolazi")

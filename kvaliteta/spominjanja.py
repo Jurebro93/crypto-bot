@@ -7,12 +7,15 @@
                              has a part for X.
     brojanja(con, mint)      the windows of those counts
 
-A window exists only when every one of its days is covered by data: a day on which our reader read nothing, for any token,
+A window exists only when every one of its days is covered by data. A day on which our reader read nothing, for any token,
 or only a fraction of a usual day, is a hole and not a quiet day (the source closed on 19.12.2026; a new reader starts
-small). The windows end on the last day that closes a whole week, so an old whole number is shown with its date instead
+small). A search of one token goes back 30 days and stops after about 100 posts (veliki/moc.sweep), so a day also has to be
+covered by the searches of THIS token (doseg()): a window before its first search is unknown, one that a search was cut
+short in is "at least N" (najmanje), never printed as the whole number. The windows end on the last day that closes a whole week, so an old whole number is shown with its date instead
 of a new half one. A token never searched is unknown; a token searched
 without a result has zero. Accounts that are paid to post, and bots, are left out. A ticker several tokens share, or that
 is an ordinary word, says nothing about this token: unknown."""
+import collections
 import datetime as dt
 import json
 import math
@@ -27,6 +30,7 @@ import urllib.request
 D = 86400
 PREFIX = "spominjanja: "
 PROZORI = (7, 30, 90, 180, 360)
+STRANICA = 20             # posts on one page of a search
 DAN_CIJEL = 1 / 3         # a day with fewer posts than this share of the usual day was not read whole
 RIJECI = frozenset("WEN AURA BAN ARC DREAMS CRIME CLASH HOUSE MOTHER DADDY MOON PUMP DOG CAT MEME LOVE GOLD CASH "
                    "ALPHA BETA HOPE LUCK KING QUEEN BABY MIND FREE REAL THE".split())
@@ -80,9 +84,34 @@ def _izuzeti(kol_db=None):
     return out
 
 
+def doseg(con, mint, objave):
+    """([[from, to]] asked for, [[from, to]] really read) by the searches of one token. Searches older than the first one that
+    was written down (moc.dosezi) are judged from the posts they left, carefully: a search that can have filled its first
+    page is trusted only as far back as that page reached. objave: [(ts, fetched_ts)] that name the token."""
+    from veliki import moc
+    x = moc.dosezi(con, mint)
+    trazeno, pokriveno = (x["trazeno"], x["pokriveno"]) if x else ([], [])
+    stare = {f for (f,) in con.execute("SELECT DISTINCT fetched_ts FROM posts WHERE token=?", (mint,)) if f}
+    if not x:
+        s = con.execute("SELECT value FROM kv WHERE key=?", (f"s:{mint}",)).fetchone()
+        stare |= {int(float(s[0]))} if s and s[0] else set()
+    for f in stare:
+        if x and f >= x["prvi"]:
+            continue
+        od = f - moc.SEARCH_DAYS * D
+        nadjeno = sorted((t for t, kad in objave if od <= t <= f and (kad or 0) <= f), reverse=True)
+        trazeno = trazeno + [[od, f]]
+        pokriveno = pokriveno + [[od if len(nadjeno) < STRANICA else nadjeno[STRANICA - 1] + 1, f]]
+    return moc.spoji([list(a) for a in trazeno]), moc.spoji([list(a) for a in pokriveno])
+
+
+def _cijeli_dani(dijelovi):
+    return {d for a, b in dijelovi for d in range(-(-a // D), b // D)}
+
+
 def iz_objava(tokens, now, moc_db=None, kol_db=None, klasa=()):
     """{mint: {"stanje": "ima" | "netrazen" | "nejasan", "do": the last day covered (ts), "prozori": {"7": n or None, ...},
-    "placenih": left-out accounts, "pregleda": median views}}; {} without the database. A damaged one raises."""
+    "najmanje": {"30": n} for the windows a search was cut short in, "placenih": left-out accounts, "pregleda": median views}}; {} without the database. A damaged one raises."""
     from veliki import moc
     p = moc_db or moc.db_path()
     if not p or not os.path.exists(p) or not os.path.getsize(p):
@@ -96,20 +125,22 @@ def iz_objava(tokens, now, moc_db=None, kol_db=None, klasa=()):
         if not dani:
             return {}
         zadnji = max(dani)
-        objave = [dict(zip(("id", "handle", "ts", "text", "likes", "views", "followers"), r)) for r in con.execute(
-            "SELECT id, handle, ts, text, likes, views, followers FROM posts WHERE ts >= ? AND ts <= ?", ((zadnji - 360) * D, int(now)))]
+        objave = [dict(zip(("id", "handle", "ts", "text", "likes", "views", "followers", "kad"), r)) for r in con.execute(
+            "SELECT id, handle, ts, text, likes, views, followers, fetched_ts FROM posts WHERE ts >= ? AND ts <= ?", ((zadnji - 360) * D, int(now)))]
+        nej, izuzeti = nejasni(tokens, klasa), _izuzeti(kol_db)
+        jasni = [dict(t, symbol=(t.get("symbol") or "").strip().lstrip("$")) for t in tokens if t["mint"] not in nej]
+        symmap, _names = moc.symbols(jasni)
+        po, kad = {}, {x["id"]: x["kad"] for x in objave}
+        for x in moc.mentions_of(objave, symmap, [t["mint"] for t in jasni]):
+            po.setdefault(x["token"], []).append(x)
+        dosezi = {t["mint"]: doseg(con, t["mint"], [(x["ts"], kad.get(x["id"])) for x in po.get(t["mint"], ())])
+                  for t in jasni if t["mint"] in trazen}
     except sqlite3.OperationalError as e:
         if "no such" in str(e):
             return {}
         raise
     finally:
         con.close()
-    nej, izuzeti = nejasni(tokens, klasa), _izuzeti(kol_db)
-    jasni = [dict(t, symbol=(t.get("symbol") or "").strip().lstrip("$")) for t in tokens if t["mint"] not in nej]
-    symmap, _names = moc.symbols(jasni)
-    po = {}
-    for x in moc.mentions_of(objave, symmap, [t["mint"] for t in jasni]):
-        po.setdefault(x["token"], []).append(x)
     out = {}
     for t in tokens:
         m = t["mint"]
@@ -119,16 +150,23 @@ def iz_objava(tokens, now, moc_db=None, kol_db=None, klasa=()):
         if m not in trazen:
             out[m] = {"stanje": "netrazen"}
             continue
-        kraj = min(zadnji, int(trazen[m]) // D)       # nothing is known after the token was last searched
-        kraj = next((k for k in range(kraj, kraj - 60, -1) if all(d in dani for d in range(k - 6, k + 1))), kraj)
+        trazeno, pokriveno = (_cijeli_dani(x) & dani for x in dosezi[m])
+        if not trazeno:
+            out[m] = {"stanje": "netrazen"}
+            continue
+        kraj = max(trazeno)                            # nothing is known after the token was last searched
+        kraj = next((k for k in range(kraj, kraj - 60, -1) if all(d in trazeno for d in range(k - 6, k + 1))), kraj)
         red = [x for x in po.get(m, ()) if kraj - PROZORI[-1] < x["ts"] // D <= kraj]
         cisti = [x for x in red if x["handle"].lower() not in izuzeti]
-        w = {}
+        w, najm = {}, {}
         for n in PROZORI:
-            cijel = all(d in dani for d in range(kraj - n + 1, kraj + 1))
-            w[str(n)] = len({x["handle"].lower() for x in cisti if x["ts"] // D > kraj - n}) if cijel else None
+            prozor = range(kraj - n + 1, kraj + 1)
+            k = len({x["handle"].lower() for x in cisti if x["ts"] // D > kraj - n})
+            w[str(n)] = k if all(d in pokriveno for d in prozor) else None
+            if w[str(n)] is None and k and all(d in trazeno for d in prozor):
+                najm[str(n)] = k
         mj = [x["views"] for x in cisti if x["ts"] // D > kraj - 30 and x["views"]]
-        out[m] = {"stanje": "ima", "do": kraj * D, "prozori": w, "placenih": len({x["handle"].lower() for x in red} - {x["handle"].lower() for x in cisti}),
+        out[m] = {"stanje": "ima", "do": kraj * D, "prozori": w, "najmanje": najm, "placenih": len({x["handle"].lower() for x in red} - {x["handle"].lower() for x in cisti}),
                   "pregleda": int(statistics.median(mj)) if len(mj) >= 5 else None}
     return out
 
@@ -136,13 +174,37 @@ def iz_objava(tokens, now, moc_db=None, kol_db=None, klasa=()):
 # ---------- the official counts (paid, off) ----------------------------------------------------------------------------------
 
 def upit(simbol, mint, placeni=()):
-    """The search of one token: its ticker or address, no retweets, and as many paid accounts left out as fit."""
+    """The search of one token: its ticker or address, no retweets, and as many of the accounts left out as fit, in the order
+    given (only about 50 do, so the loudest come first: za_izuzeti())."""
     s = (simbol or "").strip().lstrip("$")
     q = f"(${s} OR {mint}) -is:retweet" if re.fullmatch(r"[A-Za-z][A-Za-z0-9]{1,14}", s) else f"{mint} -is:retweet"
-    for h in sorted(placeni):
+    for h in dict.fromkeys(x.lower().lstrip("@") for x in placeni):
         if re.fullmatch(r"\w{1,15}", h) and len(q) + len(h) + 7 <= UPIT_MAX:
             q += f" -from:{h}"
     return q
+
+
+def za_izuzeti(con, tokens, moc_db=None, kol_db=None):
+    """Paid accounts and bots, the ones with the most posts about these tokens first. Written down at the first use and then
+    kept: another list would count something else, and the change against the past would be made up."""
+    from kvaliteta import ocjena
+    from veliki import moc
+    stari = ocjena._kv(con, "x_izuzeti")
+    if stari:
+        return stari
+    lose, kol = _izuzeti(kol_db), collections.Counter()
+    p = moc_db or moc.db_path()
+    if p and os.path.exists(p) and os.path.getsize(p):
+        m = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=5)
+        try:
+            nasi = {t["mint"] for t in tokens}
+            for h, t, n in m.execute("SELECT lower(handle), token, COUNT(*) FROM posts GROUP BY 1, 2"):
+                kol[h] += n if t in nasi else 0
+        finally:
+            m.close()
+    out = sorted(lose, key=lambda h: (-kol[h], h))
+    ocjena._kv_put(con, "x_izuzeti", out)
+    return out
 
 
 def _get(url, kljuc):
@@ -159,7 +221,7 @@ def potroseno(con, now):
     return con.execute("SELECT COALESCE(SUM(usd), 0) FROM x_trosak WHERE ts > ?", (int(now) - STROP_D * D,)).fetchone()[0]
 
 
-def prolaz(tokens, now=None, path=None, log=print, get=None, kljuc=None, ukljuceno=None, klasa=(), spavaj=time.sleep):
+def prolaz(tokens, now=None, path=None, log=print, get=None, kljuc=None, ukljuceno=None, klasa=(), spavaj=time.sleep, moc_db=None, kol_db=None):
     """One run. tokens: [{"mint", "symbol", "rodjen"}]. Each request is booked before it is sent, so the cap holds also when
     the run dies. Off, without a key or at the cap: no request. Returns the number of requests. Never raises for the source."""
     from kvaliteta import ocjena, prekidaci
@@ -172,12 +234,16 @@ def prolaz(tokens, now=None, path=None, log=print, get=None, kljuc=None, ukljuce
     now = int(now or time.time())
     get = get or _get
     danas = dt.datetime.fromtimestamp(now, dt.timezone.utc).date()
-    from kol import shillers
-    placeni, nej = shillers.x_handles(), nejasni(tokens, klasa)
+    nej = nejasni(tokens, klasa)
     con = ocjena.connect(path)
     n = 0
     try:
         con.executescript(SCHEMA)
+        try:
+            placeni = za_izuzeti(con, tokens, moc_db, kol_db)
+        except sqlite3.Error as e:      # the wrong list would be paid for and kept
+            log(PREFIX + f"popis plaćenih računa se ne može pročitati ({type(e).__name__}), ne brojim")
+            return 0
         for t in tokens:
             m = t["mint"]
             if m in nej:

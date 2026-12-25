@@ -9,12 +9,16 @@ good wallets and whales, mentions on X). It describes a token TODAY and does not
 
 What is proven: nothing here predicts a price, and no text may say so. d describes today (version 1's look back on our own
 list found no use of a long life, so it is small). Every share below is judgement. Selling cost and liquidity give no
-points and are no reason; a token must still be on the list, and a sudden fall hides the number.
+points and are no reason; a token must still be on the list, and a sudden fall hides the number. One gate uses liquidity: an
+address of a program counts as a pool, and not as a holder, only when the liquidity of that same day can explain it.
 
 Who is scored, the sources, the frozen days and the rules of a failed pass are version 1's (kvaliteta/ocjena.py), whose
 rows are never changed or mixed with these. Unknown is unknown:
     a fact most candidates lack is off for EVERYBODY and the rest is scaled up (aktivni(): on again only after a week)
     one token's gap gets the middle of the set, is stored as filled ("popunjeno"), marked, and never shown as measured
+    a fact that can be staged and was not confirmed ("strop") may cost points but never brings more than the middle:
+    growth of the raw holder count without two full reads (dust!), a jump of equal wallets, a top 10 whose pool is unproven
+    real holders and our wallets count only when two full reads saw them
     too little really known: no score. The last known bad top 10 keeps its limit however old it is
 
 Tables in ocjena.db: `dan` rows with verzija 2 or 3 (a, b, c, d = the parts above), `sada2` = what the pages read, with
@@ -47,11 +51,12 @@ PRAG = {
     "ostaju": (0.60, 0.95), "najveci": (0.60, 1.05), "top10": (60.0, 15.0), "ostalih": 0.35,
     "nasi": (0.0, 0.5, 0.75, 1.0),
     "x_kolicina": (1.0, 4.0),  # log10 of the posts of 30 days
-    "citanje_max_d": 10, "top_max_d": 14, "burza_min": 1 / 3, "burza_puno": 1 / 3,
+    "citanje_max_d": 10, "top_max_d": 14, "burza_puno": 1 / 3,
+    "drugo_d": (5, 35),        # how much older the read is that confirms the newest one
     "neizvjesno": 0.10,        # largest holders we lost sight of may leave at most this much of the answer open
-    "pool_x": 1.2,             # an address of a program is a pool only as far as the liquidity can explain it
+    "pool_x": 1.2, "pool_visak": 10.0,   # a pool may hold this many times what liquidity explains, and this many % more
     "ukljuci_prvi": 0.60, "ukljuci": 0.70, "ukljuci_dana": 7, "iskljuci": 0.50,
-    "poznato_min": 0.60, "ocijenjeno_min": 0.60,
+    "poznato_min": 0.60, "ocijenjeno_min": 0.60, "ocijenjeno_ostaje": 0.50,   # shown from the first on, until under the second
     "cesto": 1 / 3,            # a reason more of the list has than this goes behind the rarer ones
     "v1_jos_d": 30,            # version 1 is still computed so long after version 2 is shown, for the comparison
 }
@@ -62,6 +67,8 @@ U_RUKAMA, SLAB = (70.0, 60.0), (0.20, 0.30)
 RAZLOG = {
     "rast": ("Holdera je sve više", "More and more holders"),
     "rast_lose": ("Holdera je sve manje", "Fewer and fewer holders"),
+    "rast_pravi": ("Više je onih s više od sitniša", "More people own more than crumbs"),
+    "rast_pravi_lose": ("Manje je onih s više od sitniša", "Fewer people own more than crumbs"),
     "stvarni": ("Drži ga mnogo pravih ljudi", "Many real holders"),
     "stvarni_lose": ("Većina holdera drži sitniš", "Most holders own only crumbs"),
     "ostaju": ("Holderi ostaju", "Holders stay"),
@@ -83,6 +90,7 @@ RAZLOG = {
     **{k: O.RAZLOG[k] for k in ("starost_g", "starost_mj", "starost_barem_g", "starost_barem_mj")},
 }
 KRATKO = {
+    "rast_pravi": ("Više pravih holdera", "More real holders"), "rast_pravi_lose": ("Manje pravih holdera", "Fewer real holders"),
     "stvarni": ("Mnogo pravih holdera", "Many real holders"), "stvarni_lose": ("Holderi drže sitniš", "Holders own crumbs"),
     "rasporeno": ("Nije u rukama par ljudi", "Not in a few hands"), "najveci": ("Najveći ostaju", "Largest stay"),
     "najveci_lose": ("Najveći drže manje", "Largest hold less"),
@@ -173,7 +181,8 @@ def presudi(c, bod, w, sredine):
         out["bez"] = O.NEMA
         return out
     out["popunjeno"] = [k for k in w if bod.get(k) is None]
-    p = {k: bod[k] if bod.get(k) is not None else sredine[k] for k in w}
+    strop = c.get("strop") or ()
+    p = {k: sredine[k] if bod.get(k) is None else min(bod[k], sredine[k]) if k in strop else bod[k] for k in w}
     for d in "abcd":
         z = sum(w[k] for k in w if DIO[k] == d)
         out[d] = sum(w[k] * p[k] for k in w if DIO[k] == d) / z if z else None
@@ -192,26 +201,28 @@ def presudi(c, bod, w, sredine):
     out["granica"], out["zasto"] = float(g), zasto if g < out["sirovo"] else "print" if c.get("print") else None
     out["povjerenje"] = (O.NISKA if out["popunjeno"] else
                          O.VISOKA if {"rast", "stvarni", "rasporeno"} <= set(w) and (c.get("dana") or 0) >= O.PRAG["prozor_d"]
-                         and (c.get("burza") or 0) < PRAG["burza_puno"] else O.SREDNJA)
+                         and (c.get("burza") or 0) < PRAG["burza_puno"] and not {"rast", "rasporeno"} & set(strop) else O.SREDNJA)
     return out
 
 
 def kandidati(c, bod, w, r):
     """The reasons that are true for one token: {"prvi": the limit, "dobri": [(weight, code, n)], "losi": [...]}. A fact that
-    is off, unknown or filled is never a reason."""
+    is off, unknown or filled is never a reason, and an unconfirmed one ("strop") never a good one. Growth names the number
+    that moved: the printed holder count, or only the holders of more than crumbs."""
     ima = {k: bod[k] for k in w if bod.get(k) is not None}
+    strop, sirovi = c.get("strop") or (), c.get("rast_sirovi")
     dobri, losi = [], []
 
     def ako(k, dobar, los, kod=None, kod_l=None):
         if k in ima:
-            if dobar(ima[k]):
+            if dobar(ima[k]) and k not in strop:
                 dobri.append((w[k] * ima[k], kod or k, None))
             elif los(ima[k]):
                 losi.append((w[k] * (1 - ima[k]), kod_l or k + "_lose", None))
-    if "rast" in ima and c["rast"] >= 0.01:
-        dobri.append((w["rast"] * ima["rast"], "rast", None))
+    if "rast" in ima and c["rast"] >= 0.01 and "rast" not in strop:
+        dobri.append((w["rast"] * ima["rast"], "rast" if (sirovi or 0) >= 0.01 else "rast_pravi", None))
     elif "rast" in ima and c["rast"] <= -0.01:
-        losi.append((w["rast"] * (1 - ima["rast"]), "rast_lose", None))
+        losi.append((w["rast"] * (1 - ima["rast"]), "rast_lose" if (sirovi or 0) <= -0.01 else "rast_pravi_lose", None))
     ako("stvarni", lambda x: x >= 0.6, lambda x: x < 0.4 and (c.get("sitnis") or 0) >= 0.7)
     ako("ostaju", lambda x: x >= 0.7, lambda x: x <= 0.25)
     ako("rasporeno", lambda x: x >= 0.7, lambda x: x <= 0.35, kod_l="vlasnici_lose")
@@ -239,7 +250,7 @@ def kandidati(c, bod, w, r):
     return {"prvi": r["zasto"], "dobri": dobri, "losi": losi}
 
 
-VRSTA = {"nasi_1": "nasi", "nasi_2": "nasi", "nasi_5": "nasi", "starost_g": "starost", "starost_mj": "starost",
+VRSTA = {"rast_pravi": "rast", "rast_pravi_lose": "rast_lose", "nasi_1": "nasi", "nasi_2": "nasi", "nasi_5": "nasi", "starost_g": "starost", "starost_mj": "starost",
          "starost_barem_g": "starost", "starost_barem_mj": "starost"}
 DIO_KODA = {"rast": "a", "stvarni": "a", "ostaju": "a", "rasporeno": "b", "najveci": "b", "nasi": "b", "x_rast": "c", "volumen": "d", "starost": "d"}
 
@@ -312,6 +323,22 @@ def _cijena30(iz, m, px):
     return statistics.median(r) if r else px
 
 
+def _nije_pool(iz, m, ts, lp, c, con):
+    """The share of an address that calls itself a pool, when the liquidity of the day it was seen can not explain it: then it
+    is a holder. 0.0 = it is a pool, None = that day's liquidity is unknown. Only yes or no: how much liquidity there is, and
+    whether it changes later, moves nothing."""
+    if not lp or lp < PRAG["pool_visak"]:
+        return 0.0
+    r = O._q(iz.con["public"], "SELECT liq, mcap FROM coin_hist WHERE mint=? AND ABS(ts - ?) <= ? AND liq > 0 AND mcap > 0 ORDER BY ABS(ts - ?) LIMIT 1",
+             (m, ts, 3 * D // 2, ts))
+    r = r or con.execute("SELECT liq, mc FROM dan WHERE mint=? AND dan=? AND liq > 0 AND mc > 0 LIMIT 1", (m, O._datum(ts).isoformat())).fetchall()
+    if not r and iz.now - ts <= 3 * D // 2 and c["liq"] and c["mc"]:
+        r = [(c["liq"], c["mc"])]
+    if not r:
+        return None
+    return lp if lp - 100 * PRAG["pool_x"] * r[0][0] / r[0][1] >= PRAG["pool_visak"] else 0.0
+
+
 def _najveci(iz, m):
     """(share of their tokens the largest holders of 28-35 days ago still hold, when) from two snapshots of the top 20. One
     who left the top 20 holds at most the smallest amount in it; when that leaves too much open, the answer is unknown."""
@@ -339,6 +366,8 @@ def cinjenice(iz, m, liq_prije, nasi, x_con, ver):
     h, det = iz.con["holderi"], {}
     niz = nizovi(iz, m)
     rast, src = O.trend(niz, now)
+    c.update(rast_sirovi=rast, strop=[])
+    pravi = False                            # is there a series of the holders of more than crumbs
     # the count shown and its history: the series of the growth, else the first one that has anything fresh
     dani = next((_dnevno(n) for s, n in _cijeli(iz, m) if n and (s == src if src else now - max(t for t, _x in n) <= 7 * D)), [])
     if dani:
@@ -360,28 +389,36 @@ def cinjenice(iz, m, liq_prije, nasi, x_con, ver):
         jed, poj = 10 ** dec / px30, O._js(poj, {})          # raw tokens for one dollar
         P = lambda k: PRAG[k] * jed                            # noqa: E731
         broj = lambda x: vlasnici.broj_od(O._js(x[3], {}), P("stvarni_usd"))   # noqa: E731
-        prije = next((x for x in cit[1:] if 5 * D <= ts - x[0] <= 20 * D), None)
-        sad = broj(cit[0])
-        # a holder counts from the second weekly read on, so wallets filled for one read bring nothing
-        c["stvarni_n"] = min(sad, broj(prije)) if prije else sad
-        c["stvarni"] = c["stvarni_n"] / max(PRAG["burza_min"], 1 - (c["burza"] or 0.0))
+        prije = next((x for x in cit[1:] if PRAG["drugo_d"][0] * D <= ts - x[0] <= PRAG["drugo_d"][1] * D), None)
+        niz_c = [x for x in cit if ts - x[0] <= 35 * D]
+        lazni = lambda xs: vlasnici.namjesteni([O._js(x[3], {}) for x in xs], P("stvarni_usd"))   # noqa: E731
+        sad, skok = broj(cit[0]), lazni(niz_c)
+        # a holder counts from the second read on, so wallets filled for one read bring nothing; people who keep the token on
+        # an exchange are not seen and not guessed
+        if prije:
+            c["stvarni_n"] = c["stvarni"] = min(sad - skok, broj(prije))
         c["tipicno"] = (lambda x: x / jed if x else None)(vlasnici.medijan_od(poj, P("tipicno_usd")))
         c["sitnis"] = 1 - vlasnici.broj_od(poj, P("sitno_usd")) / n if n else None
         stariji = next((x for x in cit[1:] if O.PRAG["trend_od_d"] * D <= ts - x[0] <= O.PRAG["trend_do_d"] * D), None)
         if stariji and broj(stariji) >= 20:
-            r2 = (sad / broj(stariji) - 1) * 30 * D / (ts - stariji[0])
+            bez = sad - lazni([x for x in cit if x[0] >= stariji[0]])
+            r2 = (bez / broj(stariji) - 1) * 30 * D / (ts - stariji[0])
             rast = min(rast, r2) if rast is not None else r2      # dust lifts only the raw count
-        niz_c = [x for x in cit if ts - x[0] <= 35 * D]
-        if any(vlasnici.sumnjiv_rast(O._js(b[3], {}), O._js(a[3], {}), P("stvarni_usd")) for a, b in zip(niz_c, niz_c[1:])):
-            rast = None
+            pravi = True
+            det["pravi"] = {"v": r2, "ts": ts}
+        if skok:                    # found faking never helps: the worse of the two, and the middle at best
+            rast = min(rast or 0.0, 0.0)
+            c["strop"].append("rast")
         tada = next((x for x in cit[1:] if vlasnici.STARI_OD_D * D - H <= ts - x[0] <= vlasnici.STARI_DO_D * D + H), None)
         if tada:
             uz = O._q(h, "SELECT k, prvi, zadnji FROM uzorak WHERE mint=?", (m,))
             c["ostaju"] = vlasnici.ostali(uz, ts, tada[0], vlasnici.pojas(max(1, int(P("tipicno_usd")))))
         if prije:
             a, b = O._js(nas, {}), O._js(prije[6], {})
-            ok = [k for k, x in a.items() if x[1] >= P("stvarni_usd") and (b.get(k) or (0, 0))[1] >= P("stvarni_usd")]
+            svi = [k for k, x in a.items() if x[1] >= P("stvarni_usd") and (b.get(k) or (0, 0))[1] >= P("stvarni_usd")]
+            ok = [k for k in svi if a[k][0] & vlasnici.DOBRI]
             c["nasi"] = len(ok)
+            det["strpljivi"] = {"n": len(svi) - len(ok), "potpuno": True, "ts": ts}
             uk = int(izuz) + sum(int(s) for _k, s in poj.values())
             det["nasi"] = {"n": len(ok), "potpuno": True, "ts": ts, "udio": sum(a[k][1] for k in ok) / uk if uk else None}
         s = O._js(stari)
@@ -393,7 +430,10 @@ def cinjenice(iz, m, liq_prije, nasi, x_con, ver):
                            "sitnis": c["sitnis"], "medijan": c["tipicno"], "prosjek": pro / jed if pro else None}
     if cit:
         det["ostaju"] = {"v": c["ostaju"], "od": cit[-1][0]}
-    c["rast"], c["rast_src"] = rast, src
+    if rast is not None and not pravi:        # the raw count alone: thousands of empty wallets would lift it
+        rast = min(rast, 0.0)
+        c["strop"] = ["rast"]
+    c["rast"], c["rast_src"], c["rast_pravi"] = rast, src, pravi
     # --- the top 20 of our own snapshots
     if c["najveci"] is None:
         c["najveci"], t = _najveci(iz, m)
@@ -408,19 +448,26 @@ def cinjenice(iz, m, liq_prije, nasi, x_con, ver):
             t0 = O._q(h, "SELECT MAX(ts) FROM snap WHERE mint=? AND ts <= ?", (m, t1 - 6 * D))[0][0]
             bili = {o for (o,) in O._q(h, "SELECT owner FROM snap WHERE mint=? AND ts=?", (m, t0))} if t0 else set()
             nm = vlasnici.za_token(nasi, m)
-            ok = [(nm[o][0], p or 0) for o, p, k in snap if o in nm and o in bili and k not in vlasnici.IZVAN
-                  and (not c["mc"] or (p or 0) / 100 * c["mc"] >= PRAG["stvarni_usd"])]
+            svi = [(nm[o][0], p or 0, nm[o][1] & vlasnici.DOBRI) for o, p, k in snap if o in nm and o in bili and k not in vlasnici.IZVAN
+                   and (not c["mc"] or (p or 0) / 100 * c["mc"] >= PRAG["stvarni_usd"])]
+            ok = [(o, p) for o, p, d in svi if d]
+            kit = {o for o, _p, d in svi if not d} - {o for o, _p in ok}
+            if kit:
+                det["strpljivi"] = {"n": len(kit), "potpuno": False, "ts": t1}
             if ok:
                 c["nasi"] = len({o for o, _p in ok})
                 det["nasi"] = {"n": c["nasi"], "potpuno": False, "ts": t1, "udio": sum(p for _o, p in ok) / 100}
-    # --- the top 10: fresh for two weeks, and an address of a program is a pool only as far as the liquidity explains it
+    # --- the top 10: fresh for two weeks; an address of a program is a pool only when that day's liquidity explains it
     p = iz.prof.get(m)
-    visak = 0.0
-    if udj.get("lp") and c["mc"] and c["liq"]:
-        visak = max(0.0, udj["lp"] - 100 * PRAG["pool_x"] * c["liq"] / c["mc"])
+    c["top10_izvor"], dodano = p[1] if p else None, 0.0
+    if p:
+        r = O._q(h, "SELECT data FROM profile WHERE mint=? AND ts=?", (m, p[0]))
+        dodano = _nije_pool(iz, m, p[0], O._f(((O._js(r[0][0], {}) or {}).get("shares") or {}).get("lp")) if r else None, c, x_con)
     for k, ok in (("top10", p and now - p[0] <= PRAG["top_max_d"] * D), ("top10_staro", p)):
-        c[k] = min(100.0, p[1] + visak) if ok else None
-    if c["top10"] is not None:
+        c[k] = min(100.0, p[1] + (dodano or 0.0)) if ok else None
+    if c["top10"] is not None and dodano is None:
+        c["strop"] = c["strop"] + ["rasporeno"]          # at least this much; it may be far more
+    elif c["top10"] is not None:
         det["top10"] = {"v": c["top10"], "ts": p[0]}
     w = O._q(iz.con["dugo"], "SELECT day, n FROM praceno WHERE mint=? ORDER BY day DESC LIMIT 1", (m,))
     if w and now - w[0][0] <= 30 * D:
@@ -473,7 +520,7 @@ def prolaz(now=None, path=None, p=None, log=print, rok_s=120, ver=None):
         lose = iz.nezdravi | set(iz.skriveni) | set(iz.vrata)
         svi = [m for m in dict.fromkeys(list(iz.clan) + iz.dug_popis) if m not in lose or m in iz.clan]
         iz.nedavni = {m for (m,) in con.execute(q, (ver, O._prije(danas, 7)))}
-        iz.pamti = lambda m: O._pamti(con, m)
+        iz.pamti = lambda m: O._pamti(con, m, izvor=False)
         iz.ucitaj(svi + sorted(bivsi))
         prije, sirovi = collections.defaultdict(dict), collections.defaultdict(list)
         for m, d, cj, s in con.execute("SELECT mint, dan, cinj, sirovo FROM dan WHERE verzija=? AND ulaz=1 AND dan > ? AND dan < ?",
@@ -513,7 +560,10 @@ def prolaz(now=None, path=None, p=None, log=print, rok_s=120, ver=None):
             _reci(log, f"premalo tokena s podacima ({n_oc} od {len(cinj)}, prije {n_prije}), ništa nije promijenjeno")
             return False
         raz = razlozi({m: kandidati(c, bod[m], w, pres[m]) for m, c in cinj.items() if pres[m]["sirovo"] is not None})
-        _spominjanja(iz, p, cinj, det, now, ver)
+        try:
+            _spominjanja(iz, p, cinj, det, now, ver)
+        except Exception as e:  # noqa: BLE001 - shown only, no points: the day's scores do not depend on it
+            _reci(log, f"spominjanja se ne mogu pročitati ({type(e).__name__}), ostaju nepoznata")
         redovi, sada = [], []
         for m, c in cinj.items():
             r = pres[m]
@@ -529,16 +579,23 @@ def prolaz(now=None, path=None, p=None, log=print, rok_s=120, ver=None):
             tr = O.trziste(iz, m)
             redovi.append((m, danas, ver, "posao", 0, *[None] * 9, O.zasto_otisao(iz, m), tr["px"], tr["mc"], tr["liq"], tr["vol"], tr["holderi"]))
         sada += [(m, None, None, k, None, None, None, None, danas, ver, None) for m, k in bez.items()]
-        pok = {"kandidata": len(cinj), "ocijenjeno": n_oc, "zadano": n_oc >= PRAG["ocijenjeno_min"] * len(cinj), "aktivni": sorted(w),
+        bilo = (O._kv(con, "pokrivenost2") or {}) if svjez else {}
+        bilo_dobro = bool(bilo.get("zadano")) and bilo.get("verzija") == ver
+        dosta = n_oc >= PRAG["ocijenjeno_ostaje" if bilo_dobro else "ocijenjeno_min"] * len(cinj)
+        pok = {"kandidata": len(cinj), "ocijenjeno": n_oc, "zadano": dosta, "aktivni": sorted(w), "verzija": ver,
+               "rast_pravih": round(sum(1 for c in cinj.values() if c["rast_pravi"]) / len(cinj), 3),
                "udio": {k: round(x, 3) for k, x in udio.items()}, "nepotpuno": sum(1 for r in pres.values() if r["popunjeno"]),
                "x_do": max(((d.get("x") or {}).get("do") or 0 for d in det.values()), default=0) or None,
                "rast_izvor": dict(collections.Counter(c["rast_src"] or "nema" for c in cinj.values())), "bez": dict(collections.Counter(bez.values()))}
         con.executemany(f"INSERT OR IGNORE INTO dan ({', '.join(O.DAN)}) VALUES ({', '.join('?' * len(O.DAN))})", redovi)
-        con.execute("DELETE FROM sada2")
-        con.executemany("INSERT INTO sada2 VALUES (?,?,?,?,?,?,?,?,?,?,?)", sada)
         O._kv_put(con, f"aktivni:{ver}", akt)
-        O._kv_put(con, "pokrivenost2", pok)
-        O._kv_put(con, "sada2_ts", now)
+        if dosta or not bilo_dobro:
+            con.execute("DELETE FROM sada2")
+            con.executemany("INSERT INTO sada2 VALUES (?,?,?,?,?,?,?,?,?,?,?)", sada)
+            O._kv_put(con, "pokrivenost2", pok)
+            O._kv_put(con, "sada2_ts", now)
+        else:             # a thin day: the pages keep the last good one until it is too old, then there are no scores
+            _reci(log, "premalo tokena s ocjenom, na stranicama ostaje zadnji dobar dan")
         O._kv_put(con, "izvori2", [k for k, c in iz.con.items() if c is not None])
         con.commit()
         _reci(log, f"verzija {ver}, {n_oc} ocijenjeno od {len(cinj)} kandidata, {time.monotonic() - t0:.1f} s")
@@ -586,22 +643,22 @@ def dohvati_x(now=None, path=None, log=print):
 
 def citaj(now=None, path=None):
     """As ocjena.citaj(), for version 2 / 3. Never raises."""
-    prazno = {"svjeze": False, "zadano": False, "red": {}, "dan": None, "verzija": 2, "aktivni": []}
+    prazno = {"svjeze": False, "zadano": False, "red": {}, "dan": None, "verzija": 2, "aktivni": [], "rast_pravih": 0, "x_do": None}
     con = O._ro(path or O.db_path())
     if con is None:
         return prazno
     try:
         now, ts = now or time.time(), O._kv(con, "sada2_ts") or 0
+        pok = O._kv(con, "pokrivenost2") or {}
+        prazno.update(aktivni=pok.get("aktivni") or [], rast_pravih=pok.get("rast_pravih") or 0, x_do=pok.get("x_do"))
         if not 0 <= now - ts + H <= O.PRAG["staro_d"] * D + H:
             return prazno
         red, ver = {}, 2
         for m, o, p, b, r, s, lq, mc, ver in con.execute("SELECT mint, ocjena, povjerenje, bez, razlozi, stvarni, liq, mc, verzija FROM sada2"):
             red[m] = {"ocjena": o, "povjerenje": p, "bez": b, "razlozi": O._js(r, []) or [], "trosak": None, "veza": -(s or 0.0), "liq": lq, "mc": mc}
-        pok = O._kv(con, "pokrivenost2") or {}
         if not any(x["ocjena"] is not None for x in red.values()):
             return prazno
-        return {"svjeze": True, "zadano": bool(pok.get("zadano")), "red": red, "dan": O._datum(ts).isoformat(), "verzija": ver,
-                "aktivni": pok.get("aktivni") or [], "x_do": pok.get("x_do")}
+        return dict(prazno, svjeze=True, zadano=bool(pok.get("zadano")), red=red, dan=O._datum(ts).isoformat(), verzija=ver)
     except sqlite3.Error:
         return prazno
     finally:

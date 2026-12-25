@@ -1489,7 +1489,7 @@ def _smart_html(mint, det, now, sym=None):
     from ui import skokpodaci   # 25.12.: the way down to who bought before the jump (ui/skoktoken.py)
     dolje = ('<p class="ms-hint"><a class="ms-acc" href="#prije-skoka" style="text-decoration:none">Tko je kupio prije skoka →</a></p>' if skokpodaci.ima(mint, now) else "")
     if not rows:   # with the block above, "nijedan" would contradict its counts (another source): the block alone
-        return head + ("" if blok else R.hint("Nijedan novčanik iz registra nije zabilježen na ovom tokenu.")) + dolje
+        return head + ("" if blok else R.hint("Nismo zabilježili nijednu kupnju tih novčanika na ovom tokenu.")) + dolje
     rows = sorted(rows, key=lambda x: -(x.get("sol_in") or 0))[:5]
     ws = [x["wallet"] for x in rows]
     proven = set()

@@ -34,11 +34,12 @@ PALO = "Cijena ili likvidnost naglo je pala, pa ocjenu sada ne prikazujemo."
 
 
 def stanje(now=None, path=None):
-    if prekidaci.prikaz() == 2:
-        s = T.citaj(now, path)
-        if s["svjeze"] and s["zadano"]:
-            return s
-    return O.citaj(now, path)
+    """The version in use, and only that one: when the second is chosen and has no good recent day, there are no scores. The
+    first one never comes back by itself with another order and reasons about selling."""
+    if prekidaci.prikaz() != 2:
+        return O.citaj(now, path)
+    s = T.citaj(now, path)
+    return s if s["svjeze"] and s["zadano"] else dict(s, svjeze=False, zadano=False, red={})
 
 
 def _v2(st):
@@ -162,13 +163,19 @@ def _x(x):
         return None
     if x["stanje"] == "nejasan":
         return f'<div class="ok-g">{NE_ZNAMO}</div>', "<p>Isto se zove više tokena ili je to obična riječ, pa ne znamo na što ljudi misle.</p>"
-    w = [(f"{n} dana", v) for n in ("7", "30", "90", "180", "360") for v in [(x.get("prozori") or {}).get(n)] if v is not None]
+    w, najm = [], x.get("najmanje") or {}
+    for n in ("7", "30", "90", "180", "360"):
+        v = (x.get("prozori") or {}).get(n)
+        if v is not None:
+            w.append((f"{n} dana", _b(R.num(v))))
+        elif najm.get(n):
+            w.append((f"{n} dana", f"<span>najmanje</span> {_b(R.num(najm[n]))}"))
     fali = len(w) < 5
     if not w:
         return None
     broj_ = x["stanje"] == "brojano"
     return ('<div class="ok-g">' + ("Objave" if broj_ else "Različiti računi") + "</div>",
-            _prozori([(n, _b(R.num(v))) for n, v in w])
+            _prozori(w) + ("<p>Gdje piše najmanje, nismo mogli pročitati sve objave.</p>" if najm else "")
             + ("<p>Brojimo objave, a ne ljude. Mogu uključivati botove i plaćene objave.</p>" if broj_ else
                f"<p>Do {_dan(x['do'], True)}</p>" + ("<p>Nakon toga nemamo potpune podatke, pa ne znamo je li tiho.</p>" if time.time() - x["do"] > X_STARO_S else "") +
                "<p>Brojimo objave s barem malo lajkova, bez računa koje plaćaju i bez botova.</p>")
@@ -200,6 +207,9 @@ def cinjenice(d, graf_ima=False):
         stavi("Drže više od 10 $", (_b(R.num(v["od10"])), _prozori([("više od 1000 $", _b(R.num(v["od1000"]))),
                                                                   ("manje od 1 $", _b(_udio(v["sitnis"])))] if v.get("sitnis") is not None else [])
                                     + f"<p>Stanje {_dan(v['ts'])}</p>"))
+        z = d.get("pravi")
+        if z:       # the change that can decide the score, so a reason never stands against the count above without it
+            stavi("Promjena onih s više od sitniša", (_b(_postotak(z["v"], 1, True)), "<p>U mjesec dana.</p>"))
         stavi("Obično drže", (_b(R.usd(v["medijan"])), "<p>Srednji holder među onima s više od 10 $.</p>") if v.get("medijan") else None)
         stavi("U prosjeku drže", (_b(R.usd(v["prosjek"])), "<p>Bez 20 najvećih.</p>") if v.get("prosjek") else None)
     else:
@@ -221,8 +231,12 @@ def cinjenice(d, graf_ima=False):
     else:
         x = (_b(str(m["n"])), "<p>Među 20 najvećih holdera. Ostale nismo pregledali.</p>") if m else None
     if x:
-        x = (x[0], x[1] + '<p><a class="ms-acc" href="#pratimo">Novčanici koje pratimo</a></p>')
+        x = (x[0], x[1] + '<p><a class="ms-acc" href="#pratimo">Zabilježene kupnje</a></p>')
     stavi("Naši dobri novčanici", x)
+    k = d.get("strpljivi")
+    if k and k["n"]:
+        stavi("Strpljivi veliki holderi", (_b(str(k["n"])), "<p>Dugo drže velik iznos i nekog drugog tokena. Nismo provjerili kako trguju.</p>"
+                                           + ("" if k["potpuno"] else "<p>Među 20 najvećih holdera. Ostale nismo pregledali.</p>")))
     stavi("Spominjanja na X-u", _x(d.get("x")), True)
     c = d.get("zajednica")
     stavi("Zajednica", (_b(R.num(c["n"])), '<p>ljudi prati ga na CoinGecku</p><p><a class="ms-acc" href="https://www.coingecko.com" '
@@ -284,25 +298,34 @@ PITANJA = (
 
 
 
-def dijelovi2(akt):
-    """The parts of the second version in words, only the facts that are really in use today."""
+def dijelovi2(akt, rast_pravih=1.0):
+    """The parts of the second version in words, only the facts that are really in use today, the part that weighs most today
+    first. rast_pravih: the share of the tokens where we also know the growth of the holders of more than crumbs."""
+    ver = 3 if {"x_rast", "x_kolicina"} & set(akt) else 2
+    vaga = {}
+    for k, x in T.tezine(set(akt), ver).items():
+        vaga[T.DIO[k]] = vaga.get(T.DIO[k], 0.0) + x
+    pravi = rast_pravih >= 0.5
     ima = lambda *k: [t for x, t in k if x in akt]   # noqa: E731
-    a = ima(("rast", "Raste li broj holdera."), ("stvarni", "Koliko ih drži više od sitniša."), ("ostaju", "Ostaju li unutra."),
+    a = ima(("rast", "Raste li broj holdera." if pravi else "Pada li broj holdera."), ("stvarni", "Koliko ih drži više od sitniša."), ("ostaju", "Ostaju li unutra."),
             ("tipicno", "Koliko obično drže."))
     b = ima(("rasporeno", "Je li raširen ili ga drži nekoliko novčanika."), ("najveci", "Ostaju li najveći holderi."),
-            ("nasi", "Drže li ga novčanici koje pratimo jer su dobro trgovali."))
+            ("nasi", "Drže li ga novčanici koji su na našoj provjeri dobro trgovali."))
     c = ima(("x_rast", "Spominje li se više nego prije."), ("x_kolicina", "Koliko se spominje."))
     d = ima(("trguje", "Trguje li se gotovo svaki dan."), ("starost", "Postoji li već neko vrijeme."))
     out = []
     if a:
-        out.append(("Koliko ga ljudi stvarno drži.", a + ["Jedan čovjek može imati više novčanika, pa je to procjena."]))
+        if "rast" in akt and not pravi:
+            a.append("Sam rast ne donosi bodove dok ne znamo drže li novi holderi više od sitniša.")
+        out.append(("a", "Koliko ga ljudi stvarno drži." if "stvarni" in akt else "Odlaze li ljudi iz njega." if not pravi else "Raste li broj ljudi.",
+                    a + ["Jedan čovjek može imati više novčanika, pa je to procjena.", "Ljude koji ga drže na burzi ne vidimo."]))
     if b:
-        out.append(("Tko ga drži.", b + ["Burze koje prepoznamo ne brojimo."]))
+        out.append(("b", "Tko ga drži.", b + ["Burze koje prepoznamo ne brojimo."]))
     if c:
-        out.append(("Priča li se o njemu na X-u.", c + ["Brojimo objave, a ne ljude. Mogu uključivati botove i plaćene objave."]))
+        out.append(("c", "Priča li se o njemu na X-u.", c + ["Brojimo objave, a ne ljude. Mogu uključivati botove i plaćene objave."]))
     if d:
-        out.append(("Živi li token.", d))
-    return out
+        out.append(("d", "Živi li token.", d))
+    return [(n, t) for k, n, t in sorted(out, key=lambda x: -round(vaga.get(x[0], 0.0), 6))]
 
 
 def pitanja2(akt, x_do=None):
@@ -357,14 +380,15 @@ def page(qs=None):
     odl = lambda xs: " ".join(f"<span>{esc(t)}</span>" for t in xs)   # noqa: E731 - one sentence, one entry of the dictionary
     if v2:
         uvod = "Ocjena od 0 do 100 kaže kako token danas stoji u usporedbi s ostalim starijim tokenima na našem popisu."
-        d2 = dijelovi2(st["aktivni"])
+        d2 = dijelovi2(st["aktivni"], st.get("rast_pravih") or 0)
         naslov, dijelovi = "Što gledamo, od najvažnijeg", [(n, odl(t)) for n, t in d2]
         pitanja = [(p, odl(t)) for p, t in pitanja2(st["aktivni"], st.get("x_do"))]
     else:
         uvod = "Ocjena od 0 do 100 kaže koliko je token danas kvalitetan u usporedbi s ostalim starijim tokenima na našem popisu."
         naslov, dijelovi, pitanja = "Gledamo četiri stvari, od najvažnije", [(n, esc(t)) for n, t in DIJELOVI], [(p, esc(o)) for p, o in PITANJA]
-    b = [METODA_CSS, '<div class="ms-page ok-m">', R.top("Kako nastaje ocjena"), f"<p>{uvod}</p>", f"<h2>{naslov}</h2><ol>",
-         "".join(f"<li><h3>{esc(n)}</h3><p>{t}</p></li>" if v2 else f"<li><b>{esc(n)}</b> {t}</li>" for n, t in dijelovi), "</ol>",
+    b = [METODA_CSS, '<div class="ms-page ok-m">', R.top("Kako nastaje ocjena"), f"<p>{uvod}</p>", "" if st["svjeze"] else f"<p>{NEMA_IZRACUNA}</p>",
+         f"<h2>{naslov}</h2>" if dijelovi else "", "<ol>" if dijelovi else "",
+         "".join(f"<li><h3>{esc(n)}</h3><p>{t}</p></li>" if v2 else f"<li><b>{esc(n)}</b> {t}</li>" for n, t in dijelovi), "</ol>" if dijelovi else "",
          "".join(f"<h2>{esc(p)}</h2><p>{o}</p>" for p, o in pitanja),
          '<p><a class="ms-acc" href="/tokens?t=najveci">Pogledaj tokene po ocjeni</a></p>', _admin(), "</div>"]
     return "Kako nastaje ocjena", "".join(b)

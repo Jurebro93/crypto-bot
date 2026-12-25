@@ -135,7 +135,7 @@ class Namjestanje(Base):
         self.assertAlmostEqual(self.cinj2("MIRNI")["stvarni_n"], n, delta=1)
 
     def test_wallets_filled_for_one_read(self):
-        """500 new wallets with the same real amount: they do not count before the second read, and growth is unknown."""
+        """500 new wallets with the same real amount: they do not count before the second read and never help."""
         self.ocjene2()
         n = self.cinj2("TIHI")["stvarni_n"]
         k = str(vlasnici.pojas(int(300 / (4.5e6 / 1e9) * 1e6)))
@@ -144,7 +144,95 @@ class Namjestanje(Base):
             return dict(p, **{k: [p.get(k, [0])[0] + 500, str(500 * 2 ** int(k))]}) if ts > NOW - 3 * D else p
         self.ocjene2(lambda: self.svako("TIHI", puno))
         self.assertAlmostEqual(self.cinj2("TIHI")["stvarni_n"], n, delta=5)
-        self.assertIsNone(self.cinj2("TIHI")["rast"])
+        self.assertLessEqual(self.cinj2("TIHI")["rast"], 0)
+        self.assertIn("rast", self.cinj2("TIHI")["strop"])
+
+    def test_dust_without_full_reads(self):
+        """The usual state while only a few tokens have full reads: the raw count alone, doubled in the last six days."""
+        puni = [M[k] for k in ("VELIKI", "MIRNI", "DUBOKI", "STARI", "TIHI")]
+
+        def malo(prah=1):
+            self.sql("holderi", f"DELETE FROM vlasnici WHERE mint NOT IN ({','.join('?' * 5)})", puni)
+            self.sql("public", "UPDATE coin_hist SET holders=holders*? WHERE mint=? AND ts > ?", (prah, M["MALI1"], NOW - 6 * D))
+        a = self.ocjene2(malo)["MALI1"]
+        b = self.ocjene2(lambda: malo(2))["MALI1"]
+        c = self.cinj2("MALI1")
+        self.assertGreater(c["rast_sirovi"], 0.5)
+        self.assertEqual((c["rast"], c["strop"]), (0.0, ["rast"]))
+        self.assertLessEqual(b["ocjena"], a["ocjena"] + 1e-6)
+        self.assertFalse({"rast", "rast_pravi"} & {k for k, _n in b["razlozi"]})
+        self.assertNotEqual(b["povjerenje"], O.VISOKA)
+        with self.okolina(self.d):
+            st = T.citaj(NOW)
+        t = str(ocjenastr.dijelovi2(st["aktivni"], st["rast_pravih"]))
+        self.assertIn("Pada li broj holdera.", t)
+        self.assertIn("Sam rast ne donosi bodove", t)
+        self.assertNotIn("Raste li", t)
+
+    def test_a_raw_fall_still_counts_without_full_reads(self):
+        r = self.ocjene2(lambda: self.sql("holderi", "DELETE FROM vlasnici"))["PADA"]
+        self.assertLess(self.cinj2("PADA")["rast"], -0.03)
+        self.assertIn("rast_lose", [k for k, _n in r["razlozi"]])
+
+    def puno(self, ime, n, usd, od_dana=3):
+        k = str(vlasnici.pojas(int(usd / (S.SVI[ime][1] / 1e9) * 1e6)))
+
+        def f(p, ts):
+            return dict(p, **{k: [p.get(k, [0])[0] + n, str(int(p.get(k, [0, "0"])[1]) + n * 2 ** int(k))]}) if ts > NOW - od_dana * D else p
+        return f
+
+    def test_found_faking_never_helps(self):
+        a = self.ocjene2()["PADA"]
+        self.assertIn("rast_lose", [k for k, _n in a["razlozi"]])
+        for dana in (3, 10, 17):         # also after the second and the third read of the same wallets
+            b = self.ocjene2(lambda dana=dana: self.svako("PADA", self.puno("PADA", 500, 300, dana)))["PADA"]
+            self.assertLessEqual(b["ocjena"], a["ocjena"] + 0.5, dana)
+            self.assertIn("rast_lose", [k for k, _n in b["razlozi"]], dana)
+            self.assertLess(self.cinj2("PADA")["rast"], -0.03)
+
+    def test_one_full_read_says_nothing_about_real_holders(self):
+        def jedno():
+            self.sql("holderi", "DELETE FROM vlasnici WHERE mint=? AND ts < ?", (M["MALI1"], NOW - 3 * D))
+        a = self.ocjene2(jedno)["MALI1"]
+        self.assertIsNone(self.cinj2("MALI1")["stvarni"])
+        self.assertIn("stvarni", self.cinj2("MALI1")["popunjeno"])
+
+        def napunjeno():
+            jedno()
+            self.svako("MALI1", self.puno("MALI1", 1500, 300))
+        b = self.ocjene2(napunjeno)["MALI1"]
+        self.assertAlmostEqual(b["ocjena"], a["ocjena"], delta=1.5)     # only the usual holding (3 of 100) can move
+        self.assertFalse({"stvarni", "stvarni_lose"} & {k for k, _n in b["razlozi"]})
+        # a read missed for three weeks still confirms
+
+        def propusteno():
+            self.sql("holderi", "DELETE FROM vlasnici WHERE mint=? AND ts < ? AND ts > ?", (M["MALI1"], NOW - 3 * D, NOW - 29 * D))
+        self.ocjene2(propusteno)
+        self.assertIsNotNone(self.cinj2("MALI1")["stvarni"])
+
+    def test_supply_on_exchanges_makes_no_holders(self):
+        o = set()
+        for b in (0, 20, 67, None):
+            def x(b=b):
+                self.sql("holderi", "UPDATE profile SET data=? WHERE mint=?", (json.dumps({"top10_ex": 20.0, "shares": {} if b is None else {"exchange": b}}), M["MALI1"]))
+            r = self.ocjene2(x)["MALI1"]
+            o.add((round(r["ocjena"], 6), str(r["razlozi"])))
+            c = self.cinj2("MALI1")
+            self.assertEqual(c["stvarni"], c["stvarni_n"])
+        self.assertEqual(len(o), 1)
+
+    def test_the_reason_names_the_number_that_moved(self):
+        """The raw count rises while the holders of more than crumbs leave."""
+        def bjeze(p, ts):
+            f = 1.0 if ts < NOW - 20 * D else 0.9
+            return {k: [int(n * f), str(int(int(s) * f))] for k, (n, s) in p.items()}
+        r = self.ocjene2(lambda: self.svako("NOVINE", bjeze))["NOVINE"]
+        kod = [k for k, _n in r["razlozi"]]
+        self.assertIn("rast_pravi_lose", kod)
+        self.assertNotIn("rast_lose", kod)
+        h = ocjenastr.cinjenice(self.det("NOVINE"))
+        self.assertRegex(h, r"Promjena onih s više od sitniša</dt><dd><b[^>]*>[-−–]\d")
+        self.assertEqual(T.kandidati({"rast": -.05, "rast_sirovi": -.04}, {"rast": 0.0}, {"rast": 1.0}, {"zasto": None})["losi"][0][1], "rast_lose")
 
 
 # ---------- 3. a fact off for all, one gap -----------------------------------------------------------------------------------
@@ -219,6 +307,27 @@ class Nasi(Base):
         self.ocjene2(medju)
         self.assertEqual((self.det("PADA")["nasi"]["n"], self.det("PADA")["nasi"]["potpuno"]), (1, False))
 
+    def test_a_whale_of_another_token_is_no_good_wallet(self):
+        def kit(bez):
+            def x():
+                self.sql("wallets", "DELETE FROM copy_rank")
+                self.sql("wallets", "CREATE TABLE IF NOT EXISTS veliki_holderi (wallet TEXT, mint TEXT, value_usd REAL, held_days REAL)")
+                self.sql("wallets", "INSERT INTO veliki_holderi (wallet, mint, value_usd, held_days) VALUES ('PADA-v3', 'drugi', 60000, 31)")
+                if bez:
+                    self.sql("holderi", "DELETE FROM vlasnici")
+                else:
+                    self.sql("holderi", "UPDATE vlasnici SET nasi=? WHERE mint=?", (json.dumps({"abc": [vlasnici.STRPLJIV, 10 ** 13]}), M["PADA"]))
+            return x
+        for bez in (True, False):
+            r = self.ocjene2(kit(bez))["PADA"]
+            d = self.det("PADA")
+            self.assertEqual((d["strpljivi"]["n"], d["strpljivi"]["potpuno"]), (1, not bez))
+            self.assertEqual((d.get("nasi") or {"n": 0})["n"], 0)
+            self.assertFalse([k for k, _n in r["razlozi"] if k.startswith("nasi")])
+            h = ocjenastr.cinjenice(d)
+            self.assertIn("Strpljivi veliki holderi", h)
+            self.assertIn("Nismo provjerili kako trguju.", h)
+
     def test_who_counts(self):
         d = lambda n: os.path.join(self.d, n)   # noqa: E731
         w = sqlite3.connect(d("wallets.db"))
@@ -267,7 +376,7 @@ class Iks(Base):
     def test_windows_end_with_the_data(self):
         r = self.x()
         v = r[M["VELIKI"]]
-        self.assertEqual(v["do"], S.X_KRAJ // D * D)
+        self.assertEqual(v["do"], S.X_KRAJ // D * D - D)                   # the last whole day
         self.assertGreater(v["prozori"]["30"], v["prozori"]["7"])
         self.assertEqual([v["prozori"][k] for k in ("90", "180", "360")], [None] * 3)      # 45 days are not 90
         self.assertEqual(r[M["NOVINE"]], {"stanje": "netrazen"})
@@ -278,11 +387,11 @@ class Iks(Base):
         self.assertEqual((r["do"], r["prozori"]["30"]), ((S.X_KRAJ // D - 4) * D, 0))
 
     def test_a_reader_that_starts_again_small(self):
-        a = self.x()[M["VELIKI"]]
+        a = S.X_KRAJ // D * D
         self.sql("moc", "UPDATE kv SET value=? WHERE key LIKE 's:%'", (str(NOW),))
         for d in range(S.X_KRAJ // D + 1, NOW // D + 1):
             self.sql("moc", "INSERT INTO posts SELECT id || ?, handle, ?, text, likes, retweets, views, followers, token, fetched_ts FROM posts LIMIT 2", (f"n{d}", d * D))
-        self.assertEqual(self.x()[M["VELIKI"]], a)                          # two posts a day are not a whole day
+        self.assertLessEqual(self.x()[M["VELIKI"]]["do"], a)                # two posts a day are not a whole day
 
     def test_paid_accounts_and_shared_names(self):
         a = self.x()[M["VELIKI"]]["prozori"]["30"]
@@ -296,13 +405,111 @@ class Iks(Base):
     def test_the_page_says_it(self):
         self.assertTrue(self.prolaz2())
         h = ocjenastr.cinjenice(self.det("VELIKI"))
-        self.assertIn("Do 19.12.2026.", h)
+        self.assertIn("Do 18.12.2026.", h)
         self.assertIn("Nakon toga nemamo potpune podatke", h)
         d = self.det("VELIKI")
         d["x"]["do"] = __import__("time").time() - D
         self.assertNotIn("Nakon toga", ocjenastr.cinjenice(d))
         self.assertNotIn("90 dana:</div><div><b", h)
         self.assertIn("<li>Spominjanja na X-u</li>", ocjenastr.cinjenice(self.det("NOVINE")))
+
+    def pretraga(self, objave, now=NOW, pages=5):
+        """The real veliki/moc.sweep for VELIKI alone over a source that holds `objave` [(ts, account)]."""
+        from veliki import moc
+        svi = sorted(objave, reverse=True)
+
+        def get(q, cursor):
+            k, od = int(cursor or 0), int(q.split("since_time:")[1])
+            red = [x for x in svi if od <= x[0] <= now]
+            return {"tweets": [{"id": f"p{t}-{h}", "createdAt": t, "text": "$VELIKI", "likeCount": 50, "viewCount": 900,
+                                "author": {"userName": h, "followers": 10}} for t, h in red[k * 20:k * 20 + 20]],
+                    "has_next_page": len(red) > k * 20 + 20, "next_cursor": str(k + 1)}
+        con = moc.connect(os.path.join(self.d, "moc.db"))
+        try:
+            r = moc.sweep(con, [{"mint": M["VELIKI"], "symbol": "VELIKI"}], {"VELIKI": M["VELIKI"]}, now, get=get, pages=pages)
+            self.assertEqual(r["searched"], 1, r)
+        finally:
+            con.close()
+
+    def test_a_search_that_was_cut_short(self):
+        self.sql("moc", "DELETE FROM posts")
+        self.sql("moc", "DELETE FROM kv")
+        self.pretraga([(NOW - i * 30 * D // 400 - 60, f"r{i}") for i in range(400)])
+        v = self.x(("VELIKI",))[M["VELIKI"]]
+        self.assertIsNone(v["prozori"]["30"])
+        self.assertNotIn("30", v["najmanje"])                       # one search covers 29 whole days: not asked for 30
+        self.pretraga([(NOW + 7 * D - i * 37 * D // 480 - 60, f"r{i}") for i in range(480)], NOW + 7 * D)
+        with self.okolina(self.d):
+            v = spominjanja.iz_objava([{"mint": M["VELIKI"], "symbol": "VELIKI"}], NOW + 7 * D, os.path.join(self.d, "moc.db"), os.path.join(self.d, "kol.db"))[M["VELIKI"]]
+        self.assertIsNone(v["prozori"]["30"])
+        h = ocjenastr.cinjenice(dict(self.det("VELIKI") or {}, x=dict(v, prozori={**v["prozori"], "30": None}, najmanje={"30": 100}), top10={"v": 15, "ts": NOW}))
+        self.assertRegex(h, r"30 dana:</div><div><span>najmanje</span> <b[^>]*>100</b>")
+        self.assertIn("nismo mogli pročitati sve objave", h)
+
+    def test_a_token_first_searched_late(self):
+        """Other tokens were read for months; this one was asked for once, 30 days back, before searches were written down."""
+        self.sql("moc", "DELETE FROM posts")
+        self.sql("moc", "DELETE FROM kv")
+        dan = NOW // D * D
+        red = [(f"d{i}", f"x{i}", dan - i * D // 8, "$DRUGI", "drugi", dan) for i in range(8 * 120)]
+        red += [(f"v{i}", f"r{i}", dan - i * D - 60, "$VELIKI", M["VELIKI"], dan) for i in range(15)]
+        for r in red:
+            self.sql("moc", "INSERT INTO posts (id, handle, ts, text, token, fetched_ts, likes, views, retweets) VALUES (?,?,?,?,?,?,30,9,0)", r)
+        self.sql("moc", "INSERT INTO kv VALUES (?,?)", (f"s:{M['VELIKI']}", str(dan)))
+        v = self.x(("VELIKI",))[M["VELIKI"]]
+        self.assertEqual((v["prozori"]["30"], v["prozori"]["90"], v["najmanje"]), (15, None, {}))
+        # the same search with a full first page is not trusted to the end
+        for i in range(30):
+            self.sql("moc", "INSERT INTO posts (id, handle, ts, text, token, fetched_ts, likes, views, retweets) VALUES (?,?,?,'$VELIKI',?,?,30,9,0)",
+                     (f"w{i}", f"w{i}", dan - i * 3600 - 60, M["VELIKI"], dan))
+        v = self.x(("VELIKI",))[M["VELIKI"]]
+        self.assertEqual((v["prozori"]["7"], v["prozori"]["30"]), (None, None))
+        self.assertGreaterEqual(v["najmanje"]["30"], 40)
+
+    def test_unreadable_posts_cost_no_score(self):
+        with open(os.path.join(self.d, "moc.db"), "r+b") as f:
+            f.write(b"x" * 5000)
+        self.assertTrue(self.prolaz2(), self.log)
+        self.assertIn("spominjanja se ne mogu pročitati", "\n".join(self.log))
+        self.assertNotIn("x", self.det("VELIKI"))
+        self.assertIn("<li>Spominjanja na X-u</li>", ocjenastr.cinjenice(self.det("VELIKI")))
+
+    def test_the_loudest_accounts_are_left_out_first_and_the_list_stays(self):
+        glasni = [r[0] for r in self.sql("moc", "SELECT handle FROM posts WHERE token=? GROUP BY 1 ORDER BY COUNT(*) DESC, 1 LIMIT 1", (M["VELIKI"],))][0]
+        placeni = [f"@aaa{i:03d}" for i in range(120)] + [glasni]
+        con = O.connect(os.path.join(self.d, "ocjena.db"))
+        self.addCleanup(con.close)
+        moc, kol = os.path.join(self.d, "moc.db"), os.path.join(self.d, "kol.db")
+        with mock.patch("kol.shillers.x_handles", return_value=placeni), mock.patch("kol.bots.handles", return_value={"robot1"}):
+            r = spominjanja.za_izuzeti(con, [{"mint": M["VELIKI"]}], moc, kol)
+        self.assertEqual((r[0], len(r)), (glasni.lower(), 122))
+        self.assertIn("robot1", r)
+        q = spominjanja.upit("VELIKI", M["VELIKI"], r)
+        self.assertIn(f"-from:{glasni.lower()}", q)
+        self.assertLessEqual(len(q), spominjanja.UPIT_MAX)
+        with mock.patch("kol.shillers.x_handles", return_value=[]):
+            self.assertEqual(spominjanja.za_izuzeti(con, [], moc, kol), r)
+
+    def test_the_price_in_the_note(self):
+        """60 tokens for 100 days: what the owner is asked to approve is what the code spends."""
+        import datetime as dt
+        import urllib.parse as up
+
+        def get(url, _k):
+            q = {a: b[0] for a, b in up.parse_qs(up.urlsplit(url).query).items()}
+            a, b = (dt.date.fromisoformat(q[x][:10]) for x in ("start_time", "end_time"))
+            return {"data": [{"start": (a + dt.timedelta(days=i)).isoformat() + "T00:00:00Z", "tweet_count": 1} for i in range((b - a).days)]}
+        tok = [{"mint": f"{i}" * 8, "symbol": f"TOKEN{i}X", "rodjen": NOW - 1000 * D} for i in range(100, 160)]
+        n = []
+        with self.okolina(self.d):
+            for d in range(70):
+                n.append(spominjanja.prolaz(tok, NOW + d * D, os.path.join(self.d, "ocjena.db"), lambda *_: None, get, "x", True, spavaj=lambda _s: None))
+        mjesec = sum(n[36:66]) * spominjanja.CIJENA
+        self.assertAlmostEqual(mjesec, 3.0, places=2)
+        with open(prekidaci.CFG, encoding="utf-8") as f:
+            opis = json.load(f)["ocjena"]["_x_brojanje"]
+        self.assertIn("about 3.00 $ a month", opis)
+        self.assertNotIn("1.30", opis)
 
     def brojac(self, **k):
         zvano = []
@@ -371,6 +578,42 @@ class Izvori(Base):
             self.sql("holderi", "INSERT INTO profile (mint, ts, data) VALUES (?,?,?)", (M["MIRNI"], NOW - H, json.dumps({"shares": {"lp": 60, "exchange": 1}, "top10_ex": 19})))
         self.ocjene2(x)
         self.assertGreater(self.cinj2("MIRNI")["top10"], a + 30)
+
+    def test_liquidity_only_says_what_is_a_pool(self):
+        def x(lp, f=1.0, zna=True):
+            def g():
+                self.sql("holderi", "UPDATE profile SET data=? WHERE mint=?", (json.dumps({"shares": {"lp": lp, "exchange": 1}, "top10_ex": 19}), M["MIRNI"]))
+                self.sql("zapis", "UPDATE zapis SET liq=? WHERE mint=?", (2.6e6 * f if zna else None, M["MIRNI"]))
+                self.sql("public", "UPDATE coins SET liq=? WHERE mint=?", (2.6e6 * f if zna else None, M["MIRNI"]))
+                self.sql("public", "UPDATE coin_hist SET liq=? WHERE mint=?", (2.6e6 * f if zna else None, M["MIRNI"]))
+                if not zna:
+                    self.sql("kvaliteta", "UPDATE klasa SET liq=NULL WHERE mint=?", (M["MIRNI"],))
+                    self.sql("midcap", "UPDATE zdravlje SET cinj='{}' WHERE mint=?", (M["MIRNI"],))
+                    self.sql("midcap", "UPDATE tokens SET liq=NULL WHERE mint=?", (M["MIRNI"],))
+                    self.sql("dugo", "UPDATE tokens SET liquidity=NULL WHERE mint=?", (M["MIRNI"],))
+            return g
+        o = []
+        for f in (1, 0.5, 0.1):
+            r = self.ocjene2(x(7, f))["MIRNI"]
+            o.append(round(r["ocjena"], 6))
+            self.assertEqual(self.det("MIRNI")["top10"]["v"], 19)
+        self.assertEqual(len(set(o)), 1)
+        lose = self.ocjene2(x(40))["MIRNI"]
+        self.assertEqual(self.cinj2("MIRNI")["top10"], 59)
+        self.assertLess(lose["ocjena"], o[0])
+        # an old profile is compared with the liquidity of its own day, not with today's
+        def davno():
+            x(40)()
+            self.sql("holderi", "DELETE FROM profile WHERE mint=? AND ts > ?", (M["MIRNI"], NOW - 9 * D))
+            self.sql("public", "UPDATE coin_hist SET liq=2e7 WHERE mint=? AND ts < ?", (M["MIRNI"], NOW - 8 * D))
+        self.ocjene2(davno)
+        self.assertEqual(self.cinj2("MIRNI")["top10"], 19)
+        ne = self.ocjene2(x(40, zna=False))["MIRNI"]
+        self.assertIsNone(self.cinj2("MIRNI")["liq"])
+        self.assertIn("rasporeno", self.cinj2("MIRNI")["strop"])
+        self.assertLess(ne["ocjena"], o[0])                # not knowing is no better than a proven pool
+        self.assertNotIn("rasporeno", [k for k, _n in ne["razlozi"]])
+        self.assertNotIn("top10", self.det("MIRNI"))
 
     def test_the_sample(self):
         rg, u = random.Random(1), []
@@ -487,6 +730,21 @@ class Citac(P1.Base):
         self.assertNotIn("getTokenAccounts", z.zvano)
         self.assertEqual(z.zvano.count("getAccountInfo"), 3)
 
+    def test_only_the_deep_set_is_published(self):
+        """The new way reads the whole list, but no public holder number may change its source because of it."""
+        self.ukljuci()
+        x = mock.patch.object(popis, "_lista", lambda: [{"mint": P1.BONK, "symbol": "BONK"}])
+        x.start()
+        self.addCleanup(x.stop)
+        popis._v2_upisi(self.p["holderi_db"], {"ok": True, "ts": int(NOWP)})
+        dano = []
+        with mock.patch.object(popis, "objavi_iz_knjige", side_effect=lambda now, p, log, skup: dano.append({c["mint"] for c in skup})):
+            cfg = popis.config
+            with mock.patch.object(popis, "config", lambda *a, **k: dict(cfg(*a, **k), objavi=True)):
+                self.go(Lanac2({P1.TROLL: self.drz(2400), P1.WIF: self.drz(4100), P1.BONK: self.drz(300)}, po=1000))
+        self.assertEqual(len(dano), 2)
+        self.assertTrue(all(P1.BONK not in d and P1.TROLL in d for d in dano), dano)
+
     def test_counts_that_disagree(self):
         self.ukljuci()
         self.go(Lanac2({P1.TROLL: self.drz(2400), P1.WIF: self.drz(4100)}, po=1000, manjka=400))
@@ -541,7 +799,30 @@ class Prekidaci(Base):
                 self.assertTrue(T.v1_jos(NOW + 29 * D))
                 self.assertFalse(T.v1_jos(NOW + 31 * D))
                 self.sql("ocjena", "DELETE FROM sada2")
-                self.assertEqual(ocjenastr.stanje(NOW)["verzija"], 1)
+                r = ocjenastr.stanje(NOW)                    # never back to the first one
+                self.assertEqual((r["verzija"], r["svjeze"], r["red"]), (2, False, {}))
+
+    def test_a_thin_day_never_brings_the_first_version_back(self):
+        self.assertTrue(self.prolaz() and self.prolaz2())
+        with self.okolina(self.d), mock.patch.object(prekidaci, "prikaz", lambda path=None: 2):
+            dobar = ocjenastr.stanje(NOW)
+            self.assertTrue(dobar["zadano"])
+            with mock.patch.dict(T.PRAG, ocijenjeno_ostaje=1.1), mock.patch.object(TP, "provjere"):
+                log = []
+                self.assertTrue(T.prolaz(NOW + D, p=self.putevi(), log=log.append, ver=2), log)
+            self.assertIn("zadnji dobar dan", "\n".join(log))
+            self.assertEqual(ocjenastr.stanje(NOW + D), dobar)                 # the last good day stays
+            self.assertFalse(ocjenastr.stanje(NOW + 5 * D)["svjeze"])           # until it is too old
+            pok = json.loads(self.sql("ocjena", "SELECT v FROM kv WHERE k='pokrivenost2'")[0][0])
+            self.sql("ocjena", "UPDATE kv SET v=? WHERE k='pokrivenost2'", (json.dumps(dict(pok, zadano=False)),))
+            r = ocjenastr.stanje(NOW)
+            self.assertEqual((r["verzija"], r["svjeze"], r["red"]), (2, False, {}))
+            h = tokens.page({"t": "najveci"}, now=NOW, d=midcaplist.load(NOW), raspon=[])[1]
+            self.assertNotRegex(h.lower(), "lako se prodaje|teško se prodaje|gubitak pri prodaji")
+            self.assertIn(ocjenastr.NEMA_IZRACUNA, h)
+            m = ocjenastr.page()[1]
+            self.assertIn("Tko ga drži.", m)
+            self.assertNotIn("Možeš li ga prodati", m)
 
     def test_failures_change_nothing(self):
         self.assertTrue(self.prolaz2())
@@ -619,6 +900,42 @@ class Naprijed(unittest.TestCase):
         self.assertIn("stvarni", r)
         self.assertEqual(r["ulaza"], 21)          # weekly from 22 January: the days with another list of facts are left out
 
+    def presude(self, dan_promjene, dani):
+        import datetime as dt
+        con = self.baza(1)
+        put = con.execute("PRAGMA database_list").fetchone()[2]
+        dan0 = dt.date(2027, 1, 1)
+        con.execute("UPDATE dan SET cinj=json_set(cinj, '$.akt', json(CASE WHEN dan < ? THEN '[\"rast\"]' ELSE '[\"nasi\",\"rast\"]' END))",
+                    ((dan0 + dt.timedelta(days=dan_promjene)).isoformat(),))
+        for v in ("prvi_ispis", "unatrag"):
+            con.execute("INSERT INTO test VALUES (1,?,2,0,'{}')", (v,))
+        con.commit()
+        out = []
+        for d in dani:
+            x = dan0 + dt.timedelta(days=d)
+            # the days after x are not written yet on that day
+            with mock.patch.object(TP, "_popis", lambda c, v, do, x=x, f=TP._popis: f(c, v, min(do, x.isoformat()))):
+                TP.provjere(int(dt.datetime(x.year, x.month, x.day, 12, tzinfo=dt.timezone.utc).timestamp()), put, {}, lambda *_: None)
+            out.append([json.loads(r) for (r,) in con.execute("SELECT rez FROM test WHERE vrsta='presuda' AND prozor_d=30 ORDER BY ts")])
+        return out
+
+    def test_a_changed_list_of_facts_gets_its_own_verdict(self):
+        prije, poslije, jos = self.presude(60, (125, 185, 195))
+        self.assertEqual(prije, [])                                      # day 120 counts from day 60, not from the first one
+        self.assertEqual(len(poslije), 1)
+        self.assertGreaterEqual(poslije[0]["px"]["prozora"], 3)
+        self.assertTrue(poslije[0]["px"]["prolazi"])
+        self.assertEqual(len(jos), 1)                                    # once
+        self.assertEqual(len(self.presude(500, (125,))[0]), 1)            # nothing changed: the first version's day
+
+    def test_too_few_days_is_no_verdict(self):
+        import datetime as dt
+        f = TP.naprijed
+        pusto = lambda con, w, danas, *a, **k: dict(f(con, w, danas, *a, **k), px={"prozora": 1}) if danas < "2027-05-20" else f(con, w, danas, *a, **k)   # noqa: E731
+        with mock.patch.object(TP, "naprijed", pusto):
+            a, b = self.presude(500, (125, (dt.date(2027, 5, 21) - dt.date(2027, 1, 1)).days))
+        self.assertEqual((a, len(b)), ([], 1))
+
     def test_noise(self):
         self.assertFalse(TP.naprijed(self.baza(0), 30, "2027-07-15", 2)["px"].get("prolazi"))
 
@@ -643,6 +960,10 @@ class Rijeci(Base):
         for p, o in ocjenastr.dijelovi2(akt) + ocjenastr.pitanja2(set(), S.X_KRAJ) + ocjenastr.pitanja2(set()):
             yield p
             yield from o
+        for a in ({"rast"}, {"rast", "stvarni"}):
+            for p, o in ocjenastr.dijelovi2(a, 0.0) + ocjenastr.dijelovi2(a, 1.0):
+                yield p
+                yield from o
 
     def test_nothing_promised_and_no_share(self):
         for t in [*self.svi(), *(t for x in (T.RAZLOG, T.KRATKO) for v in x.values() for t in v)]:
@@ -661,9 +982,33 @@ class Rijeci(Base):
         for x in ("Ostaju li", "sitniša", "koje pratimo", "vrijeme", "X-u"):
             self.assertNotIn(x, t)
 
+    def test_the_parts_stand_in_the_order_of_their_weight(self):
+        """What the first weeks look like: full reads for a few tokens only."""
+        for akt in ({"rast", "rasporeno", "najveci", "trguje", "starost"}, set(T.UDIO[2]), set(T.UDIO[3]), {"rast", "rasporeno", "trguje"}):
+            w, po = T.tezine(akt, 3 if "x_rast" in akt else 2), {}
+            for k, x in w.items():
+                po[T.DIO[k]] = po.get(T.DIO[k], 0) + x
+            ime = {"Tko ga drži.": "b", "Živi li token.": "d", "Priča li se o njemu na X-u.": "c"}
+            red = [po[ime.get(n, "a")] for n, _t in ocjenastr.dijelovi2(akt, 0.1)]
+            self.assertEqual([round(x, 6) for x in red], sorted((round(x, 6) for x in red), reverse=True))
+        d = ocjenastr.dijelovi2({"rast", "rasporeno", "najveci", "trguje", "starost"}, 0.1)
+        self.assertEqual(d[0][0], "Tko ga drži.")
+        self.assertNotIn("Koliko ga ljudi stvarno drži.", [n for n, _t in d])
+
+    def test_the_token_page_does_not_contradict_the_card(self):
+        from ui import pages
+        self.assertGreater(self.det("VELIKI")["nasi"]["n"], 0)
+        with mock.patch.object(pages.data, "sightings", return_value=[]):
+            h = pages._smart_html(M["VELIKI"], {}, NOW)
+        self.assertNotIn("Nijedan novčanik", h)
+        self.assertIn("nijednu kupnju", h)
+        k = ocjenastr.cinjenice(self.det("VELIKI"))
+        self.assertIn('href="#pratimo">Zabilježene kupnje', k)
+
     def test_every_segment_has_english(self):
         d = self.det("VELIKI")
-        dd = [d, self.det("BEZTOP"), dict(d, ostaju={"v": None, "od": __import__("time").time() - D}, x={"stanje": "nejasan"}, nasi={"n": 1, "potpuno": False, "ts": NOW, "udio": .1}),
+        dd = [d, self.det("BEZTOP"), dict(d, ostaju={"v": None, "od": __import__("time").time() - D}, x={"stanje": "nejasan"}, nasi={"n": 1, "potpuno": False, "ts": NOW, "udio": .1},
+                   strpljivi={"n": 2, "potpuno": False, "ts": NOW}, pravi={"v": -.1, "ts": NOW}), dict(d, x={"stanje": "ima", "do": NOW, "prozori": {"7": 3}, "najmanje": {"30": 90}}),
               dict(d, x={"stanje": "brojano", "do": NOW, "prozori": {str(n): n for n in spominjanja.PROZORI}}), {"holderi": d["holderi"]}]
         html = [ocjenastr.page()[1], ocjenastr.kartica(M["VELIKI"], None, NOW), tokens.page({"t": "najveci"}, now=NOW, d=midcaplist.load(NOW), raspon=[])[1]]
         html += [ocjenastr.cinjenice(x) for x in dd] + ["".join(f"<p>{x}</p>" for x in self.svi())]

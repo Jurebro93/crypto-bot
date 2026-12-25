@@ -585,7 +585,7 @@ def prolaz(now=None, log=print, post=None, paths=None, sat=None, spavaj=None):
 
 
 def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
-    clanovi = _skup()
+    clanovi = duboki = _skup()      # only the deep set's counts are published, whoever else is read
     v2, usporedi = _v2(), False
     if v2:
         kon = knjiga(p["holderi_db"])
@@ -602,7 +602,7 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
         log(PREFIX + "nema dubokog skupa")
         return 0
     if cfg["objavi"]:
-        objavi_iz_knjige(now, p, log, clanovi)
+        objavi_iz_knjige(now, p, log, duboki)
     if not cfg["ukljuceno"]:
         log(PREFIX + "brojanje isključeno")
         return 0
@@ -749,7 +749,7 @@ def _prolaz(now, sat, log, post, p, cfg, spavaj, heliusnoc, meter):
         log(PREFIX + f"{ime}: {stanje_}, {b['n']:,} holdera, {b['stranica']} str., {b['kredita']:,} kr. ({opis})")
         i += 1
     if cfg["objavi"] and prebrojano:
-        objavi_iz_knjige(int(sat()), p, log, clanovi)
+        objavi_iz_knjige(int(sat()), p, log, duboki)
     _flush()
     svi = heliusnoc.potroseno(sat(), p["usage_db"])
     ceka = len(red) - i + ceka_velik

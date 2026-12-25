@@ -243,6 +243,33 @@ def rank(ms, prices, names=None, min_clusters=MIN_CLUSTERS):
 
 # ---------- the paid sweep ----------------------------------------------------------------------------------------------
 
+def dosezi(con, mint):
+    """{"prvi": the first search written down, "trazeno": [[from, to]] asked for, "pokriveno": [[from, to]] really read},
+    None before the first one (25.12.: a search stops at PAGES pages, so a much mentioned token is read only a few days back)."""
+    r = _kv(con, f"doseg:{mint}")
+    return json.loads(r) if r else None
+
+
+def spoji(dijelovi):
+    """[[from, to]] sorted, the overlapping ones joined."""
+    out = []
+    for a, b in sorted(dijelovi):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+
+def zapisi_doseg(con, mint, od, do, procitano_od):
+    """One search asked for od..do and read procitano_od..do (None = nothing is certain)."""
+    x = dosezi(con, mint) or {"prvi": int(do), "trazeno": [], "pokriveno": []}
+    x["trazeno"] = spoji(x["trazeno"] + [[int(od), int(do)]])
+    if procitano_od is not None:
+        x["pokriveno"] = spoji(x["pokriveno"] + [[int(procitano_od), int(do)]])
+    _kv(con, f"doseg:{mint}", json.dumps(x))
+
+
 def sweep(con, tokens, symmap, now, get=None, log=print, day_usd=DAY_USD, every_d=SWEEP_EVERY_D, pages=PAGES,
           run_tokens=RUN_TOKENS, run_s=RUN_S):
     """One X search per token not searched in the last every_d days, the biggest volume first, while today's spend in
@@ -271,15 +298,17 @@ def sweep(con, tokens, symmap, now, get=None, log=print, day_usd=DAY_USD, every_
             break
         sym = inv.get(mint)
         q = (f"(${sym} OR {mint})" if sym else mint) + f" min_faves:{MIN_FAVES} -filter:replies"
+        kraj = {}
         try:
             items = twapi.search(con, q, now - SEARCH_DAYS * D, day_usd, get=get, max_pages=pages, now=now,
-                                 cat="pozivi", job="moc")
+                                 cat="pozivi", job="moc", kraj=kraj)
         except Exception as e:  # noqa: BLE001 - 402 (no credit), 429, a network error: stop, keep what we have
             con.commit()
             out["stopped"] = f"{type(e).__name__}: {str(e)[:80]}"
             break
         from kol.collect import tweet_ts
         n = 0
+        vremena = [x for x in (tweet_ts(i.get("createdAt")) for i in items if isinstance(i, dict)) if x]
         for it in items:
             if not isinstance(it, dict) or it.get("isRetweet") or it.get("retweeted_tweet"):
                 continue
@@ -293,6 +322,8 @@ def sweep(con, tokens, symmap, now, get=None, log=print, day_usd=DAY_USD, every_
                          a.get("followers") or a.get("followersCount") or None, mint, int(now)))
             n += 1
         _kv(con, f"s:{mint}", int(now))
+        zapisi_doseg(con, mint, now - SEARCH_DAYS * D, now, now - SEARCH_DAYS * D if kraj.get("cijelo") else
+                     min(vremena) + 1 if vremena else None)
         con.commit()
         out["searched"] += 1
         out["left"] -= 1
