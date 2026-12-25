@@ -20,7 +20,7 @@ from kvaliteta import zdravlje  # noqa: E402
 from league import copy as lcopy, roles, store as lstore  # noqa: E402
 from makroinf import mood, store as mstore  # noqa: E402
 from makrosit import collect, kitovi, zakljucak  # noqa: E402
-from ui import novo as novo_ui  # noqa: E402
+from ui import novo as novo_ui, xsvjeze  # noqa: E402
 from upozorenja import centar as C, izvori as I, store as S  # noqa: E402
 from veliki import midcap  # noqa: E402
 
@@ -478,6 +478,78 @@ class Influenceri(Baza):
         self.assertEqual(self.vidi(now=NOW + 2 * D + H), [])                 # it does not go on saying the opposite
         self.raspolozi(objave, NOW + 15 * D + H)
         self.assertEqual(len(self.vidi(now=NOW + 15 * D + H)), 1)
+
+    def citano(self, vrsta, ts):
+        """The last good reading of X, as ui/xsvjeze sees it."""
+        xsvjeze._CACHE.clear()
+        if vrsta == "makro":
+            self.mi.execute("INSERT OR REPLACE INTO daily_fetch VALUES ('makro', ?, 1)", (int(ts),))
+            self.mi.commit()
+        else:
+            self.kol.execute("INSERT OR REPLACE INTO searches (target, kind, last_ts, n) VALUES ('tl:alfa', 'timeline', ?, 1)", (int(ts),))
+            self.kol.commit()
+
+    def test_reading_x_comes_back_and_only_the_last_day_is_news(self):
+        """25.12.: nothing is told while no new posts arrive; when they do, only posts younger than 24 h."""
+        self.addCleanup(xsvjeze._CACHE.clear)
+        self.prati("Ana", "beta")
+        self.citano("influenceri", NOW - 6 * D)
+        self.poziv("alfa", A, NOW - 2 * H)                                   # one post from another reader
+        self.prolaz()
+        self.assertEqual(self.vidi(), [])                                    # the pages say that the posts are old
+        self.citano("influenceri", NOW)
+        for i, h in enumerate((25, 30, 60, 120)):
+            self.poziv("alfa", A[:-1] + "cdef"[i], NOW - h * H, sym="STARI")
+            self.poziv("beta", A[:-1] + "cdef"[i], NOW - h * H, sym="STARI")
+        self.poziv("beta", B, NOW - 23 * H, sym="BONK")
+        self.prolaz()
+        self.assertEqual(sorted(ids(self.vidi())), ["@alfa, jedan od influencera s najboljim izmjerenim pozivima, spomenuo je WIF.",
+                                                    "@beta, influencer kojeg pratiš, objavio je poziv za BONK."])
+
+    def test_the_first_run_waits_for_the_posts_and_stays_silent(self):
+        self.addCleanup(xsvjeze._CACHE.clear)
+        self.con.execute("DELETE FROM upoz_kv")
+        self.citano("influenceri", NOW - 6 * D)
+        self.prolaz()
+        self.assertNotIn("pozivi", S.kv_get(self.con, C.SJEME) or {})
+        self.citano("influenceri", NOW + H)
+        self.poziv("alfa", A, NOW)
+        self.prolaz(NOW + H)
+        self.assertEqual(self.vidi(now=NOW + H), [])
+        self.poziv("alfa", B, NOW + H, sym="BONK")
+        self.prolaz(NOW + 2 * H)
+        self.assertEqual(len(self.vidi(now=NOW + 2 * H)), 1)
+
+    def test_a_change_of_mind_read_late_is_not_news(self):
+        self.addCleanup(xsvjeze._CACHE.clear)
+        self.citano("makro", NOW - 3 * D)
+        svjez = [(1, "up", NOW - 20 * D), (2, "down", NOW - H)]
+        self.raspolozi(svjez, NOW)
+        self.assertEqual(self.vidi(), [])
+        self.citano("makro", NOW)
+        self.raspolozi([(1, "up", NOW - 20 * D), (2, "down", NOW - 30 * H), (3, "down", NOW - H)], NOW)
+        self.assertEqual(self.vidi(), [])                                    # he said it 30 hours ago and only repeats it
+        self.con.execute("DELETE FROM upoz_vijest")
+        self.raspolozi([(1, "up", NOW - 20 * D), (2, "down", NOW - 30 * H), (3, "up", NOW - 20 * H), (4, "down", NOW - H)], NOW)
+        self.assertEqual(len(self.vidi()), 1)
+
+    def test_findings_from_old_posts_are_not_news(self):
+        self.addCleanup(xsvjeze._CACHE.clear)
+        self.citano("makro", NOW - 6 * D)
+        for i in range(3):
+            self.snap("korel", NOW - i, {"concl": [{"key": k, "sign": 1} for k in ("inf|btc0", "fng|btc0")]})
+        self.prolaz()
+        self.assertEqual(len(self.vidi()), 1)
+        self.assertIn("više pohlepe", self.vidi()[0]["hr"])
+        self.citano("influenceri", NOW - 6 * D)
+        S.kv_put(self.con, C.NIZ, {"ts": 1, "n": {"Alfa": 2}})
+        put = os.path.join(self.tmp, "nalazi.json")
+        with open(put, "w") as f:
+            json.dump({"influenceri": {"top": [{"handle": "Alfa", "ok": True}]}}, f)
+        os.utime(put, (NOW, NOW))
+        with mock.patch.object(I, "nalazi_put", return_value=put):
+            self.prolaz()
+        self.assertEqual(len(self.vidi()), 1)
 
     def test_change_of_mind_of_a_small_unmeasured_old_or_paid_account_is_nothing(self):
         self.raspolozenje([self.flip("mali")], ep=2)
