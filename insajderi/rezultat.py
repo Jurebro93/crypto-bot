@@ -1,0 +1,211 @@
+"""What a wallet earned on a token, each trade counted ONCE (25.12.2026.; the live page showed one trade once per price
+jump, so its profit repeated).
+
+i2_part has a row per (event, wallet) and an event's buy window reaches 7 days back, so neighbouring jumps of one token
+hold the SAME buys and sales: their sol_in / sol_out must never be added up. This is the one place that turns them into
+a result; read it from here instead of summing i2_part:
+
+    ishod(own, read, one, sold, evs)  (in, out, net, source, holds) of one wallet on one token, the first that applies:
+                                  "povijest" its saved history (wallet_trades of a scored wallet), "citanje" the trades
+                                  read around the jumps (i2_trades), only when they hold everything its stored events
+                                  hold, "skok" the events themselves; None = not known
+    jedan(evs)                    (in, out) when all its events on the token hold one and the same trade, else None
+    zbroj(evs)                    (in, out) of its events: the same trade once, separate trades added; None when the
+                                  events overlap without being the same (which part repeats cannot be told)
+    parovi(con, pairs)            {(wallet, token): ishod or None}, read in batches
+    skupina(rs)                   the results of a group's wallets on one token together; None when one is not known
+    jednom(evs)                   the sum over tokens from the events alone (the pure classifiers)
+
+Display only: no class, confirmation or follow list reads a result. ui/skokpodaci._result (the token page's wallet list)
+is the same ladder; tests/test_rezultat_offline.py compares the two.
+"""
+import os
+import sqlite3
+
+IN_MAX = 400
+WAIT_S = 1.5
+COVER = 0.95   # the read trades must hold at least this much of an event's money (sources round the same trade apart)
+
+
+def pozicija(trades):
+    """wallets.pnl's position of ONE token from (ts, tokens, sol, kind) rows, or None when an amount is missing."""
+    from wallets import pnl
+    if any(t[1] is None or t[2] is None or t[0] is None for t in trades):
+        return None
+    return pnl.positions([{"mint": "m", "ts": t[0], "tokens": t[1], "sol": t[2], "kind": t[3]} for t in trades]).get("m")
+
+
+def pokriva(read, one, evs=()):
+    """True when the read trades hold all that the stored events hold. The events are built from more sources than the
+    read trades (insajderi/chain.sources), and old BNB swaps are removed (bnb/chain.prune_trades), so a part of the
+    trades may be missing here. evs: [(in, out, first buy ts, first sale ts, sales, t0, win_end)]; without them only the
+    amounts of `one` can be compared."""
+    def has(side, amount, lo, hi):
+        got = [abs(t[2] or 0.0) for t in read if t[3] == side and t[0] is not None and lo <= t[0] <= hi]
+        return bool(got) and sum(got) >= COVER * (amount or 0.0)
+    inf = float("inf")
+    if not evs:
+        return not one or all(x is None or has(s, x, -inf, inf) for s, x in zip(("buy", "sell"), one))
+    for i, o, buy, fs, _n, t0, end in evs:
+        if buy is not None and not has("buy", i, buy, inf if t0 is None else t0 - 1):
+            return False
+        if fs is not None and not has("sell", o, fs, inf if end is None else end):
+            return False
+    return True
+
+
+def ishod(own, read, one, sold=False, evs=()):
+    """See the module text. A position that never sold has no result, only "still holds". sold: we saw it sell into a
+    jump; a saved history without any sale is then older than that sale and says nothing about the result."""
+    if own and any(t[3] == "buy" for t in own) and (not sold or any(t[3] == "sell" for t in own)):
+        p = pozicija(own)
+        if not p or p["status"] not in ("open", "closed"):   # moved to another wallet: the result is not known here
+            return None
+        holds = "ne" if p["status"] == "closed" else "dio" if p["sells"] else "da"
+        return p["cost"], (p["proceeds"] if p["sells"] else None), (p["realized"] if p["sells"] else None), "povijest", holds
+    if read:
+        kinds = {t[3] for t in read}
+        p = pozicija(read) if {"buy", "sell"} <= kinds else None
+        if p and p["status"] in ("open", "closed") and p["matched_cost"] > 0 and pokriva(read, one, evs):
+            return p["cost"], p["proceeds"], p["realized"], "citanje", None
+    if one and one[0] is not None and one[1] is not None:
+        return one[0], one[1], one[1] - one[0], "skok", None
+    return None
+
+
+def potpisan(ts, side, amount, value):
+    """A read trade (positive amounts and a side) as pozicija's signed row."""
+    s = 1 if side == "buy" else -1
+    return ts, None if amount is None else s * abs(amount), None if value is None else -s * abs(value), side
+
+
+def _r(x):
+    return round(x, 6) if isinstance(x, float) else x
+
+
+def jedan(evs):
+    """evs: [(in, out, *what else tells two trades apart)] of one wallet on one token. One event, or several with the
+    same numbers (the same trade seen from two jumps) -> (in, out); different ones, or an unknown side -> None."""
+    if not evs or len({tuple(_r(x) for x in e) for e in evs}) > 1:
+        return None
+    i, o = evs[0][:2]
+    return (i, o) if i and i > 0 and o is not None else None
+
+
+def zbroj(evs):
+    """evs as in pokriva, of one wallet on one token -> (in, out) or None. Neighbouring jumps with the same trade count
+    once; jumps whose buys AND sales cannot be the same ones (the later one's first buy is not before the earlier one's
+    t0, its first sale is after the earlier one's window) are separate trades and are added."""
+    groups = []
+    for e in sorted(evs, key=lambda e: e[5] or 0):
+        g = groups[-1] if groups else None
+        if g and not (all(x[5] is not None and x[6] is not None for x in g)
+                      and (e[2] is None or e[2] >= max(x[5] for x in g))
+                      and (e[3] is None or e[3] > max(x[6] for x in g))):
+            g.append(e)
+        else:
+            groups.append([e])
+    known = [jedan([x[:5] for x in g]) for g in groups]
+    if not known or any(k is None for k in known):
+        return None
+    return sum(k[0] for k in known), sum(k[1] for k in known)
+
+
+def dio(i, o, net):
+    """(cost of what was sold, sold only a part) from ishod's or skupina's (in, out, net): the result belongs to the
+    sold tokens, so its percentage is counted on THEIR cost, not on all that was put in."""
+    cost = min(i, o - net)
+    return (cost, cost < COVER * i) if cost > 0 else (i, False)
+
+
+def skupina(rs):
+    """[ishod of each wallet of a group that sold] -> (in, out, net), None when any of them is not known."""
+    if not rs or any(r is None or r[2] is None or not r[0] or r[0] <= 0 for r in rs):
+        return None
+    return sum(r[0] for r in rs), sum(r[1] or 0.0 for r in rs), sum(r[2] for r in rs)
+
+
+def jednom(evs):
+    """evs: [(token, in, out, *key)] of one owner's jumps -> the sum with every token's trade once. A token whose jumps
+    hold different trades is left out (which part repeats cannot be told from the events). None = nothing is known."""
+    by = {}
+    for e in evs:
+        by.setdefault(e[0], []).append(e[1:])
+    known = [x for x in map(jedan, by.values()) if x and x[1] > 0]
+    return round(sum(o - i for i, o in known), 4) if known else None
+
+
+def _marks(n):
+    return ",".join("?" * n)
+
+
+def _only(tokens):
+    """(SQL, values): only the wanted tokens' rows leave SQLite. The + keeps the query on the wallet index."""
+    ts = sorted(set().union(*tokens.values()))
+    return (f" AND +mint IN ({_marks(len(ts))})", ts) if len(ts) <= IN_MAX else ("", [])
+
+
+def _wallet_db():
+    from wallets import store
+    return store.DB
+
+
+def _own(wallets, tokens, path):
+    """{(wallet, token): rows} from the saved histories of the scored wallets; {} when wallets.db cannot be read."""
+    path = path or _wallet_db()
+    out = {}
+    only, ts_ = _only(tokens)
+    try:
+        if not path or not os.path.exists(path) or not os.path.getsize(path):
+            return out
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=WAIT_S)
+    except (sqlite3.Error, OSError):
+        return out
+    try:
+        for i in range(0, len(wallets), IN_MAX):
+            part = wallets[i:i + IN_MAX]
+            ws = [w for (w,) in con.execute(f"SELECT wallet FROM wallets WHERE wallet IN ({_marks(len(part))}) AND stats "
+                                            "IS NOT NULL", part)]
+            for w, mint, ts, tok, sol, kind in con.execute(
+                    f"SELECT wallet, mint, ts, tokens, sol, kind FROM wallet_trades WHERE wallet IN ({_marks(len(ws))}){only}",
+                    (*ws, *ts_)) if ws else ():
+                if mint in tokens.get(w, ()):
+                    out.setdefault((w, mint), []).append((ts, tok, sol, kind))
+    except sqlite3.Error as e:
+        print(f"rezultat povijest: {type(e).__name__}: {e}"[:200], flush=True)
+        return {}
+    finally:
+        con.close()
+    return out
+
+
+def parovi(con, pairs, wallet_db=None):
+    """{(wallet, token): ishod or None} for the given pairs; con = insajderi.db."""
+    tokens = {}
+    for w, t in pairs:
+        tokens.setdefault(w, set()).add(t)
+    wallets = sorted(tokens)
+    if not wallets:
+        return {}
+    evs, read = {}, {}
+    only, ts_ = _only(tokens)
+    for i in range(0, len(wallets), IN_MAX):
+        part = wallets[i:i + IN_MAX]
+        q = _marks(len(part))
+        for w, t, *e, inn in con.execute(
+                "SELECT p.wallet, e.token, p.sol_in, p.sol_out, p.buy_ts, p.first_sell_ts, p.n_sells, e.t0, e.win_end, "
+                "p.sold_into FROM "
+                f"i2_part p CROSS JOIN i2_events e ON e.eid = p.eid WHERE p.wallet IN ({q}) AND "
+                "(p.bought_before = 1 OR p.sold_into = 1)", part):
+            if t in tokens[w]:
+                evs.setdefault((w, t), []).append((tuple(e), inn))
+        for w, t, ts, side, sol, tok in con.execute(
+                f"SELECT wallet, mint, ts, side, sol, tokens FROM i2_trades WHERE wallet IN ({q}){only}", (*part, *ts_)):
+            if t in tokens[w] and side in ("buy", "sell"):
+                read.setdefault((w, t), []).append(potpisan(ts, side, tok, sol))
+    own = _own(wallets, tokens, wallet_db)
+    out = {}
+    for k in {(w, t) for w, ts in tokens.items() for t in ts}:
+        e = [x for x, _i in evs.get(k, [])]
+        out[k] = ishod(own.get(k), read.get(k), zbroj(e), any(i for _x, i in evs.get(k, [])), e)
+    return out

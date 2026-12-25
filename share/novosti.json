@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-25",
+  "naslov": "Zarada novčanika bez ponavljanja",
+  "tekst": "Na stranici Novčanici isti trade znao se brojati više puta, jednom za svaki skok cijene istog tokena, pa je zarada izgledala veća ili manja nego što jest. Sada se svaki trade broji jednom, a popis u kartici ide token po token. Kad rezultat na nekom tokenu ne znamo sigurno, to i piše i ne ulazi u zbroj.",
+  "naslov_en": "Wallet profit without repeats",
+  "tekst_en": "On the Wallets page the same trade could be counted several times, once for every price jump of the same token, so the profit looked bigger or smaller than it was. Every trade is now counted once, and the list in the card goes token by token. When we do not know a token's result for sure, it says so and stays out of the total."
+ },
+ {
+  "datum": "2026-12-25",
   "naslov": "Vidi se koji novčanici stoje iza skoka, a svaki novčanik ima grafove",
   "tekst": "Na stranici tokena u aplikaciji sada je popis novčanika koji su ga kupili prije skoka cijene ili prodavali u skok: kada su kupili, koliko su uložili i izvukli te jesu li ukupno u plusu, ako smo ih već analizirali. Stranica novčanika dobila je ikone i imena tokena te grafove: kako je zarađivao, na kojim tokenima, koliko je tradeova dobio i izgubio, koliko drži i što je radio prije skokova. Kad o novčaniku znamo malo, stranica to kaže i pokaže manje.",
   "naslov_en": "See which wallets were behind a jump, and charts for every wallet",

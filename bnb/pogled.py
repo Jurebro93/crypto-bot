@@ -483,6 +483,21 @@ def pumps_24h(now=None, path=None):
     return out
 
 
+def _ishodi(con, tok, wallets):
+    """{(wallet, tok): klasa.results' answer} of the given wallets, from all their events on the token."""
+    if not wallets:
+        return {}
+    from bnb import klasa
+    evs = {}
+    for r in store.q(con, "SELECT p.wallet, p.usd_in, p.usd_out, p.buy_ts, p.first_sell_ts, p.n_sells, "
+                          "e.t0, e.win_end, p.sold_into FROM "
+                          f"bnb_part p JOIN bnb_events e ON e.eid = p.eid WHERE e.token = ? AND {_ev_ok('e')} AND "
+                          "(p.bought_before = 1 OR p.sold_into = 1)", (tok,)):
+        if r[0] in wallets:
+            evs.setdefault((r[0], tok), []).append(r[1:])
+    return klasa.results(con, evs)
+
+
 def token(addr, path=None, owner_rows=30, now=None):
     """One BNB token: {"token": {...list keys, mcap_fdv, meme, state_ts, prati (False: out of tracking), kod (the gate's
     code, "nema_podataka" when its values are too old for the list), pool, pool_created}, "candles_1d": [(ts, close)],
@@ -519,9 +534,10 @@ def token(addr, path=None, owner_rows=30, now=None):
         per = {e: (n, s) for e, n, s in store.q(
             con, "SELECT p.eid, SUM(p.bought_before), SUM(p.bought_before AND p.sold_into) FROM bnb_part p "
                  f"JOIN bnb_events e ON e.eid = p.eid WHERE e.token = ? AND {_ev_ok('e')} GROUP BY p.eid", (tok,))}
-        sold = store.q(con, "SELECT p.wallet, p.owner, p.eid, p.usd_in, p.usd_out, p.lead_s FROM bnb_part p "
+        sold = store.q(con, "SELECT p.wallet, p.owner, p.eid, p.usd_in, p.usd_out, p.lead_s, e.t0 FROM bnb_part p "
                             f"JOIN bnb_events e ON e.eid = p.eid WHERE e.token = ? AND {_ev_ok('e')} "
                             "AND p.bought_before = 1 AND p.sold_into = 1", (tok,))
+        res = _ishodi(con, tok, {r[0] for r in sold})
         early = _one(con, "SELECT COUNT(DISTINCT p.wallet) FROM bnb_part p JOIN bnb_events e ON e.eid = p.eid "
                           f"WHERE e.token = ? AND {_ev_ok('e')} AND p.bought_before = 1", (tok,))
         listed = {o for (o,) in store.q(con, "SELECT owner FROM bnb_pp WHERE cls IN ('prije_pumpe', 'kandidat')")}
@@ -533,11 +549,15 @@ def token(addr, path=None, owner_rows=30, now=None):
         pumps.append({"eid": eid, "t0": t0, "peak_ts": pk, "peak_x": x, "tier": tier, "mcap0": m0, "peak_mc": pmc,
                       "fetched": bool(fetched), "early": n, "sold": s})
     by = {}
-    for w, o, eid, ui, uo, lead in sold:
-        b = by.setdefault(w, {"address": w, "owner": o, "pumps": set(), "usd_in": 0.0, "usd_out": 0.0, "leads": []})
+    # 25.12.: neighbouring pumps hold the same buys and sales, so in / out are the wallet's trade once: its result on the
+    # token (klasa.results), or, when that is not known, the amounts of its newest pump alone
+    for w, o, eid, ui, uo, lead, t0 in sorted(sold, key=lambda r: -(r[6] or 0)):
+        b = by.get(w)
+        if b is None:
+            x = res.get((w, tok))
+            i, o_ = (x[0], x[1]) if x and x[1] is not None else (ui or 0.0, uo or 0.0)
+            b = by[w] = {"address": w, "owner": o, "pumps": set(), "usd_in": i, "usd_out": o_, "leads": []}
         b["pumps"].add(eid)
-        b["usd_in"] += ui or 0.0
-        b["usd_out"] += uo or 0.0
         if lead is not None:
             b["leads"].append(lead)
     leads = sorted(x for b in by.values() for x in b["leads"])

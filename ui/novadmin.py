@@ -218,11 +218,12 @@ def _pump_rows(pumps, now):
         out.append(f'<tr><td><a href="/token/{quote(tok)}" translate=no>{sym}</a></td><td>{rd.h(tier)}</td>'
                    f'<td>{rd.h(_t(p.get("t0"), "%d.%m. %H:%M"))}</td><td>{rd.h(rel)}</td>'
                    f'<td>{rd.h(rd.sol(p.get("sol_in"), 2))}</td><td>{rd.h(rd.sol(p.get("sol_out"), 2))}</td>'
+                   f'<td>{rd.h(rd.sol(p.get("rez_sol"), 2, sign=True))}</td>'
                    f'<td>{"da" if p.get("sold_into") else "ne"}</td>'
                    f'<td class=na-l><code translate=no>{rd.h(K.short(p.get("wallet")))}</code></td></tr>')
-    more = f'<p class=na-note>Prikazano 40 od {len(pumps)} skokova.</p>' if len(pumps) > 40 else ""
+    more = f'<p class=na-note>Prikazano 40 od {len(pumps)} tokena.</p>' if len(pumps) > 40 else ""
     return ('<div class=scr><table><thead><tr><th>Token</th><th>Vrijednost na vrhu</th><th>Skok</th><th>Kupnja</th><th>Uloženo</th>'
-            '<th>Izašlo</th><th>Prodao u rastu</th><th>Novčanik</th></tr></thead><tbody>' + "".join(out)
+            '<th>Izašlo</th><th>Rezultat</th><th>Prodao u rastu</th><th>Novčanik</th></tr></thead><tbody>' + "".join(out)
             + '</tbody></table></div>' + more)
 
 
@@ -250,7 +251,7 @@ def hist_sentence(h, n_members=None):
     if not h or not h.get("n_scored"):
         return f"izračunata za 0 od {rd.num((h or {}).get('n_members') or n_members)}; još nema povijesti."
     agree = {1: "slaže se s rezultatom na skokovima", 0: "ne slaže se s rezultatom na skokovima"}.get(
-        h.get("agrees"), "još nema povijesti")
+        h.get("agrees"), "rezultat na skokovima nije poznat")
     return (f"izračunata za {rd.num(h['n_scored'])} od {rd.num(h.get('n_members'))}, u plusu "
             f"{rd.pct(h.get('profitable_share'), sign=False, frac=True)} njih, zaradili "
             f"{rd.sol(h.get('realized_sol'), 2, sign=True)}; {agree}.")
@@ -259,7 +260,7 @@ def hist_sentence(h, n_members=None):
 def _hist_cell(h):
     if not h:
         return '<span class=mut>još nema povijesti</span>'
-    word = AGREE.get(h.get("agrees"), AGREE[None])
+    word = AGREE.get(h.get("agrees"), AGREE[None]) if h.get("agrees") is not None or not h.get("n_scored") else "nepoznato"
     tone = "ok" if h.get("agrees") == 1 else "warn" if h.get("agrees") == 0 else "mut"
     return (f'{rd.num(h.get("n_scored"))} od {rd.num(h.get("n_members"))}<br>'
             f'<span class={tone}>{rd.h(word)}</span>')
@@ -324,7 +325,7 @@ def groups_html(con, qs, now):
         return flt.replace("class=na-f", "class=na-f hidden") + _empty(
             f"{EMPTY_NIGHT}. Skupina ulazi ovdje kad na barem 3 tokena kupi prije skoka i proda dok token raste.")
     gs = P.groups(con, conf_only, tier, PAGE_N, (page - 1) * PAGE_N)
-    pumps = P.pumps_of(con, [g["owner"] for g in gs])
+    pumps = P.trades_of(con, [g["owner"] for g in gs])   # one row a token
     hist = P.hist_of(con, [g["owner"] for g in gs])
     mj = _mjera_groups(now)
     head = [("w", "Novčanici", "s"), ("p15", "Skokova od 15 M $", "n"), ("p2", "Skokova 2–15 M $", "n"),
@@ -356,7 +357,7 @@ def groups_html(con, qs, now):
             f'<p><b>Zašto:</b> {rd.h(plain_why(g.get("why") or K.reason(g)))}</p>'
             f'<p><b>Povijest novčanika u skupini:</b> {rd.h(hist_sentence(h, len(g["members"])))}</p>'
             f'<p><b>Mjerenje uživo:</b> {rd.h(_mjera_sentence(mj, g["owner"]))}</p>'
-            f'<p><b>Skokovi</b> ({rd.num(len(ps))})</p>{_pump_rows(ps, now)}'
+            f'<p><b>Tokeni</b> ({rd.num(len(ps))})</p>{_pump_rows(ps, now)}'
             f'<p><b>Novčanici skupine</b> ({rd.num(len(g["members"]))})</p><ul>'
             + "".join(f'<li><code translate=no>{rd.h(w)}</code> <button type=button class=nk-cp data-cp="{rd.h(w)}">Kopiraj'
                       f'</button> <a href="https://solscan.io/account/{quote(w)}" target=_blank rel="noopener noreferrer">'

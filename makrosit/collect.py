@@ -1102,7 +1102,10 @@ def tick(con=None, now=None, night=None, only=None, log=print):
             except Exception as e:  # noqa: BLE001
                 _store(con, "cg_deriv", now, err=_err(e))
                 res["cg_deriv"] = _err(e)
-        con.execute("DELETE FROM snap WHERE ts < ?", (now - KEEP_D * D,))
+        # 25.12.: the whale snapshots go only after their daily row is in cuvanje.db (ops/cuvanje.py)
+        from ops import cuvanje
+        cuvanje.kitovi(con, now, KEEP_D, log=log)
+        con.execute("DELETE FROM snap WHERE ts < ? AND src != 'hl_kitovi'", (now - KEEP_D * D,))
         con.execute("DELETE FROM liq_h WHERE hour < ?", (now - KEEP_D * D,))
         con.commit()
     finally:

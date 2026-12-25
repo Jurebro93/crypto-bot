@@ -492,8 +492,8 @@ class SvjezeStranice(Baza):
         self.assertNotIn(LOS, h)
         self.assertNotIn("SIM" + LOS[2], h)
         self.assertEqual(h.count(f"/token/{DOBAR}"), 2)
-        self.assertIn("Prikazano 1 od 2 skokova", h)
-        self.assertEqual((s["n"], s["profit"]), (2, 2.0))        # his figures still count every jump
+        self.assertIn("Prikazano 1 od 2 tokena", h)
+        self.assertEqual((s["n"], s["profit"]), (2, 2.0))        # his figures still count every token
         h = K.more_html(g, K.stats(g, [skok(LOS, 1)], now=NOW), NOW)
         self.assertIn("izgledaju namješteno, pa ih ne prikazujemo", h)
         self.assertNotIn("još nisu spremljeni", h)

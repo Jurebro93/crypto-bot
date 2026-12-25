@@ -131,8 +131,9 @@ def prev_ts(con, mint, ts):
     return r[0] if r else None
 
 
-def prune(con, now, keep_days=45):
-    cut = int(now) - keep_days * 86400
-    for t in ("snap", "profile", "xbal"):
-        con.execute(f"DELETE FROM {t} WHERE ts < ?", (cut,))
+def prune(con, now, keep_days=45, log=print):
+    """25.12.: the snapshots older than keep_days go only after their daily copy is in cuvanje.db (ops/cuvanje.py: one row
+    a token a day with every share and the top 20 owners); what could not be saved stays here."""
+    from ops import cuvanje
+    cuvanje.holderi(con, now, keep_days, log=log)
     con.execute("DELETE FROM holder_buys WHERE ts < ?", (int(now) - 120 * 86400,))

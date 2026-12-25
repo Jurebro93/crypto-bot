@@ -21,7 +21,7 @@ import sqlite3
 import statistics
 from collections import Counter, defaultdict
 
-from insajderi import store
+from insajderi import rezultat, store
 
 CLS_HR = {"insajder": "insajder", "bot_snajper": "bot / snajper", "relayer": "relayer", "kandidat": "kandidat",
           "promatra": "promatra se"}
@@ -285,11 +285,14 @@ def classify(parts, events, as_of, c, bad=frozenset(), first_trade=None, slim=No
             continue
         if members is None:
             members = sorted({w for a in mine.values() for w in a[6]})
-        pnl = [early[eid][5] - early[eid][4] for eid in hit_ids]
+        # 25.12.: a trade once per token, not once per event; display only (no class or score reads it)
+        toks_hit = {ev[eid]["token"] for eid in hit_ids}
+        pnl = rezultat.jednom([(ev[eid]["token"], a[4], a[5], a[0], a[6]) for eid, a in by_eid.items()
+                               if eid in ev and ev[eid]["token"] in toks_hit and (a[2] or a[3])]) if hit_ids else None
         st = {"owner": owner, "members": members, "n_early": len(early), "n_hits": len(hit_ids),
               "n_call_hits": len(call_hits), "n_callers": len(front), "callers": dict(front.most_common(8)),
               "lift": best_lift, "lift_caller": best_h, "med_lead_min": round(med_lead, 1) if med_lead is not None else None,
-              "pnl_sol": round(sum(pnl), 4) if pnl else None,
+              "pnl_sol": pnl,
               "tokens": [ev[eid]["token"] for eid in hit_ids], "symbols": [ev[eid].get("symbol") for eid in hit_ids],
               "crews": sorted({ev[eid]["crew"] for eid in hit_ids if ev[eid].get("crew")}),
               "first_ts": min((ev[eid]["t0"] for eid in early), default=None), "why": why, "confirmed": confirmed_,
