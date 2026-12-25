@@ -81,12 +81,13 @@ def _row(r, ocjene):
     lines = [R.h(_facts(r)), R.h(_more(r)), _status(r) if ocjene else ""]
     reason = R.raw("".join(f"<div{' class=st' if i == 2 else ''}>{x}</div>" for i, x in enumerate(lines) if x))
     net = r["rez_sol"]
+    # a number about a part of the position says so: the wallet page calls a partly sold one open
+    under = ("rezultat nepoznat" if net is None and r["sol_out"] else "na ovom tokenu" if net is None else
+             {"prodano": "od prodanog dijela", "kupljeno": "za dio s poznatom kupnjom"}.get(r["rez_dio"])
+             or ("na ovom tokenu" if r["izvor"] == "povijest" else "iz pročitanih tradeova"))
     return R.row(R.raw(f"<span translate=no>{R.h(short(r['wallet']))}</span>"), reason=reason,
                  value=R.DASH if net is None else _sol(net, True), value_tone=R.tone(net) if net is not None else "mut",
-                 sub="iz pročitanih tradeova" if net is not None and r["izvor"] != "povijest"
-                 # sold only a part: the wallet page calls this position open, so the number is about the sold part
-                 else "od prodanog dijela" if net is not None and r["drzi"] == "dio" else "na ovom tokenu",
-                 href=f"/wallet/{r['wallet']}")
+                 sub=under, href=f"/wallet/{r['wallet']}")
 
 
 def _counts(t, d):

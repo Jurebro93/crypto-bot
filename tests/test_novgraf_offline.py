@@ -21,11 +21,12 @@ def pos(i, res=1.0, cost=1.0, hold=30.0, unreal=0.0, first=None, status="closed"
 def skok(i, vrsta="oba", **k):
     d = {"token": f"T{i:03d}", "symbol": f"SYM{i}", "t0": NOW - i * 86400, "tier": None, "kind": "jump", "vrsta": vrsta,
          "buy_ts": NOW - i * 86400 - 7200, "lead_s": None, "sol_in": 1.0, "sol_out": 3.0, "sold_into": 1, "mcap0": 1e6,
+         "rez_sol": 2.0, "rez_dio": None, "izvor": "citanje",
          "peak_mc": 3e6, "peak_x": 2.0, "peak_ts": NOW - i * 86400 + 3600, "first_sell_ts": NOW - i * 86400 + 1800}
     if vrsta == "prije":
-        d.update(sol_out=None, sold_into=0, first_sell_ts=None)
+        d.update(sol_out=None, sold_into=0, first_sell_ts=None, rez_sol=None)
     if vrsta == "prodao":
-        d.update(buy_ts=None, sol_in=None)
+        d.update(buy_ts=None, sol_in=None, rez_sol=None)
     d.update(k)
     return d
 
@@ -72,6 +73,23 @@ class PoTokenu(unittest.TestCase):
         self.assertIn("−1,00", html)
         self.assertIn("+3,00", html)
 
+    def test_a_name_is_not_in_an_attribute(self):
+        """ui/i18n translates title= also on translate=no elements, so a token's name there went to the paid translator."""
+        from unittest import mock
+        from ui import i18n
+        names = {"M000": "Official Trump", "M001": "Baby Shark Coin", "M002": "WIF"}
+        rows = [skok(i, token=f"M{i:03d}") for i in range(3)]
+        asked = []
+        with mock.patch.object(i18n, "_auto", {}), mock.patch.object(i18n, "_queue", lambda k, label=False: asked.append(k)):
+            tok = i18n.LANG.set("en")
+            try:
+                for h in (G.po_tokenu([pos(i) for i in range(3)], names), G.prije_skoka(novc(rows), names)):
+                    out = i18n.translate(h)
+                    self.assertEqual((asked, i18n.last_missing()), ([], 0))
+                    self.assertIn("Official Trump", out)
+            finally:
+                i18n.LANG.reset(tok)
+
     def test_names_are_escaped(self):
         html = G.po_tokenu([pos(i) for i in range(3)], {"M001": '<script>x"'})
         self.assertNotIn("<script>", html)
@@ -97,6 +115,13 @@ class Skupine(unittest.TestCase):
         t = [0, 4.9, 5, 59, 60, 360, 1440, 10079, 10080, 99999]
         c = G.skupine_drzanja([pos(i, hold=m) for i, m in enumerate(t)])
         self.assertEqual(c, [2, 2, 1, 1, 2, 2])
+
+    def test_columns_are_as_high_as_their_count_and_only_losses_are_red(self):
+        ps = [pos(i, r) for i, r in enumerate([-0.9] * 3 + [-0.2] * 6 + [0.2] * 12 + [0.7] * 9 + [2] * 6 + [9] * 3)]
+        bars = re.findall(r'<i( class=n)? style="height:(\d+)px">', G.raspodjela(ps))
+        self.assertEqual([int(h) for _n, h in bars], [25, 50, 100, 75, 50, 25])
+        self.assertEqual([bool(n) for n, _h in bars], [True, True, False, False, False, False])
+        self.assertNotIn("<i class=n", G.drzanje(ps))
 
     def test_charts_have_a_name_and_a_legend(self):
         ps = [pos(i, 1 if i % 3 else -0.8) for i in range(12)]
@@ -124,6 +149,28 @@ class PrijeSkoka(unittest.TestCase):
         self.assertIn("+2,00", html)
         self.assertIn("kupio oko 2 sata prije skoka", html)
 
+    def test_every_row_has_its_timeline_and_the_first_sale_one_colour(self):
+        html = G.prije_skoka(novc([skok(1), skok(2, rez_sol=-1.0, sol_out=0.5), skok(3, "prije")]), {})
+        lines = re.findall(r"<div class=nk-tl aria-hidden=true>.*?</div>", html)
+        self.assertEqual(len(lines), 3)
+        self.assertEqual([x.count("nk-tl-s") for x in lines], [1, 1, 0])
+        self.assertIn('nk-tl-b" style="left:0.0%"', lines[0])
+        self.assertIn('nk-tl-p" style="left:100.0%"', lines[0])         # bought 2 h before, peak 1 h after
+        self.assertIn('nk-tl-s" style="left:83.3%"', lines[0])
+        self.assertIn('class="v neg">−1,00', html)
+        self.assertNotIn("nk-tl-s neg", html)                            # the legend knows one colour
+        self.assertIn(".ng .nk-tl-s{background:var(--fg)}", G.CSS)
+
+    def test_the_result_says_what_it_is_about(self):
+        part = G.prije_skoka(novc([skok(1, sol_in=10.0, sol_out=3.0, rez_sol=2.0, rez_dio="prodano")]), {})
+        self.assertIn("+2,00", part)
+        self.assertNotIn("−7,00", part)
+        self.assertIn("rezultat od prodanog dijela", part)
+        self.assertIn("rezultat za dio s poznatom kupnjom", G.prije_skoka(novc([skok(1, rez_sol=0.0, rez_dio="kupljeno")]), {}))
+        unknown = G.prije_skoka(novc([skok(1, sol_in=10.0, sol_out=3.0, rez_sol=None)]), {})
+        self.assertIn("rezultat nepoznat", unknown)
+        self.assertNotRegex(text(unknown), r"[+−]\d")
+
     def test_kinds(self):
         html = G.prije_skoka(novc([skok(1, "prije", kind="call"), skok(2, "prodao")]), {})
         self.assertIn("prije poziva", html)
@@ -150,7 +197,10 @@ class Brojke(unittest.TestCase):
         base = NOW - NOW % 86400 + 15 * 3600
         ps = [pos(i, first=base - (i % 12) * 86400 + (i % 4) * 3600) for i in range(30)]
         row = G.sat_kupnje(dict(enumerate(ps)))
-        self.assertRegex(row["value"], r"^između \d+ i \d+ h$")
+        hours = [walletchart.clock(p["first_buy"])[:2] for p in ps]
+        a, b = map(int, re.match(r"^između (\d+) i (\d+) h$", row["value"]).groups())
+        self.assertEqual((b - a) % 24, G.SAT_H)
+        self.assertTrue(all((int(h) - a) % 24 < G.SAT_H for h in hours), (row["value"], hours))
         self.assertIn("100", row["sub"])
         self.assertIsNone(G.sat_kupnje(dict(enumerate(ps[:29]))))
         few_days = [pos(i, first=base - (i % 9) * 86400) for i in range(40)]

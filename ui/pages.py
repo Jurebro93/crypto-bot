@@ -35,7 +35,7 @@ FEATURE = FEATURE_DESC  # kept for older imports
 # poslije reza iz wallets/dokazani), četiri broja, graf s crtom reza, traka pozicija, pet zadnjih tradeova, a raspisi,
 # sve brojke, povijest i registar su jedan dodir dalje (?v=...). Podaci, ocjene i pravila se ne mijenjaju.
 from ui import redak as rd  # noqa: E402
-from ui import novgraf, walletchart  # noqa: E402
+from ui import novgraf, pagecache, walletchart  # noqa: E402
 
 W_CSS = """<style>
 .ms-wl{margin:0}
@@ -819,9 +819,10 @@ def _skok_mod():
 
 
 def _skokovi(addr):
-    """skokpodaci.novcanik: the wallet around price jumps; None = never seen there or the database is missing."""
+    """skokpodaci.novcanik: the wallet around price jumps; None = never seen there or the database is missing, False =
+    it could not be read right now (then the page must not say the wallet is unknown)."""
     try:
-        return _skok_mod().novcanik(addr)
+        return _skok_mod().novcanik(addr, greska=False)
     except Exception:  # noqa: BLE001 - the page never breaks on this block
         return None
 
@@ -869,6 +870,11 @@ def wallet(addr, qs):
     sm = _smart(addr)
     sk = _skokovi(addr)
     samo_skok = not w and not sm      # known only from the reads around price jumps (insajderi.db)
+    zauzeto = sk is False
+    if samo_skok and zauzeto:
+        return "Novčanik", (W_CSS + f'<div class="ms-page">{_wallet_head(addr)}'
+                            + rd.hint("Podatke o ovom novčaniku trenutačno ne možemo učitati. Pokušaj ponovno za minutu.")
+                            + "</div>" + pagecache.PRIVREMENO + _W_JS)
     if samo_skok and not sk:
         body = (_wallet_head(addr) + rd.hint("Ovog novčanika nema u registru: bot ga nije vidio ni u jednoj analizi. "
                                              "Na lancu ga možeš pogledati preko Solscana ili GMGN-a gore."))
@@ -903,6 +909,8 @@ def wallet(addr, qs):
     closed = _closed_sorted(pos)
     if s:
         n, wins = s.get("closed") or 0, round((s.get("win_rate") or 0) * (s.get("closed") or 0))
+        if n == len(closed):   # win_rate is stored with two decimals: the same positions are counted as the chart counts them
+            wins = sum(novgraf.skupine_povrata(closed)[2:])
         days = round(s.get("history_days") or 0)
         key = [{"name": "Zarada na zatvorenima",
                 "reason": f"{rd.num(n)} {_pl(n, 'pozicija', 'pozicije', 'pozicija')}"
@@ -978,6 +986,9 @@ def wallet(addr, qs):
         out.append(rd.raw(f'<div class=ng-cd>{cd}</div><p class="ms-hint"><a href="/wallet/{quote(addr)}?v=pozicije">'
                           'Sve pozicije kao popis</a></p>'))
     out.append(rd.raw(novgraf.prije_skoka(sk, syms, now)))
+    if zauzeto:
+        out += [_sec("Prije skoka"), rd.hint("Ovaj dio trenutačno ne možemo učitati. Pokušaj ponovno za minutu."),
+                rd.raw(pagecache.PRIVREMENO)]
     if recent:
         out.append(_sec("Zadnji tradeovi", f"Sve {rd.num(len(pos))}", f"/wallet/{quote(addr)}?v=pozicije"))
         out.append(rd.rows([_pos_row(p, syms, priced, now) for p in recent]))

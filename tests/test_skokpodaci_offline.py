@@ -168,13 +168,69 @@ class Result(Base):
         r = self.row(w(1))
         self.assertEqual((r["rez_sol"], r["izvor"], r["sol_in"], r["sol_out"]), (None, None, 1.0, 3.0))
 
-    def test_one_event_with_both_sides(self):
-        self.ev("e")
-        self.part("e", w(1), buy=NOW - 11 * D, si=1.5, so=1.0)
-        self.part("e", w(2), buy=NOW - 11 * D, si=1.5)
-        r = self.row(w(1))
-        self.assertEqual((r["rez_sol"], r["izvor"]), (-0.5, "skok"))
-        self.assertIsNone(self.row(w(2))["rez_sol"])
+    def test_an_events_sol_alone_is_never_a_result(self):
+        """Rows as the job itself builds them (insajderi.chain.participants), no trades with token amounts: a wallet that
+        still holds, a dust buy and a partly sold one. Out minus in would say -4.99, +99.99 and -8.5."""
+        from insajderi import chain
+        t0 = NOW - 10 * D
+        self.ev("e", t0=t0)
+        trades = [t for i, si, so in ((1, 5.0, 0.01), (2, 0.01, 100.0), (3, 10.0, 1.5), (4, 1.0, 3.0))
+                  for t in ((w(i), t0 - 2 * H, "buy", si, None, "t"), (w(i), t0 + 60, "sell", so, None, "t"))]
+        got = chain.participants({"t0": t0, "win_end": t0 + 6 * H}, trades, {"pre_days": 7, "min_sol": 0.05})
+        chain.store_participants(self.i, "e", got)
+        self.i.commit()
+        for i, kind in ((1, "prije"), (2, "prodao"), (3, "oba"), (4, "oba")):
+            r = self.row(w(i))
+            self.assertEqual((r["vrsta"], r["rez_sol"], r["izvor"], r["rez_dio"]), (kind, None, None, None), i)
+            s = S.novcanik(w(i), now=NOW, paths=self.p)["skokovi"][0]
+            self.assertEqual((s["rez_sol"], s["sol_in"], s["sol_out"]), (None, r["sol_in"], r["sol_out"]), i)
+
+    def both(self, i):
+        """(result, in, out, part, source) of wallet i on T, from the token's list and from the wallet's own page."""
+        keys = ("rez_sol", "sol_in", "sol_out", "rez_dio", "izvor")
+        a = self.row(w(i))
+        b = next(s for s in S.novcanik(w(i), now=NOW, paths=self.p)["skokovi"] if s["token"] == T)
+        self.assertEqual([a[k] for k in keys], [b[k] for k in keys])
+        return tuple(a[k] for k in keys)
+
+    def test_tokens_bought_during_the_jump_count_on_both_pages(self):
+        t0 = NOW - 10 * D
+        self.ev("e", t0=t0)
+        self.part("e", w(1), buy=t0 - H, si=1.0, so=95.0)          # the event knows only the buy before t0
+        self.read(w(1), "buy", 1.0, 100, t0 - H)
+        self.read(w(1), "buy", 100.0, 5000, t0 + 60)
+        self.read(w(1), "sell", 95.0, 5100, t0 + 600)
+        self.assertEqual(self.both(1), (-6.0, 101.0, 95.0, None, "citanje"))
+
+    def test_a_part_sold_is_the_result_of_that_part_on_both_pages(self):
+        t0 = NOW - 10 * D
+        self.ev("e", t0=t0)
+        for i in (1, 2):
+            self.part("e", w(i), buy=t0 - H, si=10.0, so=3.0)
+        self.scored(w(1), 3, 1.0)
+        self.own(w(1), "buy", 1000, -10.0, t0 - H)
+        self.own(w(1), "sell", -100, 3.0, t0 + H)
+        self.read(w(2), "buy", 10.0, 1000, t0 - H)
+        self.read(w(2), "sell", 3.0, 100, t0 + H)
+        self.assertEqual(self.both(1), (2.0, 10.0, 3.0, "prodano", "povijest"))
+        self.assertEqual(self.both(2), (2.0, 10.0, 3.0, "prodano", "citanje"))
+
+    def test_more_sold_than_seen_bought_is_said(self):
+        t0 = NOW - 10 * D
+        self.ev("e", t0=t0)
+        for i in (1, 2, 3):
+            self.part("e", w(i), buy=t0 - H, si=1.0, so=10.0)
+        self.read(w(1), "buy", 1.0, 100, t0 - H)
+        self.read(w(1), "sell", 10.0, 1000, t0 + H)
+        self.scored(w(2), 3, 1.0)
+        self.own(w(2), "buy", 100, -1.0, t0 - H)
+        self.own(w(2), "transfer_in", 900, 0.0, t0 - H + 5)
+        self.own(w(2), "sell", -1000, 10.0, t0 + H)
+        self.read(w(3), "buy", 1.0, 1000, t0 - H)                  # one percent more: rounding, not free tokens
+        self.read(w(3), "sell", 10.0, 1010, t0 + H)
+        self.assertEqual(self.both(1), (0.0, 1.0, 10.0, "kupljeno", "citanje"))
+        self.assertEqual(self.both(2), (0.0, 1.0, 10.0, "kupljeno", "povijest"))
+        self.assertEqual(self.both(3)[3], None)
 
     def test_the_saved_history_comes_first_and_says_whether_it_holds(self):
         self.ev("e")
@@ -206,7 +262,7 @@ class Result(Base):
         self.scored(w(1), 3, 1.0)
         self.own(w(1), "buy", 100, -2.0, NOW - 11 * D)
         r = self.row(w(1))
-        self.assertEqual((r["drzi"], r["rez_sol"], r["izvor"]), (None, 3.0, "skok"))
+        self.assertEqual((r["drzi"], r["rez_sol"], r["izvor"]), (None, None, None))
 
     def test_read_trades_without_amounts_or_without_a_buy_are_not_used(self):
         self.ev("e")
@@ -215,7 +271,7 @@ class Result(Base):
         self.read(w(1), "buy", 1.0, None, NOW - 11 * D)
         self.read(w(1), "sell", 4.0, 10, NOW - 10 * D + 9)
         self.read(w(2), "sell", 4.0, 10, NOW - 10 * D + 9)
-        self.assertEqual((self.row(w(1))["izvor"], self.row(w(1))["rez_sol"]), ("skok", 3.0))
+        self.assertEqual((self.row(w(1))["izvor"], self.row(w(1))["rez_sol"]), (None, None))
         r = self.row(w(2))
         self.assertEqual((r["izvor"], r["rez_sol"], r["buy_ts"], r["vrsta"]), (None, None, None, "prodao"))
 
@@ -254,7 +310,7 @@ class Wallet(Base):
         self.assertEqual(novkartice._jump(n["skokovi"][2])["lead"], 18 * D)
         cut = S.novcanik(w(1), now=NOW, limit=2, paths=self.p)
         self.assertEqual((len(cut["skokovi"]), cut["odrezano"], cut["tokena_prodao"]), (2, True, 1))
-        self.assertIsNone(S.novcanik(w(9), now=NOW, paths=self.p))
+        self.assertIsNone(S.novcanik(w(9), now=NOW, paths=self.p, greska=False))
 
     def test_names_from_every_source(self):
         self.ev("a", symbol="$INS ")
@@ -293,6 +349,7 @@ class Broken(Base):
             self.assertTrue(self.tok()["ocjene"])
             self.i.execute("BEGIN EXCLUSIVE")
             self.none(self.p)
+            self.assertIs(S.novcanik(w(1), now=NOW, paths=self.p, greska=False), False)   # busy is not "never seen"
             self.i.rollback()
 
     def test_the_schema_before_tier_and_peak_mc(self):
@@ -321,14 +378,17 @@ class Plans(Base):
     def test_no_query_reads_a_whole_table(self):
         q = "?,?"
         plans = {}
-        for name, con, n in (("Q_EVENTS", self.i, 2), ("Q_PART", self.i, 2), ("Q_OTHER", self.i, 4), ("Q_READ", self.i, 3),
-                             ("Q_WALLET", self.i, 2), ("Q_NAMES", self.i, 2), ("Q_STATS", self.w, 2), ("Q_OWN", self.w, 3)):
-            sql = getattr(S, name).format(q=q, tier="e.tier", pmc="e.peak_mc")
+        for name, con, n in (("Q_EVENTS", self.i, 2), ("Q_PART", self.i, 2), ("Q_OTHER", self.i, 4), ("Q_READ", self.i, 4), ("Q_READ_W", self.i, 4),
+                             ("Q_WALLET", self.i, 2), ("Q_NAMES", self.i, 2), ("Q_STATS", self.w, 2), ("Q_OWN", self.w, 4)):
+            sql = getattr(S, name).format(q=q, m=q, tier="e.tier", pmc="e.peak_mc")
             plans[name] = " | ".join(r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, ("x",) * n))
             self.assertNotRegex(plans[name], r"\bSCAN\b", name)
-        for name, index in (("Q_PART", "i2_events_token"), ("Q_READ", "i2_trades_wallet"), ("Q_OTHER", "i2_part_wallet"),
+        for name, index in (("Q_PART", "i2_events_token"), ("Q_READ", "COVERING INDEX i2_trades_wallet"),
+                            ("Q_READ", "COVERING INDEX i2_trades_mint"), ("Q_READ_W", "i2_trades_wallet"), ("Q_OTHER", "i2_part_wallet"),
                             ("Q_WALLET", "i2_part_wallet"), ("Q_OWN", "trades_wallet"), ("Q_NAMES", "i2_events_token")):
             self.assertIn(index, plans[name], name)
+        # the rows themselves are opened by their number, only where the two indexes met (a bot's other trades stay shut)
+        self.assertIn("SEARCH i2_trades USING INTEGER PRIMARY KEY", plans["Q_READ"])
         self.assertTrue(re.search(r"p USING (PRIMARY KEY|INDEX sqlite_autoindex_i2_part_1)", plans["Q_PART"]), plans["Q_PART"])
 
 

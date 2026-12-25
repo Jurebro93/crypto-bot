@@ -145,7 +145,10 @@ class Path(TT.Http):
         self.assertIn("+2,2 SOL na ovom tokenu", rows[PLUS])                    # once, though two jumps saw the buy
         self.assertIn("isto na drugim tokenima: 2", rows[PLUS])
         self.assertIn("−0,50 SOL na ovom tokenu", rows[MINUS])
-        self.assertIn("od prodanog dijela", rows[PART])
+        self.assertIn("+0,60 SOL od prodanog dijela", rows[PART])
+        t = text(self.page(f"/wallet/{PART}").split('id="prije-skoka"')[1])
+        self.assertIn("+0,60 SOL", t)                                            # was -0,40: the unsold half counted as lost
+        self.assertIn("rezultat od prodanog dijela", t)
         self.assertIn("još nije analiziran", rows[SEEN])
         for wal, row in rows.items():
             body = self.page(f"/wallet/{wal}")
@@ -154,6 +157,10 @@ class Path(TT.Http):
             own = body.split('id="prije-skoka"')[1]
             self.assertIn(f'href="/token/{A}"', own, wal)                       # the way back
             self.assertIn("MIDA", text(own), wal)
+            mida = text(next(x for x in re.findall(r"<li>.*?</li>", own, flags=re.S) if f'"/token/{A}"' in x))
+            sign = lambda s, rx: re.sub(r"[^+−]", "", re.search(rx, s).group(1)) if re.search(rx, s) else "?"  # noqa: E731
+            self.assertEqual(sign(row, r"([+−][\d.,]+) SOL (?:na ovom|od prod|iz proč|za dio)"),
+                             sign(mida.split("·")[0], r"([+−][\d.,]+) SOL"), wal)       # the same sign, or no result on both
             m = re.search(r"ukupno ([+−][\d.,]+) SOL", row)
             if m:
                 self.assertIn(wal, (PLUS, MINUS, PART))

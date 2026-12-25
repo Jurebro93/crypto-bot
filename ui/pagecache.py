@@ -66,6 +66,10 @@ _busy = set()        # keys being rendered in the background
 _inflight = {}       # key -> Event while some thread renders it: a second visitor waits for that one
 
 
+PRIVREMENO = "<!--privremeno-->"   # 25.12.: on a page that says "cannot be read right now": answered, never kept, in any
+                                   # role's or language's copy (else the next visitor read it with the database free again)
+
+
 class Old(tuple):
     """(code, raw) that a build answers when it could only find the last saved copy: served, never kept as a new one
     (25.12.: repacked with a new time it looked fresh although its data was hours old)."""
@@ -239,7 +243,7 @@ def _build(key, build, light=False):
     code, raw = res[0], res[1]
     keep = res[2] if len(res) > 2 else True   # 13.11.: an English copy still partly Croatian is served, not kept
     entry = _pack(code, raw, t0)
-    keep = keep and not isinstance(res, Old)
+    keep = keep and not isinstance(res, Old) and PRIVREMENO.encode() not in raw
     del raw, res
     trim()
     if dt > SLOW_S:
@@ -391,7 +395,8 @@ def derive(key, ts, make, behind=False):
 
     def run():
         res = make()
-        return store(_pack(res[0], res[1], ts), res[2] if len(res) > 2 else True)
+        keep = (res[2] if len(res) > 2 else True) and PRIVREMENO.encode() not in (res[1] or b"")
+        return store(_pack(res[0], res[1], ts), keep)
 
     def later():
         try:

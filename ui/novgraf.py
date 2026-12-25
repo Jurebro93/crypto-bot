@@ -10,7 +10,8 @@ novčanika, da budu grafovi, prikazi, grafički, ikone tokena koji su kupovali")
 Sve je gotov HTML s poslužitelja iz već spremljenih podataka: bez skripte, bez mreže, bez upita u bazu. Funkcija vraća
 "" kad je podataka premalo, pa stranica nikad nema prazan graf. Granice (MIN_*) ne idu u tekst za korisnike.
 Boje: dobitak #2a78d6, gubitak #e34948 (par iz ui/charts.py; dataviz validator na bijelom: sve prolazi, najmanji razmak
-za daltoniste 21,6). --good / --bad kao ispune ne prolaze, pa su samo za tekst sa znakom. Aplikacija je uvijek svijetla.
+za daltoniste 21,6). --good / --bad kao ispune ne prolaze, pa su samo za tekst sa znakom. Točka prve prodaje je neutralna:
+boja bi govorila o rezultatu koji legenda ne objašnjava. Aplikacija je uvijek svijetla.
 Opisi za čitač zaslona su u aria-label (i18n prevodi atribute), ne u <title>/<desc> unutar <svg> (njega ne prevodi).
 """
 import datetime as dt
@@ -61,6 +62,7 @@ a.ng-r:hover .nm{color:var(--acc)}
 .ng-j .v{flex:none;white-space:nowrap;font-variant-numeric:tabular-nums}.ng-j .v.pos{color:var(--good)}.ng-j .v.neg{color:var(--bad)}
 .ng-j .v.q{font-size:15px;font-weight:400;color:var(--mut)}
 .ng-j .f{font-size:15px;color:var(--mut);line-height:1.4}.ng-j .nk-tl{margin:8px 6px 6px}
+.ng .nk-tl-s{background:var(--fg)}
 .ng-lg{font-size:13px;color:var(--mut);display:flex;flex-wrap:wrap;gap:4px 14px;margin:10px 0 0}
 .ng-lg>span{display:inline-flex;align-items:center;gap:6px}.ng-lg .nk-tl-m,.ng-lg .nk-lj{position:static;transform:none;margin:0}
 .ng-m>summary{cursor:pointer;color:var(--acc);font-size:15px;font-weight:500;padding:12px 0;list-style:none}
@@ -119,7 +121,7 @@ def po_tokenu(closed, imena):
         left = zero if v >= 0 else zero - w
         n, amount = _ime(p["mint"], imena), _sol(v)
         out.append(f'<li><a class=ng-r href="/token/{quote(p["mint"])}">{znak(p["mint"], n)}'
-                   f'<span class=nm translate=no title="{rd.h(n)}">{rd.h(n)}</span>'
+                   f'<span class=nm translate=no>{rd.h(n)}</span>'
                    f'<span class=ng-t aria-hidden=true><i{"" if v >= 0 else " class=n"} '
                    f'style="left:{left:.2f}%;width:{w:.2f}%"></i><u style="left:min({zero:.2f}%,100% - 1px)"></u></span>'
                    f'<span class="v {rd.tone(v)}">{rd.h(amount)}</span></a></li>')
@@ -192,16 +194,17 @@ def drzanje(closed):
 # ---------- prije skoka ----------------------------------------------------------------------------------------------
 
 def _skok(s, imena):
+    """One token's row; amounts and result are those of the wallet's row on the token's page (ui/skokpodaci._result)."""
     from ui import novkartice as K
     j = K._jump(s)
     call = s.get("kind") == "call"
     mint = str(s.get("token") or "")
     name = (imena or {}).get(mint) or s.get("symbol") or _ime(mint, None)
-    if j["res_sol"] is not None:
-        right = f'<span class="v {rd.tone(j["res_sol"])}">{rd.h(_sol(j["res_sol"]))}</span>'
+    net, out = s.get("rez_sol"), s.get("sol_out")
+    if net is not None:
+        right = f'<span class="v {rd.tone(net)}">{rd.h(_sol(net))}</span>'
     else:
-        right = '<span class="v q">rezultat nepoznat</span>' if j["sold"] or s.get("vrsta") == "prodao" else \
-            '<span class="v q">bez prodaje u skok</span>'
+        right = f'<span class="v q">{"rezultat nepoznat" if out or s.get("vrsta") == "prodao" else "bez prodaje u skok"}</span>'
     facts = []
     if s.get("buy_ts") and j["lead"] is not None and j["lead"] >= 0:
         facts.append(f"kupio {K._dur(j['lead'])} prije {'poziva' if call else 'skoka'}")
@@ -209,11 +212,13 @@ def _skok(s, imena):
         facts.append("prodavao nakon poziva" if call else "prodavao u skok")
     if s.get("sol_in"):
         facts.append(f"uložio {_sol(s['sol_in'], False)}")
-    if j["sold"]:
-        facts.append(f"izvukao {_sol(s['sol_out'], False)}")
+    if out:
+        facts.append(f"izvukao {_sol(out, False)}")
+    if net is not None and s.get("rez_dio"):
+        facts.append("rezultat od prodanog dijela" if s["rez_dio"] == "prodano" else "rezultat za dio s poznatom kupnjom")
     return (f'<li><a href="/token/{quote(mint)}"><div class=h><span class=ng-n>{znak(mint, name)}'
             f'<span class=nm translate=no>{rd.h(name)}</span><span class=d>{rd.h(walletchart.day(s.get("t0")))}</span></span>'
-            f'{right}</div>{K.timeline(j)}'
+            f'{right}</div>{K.timeline(dict(j, res_sol=None))}'
             + (f'<div class=f>{rd.h(" · ".join(facts))}</div>' if facts else "") + '</a></li>')
 
 
@@ -238,7 +243,7 @@ def prije_skoka(d, imena, now=None):
             '<span><b class=nk-lj></b><span>rast cijene</span></span><span><b class="nk-tl-m nk-tl-p"></b><span>vrh</span></span>'
             '<span><b class="nk-tl-m nk-tl-s"></b><span>prva prodaja</span></span></div>'
             f'<ul class=ng-j>{"".join(li[:OTVORENO])}</ul>{more}{cut}'
-            '<p class=ng-s>Rezultat je samo za taj skok, ne za cijeli token.</p></div>')
+            '<p class=ng-s>Rezultat je za sve tradeove na tom tokenu koje smo pročitali, isto kao na stranici tokena.</p></div>')
 
 
 # ---------- brojke uz presudu ------------------------------------------------------------------------------------------

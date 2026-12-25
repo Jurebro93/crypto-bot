@@ -174,6 +174,58 @@ class Blocks(Base):
         self.assertNotIn("Prije skoka</span>", html)
         self.assertIn("nema u registru", self.render(ONLY, mod=broken))
 
+    def test_a_dead_leftover_is_in_the_line_as_in_the_bars(self):
+        """Realized alone ends too high: the rest of a dead token is a loss (novgraf.rez)."""
+        real = pages._positions
+
+        def dead(addr):
+            ps, priced = real(addr)
+            p = next(p for p in ps.values() if p["status"] == "closed")
+            p["unrealized"] = -50.0
+            return ps, priced
+        end = lambda h: float(re.search(r'class="endv".*?class="n">([^<]+) SOL', h).group(1).replace("−", "-").replace(",", "."))  # noqa: E731
+        before = end(self.render(RICH))
+        with mock.patch.object(pages, "_positions", dead):
+            self.assertAlmostEqual(end(self.render(RICH)), before - 50, delta=0.011)
+
+    def test_wins_on_top_are_the_charts_wins(self):
+        """win_rate is stored with two decimals: 144 of 297 came back as 143."""
+        ps = {f"m{i}": dict(mint=f"m{i}", status="closed", realized=1.0 if i < 144 else -0.5, unrealized=0.0, cost=1.0, buys=1,
+                            sells=1, roi=1.0 if i < 144 else -0.5, hold_min=5.0, first_buy=NOW - i * 3600 - 300,
+                            last_sell=NOW - i * 3600, last_ts=NOW - i * 3600) for i in range(297)}
+        w = {"stats": dict(STATS, closed=297, open=0, win_rate=0.48), "labels": [], "tier": None, "score": 60, "copy_score": 1,
+             "ocjena": None, "rang": None}
+        with mock.patch.object(pages, "_positions", lambda a: (ps, {})), mock.patch.object(data, "wallet", lambda a: w):
+            t = re.sub(r"\s+", " ", text(self.render(RICH)))
+        self.assertIn("u plusu: 144", t)
+        self.assertRegex(t, r"U plusu zatvorene pozicije 144 od 297")
+
+    def test_a_busy_database_is_not_an_unknown_wallet(self):
+        import sqlite3
+        from ui import pagecache
+        con = sqlite3.connect(self.jumps)
+        try:
+            con.execute("BEGIN EXCLUSIVE")
+            with mock.patch.object(skokpodaci, "WAIT_S", 0.05):
+                only, rich = self.render(ONLY), self.render(RICH)
+        finally:
+            con.rollback()
+            con.close()
+        for h in (only, rich):
+            self.assertNotIn("nema u registru", h)
+            self.assertIn("Pokušaj ponovno za minutu", h)
+            self.assertIn(pagecache.PRIVREMENO, h)
+        self.assertIn("Rezultat po tokenu", rich)
+        self.assertNotIn(pagecache.PRIVREMENO, self.render(ONLY))
+        # answered, but kept in no copy: not the page and not its English one
+        key = ("/wallet/busy-test", "", None)
+        for page, kept in ((only, False), ("<p>dobro</p>", True)):
+            pagecache.get(key, lambda: (200, page.encode()))
+            pagecache.derive(key + ("en",), 5.0, lambda: (200, page.encode()))
+            self.assertEqual([k in pagecache._store for k in (key, key + ("en",))], [kept, kept])
+            for k in (key, key + ("en",)):
+                pagecache._store.pop(k, None)
+
     def test_wording(self):
         for a in (RICH, FOUR, THIN, ONLY):
             t = text(self.render(a)).lower()
@@ -210,6 +262,24 @@ class English(Base):
                 if hr in text(out):
                     bad.setdefault(a, []).append(hr)
         self.assertEqual(bad, {})
+
+
+    def test_what_a_result_is_about_and_the_busy_texts(self):
+        rows = [skok(1, rez_dio="prodano"), skok(2, rez_dio="kupljeno", rez_sol=1900.65), skok(3, rez_sol=None)]
+        d = {"tokena_oba": 3, "tokena_prije": 0, "tokena_prodao": 0, "skokovi": rows, "odrezano": False}
+        page = ("<main>" + novgraf.prije_skoka(d, {}) + "<p>za dio s poznatom kupnjom</p>"
+                "<p>Podatke o ovom novčaniku trenutačno ne možemo učitati. Pokušaj ponovno za minutu.</p>"
+                "<p>Ovaj dio trenutačno ne možemo učitati. Pokušaj ponovno za minutu.</p></main>")
+        with mock.patch.object(i18n, "_auto", {}), mock.patch.object(i18n, "_queue", lambda k, label=False: None):
+            tok = i18n.LANG.set("en")
+            try:
+                out = text(i18n.translate(page))
+                self.assertEqual(i18n.last_missing(), 0)
+            finally:
+                i18n.LANG.reset(tok)
+        self.assertNotRegex(out, r"[čćšžđ]|rezultat|tokenu|\d,\d{1,2}\b")
+        for s in ("result from the part it sold", "result for the part whose buy we know", "+1,900.65", "the same as on the token page"):
+            self.assertIn(s, out)
 
 
 class News(unittest.TestCase):

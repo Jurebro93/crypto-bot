@@ -55,6 +55,9 @@ class Section(SP.Base):
             k = i % 3
             self.part("e", w(i), buy=NOW - 10 * D - 2 * H if k < 2 else None, si=1.2 if k < 2 else None,
                       so=3.4 if k != 1 else None)
+            if k == 0:
+                self.read(w(i), "buy", 1.2, 100, NOW - 10 * D - 2 * H)
+                self.read(w(i), "sell", 3.4, 100, NOW - 10 * D + H)
 
     def test_counts_and_list_agree(self):
         self.many()
@@ -113,6 +116,21 @@ class Section(SP.Base):
         h = text(skoktoken.html(T, None, NOW))
         self.assertIn("+2,2 SOL od prodanog dijela", h)
         self.assertIn("prodao dio", h)
+
+    def test_what_the_number_is_about(self):
+        self.ev("e")
+        b, a = NOW - 11 * D, NOW - 10 * D + H
+        for i in (1, 2, 3):
+            self.part("e", w(i), buy=b, si=1.0, so=10.0)
+        self.read(w(1), "buy", 1.0, 100, b)
+        self.read(w(1), "sell", 10.0, 1000, a)
+        self.read(w(2), "buy", 1.0, 1000, b)
+        self.read(w(2), "sell", 10.0, 500, a)
+        h = text(skoktoken.html(T, None, NOW))
+        self.assertIn("0,00 SOL za dio s poznatom kupnjom", h)
+        self.assertIn("+9,5 SOL od prodanog dijela", h)
+        self.assertIn("uložio 1,0 SOL · izvukao 10,0 SOL još nije analiziran – rezultat nepoznat", h)
+        self.assertNotIn("+9,0 SOL", h)
 
     def test_scores_that_cannot_be_read_are_not_called_not_analysed(self):
         self.many(3)
