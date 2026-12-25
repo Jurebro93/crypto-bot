@@ -6,9 +6,11 @@ the 30 largest coins (makrosit/top30.py), not a forecast; nothing that trades re
   strong move  a finished day whose change is further from zero than CUT standard deviations of the 90 daily changes before
                it; rises and falls apart; known at that day's close
   outcome      the memecoin basket of makrosit/signalpovijest.py over the next 3 days; a memecoin's own row leaves it out
-  verdict      signalpovijest.judge, unchanged: "yes", "part", "few" or "no"; it also explains what "no" cannot see
+  verdict      signalpovijest.judge: "yes", "part", "few" or "no"; it also explains what "no" cannot see. A "yes" or "part"
+               counts only as far as it comes out again with every one of AGAIN other random draws (`steady`)
 Rule, horizon and coins (the first 45 of the list rule that day) were written down before the first run, and nothing
-else was tried. What it can see (a made-up rise of the basket added to as many other days, 60 tries, found = "yes" or
+else was tried. `steady` was added after a review: the one hint of the first run (falls of XRP) came and went with the random
+draw. What the first draw alone can see, so at most this much (a made-up rise of the basket added to as many other days, 60 tries, found = "yes" or
 "part"): 3 points in 3 days in 46 of 60 tries with 115 cases, 27 with 82, 10 with 37; 5 points in 60, 57 and 32.
 Large coins move together, so even a difference would not say that this coin caused it.
 --list: a saved CoinGecko answer to makrosit/top30.CG. Source: Binance spot, daily candles (the coins), 1 h (the basket).
@@ -27,6 +29,7 @@ H, D = 3600, 86400
 CUT, BACK, LEAST = 1.5, 90, 60
 AHEAD = 72             # hours
 POOL = 45
+AGAIN = 19
 
 
 def strong(rows):
@@ -44,6 +47,16 @@ def strong(rows):
     return out
 
 
+def steady(o, ev, y, h, start, nb=P.NB):
+    """The verdict that survives other random draws: the weakest of them."""
+    for i in range(1, AGAIN + 1):
+        if o["v"] not in ("yes", "part"):
+            break
+        v = P.judge(ev, y, h, start, random.Random(P.SEED + i), nb)["v"]
+        o["v"] = min(o["v"], v, key=("no", "part", "yes").index)
+    return o
+
+
 def measure(days, memes, nb=P.NB, log=print):
     """days: {coin: daily candles}; memes: {coin: 1 h candles}."""
     rng = random.Random(P.SEED)
@@ -57,8 +70,8 @@ def measure(days, memes, nb=P.NB, log=print):
         ev = strong(rows)
         start = max(first, (rows[0][0] - t0) // H + LEAST * 24) if rows else first
         for k in ("up", "down"):
-            o = P.judge([(t - t0) // H for kk, t in ev if kk == k], y, AHEAD, start, rng, nb) if start < n \
-                else {"n": 0, "v": "few"}
+            at = [(t - t0) // H for kk, t in ev if kk == k]
+            o = steady(P.judge(at, y, AHEAD, start, rng, nb), at, y, AHEAD, start, nb) if start < n else {"n": 0, "v": "few"}
             if "first" in o:
                 o["from"] = time.strftime("%Y-%m-%d", time.gmtime(t0 + o.pop("first") * H))
             cells[f"{s}|{k}"] = o

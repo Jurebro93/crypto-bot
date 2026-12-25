@@ -198,6 +198,51 @@ class Source(Base):
         self.assertIn("SOL", st["out"])
         self.assertIsNone(T.stored(self.con, NOW + 9 * D))      # an old state is not shown
 
+    def listed(self):
+        lst = T._load(self.con, "top_lista")
+        return [c["s"] for c in lst["rows"]], lst["out"]
+
+    def test_a_coin_that_left_comes_back(self):
+        net = self.full()
+        net.names = [s for s in NAMES if s != "ETH"] + ["ETH"]
+        for d in range(1, 8):
+            self.tick(net, NOW + d * D)
+        self.assertNotIn("ETH", self.listed()[0])
+        net.names = list(NAMES)
+        self.tick(net, NOW + 8 * D)
+        rows, out = self.listed()
+        self.assertEqual((rows[1], out), ("ETH", []))
+        by = {c["s"]: c for c in T.stored(self.con, NOW + 8 * D)["coins"]}
+        self.assertNotIn("none", by["ETH"])                    # and its missed days are read in one request
+        self.assertIsNotNone(by["ETH"]["rel"][0])
+
+    def test_an_outage_of_a_week_throws_nobody_out(self):
+        net = Net(NAMES + [f"Z{i}" for i in range(30)])
+        self.full(net)
+        before = self.listed()
+        now = net.now = NOW + 7 * D
+        with mock.patch.object(C, "_get", net):                # the source of the signs reads Bitcoin first
+            S._fetch(self.con, now, [("BTC", "BTCUSDT"), ("SOL", "SOLUSDT")], T.FRAME)
+        self.tick(net, now)
+        self.assertEqual(self.listed(), before)
+        self.assertFalse([c for c in T.stored(self.con, now)["coins"] if "none" in c])
+
+    def test_a_stopped_pair_is_tried_again_later_and_silence_of_all_stops_nobody(self):
+        net = self.full()
+        net.dead = ("SOL",)
+        for d in range(1, 6):
+            self.tick(net, NOW + d * D)
+        self.assertEqual(self.listed()[1], ["SOL"])
+        net.dead = ()
+        for d in range(6, 40):
+            self.tick(net, NOW + d * D)
+        rows, out = self.listed()
+        self.assertEqual((rows[2], out), ("SOL", []))
+        net.dead = tuple(NAMES)                                # empty answers for every coin: the exchange, not the coins
+        for d in range(40, 50):
+            self.tick(net, NOW + d * D)
+        self.assertEqual(self.listed(), (rows, []))
+
     def test_shares_the_tables_of_the_signs(self):
         net = self.full()
         n = self.con.execute("SELECT COUNT(*) FROM si_k WHERE sym='BTC'").fetchone()[0]
@@ -217,6 +262,16 @@ class Past(unittest.TestCase):
         self.assertEqual(Q.strong(rows[:201]), [("up", 201 * D)])        # the same without the future
         self.assertEqual(Q.strong(rows[195:260]), [])                    # too few days before
 
+    def test_a_verdict_must_survive_other_random_draws(self):
+        def run(first, later):
+            it = iter(later)
+            with mock.patch.object(Q.P, "judge", side_effect=lambda *a: {"v": next(it, first)}) as j:
+                return Q.steady({"v": first, "n": 9}, [], [], 72, 0), j.call_count
+        self.assertEqual(run("part", []), ({"v": "part", "n": 9}, Q.AGAIN))
+        self.assertEqual(run("yes", ["yes", "part", "yes"])[0]["v"], "part")
+        self.assertEqual(run("part", ["yes", "no"]), ({"v": "no", "n": 9}, 2))
+        self.assertEqual(run("few", []), ({"v": "few", "n": 9}, 0))
+
     def test_measure(self):
         memes = {c: walk(24 * 200, i, end=D * 20100) for i, c in enumerate("ABCD")}
         days = {"BTC": walk(200, 9, end=D * 20100, step=D), "A": walk(200, 5, end=D * 20100, step=D)}
@@ -229,7 +284,8 @@ class Past(unittest.TestCase):
         h = T.history()
         self.assertEqual(sum(h[k] for k in ("yes", "part", "no", "few")), len(h["cells"]))
         self.assertEqual(len(h["cells"]), 2 * Q.POOL)
-        self.assertEqual((h["yes"], [k for k, o in h["cells"].items() if o["v"] == "part"]), (0, ["XRP|down"]))
+        self.assertEqual((h["yes"], h["part"]), (0, 0))        # the news and the page say: no reliable difference
+        self.assertIn("no reliable difference", U._link("en", {"coins": [{"s": "BTC"}, {"s": "XRP"}]}, h))
         # the page says that daily signs were too rare in the coins measured
         self.assertTrue(all(o["v"] == "few" for k, o in S.history()["cells"].items() if "|1d|" in k and " " not in k))
 
@@ -239,10 +295,10 @@ HIST = {"cells": {"ETH|up": {"n": 100, "v": "no", "up": 0.43, "upu": 0.48}, "ETH
 
 
 class Page(Base):
-    def state(self, rel, ch=0.1):
+    def state(self, rel, ch=0.1, week=0.012):
         rows = [{"s": "BTC", "name": "Bitcoin", "side": -1, "ch": [0.1, -0.2, None], "rel": [0, 0, 0], "net": 0.0, "sig": [], "fund": None}]
         for s, x in zip(["ETH", "SOL"] + NAMES[4:], rel):
-            rows.append({"s": s, "name": f"<{s}>", "side": 1, "ch": [0.01, ch, 0.2], "rel": [0.012, x, None], "net": 0.1,
+            rows.append({"s": s, "name": f"<{s}>", "side": 1, "ch": [0.01, ch, 0.2], "rel": [week, x, None], "net": 0.1,
                          "sig": [["bull", NOW - 2 * D]] if s == "SOL" else [], "fund": -0.0002})
         return {"ts": NOW, "at": NOW - 600, "list": NOW, "coins": rows, "out": ["XMR", "CC"]}
 
@@ -251,17 +307,35 @@ class Page(Base):
 
     def test_the_sentence_counts_the_table(self):
         st = self.state([0.1] * 8 + [-0.1] * 2)
-        self.assertEqual(U.lead("en", st), "10 of 11 coins cost more than 30 days ago, and 8 of the other 10 did better than "
-                                           "Bitcoin: most of them are stronger than Bitcoin now.")
-        self.assertIn("Bitcoin je sada jači od većine", U.lead("hr", self.state([-0.1] * 10)))
+        self.assertEqual(U.lead("en", st), "10 of 11 coins cost more than 30 days ago; of the 10 besides Bitcoin, 8 did better than "
+                                           "Bitcoin in 30 days and 10 in the last 7 days: most did better than Bitcoin both times.")
+        self.assertIn("Bitcoin je oba puta prošao bolje od većine", U.lead("hr", self.state([-0.1] * 10, week=-0.1)))
         self.assertIn("neither", U.lead("en", self.state([0.1, -0.1] * 5)))
 
+    def test_the_sentence_says_when_the_last_week_went_the_other_way(self):
+        st = self.state([0.1] * 10, week=-0.02)
+        self.assertIn("10 did better than Bitcoin in 30 days and 0 in the last 7 days: over the month most did better, but in the "
+                      "last week Bitcoin did better than most.", U.lead("en", st))
+        self.assertIn("u 30 dana prošlo ih je 10, a u zadnjih 7 dana 0: kroz mjesec je većina prošla bolje, ali zadnji tjedan bolji "
+                      "je bio Bitcoin.", U.lead("hr", st))
+        self.assertIn("but not in the last week", U.lead("en", self.state([-0.1] * 10)))
+        for lang, bad in (("en", " now"), ("hr", "sada")):
+            for x in U.TX[lang]["x"].values():
+                self.assertNotIn(bad, x)
+
+    def test_the_date_is_the_last_finished_day(self):
+        day = {"at": 20812 * D}                                # 25 December 2026, 00:00 UTC
+        st = {**self.state([0.1] * 3), **day}
+        self.assertIn("at the end of 24 December 2026 (UTC)", text(U.html("en", {"now": NOW, "top30": st}, HIST)))
+        self.assertIn("na kraju dana 24.12.2026. (UTC)", text(U.html("hr", {"now": NOW, "top30": st}, HIST)))
+
     def test_rows(self):
-        for lang, bits in (("en", ("Show the other 2", "After its strong falls memecoins rose in 60% of 90 cases within 3 days; "
-                                   "usually it is 48%. A hint", "Too few strong moves so far", "Not measured yet", "missing: XMR, CC",
-                                   "only a hint for ETH", "Those who bet on a fall pay", "so they pushed more", "(bullish divergence)")),
-                           ("hr", ("Prikaži ostalih 2", "Nakon njegovih jakih padova meme coini su u 3 dana rasli u 60 % od 90",
-                                   "podataka: XMR, CC", "samo naznaku za ETH", "bikovska"))):
+        for lang, bits in (("en", ("Show the other 2", "3 days after its strong falls the average of the memecoins was higher in "
+                                   "60% of 90 cases; usually it is 48%. A hint", "Too few strong moves so far", "Not measured yet", "missing: XMR, CC",
+                                   "we found no reliable difference.", "Those who bet on a fall pay", "so they pushed more", "(bullish divergence)")),
+                           ("hr", ("Prikaži ostalih 2", "3 dana nakon njegovih jakih padova prosjek meme coina bio je viši u 60 % slučajeva "
+                                   "(ukupno 90)",
+                                   "podataka: XMR, CC", "pouzdanu razliku nismo našli.", "bikovska"))):
             h = self.html(lang, [0.1] * 11)
             w = text(h)
             for b in bits:

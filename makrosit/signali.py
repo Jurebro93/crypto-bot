@@ -78,8 +78,9 @@ def _candles(con, sym, tf, n=LOAD):
                        (sym, tf, n)).fetchall()[::-1]
 
 
-def _fetch(con, now, pairs, frames=FRAMES):
-    """Read what has finished since the last pass (also makrosit/top30.py). (requests, answers, errors)."""
+def _fetch(con, now, pairs, frames=FRAMES, empty=None):
+    """Read what has finished since the last pass (also makrosit/top30.py). (requests, answers, errors). empty: a set that
+    gets the coins whose request succeeded without a new candle."""
     from makrosit import collect as C
     asked = good = first = silent = 0
     errs = []
@@ -110,6 +111,8 @@ def _fetch(con, now, pairs, frames=FRAMES):
                 errs.append(f"{name} {tf} no candles")
             rows = Z.parse_klines(rows, step, now)
             good += bool(rows)                 # an empty answer checked nothing
+            if empty is not None and not rows:
+                empty.add(name)
             con.executemany("INSERT OR IGNORE INTO si_k VALUES (?,?,?,?,?,?,?,?,?)", [(name, tf, *r) for r in rows])
             con.commit()
     return asked, good, errs

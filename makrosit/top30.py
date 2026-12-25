@@ -15,8 +15,12 @@ The list, once a UTC day (`eligible`, `choose`):
      trades. The page names those it leaves out
   4. the first 30, where a coin already in the list counts as EDGE places larger, so the edge does not flicker
 A list that could not be read leaves yesterday's; CoinGecko is asked at most once a UTC day, also after a failure.
+A pair that stopped trading keeps its last price in Binance's list. It is known only by asking (`_stopped`): Binance answers,
+Bitcoin has new candles, this coin has none for days. Old stored candles alone say nothing: only coins in the list are read,
+so a coin that left it, and every coin after an outage, has old ones.
 
-kv: top_lista (the list), top_dan (the day CoinGecko was asked), top_fund (funding, last 24 passes), top_stanje (the page).
+kv: top_lista (the list), top_dan (the day CoinGecko was asked), top_fund (funding, last 24 passes), top_stanje (the page),
+top_stop ({coin: when its pair was found stopped}).
 What followed strong moves is measured by hand (makrosit/top30povijest.py) into top30_povijest.json; here it is only read.
 
 ANALYSIS ONLY: nothing that trades reads this.
@@ -36,6 +40,7 @@ SAME = 0.05            # the pair's price may differ this much from CoinGecko's:
 FUND_N, FUND_MIN = 24, 12
 FULL = 0.8             # share of the coins that must have the newest candle before the page moves to it
 OLD = 2 * D            # a state older than this is not shown
+STOPPED, RETRY = 4 * D, 30 * D     # no candle for this long though Binance answers: the pair stopped; asked again after RETRY
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "top30_povijest.json")
 CG = ("/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=120&page=1"
       "&price_change_percentage=7d,30d,200d")
@@ -111,9 +116,8 @@ def _list(con, now):
         _put(con, "top_dan", day)          # before the call: a failed one is not repeated the same day
         n = 2
         good, missing = eligible(C.cg(CG), prices)
-        # a pair that stopped trading keeps its last price: known by its candles
-        last = dict(con.execute("SELECT sym, MAX(ts) FROM si_k WHERE tf='1d' GROUP BY sym"))
-        dead = [c for c in good if last.get(c["s"], now) < now - 4 * D]
+        stop = _load(con, "top_stop") or {}
+        dead = [c for c in good if now - stop.get(c["s"], 0) < RETRY]
         good = [c for c in good if c not in dead]
         if len(good) < N or good[0]["s"] != "BTC":
             raise ValueError(f"only {len(good)} coins")
@@ -124,6 +128,16 @@ def _list(con, now):
         return out, n, None
     except Exception as e:  # noqa: BLE001 - yesterday's list stays
         return old, n, f"list {C._err(e)}"
+
+
+def _stopped(con, now, empty):
+    """Remember the coins of `empty` (asked, no new candle) whose pair no longer trades."""
+    last = {s: con.execute("SELECT MAX(ts) FROM si_k WHERE sym=? AND tf='1d'", (s,)).fetchone()[0] for s in {*empty, "BTC"}}
+    if (last["BTC"] or 0) < now - 2 * D:       # Bitcoin has none either: the exchange, not the coin
+        return
+    new = {s: now for s in empty if last[s] and last[s] < now - STOPPED}
+    if new:
+        _put(con, "top_stop", {**(_load(con, "top_stop") or {}), **new})
 
 
 # ---------- numbers ----------------------------------------------------------------------------------------------------
@@ -191,7 +205,9 @@ def src_top30(now, con):
     if not lst:
         raise ValueError(err or "no list yet")
     pairs = [(c["s"], c["s"] + "USDT") for c in lst["rows"]]
-    asked, good, errs = S._fetch(con, now, pairs, FRAME)
+    empty = set()
+    asked, good, errs = S._fetch(con, now, pairs, FRAME, empty)
+    _stopped(con, now, empty)
     new = S._find(con, pairs, FRAME)
     st = state(con, now, lst)
     if st and sum("none" not in c for c in st["coins"]) >= FULL * len(st["coins"]):     # else the last full one stays

@@ -20,10 +20,13 @@ CLEAR = 0.6            # this share of the coins ahead of Bitcoin (or behind it)
 TX = {
     "en": dict(
         h2="The 30 largest coins",
-        lead="{u} of {n} coins cost more than 30 days ago, and {s} of the other {m} did better than Bitcoin: {x}.",
-        x={1: "most of them are stronger than Bitcoin now", -1: "Bitcoin is stronger than most of them now",
-           0: "neither Bitcoin nor the others are clearly stronger"},
-        at="Prices up to midnight on {d} (UTC). Tap a coin for more.",
+        lead="{u} of {n} coins cost more than 30 days ago; of the {m} besides Bitcoin, {s} did better than Bitcoin in 30 days "
+             "and {w} in the last 7 days: {x}.",
+        x={(1, 1): "most did better than Bitcoin both times", (-1, -1): "Bitcoin did better than most both times",
+           (1, -1): "over the month most did better, but in the last week Bitcoin did better than most",
+           (-1, 1): "Bitcoin did better than most over the month, but not in the last week",
+           0: "neither side was clearly ahead both times"},
+        at="Prices at the end of {d} (UTC). Tap a coin for more.",
         coin="Coin", trend="Trend", vs="vs Bitcoin", buy="Buyers", d="{n} days", up="up", down="down", flat="level",
         new="new sign", none="no fresh data", rest="Show the other {n}",
         aria="{c}: trend {t}, against Bitcoin in 30 days {r}, buyers {b}",
@@ -36,17 +39,15 @@ TX = {
         buy_t="Buyers started {b} of the trading on Binance in 7 days{x}.", buy_x=(", so sellers pushed more", "", ", so they pushed more"),
         fund=("Those who bet on a fall pay those who bet on a rise, {v} a day.",
               "Those who bet on a rise pay those who bet on a fall, {v} a day."),
-        meme="After its strong {k} memecoins rose in {a} of {n} cases within 3 days; usually it is {b}.",
+        meme="3 days after its strong {k} the average of the memecoins was higher in {a} of {n} cases; usually it is {b}.",
         kind={"up": "rises", "down": "falls"},
-        v={"no": "We found no reliable difference.", "part": "A hint of a difference, not clear enough to rely on.",
+        v={"no": "We found no reliable difference.", "part": "A hint of a difference, but among so many checks one can come up by chance.",
            "yes": "That held in the newer years too, but it can stop at any time.", "few": "Too few cases to say."},
         few="Too few strong moves so far to say.", unknown="Not measured yet.",
         link={"no": "We checked what memecoins did in the 3 days after a strong move of each coin. Where there were enough cases, "
                     "we found no reliable difference.",
-              "part": "We checked what memecoins did in the 3 days after a strong move of each coin. We found no difference one "
-                      "can rely on, only a hint for {c}.",
               "yes": "We checked what memecoins did in the 3 days after a strong move of each coin. A difference held only for "
-                     "{c}, and it can stop at any time."},
+                     "{c}. Among so many checks one can come up by chance, and it can stop at any time."},
         out="Not in the table, because free data is missing: {c}.", nfa="A measurement of the past, not financial advice.",
         exp=(("Trend", "Whether the average price of the last 50 days is above or below that of the last 200. It changes slowly. "
                        "A dot marks a new sign of the last 7 days. Such daily signs are rare: for each of the six coins we checked "
@@ -64,10 +65,13 @@ TX = {
                              "are left out, and so are coins without good free data."))),
     "hr": dict(
         h2="30 najvećih coina",
-        lead="Od {n} coina {u} ih vrijedi više nego prije 30 dana, a od {m} ostalih {s} ih je prošlo bolje od Bitcoina: {x}.",
-        x={1: "većina je sada jača od Bitcoina", -1: "Bitcoin je sada jači od većine",
-           0: "ni Bitcoin ni ostali nisu jasno jači"},
-        at="Cijene do ponoći {d} (UTC). Dodirni coin za više.",
+        lead="Od {n} coina {u} ih vrijedi više nego prije 30 dana; od {m} coina bez Bitcoina, bolje od njega u 30 dana prošlo ih "
+             "je {s}, a u zadnjih 7 dana {w}: {x}.",
+        x={(1, 1): "većina je oba puta prošla bolje od Bitcoina", (-1, -1): "Bitcoin je oba puta prošao bolje od većine",
+           (1, -1): "kroz mjesec je većina prošla bolje, ali zadnji tjedan bolji je bio Bitcoin",
+           (-1, 1): "kroz mjesec je Bitcoin prošao bolje od većine, ali zadnji tjedan nije",
+           0: "nijedna strana nije oba puta bila jasno bolja"},
+        at="Cijene na kraju dana {d} (UTC). Dodirni coin za više.",
         coin="Coin", trend="Trend", vs="prema BTC-u", buy="Kupci", d="{n} dana", up="gore", down="dolje", flat="jednako",
         new="novi znak", none="nema svježih podataka", rest="Prikaži ostalih {n}",
         aria="{c}: trend {t}, prema Bitcoinu u 30 dana {r}, kupci {b}",
@@ -80,18 +84,16 @@ TX = {
         buy_t="Kupci su u 7 dana pokrenuli {b} trgovanja na Binanceu{x}.", buy_x=(", dakle više su gurali prodavači", "", ", dakle više su gurali oni"),
         fund=("Oni koji se klade na pad plaćaju onima koji se klade na rast, {v} na dan.",
               "Oni koji se klade na rast plaćaju onima koji se klade na pad, {v} na dan."),
-        meme="Nakon njegovih jakih {k} meme coini su u 3 dana rasli u {a} od {n} slučajeva, a inače rastu u {b}.",
+        meme="3 dana nakon njegovih jakih {k} prosjek meme coina bio je viši u {a} slučajeva (ukupno {n}), a inače je u {b}.",
         kind={"up": "rastova", "down": "padova"},
-        v={"no": "Pouzdanu razliku nismo našli.", "part": "Naznaka razlike, ali nije dovoljno jasna da se na nju oslonimo.",
+        v={"no": "Pouzdanu razliku nismo našli.", "part": "Naznaka razlike, ali među toliko provjera jedna može ispasti i slučajno.",
            "yes": "To je vrijedilo i u novijim godinama, ali može prestati u svakom trenutku.",
            "few": "Premalo slučajeva da bi se išta reklo."},
         few="Dosad je bilo premalo jakih pomaka da bi se išta reklo.", unknown="Još nije izmjereno.",
         link={"no": "Provjerili smo što su meme coini radili u 3 dana nakon jakog pomaka svakog coina. Gdje je bilo dovoljno "
                     "slučajeva, pouzdanu razliku nismo našli.",
-              "part": "Provjerili smo što su meme coini radili u 3 dana nakon jakog pomaka svakog coina. Razliku na koju se može "
-                      "osloniti nismo našli, samo naznaku za {c}.",
               "yes": "Provjerili smo što su meme coini radili u 3 dana nakon jakog pomaka svakog coina. Razlika je vrijedila samo "
-                     "za {c}, a može prestati u svakom trenutku."},
+                     "za {c}. Među toliko provjera jedna može ispasti i slučajno, a može i prestati u svakom trenutku."},
         out="Nisu u tablici jer za njih nema dobrih besplatnih podataka: {c}.", nfa="Mjerenje prošlosti, nije financijski savjet.",
         exp=(("Trend", "Je li prosječna cijena zadnjih 50 dana iznad ili ispod prosjeka zadnjih 200. Mijenja se sporo. Točka "
                        "označava novi znak u zadnjih 7 dana. Takvi dnevni znakovi su rijetki: kod svakog od šest coina koje smo "
@@ -120,12 +122,12 @@ def lead(lang, st):
     """The sentence above the table, counted from its rows; it says which coins are stronger, never where money goes."""
     t = TX[lang]
     own = [c["ch"][1] for c in st["coins"] if "ch" in c and c["ch"][1] is not None]
-    rel = [c["rel"][1] for c in st["coins"] if "rel" in c and c["rel"][1] is not None and c["s"] != "BTC"]
+    rel = [c["rel"][:2] for c in st["coins"] if "rel" in c and None not in c["rel"][:2] and c["s"] != "BTC"]
     if not own or not rel:
         return ""
-    s = sum(v > 0 for v in rel)
-    x = 1 if s >= CLEAR * len(rel) else -1 if s <= (1 - CLEAR) * len(rel) else 0
-    return t["lead"].format(u=sum(v > 0 for v in own), n=len(own), s=s, m=len(rel), x=t["x"][x])
+    m, (w, s) = len(rel), (sum(v > 0 for v in xs) for xs in zip(*rel))          # the last 7 and 30 days
+    side = tuple(1 if v >= CLEAR * m else -1 if v <= (1 - CLEAR) * m else 0 for v in (s, w))
+    return t["lead"].format(u=sum(v > 0 for v in own), n=len(own), s=s, w=w, m=m, x=t["x"].get(side, t["x"][0]))
 
 
 def _after(lang, s, hist):
@@ -195,8 +197,9 @@ def _link(lang, st, hist):
     for c in st["coins"]:
         for k in ("up", "down"):
             by.setdefault((cells.get(f"{c['s']}|{k}") or {}).get("v"), {})[c["s"]] = 1
-    k = next((k for k in ("yes", "part", "no") if k in by), None)
-    return TX[lang]["link"][k].format(c=", ".join(by[k])) if k else ""
+    if "yes" in by:
+        return TX[lang]["link"]["yes"].format(c=", ".join(by["yes"]))
+    return TX[lang]["link"]["no"] if "no" in by or "part" in by else ""        # a hint stays in its coin's own facts
 
 
 def html(lang, M, hist=None):
@@ -208,7 +211,7 @@ def html(lang, M, hist=None):
     t, now = TX[lang], M["now"]
     hist = T3.history() if hist is None else hist
     rows = [_row(lang, c, now, hist) for c in st["coins"]]
-    g = time.gmtime(st["at"])
+    g = time.gmtime(st["at"] - 1)          # the prices are of the day that ended at `at`
     day = f"{g.tm_mday}.{g.tm_mon}.{g.tm_year}." if lang == "hr" else f"{g.tm_mday} {MONTHS['en'][g.tm_mon - 1]} {g.tm_year}"
     head = (f"<div class='t3r t3h' aria-hidden=true><span>{esc(t['coin'])}</span><span>{esc(t['trend'])}</span>"
             + "".join(f"<span class='n{'' if n == 30 else ' wd'}'>{esc(t['vs'])}<br>{esc(t['d'].format(n=n))}</span>" for n in T3.SPANS)
