@@ -51,7 +51,7 @@ IZNIMKE = (
 )
 
 LJUDI = ("/pregled", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=skok", "/tokens?t=novi", "/trziste", "/trziste?v=top30",
-         "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/wallets", "/kol", "/kol/analize", "/kol-makro", "/telegram-kanali",
+         "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/wallets", "/kol", "/kol/analize", "/kol-makro",
          "/provjera-ruga", "/bnb", "/bnb/tokeni", "/bnb/tokeni?v=pumpe", "/ocjena-kvalitete", "/pojmovnik", "/vodic", "/racun",
          "/trazi", "/novo", "/osobe", "/api", "/postavke", "/upozorenja", "/obavijesti")
 PRIJATELJI = ("/trziste?v=analiza", "/dugorocno", "/strategije", "/ekipe", "/izvjestaj", "/nas-token", "/nas-token/strategija")
