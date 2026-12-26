@@ -29,7 +29,10 @@ class Graf(RB.Base):
         hr, en = tc.split('<div class="tc-en"')
         self.assertEqual(natpis(hr), natpis(pub["hr"]))
         self.assertEqual(natpis(en), natpis(pub["en"]))
-        self.assertIn("CoinGecko", hr)                    # stored GeckoTerminal candles carry their source line
+        # 26.12.: the app names no source; the credit of the licence stands once, at the foot of the page
+        self.assertNotIn("Gecko", tc)
+        self.assertEqual(app.count("Data by CoinGecko API"), 1)
+        self.assertGreater(app.index("Data by CoinGecko API"), app.index('<div class="ms-panel ms-verdict'))
         self.assertNotIn("Graf još nemamo", app)
         self.assertIn('class="tkp-g2 a"', app)            # beside the verdict, where the other chart stands
         self.assertEqual(len(re.findall(r'<figure class="gf"', tc)), 2)
