@@ -60,6 +60,16 @@ def slash_redirect(path):
 OLD_PUBLIC = {"/makro-situacija": "/hr/makro-situacija"}
 
 
+def telegram_redirect(path, lang="hr"):
+    """26.12. (vlasnik: "Telegram kanale ćemo kompletno maknuti ... samo ostaviti kao listu na javnoj stranici"): the app's
+    old Telegram addresses (/telegram-kanali, /izvori and a channel's page /kol/tg:<channel>) lead to the public list in
+    the reader's language; None for every other path."""
+    p = path.rstrip("/").lower()
+    if p in ("/telegram-kanali", "/izvori") or p.startswith("/kol/tg:"):
+        return "/telegram-channels" if lang == "en" else "/hr/telegram-kanali"
+    return None
+
+
 def old_public_redirect(path):
     """301 target of an old public address (OLD_PUBLIC), else None.
     14.12. (val 2, spoji-trziste): also a public market page the owner merged into the Solana market page
@@ -334,9 +344,6 @@ def route(path, qs):
     if path == "/strategije":
         from ui import strategije
         return strategije.page(qs)
-    if path == "/telegram-kanali":   # 19.11. (vlasnik): the informational Telegram list (ui/tgkanali.py), every user
-        from ui import tgkanali
-        return tgkanali.page(qs)
     if path == "/ekipe":   # 9.11.: crews and the minute check (kol/minute.py)
         from ui import ekipe
         return ekipe.page(qs)
@@ -1133,6 +1140,9 @@ class Handler(BaseHTTPRequestHandler):
         to = maknuto.redirect(path)
         if to:
             return self._redirect(to, code=303)
+        to = telegram_redirect(path, self.lang)
+        if to:   # 302: the target depends on the reader's language
+            return self._redirect(to, code=302)
         gone = autopilot_gone(path)
         if gone:   # 27.11. (vlasnik: "Autopilot ... uklanja se potpuno", ops/autopilot_off): 410 + a simple page
             return self._gone(*gone)
@@ -1661,8 +1671,6 @@ class Handler(BaseHTTPRequestHandler):
             to = tokens.redirect_for(path, qs)
             if to:
                 return self._redirect(to, code=302)
-        if path == "/izvori":   # 19.11. (vlasnik: Telegram out of every calculation): the old page -> the info list
-            return self._redirect("/telegram-kanali", code=301)
         if path == "/":   # the app opens on Pregled (4.11.: one page with the most important things, then Tokeni)
             return self._redirect("/pregled" + (f"?{u.query}" if u.query else ""), code=302)
         query = canon(path, u.query)

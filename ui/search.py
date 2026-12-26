@@ -227,13 +227,13 @@ def kols(q, limit=8):
     if len(q) < 2:
         return []
     like = f"%{q}%"
-    rows = _rows(_db("kol.db", "KOL_DB"), "SELECT handle, name, followers FROM kols WHERE handle LIKE ? OR name LIKE ? "
+    rows = _rows(_db("kol.db", "KOL_DB"), "SELECT handle, name, followers FROM kols WHERE (handle LIKE ? OR name LIKE ?) "
+                                          "AND handle NOT LIKE 'tg:%' "   # 26.12.: no Telegram channels in the app
                                           "ORDER BY COALESCE(followers, 0) DESC LIMIT ?", (like, like, limit))
     f = fold(q)
-    rows.sort(key=lambda r: 0 if fold(re.sub(r"^(tg:|w:)", "", r["handle"])) == f else 1)
+    rows.sort(key=lambda r: 0 if fold(re.sub(r"^w:", "", r["handle"])) == f else 1)
     return [{"handle": r["handle"], "name": r["name"], "followers": r["followers"],
-             "label": ("✈ " + r["handle"][3:]) if r["handle"].startswith("tg:") else
-                      ("👛 " + r["handle"][2:]) if r["handle"].startswith("w:") else "@" + r["handle"]} for r in rows]
+             "label": ("👛 " + r["handle"][2:]) if r["handle"].startswith("w:") else "@" + r["handle"]} for r in rows]
 
 
 def wallets(q, limit=8):

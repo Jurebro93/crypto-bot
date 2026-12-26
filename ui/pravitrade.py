@@ -3265,7 +3265,7 @@ def _callers_section(cfg, owner):
     is fetched (and built on the server) only while the section is open; the explanation is under the list."""
     return _sec("Tko sada zove koji token", "pozivi i kupnje praćenih, zadnjih 60 min",
                 _live_box("ap-zovu", "/pravi-trade/zovu", "U zadnjih 60 minuta nema poziva koji sada prolazi provjere.")
-                + '<p class=ms-hint>Tokeni koje su u zadnjih 60 minuta objavili influenceri i Telegram kanali ili kupili walleti '
+                + '<p class=ms-hint>Tokeni koje su u zadnjih 60 minuta objavili influenceri ili kupili walleti '
                   'koje pratiš i dokazani walleti, a upravo se trguju. Koga bot već prati, ne ponavlja se ovdje. Dodirni token za '
                   'provjeru uživo i kupnju, podcrtano ime za cijelu ekipu. Tko od njih stvarno nosi +5/10/15/20/30 % nakon '
                   'poziva: <a href="/ekipe">Ekipe i minutna provjera</a>.</p>', sid="zovu")

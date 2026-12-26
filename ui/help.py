@@ -263,7 +263,7 @@ HELP = {
                       "pozivi zbijeni u vremenu i koliko se puta ponovilo. Za walletе: broj walleta, zajednički tokeni, "
                       "veza s X računima i kreirani tokeni. Najorganiziranije se prate automatski.",
     "KOL grupa": "Računi koji opetovano zovu iste tokene unutar 30 min. Ime daje AI tumačenje kad je uključeno.",
-    "Računa": "Broj X računa (i Telegram kanala) u grupi.",
+    "Računa": "Broj X računa u grupi.",
     "Zajedno tokena": "Na koliko tokena su barem dva člana grupe zvala unutar 30 min.",
     "Vođa": "Račun koji najčešće zove prvi; ostali ga slijede.",
     "Vođa prvi": "Na koliko posto zajedničkih tokena je vođa zvao prvi.",
@@ -273,7 +273,7 @@ HELP = {
     "Kasni": "Udio zajedničkih poziva nakon što je token već pumpao (+100% u 2 h prije poziva): grupa se hvali, ne zove rano.",
     "Povezanih walleta": "Walleti koji kupuju prije poziva članova grupe (tablica ispod).",
     "Zadnji zajednički": "Kad je grupa zadnji put zvala isti token.",
-    "Račun": "Autor: @ = račun na X-u (↗ otvara profil), ✈ = Telegram kanal. Klik na ime otvara sve njegove pozive.",
+    "Račun": "Autor: @ = račun na X-u (↗ otvara profil). Klik na ime otvara sve njegove pozive.",
     "Kupio prije": "Na koliko tokena je wallet kupio u satu prije poziva ovog računa.",
     "Poziva računa": "Ukupno tokena koje je račun pozvao.",
     "Jačina veze": "0-1: koliki dio poziva računa wallet kupi unaprijed i koliki dio kupnji walleta su baš ti tokeni. "

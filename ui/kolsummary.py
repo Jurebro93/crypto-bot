@@ -191,7 +191,7 @@ def together_html(con, cfg, tog=None):
     out = ["<h2 id=zajedno>Zovu zajedno</h2>", '<p class=mut>Novo (9.11.): <a href="/ekipe">Ekipe i minutna provjera</a>: '
            "mogu li se nakon poziva ekipe ili računa uzeti +5/10/15/20/30 % prije stopa, po minutnim svijećama od minute "
            "poziva.</p>", tdesc(
-        f"Više računa (X i Telegram) zove isti token unutar {cfg['group_secs'] // 60} min. Uspoređujemo kako prođe "
+        f"Više računa zove isti token unutar {cfg['group_secs'] // 60} min. Uspoređujemo kako prođe "
         "token kad ga zove jedan račun i kad ga zove gužva, i tražimo ekipe koje to rade stalno (češće nego što bi "
         "dala slučajnost).")]
     out.append("<ul class=uc-ul>" + "".join(f"<li>{esc(x)}</li>" for x in together.verdict(tog)) + "</ul>")
@@ -323,70 +323,6 @@ def _mc(x):
         return ("–", -1, "n")
     txt = f"${x / 1e6:.1f}M" if x >= 1e6 else f"${x / 1e3:.0f}k"
     return (txt, x, "n")
-
-
-TG_MIN = 10  # fewer calls than this: no percentage (1 of 1 = 100% is luck)
-
-
-def tg_history_html():
-    """Telegram callers over the last 6 months from Nicholas's Call Analyser + SpyDefi exports (kol/tg_history.json)."""
-    import os
-    import time
-    from ui.html import ago
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kol", "tg_history.json")
-    try:
-        with open(path) as f:
-            d = json.load(f)
-    except (OSError, ValueError):
-        return ""
-    rows = d.get("rows") or []
-    if not rows:
-        return ""
-    now = time.time()
-    n50 = lambda r: r.get("n50", r["calls"])
-    h2 = lambda r: r["hit2_50"] if r.get("hit2_50") is not None else r["hit2"]
-    h5 = lambda r: r["hit5_50"] if r.get("hit5_50") is not None else r["hit5"]
-    def lo(r):  # Wilson lower bound: 7 of 11 does not outrank 29 of 50
-        n, p = n50(r), h2(r)
-        z = 1.64
-        return (p + z * z / (2 * n) - z * ((p * (1 - p) + z * z / (4 * n)) / n) ** 0.5) / (1 + z * z / n) if n else 0
-    rows = sorted(rows, key=lambda r: (n50(r) < TG_MIN, -lo(r) if n50(r) >= TG_MIN else -n50(r)))
-    ok = [r for r in rows if n50(r) >= TG_MIN]
-    med = statistics.median(h2(r) for r in ok) if ok else None
-    top = [r for r in ok if r["last"] >= now - 30 * 86400 and n50(r) >= 20][:5]
-    lines = [f"{len(ok)} Telegram kanala ima barem {TG_MIN} poziva; tipičan od njih udvostruči {_p(med)} "
-             f"zadnjih poziva. Kanali s manje poziva nemaju postotak, jer bi bio slučajan."]
-    if top:
-        lines.append("Najbolji aktivni (barem 20 poziva): " + ", ".join(
-            f"{_link('tg:' + r['chan'])} ({_p(h2(r))} od {n50(r)})" for r in top) + ".")
-    out = ["<h2 id=tgpovijest>Telegram calleri: zadnjih 50 poziva</h2>", tdesc(
-        "Iz tvojih izvoza: Call Analyser bilježi svaki poziv kanala (CA i mcap u trenutku poziva), a SpyDefi koliko je "
-        "puta token narastao od poziva. Za svaki kanal gledamo njegovih zadnjih 50 poziva (u zadnjih 6 mjeseci) i koliko "
-        "ih je otišlo barem 2× i 5×. To je vrh nakon poziva, ne nužno zarada: tko kupi kasno ili ne proda na vrhu, "
-        f"dobije manje. Postotak pokazujemo tek od {TG_MIN} poziva. Samo kanali koje oba izvora prate; zadnjih 30 dana "
-        "aktivni se sad čitaju uživo i mjere kao svi ostali."),
-           "<ul class=uc-ul>" + "".join(f"<li>{x}</li>" for x in lines) + "</ul>"]
-    data = []
-    for r in rows:
-        n = n50(r)
-        few = n < TG_MIN
-        if few:
-            v = badge("premalo poziva", "")
-        elif n >= 20 and h2(r) >= 0.4:
-            v = badge("jak", "good")
-        elif h2(r) < 0.15:
-            v = badge("slab", "bad")
-        else:
-            v = badge("prosječan", "warn")
-        act = badge("aktivan", "good") if r["last"] >= now - 30 * 86400 else badge("utihnuo", "")
-        pct = (lambda x: ("–", -1, "n")) if few else _cell
-        data.append([v, _link("tg:" + r["chan"]), num(n), pct(h2(r)), pct(h5(r)), num(r["calls"]),
-                     (f"{r['max_x']:.0f}×", r["max_x"], "n"), _mc(r.get("med_mcap")), act,
-                     ago(r["last"])])
-    out.append(table(["Ocjena", "Kanal", ("Zadnjih poziva", "n"), ("Barem 2×", "n"), ("Barem 5×", "n"),
-                      ("Poziva u 6 mj.", "n"), ("Najviše", "n"), ("Mcap u pozivu", "n"), "Stanje", "Zadnji poziv"],
-                     data, tid="ktghist"))
-    return "".join(out)
 
 
 # ---------- jedna presuda za influencera (10.11., Jure, prijedlog 4.0) ---------------------------------------------

@@ -114,7 +114,7 @@ class TwoViews(Kol):
     def test_two_views_two_folds_and_one_admin_block(self):
         # 25.12.: the row of the page (ui/html.RED) has the two views, the fold with the calls and the Telegram list
         from ui import html as H
-        self.assertEqual([h for h, _n in H.RED["/kol"]], ["/kol#ljestvica", "/kol#pozivi", "/kol#makro", "/telegram-kanali"])
+        self.assertEqual([h for h, _n in H.RED["/kol"]], ["/kol#ljestvica", "/kol#pozivi", "/kol#makro"])   # 26.12.: no Telegram
         body = self.board()
         self.assertEqual(re.findall(r"data-pane=(\w+) id=", body), ["ljestvica", "makro"])
         for hs in ("ljestvica", "makro"):      # 25.12. (review): else a link from another page opens past the title and the sentence
@@ -733,9 +733,11 @@ class Http(unittest.TestCase):
             for path, to in (("/kol-makro", "/kol#makro"), ("/kol-makro?str=1", "/kol#makro"),
                              ("/kol/analize", "/kol#ljestvica"), ("/kol/analize?x=1", "/kol#ljestvica"),
                              ("/ekipe", "/kol#ljestvica"), ("/kol/full/vise", "/kol/full#ostalo"),
-                             ("/kol/a%20b/vise", "/kol/a%20b#ostalo"), ("/kol/tg:kanal/vise", "/kol/tg%3Akanal#ostalo")):
+                             ("/kol/a%20b/vise", "/kol/a%20b#ostalo")):
                 code, hdr, body = call(path, cookie=who)
                 self.assertEqual((code, hdr["Location"], body), (303, to, ""), path)
+            # 26.12.: a Telegram channel has no page in the app; its address leads to the public list
+            self.assertEqual(call("/kol/tg:kanal/vise", cookie=who)[1]["Location"], "/hr/telegram-kanali")
             self.assertEqual(call("/kol-makro?str=2", cookie=who)[0], 200)         # the list's next page stays a page
             self.assertEqual(call("/kol/full/pozivi", cookie=who)[0], 200)
             code, _h, body = call("/kol/full", cookie=who)
