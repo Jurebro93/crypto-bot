@@ -49,8 +49,7 @@ def _ai_block(ai, snap):
         import os
         src = ("Tumačenje iz pravila. AI ključ je postavljen, AI tumačenje stiže s idućom analizom (svaki sat)."
                if os.environ.get("ANTHROPIC_API_KEY") else
-               "Tumačenje iz pravila. AI tumačenje se uključuje sam čim je postavljen isti AI ključ kao za jutarnji "
-               "e-mail izvještaj.")
+               "Tumačenje iz pravila.")
     out = [f'<div class=card><h2 style="margin-top:0">{esc(d.get("naslov", ""))}</h2>']
     if d.get("zakljucci"):
         out.append("<ul>" + "".join(f"<li>{esc(x)}</li>" for x in d["zakljucci"]) + "</ul>")

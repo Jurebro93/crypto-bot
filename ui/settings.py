@@ -1,6 +1,6 @@
 """⚙️ Postavke (/postavke): everything a user changes about himself, on one page.
 
-Sections: profile picture, language, password, e-mail + social networks + short bio, morning report by e-mail,
+Sections: profile picture, language, password, e-mail + social networks + short bio,
 log out everywhere, delete account (invite-link players only; UI_USERS players are managed on the server).
 A view-only login (no player) only gets the language.
 """
@@ -112,9 +112,6 @@ def page(qs, user, kind, lang):
              f"<div class=soc>{''.join(rows)}</div>"
              "<label>E-mail <span class=mut>(ne prikazuje se drugima)</span><input type=email name=email "
              f"value=\"{esc(p.get('email') or '')}\" autocomplete=email placeholder='ime@primjer.com'></label>"
-             "<label class=chk><input type=checkbox name=email_report value=1"
-             f"{' checked' if p.get('email_report') else ''}> Šalji mi jutarnji izvještaj na ovaj e-mail (svaki dan "
-             "prije 8 h). Kreće čim se na serveru uključi slanje e-maila.</label>"
              "<p><button>Spremi profil</button></p></form></div>")
 
     # sessions

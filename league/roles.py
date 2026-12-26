@@ -46,7 +46,7 @@ PAGES = {
     "/novcanici-admin": "admin",   # 19.11.: and of the admins only the OWNER (run_ui.py): the wallet dashboard
     "/pump-tokeni": "admin",     # 25.11.: and of the admins only the OWNER (run_ui.py): our own pump.fun launches
     # 27.11. (vlasnik: nitko osim administratora ne vidi recept: pragove, težine, formule): Pravila i Učenje admin
-    "/learn": "admin", "/criteria": "admin", "/izvjestaj": "prijatelj", "/nas-token": "prijatelj",
+    "/learn": "admin", "/criteria": "admin", "/nas-token": "prijatelj",
     # 27.11. (vlasnik: osnovni gleda samo novčanike, tokene i influencere): these opened by URL for a basic user;
     # now the server refuses them like the menu hides them (_role_cls in ui/html.py reads this same table).
     # 8.12. (USKLADI-IZBORNIK): "/market" (Launchpadi, one of the home page's four data sets) left this list

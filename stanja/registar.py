@@ -491,9 +491,6 @@ MACHINES = [
     M("critic_loop", "Kritičar (OpenAI)", "posao", "trade.db critic_kv",
       {"<ok>": "radi", "<pause>": "pauza 10 min nakon neuspjelog poziva", "<budget>": "dnevni budžet potrošen"},
       who="sat"),
-    M("report_send", "Jutarnji izvještaj", "posao", "output/report-state.json",
-      {"<built>": "složen", "<sent>": "poslan", "<error>": "greška"},
-      caveats=("Brojač pokušaja je u memoriji: svaki restart daje novih 5.",)),
     # ---------------------------------------------------------------- računi i sučelje --------------------------------
     M("invite", "Pozivnica", "racuni", "league.db invites (kind, used_by, revoked)",
       {"<valid>": "vrijedi", "<used>": "iskorištena", "<revoked>": "povučena"}, who="vlasnik",

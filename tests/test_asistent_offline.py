@@ -28,7 +28,7 @@ SHA = hashlib.sha256(KEY.encode()).hexdigest()
 MINT = "So11111111111111111111111111111111111111112"
 OLD_DB = store.DB
 PAGES = ["/" + p for p in ("tokens wallets kol market trziste racun vodic novo pojmovnik trazi ekipe "
-                           "strategije provjera-ruga dugorocno osobe bnb bnb/tokeni usage analitika criteria izvjestaj "
+                           "strategije provjera-ruga dugorocno osobe bnb bnb/tokeni usage analitika criteria "
                            "outputs zahtjevi korisnici api api/izbornik api/trazi api/pojam kol-makro vise/sustav "
                            "stanje tocnost novcanici-admin tjedni-pregled prijave").split()]
 

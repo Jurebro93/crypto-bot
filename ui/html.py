@@ -180,8 +180,6 @@ def _sections():
                "pravi trade pravi novac live trading wallet phantom jupiter prekidač limit kupnja prodaja autopilot usdc"),
         ]),
         ("Sustav", [
-            # 8.12. (IZBORNIK): the morning report moved here from "Alati" (the brief puts it with the owner's pages)
-            _p("/izvjestaj", "📰", "Jutarnji izvještaj", "Dnevni sažetak, gotov prije 8 h.", "email mail report sažetak"),
             # 19.11. (vlasnik: "the admin must have a dashboard with more data about the wallets"): the owner only
             _p("/novcanici-admin", "👛", "Novčanici: administracija", "Grupe koje kupuju prije pumpe, bundle, isključeni, "
                "test kopiranja, povijest i veliki holderi.", "insajderi kupuje prije pumpe bundle novčanici admin pnl holderi"),
@@ -220,7 +218,7 @@ VLASNIK = [
 ]
 # detail pages light up the menu item they belong to
 NAV_PREFIX = {"/bnb/": "/tokens", "/postavke": "/postavke", "/osobe": "/wallets", "/token/": "/tokens", "/tokens/": "/tokens", "/dugorocno": "/tokens", "/ocjena-kvalitete": "/tokens", "/wallet/": "/wallets", "/outputs/": "/outputs", "/kol/": "/kol",
-              "/prijava": "/", "/nas-token/": "/nas-token", "/registracija": "/pregled", "/izvjestaj/": "/izvjestaj"}
+              "/prijava": "/", "/nas-token/": "/nas-token", "/registracija": "/pregled"}
 # pages outside the menu list that still belong to one of the five (which item is lit while they are open)
 POD_PREFIX = (("/kol-makro", "/kol"), ("/ekipe", "/kol"), ("/vise/", "/racun"), ("/api", "/racun"))
 # phone bottom bar and laptop menu: line icons, one colour
@@ -399,7 +397,7 @@ INTRO = {
                    "vlastito učenje na povijesti cijena."),
     "/strategije": ("Koji izvor kupnji zarađuje", "Pet demo računa po $1000: praćeni novčanici, KOL pozivi, izbor alata, "
                     "mix (dva izvora se slažu) i nasumična kontrola, svi s istim pravilima izlaza.", "Mjeri koji izvor "
-                    "ulaza vrijedi najviše; rezultat ide u jutarnji izvještaj i učenje."),
+                    "ulaza vrijedi najviše; rezultat ide u učenje."),
     "/kol-test": ("Isplati li se ući odmah na KOL poziv", "Odvojena 7-dnevna demo knjiga: $50 na svaki svjež poziv KOL-a "
                   "(X, Telegram, KOL novčanici), koliko daleko i koliko brzo token ode, pad prije toga i što bi zaradio "
                   "izlaz na +20, +30, +40 ili +50%.", "Samo mjerenje: ne miješa se s glavnim demo tradingom i bot iz nje "

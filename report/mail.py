@@ -66,7 +66,7 @@ def ascii_html(html):
     """20.11. (vlasnik: the HTML report does not show č, š, ž in his mail app): every non-ASCII letter of the HTML part
     as a numeric character reference (č -> &#269;), which every client renders whatever it does with the charset.
     The plain-text part stays UTF-8. 25.11.: also every other way the report leaves the service (render.render's
-    output = the saved file, report/dump, ui/reportpage.raw). Idempotent: ASCII in, the same ASCII out."""
+    output = the saved file, report/dump). Idempotent: ASCII in, the same ASCII out."""
     return (html or "").encode("ascii", "xmlcharrefreplace").decode("ascii")
 
 

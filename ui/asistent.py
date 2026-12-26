@@ -45,7 +45,7 @@ GET_OK = tuple(re.compile(p) for p in (
     r"/(ekipe|strategije|provjera-ruga|dugorocno|ocjena-kvalitete|osobe)", r"/osobe/[A-Za-z0-9_\-]{1,80}",
     r"/bnb(/tokeni|/token/0x[0-9a-fA-F]{40})?",
     r"/(usage|analitika|criteria|learn|korelacije|izlazi|izlazi/izvori|paper|kol-test|vise/sustav)",
-    r"/izvjestaj(/raw/\d{4}-\d{2}-\d{2})?", r"/outputs(/[A-Za-z0-9_\-./]{1,200}\.md)?",
+    r"/outputs(/[A-Za-z0-9_\-./]{1,200}\.md)?",
     r"/(zahtjevi|korisnici)", r"/api",
     r"/api/(izbornik|trazi|pojam|paper)", rf"/api/evidence/{_ADDR}",
 ))

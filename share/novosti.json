@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-26",
+  "naslov": "Jutarnji izvještaj je ugašen",
+  "tekst": "Jutarnji izvještaj više se ne šalje e-poštom, a stranica s njim maknuta je iz aplikacije. Najvažnije od danas i dalje je na Početnoj, a novosti o aplikaciji na stranici Što je novo.",
+  "naslov_en": "The morning report is switched off",
+  "tekst_en": "The morning report is no longer sent by e-mail and its page is gone from the app. The most important things of the day are still on the home screen, and news about the app is on What is new."
+ },
+ {
+  "datum": "2026-12-26",
   "naslov": "Telegram kanali su maknuti iz aplikacije",
   "tekst": "Telegram kanala više nema u aplikaciji: ni u izborniku, ni u tražilici, ni među pozivima. Ostao je popis na javnoj stranici Kripto Telegram kanali. Na vrhu sada piše koliko su poziva kanali imali u zadnjih 30 dana praćenja. Ako je izmjerenih poziva dovoljno, piše i koliko ih je bilo u plusu dan kasnije, nakon troška, i koliko kod influencera s X-a u isto vrijeme. Uz svaki kanal piše broj pratitelja s danom brojanja, broj poziva i koliko ih je bilo u plusu, a gdje je poziva premalo, piše i to. To je mjerenje prošlosti i više se ne osvježava. Popis nije preporuka. Nije financijski savjet.",
   "naslov_en": "Telegram channels are gone from the app",

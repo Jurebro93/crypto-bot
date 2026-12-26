@@ -260,7 +260,7 @@ class RacunVodic(unittest.TestCase):
         body = racun.page({})[1]
         self.assertEqual(set(OWNER_PAGES), {"/stanje", "/kol-insajderi", "/pump-tokeni", "/tocnost", "/prijave",
                                             "/api-kljucevi", "/novcanici-admin", "/objave", "/tjedni-pregled"})
-        for need in ("/pravi-trade", "/izvjestaj", "/usage", "/korisnici", "/criteria"):
+        for need in ("/pravi-trade", "/usage", "/korisnici", "/criteria"):
             self.assertIn(need, ADMIN_PAGES)
         for role in ("osnovni", "prijatelj"):                              # a user's and a friend's copy: none of them
             got = seen(body, role)

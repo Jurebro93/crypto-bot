@@ -903,7 +903,7 @@ class Priorities(unittest.TestCase):
 
     def test_background_loops_are_low_listeners_are_not(self):
         for cmd in ("keep minute python3 run_kol.py minute-loop", "keep sched python3 run_sched.py",
-                    "keep report python3 run_report.py loop", "python3 run_top.py once",
+                    "python3 run_top.py once",
                     "python3 run_simianx.py once"):
             self.assertIn("low " + cmd, self.sh, cmd)
         # 8.12. (revizija 7.12., raspored-1; vlasnik odobrio prijedlog 2): run_watch.py is off the start list (a retired
