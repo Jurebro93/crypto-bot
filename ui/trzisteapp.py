@@ -2,7 +2,7 @@
 trenutku mogu doći do najvažnijih informacija"): what the page "Sada" adds to the state card, the 30 largest coins and Makro.
 
 They draw the blocks of the public macro page (ui/makrosit.py and its parts) from the same stored rows; nothing is fetched or
-measured here and the public page does not change. Every view reads only its own data: Top 30 one stored row, Makro the
+measured here and the public page does not change (ui/makrosit.bez_izvora cuts the source lines for the app). Every view reads only its own data: Top 30 one stored row, Makro the
 stored readings (makrosit/tumac.load). Makro is a list: a name and ONE sentence that answers it, always made from the data of
 the block under it, which stays closed until it is tapped. Both languages are built, run_ui sends a reader his own.
 """
@@ -228,9 +228,7 @@ def makro(data=None):
     M, out = d.get("M") or {}, {}
     for lang in ("hr", "en"):
         t, (cs, sm) = T[lang], d.get(lang) or ({}, None)
-        late = _safe("kasni", lambda: U._late(M, cs, lang), []) if cs else []
         out[lang] = ("<p class=mk-u>" + (f"{esc(t['now'])} <b>{esc(sm['label'])}</b>. " if sm else "") + f"{esc(t['tap'])}</p>"
-                     + (f"<p class=ms-late>{esc(U.T[lang]['late'].format(s=', '.join(late)))}</p>" if late else "")
                      + "".join(_redak(lang, k, a, fn, M, cs) for k, a, fn in REDOVI)
                      # the explanations and the questions stay on the public page on purpose
                      + f"<p class=sd-a><a href={U.PAGE[lang]}#g-edu>{esc(t['more'])} →</a></p>")

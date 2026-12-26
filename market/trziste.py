@@ -100,8 +100,6 @@ MIN_DANA = 10              # different days on each side before a question of PI
 STAT_V = 2                 # the version of stats / oos in a stored result; an older one is not shown (pravilo)
 LAGS = (-3, -2, -1, 0, 1, 2, 3)
 ONCE_KEY = "vijece_claude_rezim_2011"
-SOURCE_LINE = ("Izvori: BTC i volumen platformi DefiLlama, Fear & Greed alternative.me, svijeće tokena GeckoTerminal "
-               "(ono što alat već sprema).")
 WORDING = ("Kreće se neovisno o tržištu: mogući vlastiti katalizator ili umjetno održavana cijena "
            "(statistika, ne tvrdnja).")
 RULE_HR = ("BTC je zelen kad je u 7 dana porastao barem 3 % i nije ispod prosjeka zadnjih 10 dana, crven kad je pao "

@@ -29,7 +29,7 @@ EMPTY = '<div class=empty>Još nema podataka o tržištu. Bot ih skuplja sam sva
 PUBLIC = ("<p class=mut>🌐 Javne stranice iz ovih podataka (za Google i prijatelje): <a href=/hr/solana-trziste>Tržište danas</a> · "
           "<a href=/hr/indeks-sezone-meme-coina>Indeks sezone</a> · <a href=/hr/solana-launchpadi>Launchpadi</a> · "
           "<a href=/hr/solana-dex-volumen>DEX volumen</a> · <a href=/hr/najbolje-vrijeme-za-trgovanje-kriptom>Najbolje vrijeme</a></p>")
-SOURCE = "Izvor je DefiLlama; brojke su za pune UTC dane, a DefiLlama ih osvježava jednom dnevno."
+SOURCE = "Brojke su za pune UTC dane i osvježavaju se jednom dnevno."
 TABLE_HINT = "Udio je dio prometa svih launchpada u zadnjih 7 dana. Launchpadi gotovo bez prometa nisu u tablici."
 MORE = "Više: režim tržišta, hipoteza, trading terminali, najveći DEX-ovi, po danu i naši demo tradeovi"
 REGIME_TIP = ("Ocjena od 0 do 100: koliko su promet launchpada i cijele Solane u zadnjih 7 dana i tjedni rast launchpada "
@@ -326,7 +326,7 @@ def _more(con, day, cols, now):
             (f'${f["sol_price"]:.2f} <small>{_pct(f["sol_price_7d"])[0]}</small>' if f.get("sol_price") else "–", "cijena SOL (7 d promjena)"),
         ]
         body.append(f'<p class=mut>Režim za {ts(r["day"], "%d.%m.%Y")[0]} (zadnji puni dan)'
-                    + (f', zadnja provjera izvora {ago(snap)[0]}' if snap else "") + "</p>")
+                    + (f', zadnja provjera {ago(snap)[0]}' if snap else "") + "</p>")
         body.append('<div class=grid>' + "".join(f'<div class=stat><div class=v>{v}</div><div class=l>{lb}</div></div>'
                                                  for v, lb in stats) + "</div>")
         body.append(context_line(con, r, now))

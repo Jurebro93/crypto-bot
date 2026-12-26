@@ -1687,8 +1687,32 @@ def page(lang, data=None):
 APP_CSS = ".ms-app-en{display:none}html[lang=en] .ms-app-en{display:block}html[lang=en] .ms-app-hr{display:none}"
 
 
-def app_frame(out):
-    """The app's two copies of a block, {lang: HTML}: translate=no keeps ui/i18n off them (never a word to the translator)."""
+def bez_izvora(html, lang):
+    """26.12. (vlasnik: „Ne treba niko znati izvor”): a block as the application shows it. The blocks are shared with the
+    public macro page, which keeps every word of them, so what only says where a number comes from is cut here, by the
+    blocks' own texts: the source lines and the provider in brackets. An exchange the number is OF stays (a premium on
+    Coinbase, longs per short on OKX). Two credits are licence duties and stay: CoinGecko's, said once, at the foot of the
+    block, and alternative.me's next to the fear and greed index."""
+    from ui import makro_likv, makro_odb, makro_signali
+    html = html.replace(f"<p class=mnote>{esc(makro_likv.TX[lang]['src'])}</p>", "")
+    html = html.replace(esc(makro_odb.TX[lang]["src"]), FNG_OZNAKA[lang])
+    html = html.replace(f"{esc(makro_signali.TX[lang]['src'])} ", "")
+    for a, b in U_ZAGRADI.items():
+        html = html.replace(a, b)
+    cred = cg_credit(lang)
+    return html.replace(cred, "") + cred if cred and html.count(cred) > 1 else html
+
+
+FNG_OZNAKA = {"en": "Fear and greed: alternative.me.", "hr": "Strah i pohlepa: alternative.me."}
+# the providers the shared texts name in brackets
+U_ZAGRADI = {" (DefiLlama)": "", " (CoinGecko)": "", " (Federal Reserve, H.6)": "",
+             "(broad index, Federal Reserve)": "(broad index)", "(široki indeks, Federal Reserve)": "(široki indeks)"}
+
+
+def app_frame(out, vijesti=False):
+    """The app's two copies of a block, {lang: HTML}: translate=no keeps ui/i18n off them (never a word to the translator).
+    vijesti: the news view, whose items name and link their publishers and quote their titles: left as it is."""
+    out = out if vijesti else {lang: bez_izvora(html, lang) for lang, html in out.items()}
     return ("".join(f'<div class="ms ms-app-{lang}" lang={lang} translate=no>{out[lang]}</div>' for lang in ("hr", "en"))
             + f"<style>{CSS}{APP_CSS}</style>")
 

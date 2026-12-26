@@ -76,7 +76,8 @@ GOLD_MAKRO = {
     "en": "ed183ab6db2e86463e7c569a9e2b8ad8c5b469a91c65d195c2e205b113ff089d",
     "hr": "f42d8f72dd1fc727b707d515950e0c0ecd6a292edf9f262ff7e75daacb27ded1",
 }
-GOLD_APP_MARKET = "196cb4abaf19965c77c7414b7f2b719e23ec8a287e35a6e6a789c1cb2ca2fef9"
+# 26.12. (vlasnik: "Ne treba niko znati izvor"): recorded again, only the supplier's name left the third reason and two column tips
+GOLD_APP_MARKET = "26f1a0cf24dba39db346b832e42cc7c981bb15812d8df8e233492ce9b7cacf96"
 # the two iframe widgets (/embed/<name>, /hr/embed/<name>), recorded the same way from the b5c0169 tree
 GOLD_EMBED = {
     "meme-season:en": "e35d610e8a4fe1bd5f1878eb4e3af82577c48a384474a5ca10aab360dbd3dda0",

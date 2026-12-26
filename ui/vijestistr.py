@@ -58,7 +58,7 @@ T = {
   "news_0": "U zadnjih 30 dana nema važnih službenih objava o kriptu.",
   "late": "Zadnja provjera vijesti: {t}.", "late_of": "Zadnja provjera vijesti ({s}): {t}.",
   "gone": "Vijesti trenutačno ne stižu. Zadnja provjera: {t}.",
-  "never": "Vijesti se još skupljaju.", "src": "Izvori: Fed, SEC, CFTC, Bijela kuća, ECB, Federal Register.",
+  "never": "Vijesti se još skupljaju.",
   "past_fed": "Nakon {n} odluke Feda (dignuta, spuštena ili ista kamata) Bitcoin je 24 sata poslije bio viši {k} puta. To nije dovoljno "
               "da se zna smjer.",
   "past_carine": "Nakon {n} takvih odluka Bitcoin je na kraju sljedećeg dana bio viši nego na kraju dana odluke {k} puta. To nije "
@@ -107,7 +107,7 @@ T = {
   "news_0": "No important official announcements about crypto in the last 30 days.",
   "late": "News last checked: {t}.", "late_of": "News last checked ({s}): {t}.",
   "gone": "News is not arriving right now. Last checked: {t}.",
-  "never": "News is still being collected.", "src": "Sources: Fed, SEC, CFTC, White House, ECB, Federal Register.",
+  "never": "News is still being collected.",
   "past_fed": "After {n} Fed decisions (rate raised, cut or unchanged) Bitcoin was higher 24 hours later {k} times. That is not enough to "
               "know the direction.",
   "past_carine": "After {n} such decisions Bitcoin was higher at the end of the next day than at the end of the day of the decision {k} "
@@ -238,7 +238,7 @@ def news_html(con, lang, now):
         body += (f"<h3>{esc(t['media_h'])}</h3><ul class=vj-r>{''.join(item_html(i, lang) for i in media)}</ul>"
                  f"<p class=vj-s>{esc(t['media_f'])} {_ext(GDELT_HOME, 'GDELT Project')}</p>")
     return (f"<section class=vj><h2 class=nosec>{esc(t['news_h'])}</h2><p class=vj-s>{esc(t['news_s'])}</p>"
-            + (f"<p class=vj-s>{esc(note)}</p>" if note else "") + body + f"<p class=vj-s>{esc(t['src'])}</p></section>")
+            + (f"<p class=vj-s>{esc(note)}</p>" if note else "") + body + "</section>")
 
 
 def coins_html(con, lang, now):
@@ -324,7 +324,7 @@ def view(now=None, con=None):
 
 def page_html(now=None):
     from ui import makrosit
-    return makrosit.app_frame(view(now)) + f"<style>{CSS}</style>"
+    return makrosit.app_frame(view(now), vijesti=True) + f"<style>{CSS}</style>"
 
 
 def next_line(lang, now=None):

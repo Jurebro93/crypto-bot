@@ -270,6 +270,7 @@ T = {
   "how_r": "Često se čuje da je skok s pravom kupnjom čvršći. U skokovima i padovima koje smo prebrojili to se dosad nije jasno vidjelo.",
   "look": ("Želiš sam pogledati? Na stranici ", " otvori „Spot CVD” (prava kupnja), „Open Interest” i „Funding” (oklade i njihova cijena) te „Liquidations” (prisilna zatvaranja)."),
   "src": "Izvori: Binance (cijena, prava kupnja, oklade), Bybit i OKX (prisilna zatvaranja), Coinbase. Kupnju mjerimo samo na Binanceu, a prisilna zatvaranja su najmanji broj koji vidimo.",
+  "src_app": "Kupnju mjerimo samo na Binanceu, a prisilna zatvaranja su najmanji broj koji vidimo.",
   "nfa": "Nije financijski savjet."},
  "en": {
   "name": "Bitcoin in a minute", "asof": "data: {t}",
@@ -442,6 +443,7 @@ T = {
   "how_r": "People often say that a jump with real buying is firmer. In the jumps and falls we counted, that has not clearly shown so far.",
   "look": ("Want to look yourself? On ", " open “Spot CVD” (real buying), “Open Interest” and “Funding” (the bets and their fee) and “Liquidations” (forced closings)."),
   "src": "Sources: Binance (price, real buying, bets), Bybit and OKX (forced closings), Coinbase. We measure buying on Binance only, and the forced closings are the smallest number we can see.",
+  "src_app": "We measure buying on Binance only, and the forced closings are the smallest number we can see.",
   "nfa": "Not financial advice."},
 }
 
@@ -739,12 +741,13 @@ def _utc_day(ts, lang):
     return f"{DOW[x.weekday()]} {x.day}.{x.month}." if lang == "hr" else f"{x:%a, %b} {x.day}"
 
 
-def how_html(t):
+def how_html(t, app=False):
+    """app: the card of the application, which never names where the numbers come from (26.12.)."""
     a, b = t["look"]
     return (f"<details><summary>{t['how']}</summary>"
             + "".join(f"<p><b>{esc(h)}.</b> {esc(x)}</p>" for h, x in t["how_t"]) + f"<p>{esc(t['how_r'])}</p>"
             f"<p>{esc(a)}<a href='{GLASS}' target=_blank rel='noopener nofollow'>Coinglass</a>{esc(b)}</p>"
-            f"<p class=bm-m>{esc(t['src'])}</p></details>")
+            f"<p class=bm-m>{esc(t['src_app' if app else 'src'])}</p></details>")
 
 
 def head_text(d, t, lang, now):
@@ -778,7 +781,7 @@ def card(lang, d, now=None, hid="", after="", kratko=False):
     late = age > LATE               # then nothing is called "now"
     top = f"<div class=bm-k><h2{hid}>{t['name']}</h2><span>{esc(t['asof'].format(t=at))}</span></div>"
     if age > HIDE:
-        return f"{top}<p class=bm-late>{esc(t['hide'].format(t=at))}</p>{how_html(t)}<p class=bm-m>{t['nfa']}</p>"
+        return f"{top}<p class=bm-late>{esc(t['hide'].format(t=at))}</p>{how_html(t, kratko)}<p class=bm-m>{t['nfa']}</p>"
     mv, clock, p = d.get("mv"), when(d["ts"], lang, day=False), price(d["price"], lang)
     if mv:
         i = 0 if mv["sign"] > 0 else 1
@@ -805,7 +808,7 @@ def card(lang, d, now=None, hid="", after="", kratko=False):
                 + f"<p class=bm-v>{esc(v)}</p>{chart(d, t, lang, late)}<details class=bm-vise><summary>{esc(VISE[lang])}</summary>"
                 + (f"<p class=bm-v2>{esc(v2)}</p>" if v2 else "") + f"<p>{esc(line)}</p>{days_html(d, t, lang, now)}{market_line(d, t, lang)}"
                   f"<div class=bm-w><div><ul class=bm-s>{rows}</ul><p class='bm-m bm-key'>{esc(t['key'])}</p></div>"
-                  f"<div>{past}<div class=bm-f>{fold}{how_html(t)}</div></div></div></details><p class=bm-m>{t['nfa']}</p>"
+                  f"<div>{past}<div class=bm-f>{fold}{how_html(t, True)}</div></div></div></details><p class=bm-m>{t['nfa']}</p>"
                 ).replace(" %", "\u00a0%").replace(" $", "\u00a0$")
     return (top + (f"<p class=bm-late>{esc(t['late'].format(t=at))}</p>" if late else "")
             + label_html(d, t) + after
