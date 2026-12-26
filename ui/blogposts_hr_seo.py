@@ -33,9 +33,10 @@ može gubiti na devet od deset poziva; screenshot je onaj deseti.</p>
 <a href=/hr/rjecnik/ca>adresom ugovora</a> i mjeri cijenu tokena sat i 24 sata nakon objave, plus je li
 pala 90 % ili više (<a href=/hr/rjecnik/rug>rug</a>). Isto mjerenje koje radimo svakom
 <a href=/hr/rjecnik/kol>KOL-u</a> na X-u.</p>
-<p class=tldr><b>Novo, 3. prosinca 2026.</b>Od 19. studenoga 2026. Telegram pozive više ne mjerimo, a
+<p class=tldr><b>Novo, 26. prosinca 2026.</b>Od 19. studenoga 2026. Telegram pozive više ne mjerimo, a
 <a href=/hr/telegram-kanali>stranica Telegram kanala</a> navodi kanale sa zadnjim brojem pratitelja i
-time kako su prošli njihovi pozivi u zadnjih 30 mjerenih dana; više se ne osvježava i ne rangira nijedan kanal. Račune na X-u i dalje mjerimo svaki dan na <a href=/hr/influenceri>ljestvici influencera</a>,
+time kako su prošli pozivi u zadnjih 30 mjerenih dana, gdje je izmjerenih poziva dovoljno; više se ne osvježava i ne rangira nijedan kanal.
+Račune na X-u i dalje mjerimo svaki dan na <a href=/hr/influenceri>ljestvici influencera</a>,
 a bilo koji račun na X-u možeš besplatno provjeriti alatom <a href=/hr/provjeri-influencera>Provjeri influencera</a>.
 Brojke niže su konačne brojke naših Telegram mjerenja.</p>
 
@@ -262,7 +263,7 @@ savjet.</li>
 <li>Pogledaj vrijeme. Whale kanal objavi "kupio" nakon što je novčanik kupio; dok ti to pročitaš, novčanik je par
 minuta od prodaje (medijan držanja profitabilnih botova u našim podacima: 3 minute).</li>
 <li>Provjeri što admin ne pokazuje: pozive koji su otišli na nulu. Naš <a href=/hr/telegram-kanali>popis
-kanala</a> pokazuje koliko je poziva svakog kanala bilo u plusu dan kasnije, u zadnjih 30 dana mjerenja.</li>
+kanala</a> pokazuje koliko je poziva bilo u plusu dan kasnije, u zadnjih 30 dana mjerenja, gdje je izmjerenih poziva dovoljno.</li>
 <li>Provjeri <a href=/hr/rjecnik/kasni-pozivi>kasne pozive</a>: poziv nakon što se cijena već udvostručila je signal
 za prodaju odjeven u kupnju.</li>
 </ol>

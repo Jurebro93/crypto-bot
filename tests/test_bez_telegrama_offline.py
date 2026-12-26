@@ -123,12 +123,19 @@ class JavniPopis(Fixture):
         self.assertNotIn("stari_calls", m["kanali"])
         self.assertEqual(m["x"], [100, 40])
         en, hr = self.get("/telegram-channels"), self.get("/hr/telegram-kanali")
-        self.assertIn("In the last 30 days of our tracking (to 19 Nov 2026) these channels posted 129 token calls, and for 126 "
-                      "of them we know the outcome. One day after the post, after a cost of 3%, 25 of 100 "
+        self.assertIn("In the last 30 days of our tracking (to 19 Nov 2026) these channels posted 129 token calls; 126 of "
+                      "them count in the result. One day after the post, after a cost of 3%, 25 of 100 "
                       "such calls were in profit; for influencers on X in the same 30 days it was 40 of 100 (100 calls).", text(en))
-        self.assertIn("U zadnjih 30 dana praćenja (do 19. 11. 2026.) ovi su kanali objavili 129 poziva tokena, a za 126 znamo "
-                      "ishod. Dan nakon objave, nakon troška od 3 %, u plusu je bilo 25 od 100 takvih poziva; "
+        self.assertIn("U zadnjih 30 dana praćenja (do 19. 11. 2026.) ovi su kanali objavili 129 poziva tokena, a u rezultat "
+                      "ulazi 126. Dan nakon objave, nakon troška od 3 %, u plusu je bilo 25 od 100 takvih poziva; "
                       "kod influencera s X-a u istih 30 dana 40 od 100 (100 poziva).", text(hr))
+        self.assertIn("Left out: calls whose price we could not measure, calls made after the price had already doubled, and "
+                      "very small tokens.", text(en))
+        self.assertIn("Ne ulaze pozivi kojima nismo izmjerili cijenu, pozivi nakon što se cijena već udvostručila i vrlo "
+                      "mali tokeni", text(hr))
+        self.assertIn("called for the first time in those 30 days", text(en))
+        self.assertIn("u tih 30 dana zvao prvi put", text(hr))
+        self.assertIn("how many of those calls were in profit", en.split("</head>")[0])
         self.assertIn("no longer updated", en)
         self.assertIn("više se ne osvježava", hr)
         self.assertIn("25 of 100 120 measured", text(en))
@@ -153,11 +160,30 @@ class JavniPopis(Fixture):
         self.assertEqual(telegrampub.mjera()["x"], [n, 40])
         self.assertEqual(n, 120)
 
+    def test_a_token_first_called_before_the_window_is_not_counted_again(self):
+        self.make(calls("tg:alphacalls", 120, 30) + calls("tg:alphacalls", 5, 5, start=50, end=KRAJ - 60 * D), CHANNELS)
+        self.ensure()
+        self.assertEqual(telegrampub.mjera()["kanali"]["alphacalls"][0], 115)
+
+    def test_an_old_result_is_not_shown_under_a_new_cost(self):
+        self.make(FULL, CHANNELS)
+        self.ensure()
+        with mock.patch.object(naslovnica, "COST", 0.5), \
+                mock.patch.object(telegrampub, "izracunaj", side_effect=sqlite3.OperationalError("locked")):
+            self.ensure()                                                     # the recount fails: the list alone
+            html = self.get("/telegram-channels")
+        self.assertNotIn("id=zakljucak", html)
+        self.assertNotIn("50%", text(html))
+        self.assertIn("AlphaCalls", html)
+
     def test_too_few_calls_give_no_share(self):
         self.make(calls("tg:alphacalls", 40, 30) + calls("anax", 200, 100, start=700), CHANNELS)
         self.ensure()
-        en, hr = text(self.get("/telegram-channels")), text(self.get("/hr/telegram-kanali"))
-        self.assertIn("posted 40 token calls, and for 40 of them we know the outcome. That is too few to say", en)
+        en, hr = self.get("/telegram-channels"), self.get("/hr/telegram-kanali")
+        self.assertNotIn("in profit", en.split("</head>")[0])                 # the description promises no share either
+        self.assertNotIn("u plusu", hr.split("</head>")[0])
+        en, hr = text(en), text(hr)
+        self.assertIn("posted 40 token calls; 40 of them count in the result. That is too few to say", en)
         self.assertIn("To je premalo da kažemo kako su pozivi prošli.", hr)
         self.assertNotIn("such calls were in profit", en)
         self.assertNotIn("influencers on X", en)
@@ -237,6 +263,36 @@ class Aplikacija(unittest.TestCase):
         self.assertIsNone(H.strana("/telegram-kanali"))
         self.assertFalse([h for hs in H.POD.values() for h in hs if "telegram" in h])
         self.assertNotIn("tgpovijest", kol.OLD_IDS)
+
+    def test_the_paid_list_shows_only_x_accounts(self):
+        from kol import shillers
+        from ui import kolsummary
+        with tempfile.TemporaryDirectory() as d:
+            con = kstore.connect(os.path.join(d, "kol.db"))
+            self.addCleanup(con.close)
+            ch, x = shillers.tg_channels(), shillers.x_handles()
+            self.assertTrue(ch and x)                                         # the owner's table itself is untouched
+            con.executemany("INSERT INTO calls (tweet_id, token, handle, ts, kind, r1h, r24h, max24, first_by_kol) "
+                            "VALUES (?,?,?,?,'call',0.1,0.2,0.5,1)",
+                            [(f"{h}{i}", tok(i), h, KRAJ + i) for h in ("tg:" + ch[0], x[0]) for i in range(6)])
+            con.commit()
+            rows = kolsummary.shill_rows(con)
+            self.assertEqual({r["handle"].lower() for r in rows}, {h.lower() for h in x})
+            self.assertEqual([r["c"]["n"] for r in rows if r["handle"].lower() == x[0].lower()], [6])
+            html = kolsummary.shill_html(con, {})
+        self.assertIn("@" + x[0], html)
+        self.assertNotRegex(html, r"(?i)tg%3A|tg:|✈|telegram|kanal")
+
+    def test_explanations_name_no_channel_as_a_source(self):
+        from ui import criteria, glossary, i18n
+        with open(criteria.__file__, encoding="utf-8") as f:
+            self.assertNotIn("Telegram kanal", f.read())
+        with open(glossary.__file__, encoding="utf-8") as f:
+            g = f.read()
+        new = "Više neovisnih izvora (KOL-ovi, smart novčanici) dira isti token u kratkom roku."
+        self.assertIn(new, g)
+        with open(os.path.join(os.path.dirname(i18n.__file__), "i18n_en.json"), encoding="utf-8") as f:
+            self.assertNotIn("Telegram", json.load(f)[new])
 
     def test_search_and_token_callers_leave_channels_out(self):
         from ui import search, tokenchart

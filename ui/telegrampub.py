@@ -42,13 +42,14 @@ T = {
         hub_title_d="Crypto Telegram call channels: follower counts | MemeSonar",
         hub_desc_d="{n} crypto Telegram call channels whose token calls we measured, with their follower counts and the "
                    "day each was counted.",
-        z_calls="In the last 30 days of our tracking (to {d}) these channels posted {a} token calls, and for {n} of them we "
-                "know the outcome. ",
+        z_calls="In the last 30 days of our tracking (to {d}) these channels posted {a} token calls; {n} of them "
+                "count in the result. ",
         z_share="One day after the post, after a cost of {c}, {x} of 100 such calls were in profit{xs}.",
         z_x="; for influencers on X in the same 30 days it was {y} of 100 ({m} calls)",
         z_few="That is too few to say how the calls did.",
-        z_past="This is a measurement of the past and it is no longer updated. The calls whose price we could not "
-               "measure are not in the result and may have done differently.",
+        z_past="This is a measurement of the past and it is no longer updated. Left out: calls whose price we could not "
+               "measure, calls made after the price had already doubled, and very small tokens. They may have done "
+               "differently.",
         hub_lead="These are the Telegram channels we tracked as crypto call channels until {since}: each posted Solana token "
                  "calls, at least {m} clean measured calls per channel. {since_up} we no longer measure the calls. "
                  "The follower counts are no longer updated either; next to each one is the day it was counted. The page "
@@ -57,7 +58,7 @@ T = {
                   "measured calls each). That list cannot be read right now, so no channel is shown.",
         cols=("Channel", "Followers", "Calls in 30 days", "In profit a day later"),
         of100="{x} of 100", few="too few calls", of_n="{n} measured",
-        how="Calls: how many different tokens the channel called in those 30 days. In profit: the token was worth more a day "
+        how="Calls: how many tokens the channel called for the first time in those 30 days. In profit: the token was worth more a day "
             "after the post than at the post, after the cost of buying and selling. Only calls with a measured price count: "
             "the channel's first post about a token, before the price had already doubled; very small tokens are left out.",
         hub_top="The {k} channels with the most followers, of {n} on the list.",
@@ -80,12 +81,12 @@ T = {
         hub_title_d="Kripto Telegram call kanali: broj pratitelja | MemeSonar",
         hub_desc_d="{n} kripto Telegram call kanala čije smo pozive tokena mjerili, s brojem pratitelja i danom svakog "
                    "brojanja.",
-        z_calls="U zadnjih 30 dana praćenja (do {d}) ovi su kanali objavili {a} {ap} tokena, a za {n} znamo ishod. ",
+        z_calls="U zadnjih 30 dana praćenja (do {d}) ovi su kanali objavili {a} {ap} tokena, a u rezultat ulazi {n}. ",
         z_share="Dan nakon objave, nakon troška od {c}, u plusu je bilo {x} od 100 takvih poziva{xs}.",
         z_x="; kod influencera s X-a u istih 30 dana {y} od 100 ({m} {mp})",
         z_few="To je premalo da kažemo kako su pozivi prošli.",
-        z_past="To je mjerenje prošlosti i više se ne osvježava. Pozivi kojima nismo uspjeli izmjeriti cijenu nisu u "
-               "rezultatu i mogli su proći drukčije.",
+        z_past="To je mjerenje prošlosti i više se ne osvježava. Ne ulaze pozivi kojima nismo izmjerili cijenu, pozivi "
+               "nakon što se cijena već udvostručila i vrlo mali tokeni; mogli su proći drukčije.",
         hub_lead="Ovo su Telegram kanali koje smo pratili kao kripto call kanale do {since} Svaki je objavljivao pozive "
                  "Solana tokena, najmanje {m} čistih izmjerenih poziva po kanalu. {since_up} pozive više ne mjerimo. "
                  "Ni broj pratitelja se više ne osvježava; uz svaki piše dan kad je brojan. Stranica ne rangira i ne "
@@ -94,7 +95,7 @@ T = {
                   "poziva svaki). Taj popis se trenutno ne može pročitati, pa nijedan kanal nije prikazan.",
         cols=("Kanal", "Pratitelja", "Poziva u 30 dana", "U plusu dan kasnije"),
         of100="{x} od 100", few="premalo poziva", of_n="izmjereno: {n}",
-        how="Poziva: koliko je različitih tokena kanal zvao u tih 30 dana. U plusu: token je dan nakon objave vrijedio više "
+        how="Poziva: koliko je tokena kanal u tih 30 dana zvao prvi put. U plusu: token je dan nakon objave vrijedio više "
             "nego u trenutku objave, nakon troška kupnje i prodaje. Broje se samo pozivi s izmjerenom cijenom: prva objava "
             "kanala o tokenu, prije nego što se cijena već udvostručila; vrlo mali tokeni se ne broje.",
         hub_top="{k} kanala s najviše pratitelja, od {n} na popisu.",
@@ -147,11 +148,12 @@ def izracunaj(con, now=None):
 
 
 def mjera():
-    """The kept result of izracunaj(), or None. In memory (ui/seoindex.state): no read of kol.db."""
+    """The kept result of izracunaj(), or None; a result of another rule (the cost changed, not counted again yet) is None
+    too, because the page prints the cost of today's rule. In memory (ui/seoindex.state): no read of kol.db."""
     from ui import seoindex
     try:
         m = json.loads(seoindex.state()["kv"].get("tg_mjera") or "null")
-        return m if m and m.get("kanali") and m.get("do") else None
+        return m if m and m.get("kanali") and m.get("do") and m.get("pravilo") == pravilo() else None
     except Exception:  # noqa: BLE001 - the page is then the list alone
         return None
 
@@ -169,13 +171,18 @@ def _od100(p, n):
     return int(100 * p / n + 0.5)
 
 
+def _ukupno(m, names):
+    """(calls, measured, in profit) of the listed channels together."""
+    return tuple(sum((m["kanali"].get(k.lower()) or (0, 0, 0))[i] for k in names) for i in range(3))
+
+
 def zakljucak(m, names, lang):
     """The sentences on top, or "": the calls of the listed channels (`names`) together."""
     from ui import naslovnica
     if not m:
         return ""
     t = T[lang]
-    a, n, p = (sum((m["kanali"].get(k.lower()) or (0, 0, 0))[i] for k in names) for i in range(3))
+    a, n, p = _ukupno(m, names)
     if not a:
         return ""
     out = t["z_calls"].format(d=_dan(m["do"], lang), a=_n(a, lang), ap=_poziva(a), n=_n(n, lang))
@@ -340,7 +347,7 @@ HUB_CSS = ("<style>.tgpod{display:block;font-size:12px;white-space:nowrap}@media
 
 
 def hub(lang):
-    from ui import kolstats as KS, public, seoindex
+    from ui import kolstats as KS, naslovnica, public, seoindex
     t = T[lang]
     rs, total = top()
     if not rs:   # 23.11.: no filtered list: only the explanation (the page is then noindex, out of the sitemap)
@@ -349,7 +356,9 @@ def hub(lang):
         return public._shell(lang, t["hub_title_d"], t["hub_desc_d"].format(n=0), "/telegram-channels",
                              "/hr/telegram-kanali", body, noindex=True)
     m = mjera()
-    zak = zakljucak(m, seoindex.tg_channels()[0], lang)
+    names = seoindex.tg_channels()[0]
+    zak = zakljucak(m, names, lang)
+    udio = bool(zak) and _ukupno(m, names)[1] >= naslovnica.KOL_MIN_N   # the description promises a share only when there is one
     trs = []
     for r in rs:   # most followers first; no rank number: the order says nothing about who to follow
         name = esc(r["kanal"]) + (f" <span class=mut>{esc(r['naslov'])}</span>"
@@ -378,7 +387,7 @@ def hub(lang):
                f"<p class=mut style='font-size:14px'>{lead}</p>" if zak else "")
             + f"<p class=mut style='margin-top:22px;font-size:13px'>{t['foot']}</p>")
     return public._shell(lang, t["hub_title" if zak else "hub_title_d"],
-                         t["hub_desc" if zak else "hub_desc_d"].format(n=_n(total, lang)),
+                         t["hub_desc" if udio else "hub_desc_d"].format(n=_n(total, lang)),
                          "/telegram-channels", "/hr/telegram-kanali", body, jsonld=jsonld)
 
 

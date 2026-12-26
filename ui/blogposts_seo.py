@@ -36,9 +36,9 @@ screenshot can lose money on nine calls out of ten; the screenshot is the tenth.
 Solana <a href=/glossary/contract-address>contract address</a>, and measures the token's price 1 hour and 24 hours
 after the post, plus whether it fell 90 % or more (a <a href=/glossary/rug-pull>rug</a>). The same measurement we
 run on every <a href=/glossary/kol>KOL</a> on X.</p>
-<p class=tldr><b>Update, 3 December 2026</b>Since 19 November 2026 we no longer measure Telegram calls and the
+<p class=tldr><b>Update, 26 December 2026</b>Since 19 November 2026 we no longer measure Telegram calls and the
 <a href=/telegram-channels>Telegram channels page</a> lists the channels with their last follower
-count and how their calls of the last 30 measured days did; it is no longer updated and ranks no channel.
+count and, where we measured enough calls, how those of the last 30 measured days did; it is no longer updated and ranks no channel.
 X accounts are still measured every day on the <a href=/influencers>influencer ranking</a>, and you can check any X
 account for free with <a href=/check-influencer>Check an influencer</a>. The numbers below are the final ones from
 our Telegram measurements.</p>
@@ -272,7 +272,7 @@ wrote it.</li>
 <li>Look at the timing. A whale channel posts "bought" after the wallet bought; by the time you read it, the wallet
 is minutes from selling (median hold of profitable bots in our data: 3 minutes).</li>
 <li>Check what the admin does not show: the calls that went to zero. Our <a href=/telegram-channels>channel list</a>
-shows how many calls of each channel were in profit a day later, in the last 30 days we measured them.</li>
+shows, where we measured enough calls, how many were in profit a day later, in the last 30 days we measured them.</li>
 <li>Check for <a href=/glossary/late-call>late calls</a>: a call after the price already doubled is a sell signal
 dressed as a buy.</li>
 </ol>
