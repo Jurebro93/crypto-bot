@@ -52,7 +52,7 @@ GAMES = [
     ("🖼 Generator memeova s maskotom", "Upišeš situaciju, a AI nacrta maskotu u njoj s našim logom. Svaka "
                                        "slika je besplatan oglas.", "~$5-20/mj za AI slike"),
     ("🏆 Holder ljestvica i značke", "Javna stranica: tko drži najduže dobiva značku \"dijamantne ruke\". "
-                                    "Čita se s blockchaina preko Heliusa.", "besplatno (Helius već plaćamo)"),
+                                    "Čita se s blockchaina.", "besplatno"),
     ("📈 Predviđanja", "Pogodi gdje će biti {SYM} ili SOL u petak. Bez uloga, samo bodovi i nagrade iz trezora "
                       "tima.", "besplatno"),
 ]
@@ -150,7 +150,7 @@ CLAUDE = [
      "(DexScreener API), /kupi (upute), brisanje poruka s linkovima koje nisu na bijeloj listi, mute za spam. "
      "Token bota iz varijable okoline."),
     ("Igra \"Rug ili ne\"", "1-2 dana",
-     "Na postojećem MemeSonar dashboardu dodaj stranicu /rug-ili-ne: svaki dan 10 tokena iz hype.db starih 24-48 h, "
+     "Na postojećem MemeSonar dashboardu dodaj stranicu /rug-ili-ne: svaki dan 10 tokena iz našeg skenera starih 24-48 h, "
      "igrač pogađa rug ili ne, rezultat iz rug podataka, ljestvica tjedna. Testovi bez mreže."),
     ("Telegram mini igra", "1-2 dana",
      "Napravi Telegram Mini App igru: tapni maskotu {SYM} što brže u 30 sekundi, rezultat se dijeli u grupu, "
@@ -159,7 +159,7 @@ CLAUDE = [
      "Napiši 90 objava za X za meme token {SYM} (priča: ...): 60% humor s maskotom, 30% zajednica, 10% podaci. "
      "Kratko, bez obećanja zarade, s idejom za sliku uz svaku. Tablica: dan, sat, tekst, slika."),
     ("Holder ljestvica i značke", "1 dan",
-     "Dodaj na MemeSonar stranicu koja preko Helius getTokenLargestAccounts i povijesti transakcija pokazuje "
+     "Dodaj na MemeSonar stranicu koja iz podataka s blockchaina pokazuje "
      "holdere {SYM} s danima držanja i značkama (7, 30, 90 dana)."),
     ("Kratki opis i lite paper", "1 h",
      "Napiši lite paper od 1 stranice za {SYM}: priča, maskota, raspodjela supplyja, što zajednica radi (igre, "

@@ -1513,7 +1513,7 @@ def ext_icons(mint, url=None, labels=False, dead=False):
         title = f"Otvori na: {name}"
         style = ""
         if dead and dom == "dexscreener.com":
-            title = "Za ovaj token više nema trgovanja; otvara pretragu"
+            title = "Na DexScreeneru nema ovog tokena; otvara pretragu"
             href = f"https://dexscreener.com/search?q={m}"
             style = ' style="opacity:.35"'
         out.append(f'<a href="{esc(href)}" target=_blank rel=noopener title="{esc(title)}"{style}>'

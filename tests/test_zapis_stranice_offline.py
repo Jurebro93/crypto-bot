@@ -703,6 +703,10 @@ class AppExplanation(Base):
         h = pages._market_html(None, {"has_pair": 0, "gt_fdv": 5.2e6, "gt_vol24": 1200}, None, None, {}, [], None)
         self.assertIn("Potpuno razrijeđena vrijednost (FDV) 5,2M $, promet 24 h", text(h))
         self.assertNotIn("GeckoTerminal", h)
+        self.assertNotIn("više nema trgovanja", h)                       # it had a volume: both never stand together
+        h = pages._market_html(None, {"has_pair": 0, "gt_fdv": 5.2e6, "gt_vol24": 0, "gt_checked_ts": NOW}, None, None, {}, [], None)
+        self.assertIn("Za ovaj token više nema trgovanja. Potpuno razrijeđena vrijednost (FDV) 5,2M $ (stanje ", text(h))
+        self.assertNotIn("promet 24 h", text(h))
 
 
 class FdvPairNextToARecordMarketCap(Base):

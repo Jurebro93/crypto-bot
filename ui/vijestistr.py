@@ -85,7 +85,7 @@ T = {
   "chk_g": {"fed": "Fed", "cpi": "inflacija", "carine": "carine", "ratovi": "ratovi", "slomovi": "slomovi kripto firmi i stablecoina",
             "krade": "velike krađe"}, "of": "{k} od {n}",
   "chk_few": "Izbora, novih fondova i zakona ima premalo za zaključak.",
-  "chk_many": "Puno vijesti o Bitcoinu obično dođe na dan velikog pomaka ili dan poslije. Smjer nisu pokazale. Izvor broja vijesti:",
+  "chk_many": "Puno vijesti o Bitcoinu obično dođe na dan velikog pomaka ili dan poslije. Smjer nisu pokazale.",
   "chk_end": "To ne znači da vijesti nemaju utjecaj. Manji pomaci u ovoliko slučajeva se ne vide. Nismo imali podatak što je tržište "
              "očekivalo. Mjerenje prošlosti, nije financijski savjet.",
   "line": "Sljedeće: {x}, {t}.", "line_k": {"fed": "odluka Feda o kamati", "cpi": "objava inflacije u SAD-u"},
@@ -135,8 +135,7 @@ T = {
   "chk_g": {"fed": "Fed", "cpi": "inflation", "carine": "tariffs", "ratovi": "wars",
             "slomovi": "collapses of crypto companies and stablecoins", "krade": "large thefts"}, "of": "{k} of {n}",
   "chk_few": "There are too few elections, new funds and laws for a conclusion.",
-  "chk_many": "A lot of news about Bitcoin usually comes on the day of a big move or the day after. It did not show the direction. "
-              "Source of the news counts:",
+  "chk_many": "A lot of news about Bitcoin usually comes on the day of a big move or the day after. It did not show the direction.",
   "chk_end": "This does not mean news has no effect. Smaller moves cannot be seen in this many cases. We had no data on what the market "
              "expected. A measurement of the past, not financial advice.",
   "line": "Next: {x}, {t}.", "line_k": {"fed": "Fed rate decision", "cpi": "US inflation release"},
@@ -287,7 +286,9 @@ def checked_html(con, lang, now):
     return (f"<section class='vj vj-f'><details><summary><strong>{esc(t['chk_h'])}</strong></summary><div class=vj-in>"
             f"<p>{esc(t['chk'].format(n=num(h['dogadaja'], lang), a=h['od'][:4], b=until.rstrip('.') if lang == 'hr' else until))}</p>"
             f"<p>{esc(t['chk_1'])}</p>{counts(True)}<p>{esc(t['chk_2'])}</p>{counts(False)}<p>{esc(t['chk_few'])}</p>"
-            f"<p>{esc(t['chk_many'])} {_ext(GDELT_HOME, 'GDELT Project')}.</p><p>{esc(t['chk_end'])}</p></div></details></section>")
+            f"<p>{esc(t['chk_many'])}</p><p>{esc(t['chk_end'])}</p>"
+            # the terms of GDELT ask for its name and a link wherever its data is used (gdeltproject.org/about.html)
+            f"<p class=vj-s>{_ext(GDELT_HOME, 'GDELT Project')}</p></div></details></section>")
 
 
 def _one(fn, con, lang, now):

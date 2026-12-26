@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from html import unescape
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,8 +30,8 @@ from ui import btcminuta, makrosit, trzisteapp  # noqa: E402
 
 # suppliers, prices, credits, and the names of settings, databases and files
 ZABRANA = re.compile(
-    r"(?i:besplatn\w*|free data|helius\w*|twitterapi\w*|\bapify\w*|gecko ?terminal\w*|birdeye\w*|defillama\w*|pumpportal\w*|"
-    r"solana ?tracker\w*|\bkredit\w*|\bfred\b)|\bIzvori?:|\bSources?:|"
+    r"(?i:besplatn\w*|free data|helius\w*|twitterapi\w*|\bapify\w*|gecko ?terminal\w*|birdeye\w*|defillama\w*|pumpportal\w*|dexscreener pool|pool (?:ili|or) jupiter|"
+    r"solana ?tracker\w*|\bkredit\w*|\bfred\b)|\bIzvori?\b[^.:]{0,20}:|\bSources?\b[^.:]{0,25}:|\bPročitano s:|\bRead from:|"
     r"(?<!@)\b[A-Z][A-Z0-9]{2,}_[A-Z][A-Z0-9_]+\b|\b\w+\.(?:db|py|json)\b(?!\()|\bprekidač \w+_\w+|\bfokus_midcap\b|\bpravi_novac_\w+")
 
 # what may stay, and why: (page or module, the words with their neighbours)
@@ -45,6 +46,7 @@ IZNIMKE = (
     ("*", "tokena dobio besplatno (insider?)", "a wallet that got tokens for nothing: what the row is about"),
     ("*", "tokena dobivenih besplatno", "the same share on a wallet's page"),
     ("*", "Besplatno i na stranici ECB-a.", "a term of the ECB next to its announcements"),
+    ("/nas-token/strategija", "PumpPortal: kreiranje tokena", "a link of the reading list on how a token is made"),
     ("ui/kol.py", "Solana Tracker", "the public leaderboard that lists the wallet: the evidence of a possible link (27.11.)"),
 )
 
@@ -52,7 +54,7 @@ LJUDI = ("/pregled", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=skok", 
          "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/wallets", "/kol", "/kol/analize", "/kol-makro", "/telegram-kanali",
          "/provjera-ruga", "/bnb", "/bnb/tokeni", "/bnb/tokeni?v=pumpe", "/ocjena-kvalitete", "/pojmovnik", "/vodic", "/racun",
          "/trazi", "/novo", "/osobe", "/api", "/postavke", "/upozorenja", "/obavijesti")
-PRIJATELJI = ("/trziste?v=analiza", "/dugorocno", "/strategije", "/ekipe", "/izvjestaj")
+PRIJATELJI = ("/trziste?v=analiza", "/dugorocno", "/strategije", "/ekipe", "/izvjestaj", "/nas-token", "/nas-token/strategija")
 
 
 def tekst(html):
@@ -65,6 +67,9 @@ def tekst(html):
 def nalazi(gdje, text):
     out = []
     for m in ZABRANA.finditer(text):
+        # the prices of making and advertising the reader's own token are the subject there; only the price words pass
+        if gdje.startswith("/nas-token") and m[0].lower().startswith("besplatn"):
+            continue
         oko = text[max(0, m.start() - 90):m.end() + 90]
         if not any(g in ("*", gdje) and rijeci in oko for g, rijeci, _zasto in IZNIMKE):
             out.append(f"{gdje}: …{oko}…")
@@ -100,11 +105,14 @@ def gradi(d):
     import run_ui
     from ui import admstrip
     from ui import html as H
-    from ui import centar, evidence, javniapistr, osobe, settings, upozorenja
+    from ui import centar, evidence, javniapistr, nastoken, osobe, settings, upozorenja
+    from ourtoken import treasury
+    treasury.address = lambda: "So11111111111111111111111111111111111111112"          # a vault that cannot be read
     # answered by run_ui.do_GET itself, for one player, not by route()
     SAMI = {"/osobe": lambda q: osobe.page(q, "Ana"), "/api": lambda q: javniapistr.docs_page(),
             "/postavke": lambda q: settings.page(q, "Ana", "member", "hr"), "/upozorenja": lambda q: upozorenja.page("Ana"),
-            "/obavijesti": lambda q: centar.page("Ana", q)}
+            "/obavijesti": lambda q: centar.page("Ana", q),
+            "/nas-token": lambda q: nastoken.page(q, "Ana"), "/nas-token/strategija": lambda q: nastoken.strategy_page(q, "Ana")}
     out = {"osnovni": {}, "prijatelj": {}}
     def jedan(baza, sql):
         con = sqlite3.connect(os.path.join(d, baza + ".db"))
@@ -184,6 +192,43 @@ class Stranice(unittest.TestCase):
                 self.assertLessEqual(tekst(hr).count("alternative.me"), 1, v)
 
 
+class Izvjestaj(unittest.TestCase):
+    """/izvjestaj/raw/<day>: the saved e-mail, which only an admin reads whole."""
+
+    def test_a_friend_reads_it_without_costs_and_suppliers(self):
+        from report import dnevni, mail
+        from tests import test_dnevni_izvjestaj_offline as D
+        from ui import reportpage
+        p = D.Page("test_sections_with_the_data")
+        p.setUp()
+        self.addCleanup(p.tearDown)
+        data = p._data({"sent_ts": D.NOW - 86400})
+        data["midcap"] = {"troskovi": {"coingecko": {"kljuc": 1}, "twitterapi": {"usd": 1}, "apify": {"usd_bot": 1},
+                                       "pumpportal": {"tradeova": 3}, "helius": {"krediti_bot": 5}}}
+        data["spend"] = [{"title": "Helius", "detail": "x"}]
+        data["dnevni"]["trosak_upozorenja"] = ["Apify 28 $"]
+        data["dnevni"]["novcanici"] = {"n_all": 3, "n_conf": 1, "new_conf": 0, "new_groups": 0, "confirmed": [],
+                                       "last_run": {"ts": D.NOW, "kind": "pass", "credits": 500}}
+        data["dnevni"]["bnb"]["mjera"] = {"bnb_kandidat": {"signals": 4, "measured": 2}}
+        data["dnevni"]["novo"]["novosti"].append({"datum": "2026-12-03", "naslov": "Staro", "tekst": "cijena (DexScreener) s Apifyja"})
+        data["dnevni"]["novo"]["prs"].append({"ts": D.NOW, "pr": "1", "title": "X preko Apifyja"})
+        cijeli = mail.ascii_html(dnevni.render(data, None, "pravila"))
+        with open(os.path.join(p.tmp.name, "report-2026-11-30.html"), "w", encoding="ascii") as f:
+            f.write(cijeli)
+        with mock.patch.object(reportpage, "OUT", p.tmp.name):
+            self.assertEqual(reportpage.raw("2026-11-30", admin=True).decode("ascii"), cijeli)
+            out = reportpage.raw("2026-11-30").decode("ascii")
+        self.assertTrue(out.isascii())
+        for tag in ("table", "tr", "td", "div", "ul", "p"):                            # what is cut is cut whole
+            self.assertEqual(len(re.findall(rf"<{tag}\b", out)), out.count(f"</{tag}>"), tag)
+        t = tekst(unescape(out))
+        self.assertEqual(nalazi("/izvjestaj", t), [])
+        for w in ("po izvoru", "Hitno", "Trošak", "Server", "Osvježeni podaci", "baz", "commit", "Apify"):
+            self.assertNotIn(w, t)
+        for w in ("Ukratko", "Nova stranica BNB", "CAKEDOG", "Skupina ukupno 3, potvrđenih 1", "Izvor Signala Izmjereno", "#231"):
+            self.assertIn(w, t)
+
+
 class Pogledi(TS.MakroData):
     """The shared blocks of the macro page: the application's copy without a source, the public one with every word."""
 
@@ -209,6 +254,12 @@ class Pogledi(TS.MakroData):
 
     def test_makro(self):
         self.clean(trzisteapp.makro(self.data), 1)
+
+    def test_order_walls_say_no_reading_place(self):
+        html = trzisteapp.makro(self.data)
+        for lang, w in (("hr", "Pročitano s: "), ("en", "Read from: ")):
+            self.assertIn(w + "Binance", makrosit.body_html(lang, self.data["M"], *self.data[lang]))       # the public page's
+            self.assertNotIn(w, html)
 
     def test_sada(self):
         self.clean(makrosit.app_block(dict(self.data, mkt=None, lt=None)), 0)
@@ -280,6 +331,7 @@ class Kod(unittest.TestCase):
                    ("makro_likv", "Sources: Binance", "the same"), ("makro_odb", "Izvori: Binance", "the same"),
                    ("makro_odb", "Sources: Binance", "the same"), ("makro_signali", "Izvor: javni podaci", "the same"),
                    ("makro_signali", "Source: public data", "the same"),
+                   ("reportpage", "(?i)besplatn", "the pattern of the lines a reader never gets"),
                    ("labels", "", "names of tables and settings on the admins' pages"),
                    ("i18n", "", "instructions to the translator"),
                    ("tokens", "INSERT", "SQL"))

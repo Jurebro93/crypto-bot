@@ -246,7 +246,7 @@
  {
   "datum": "2026-12-17",
   "naslov": "Makro situacija: toplinska karta likvidacija, M2 i M3",
-  "tekst": "Na stranici makro situacije je nova toplinska karta likvidacija za BTC i SOL u tri razdoblja (24 sata, 7 dana i 30 dana): pokazuje na kojim cijenama bi se prisilno zatvorile pozicije s posuđenim novcem. Karta je procjena iz javnih podataka burze, uz nju su stvarne razine najvećih računa s Hyperliquida, a ispod piše kako je cijena u prošlosti išla prema većoj gomili likvidacija i je li ta razlika pouzdana. Glavni graf ima dvije nove kartice, novčanu masu M2 (SAD) i M3 (eurozona), a tablica veza sada uspoređuje i novčanu masu s Bitcoinom od 2015., ukupnu vrijednost kripto tržišta i gomile likvidacija s ostalim podacima. Sve je povijesno mjerenje, nije financijski savjet."
+  "tekst": "Na stranici makro situacije je nova toplinska karta likvidacija za BTC i SOL u tri razdoblja (24 sata, 7 dana i 30 dana): pokazuje na kojim cijenama bi se prisilno zatvorile pozicije s posuđenim novcem. Karta je procjena, uz nju su stvarne razine najvećih računa s Hyperliquida, a ispod piše kako je cijena u prošlosti išla prema većoj gomili likvidacija i je li ta razlika pouzdana. Glavni graf ima dvije nove kartice, novčanu masu M2 (SAD) i M3 (eurozona), a tablica veza sada uspoređuje i novčanu masu s Bitcoinom od 2015., ukupnu vrijednost kripto tržišta i gomile likvidacija s ostalim podacima. Sve je povijesno mjerenje, nije financijski savjet."
  },
  {
   "datum": "2026-12-16",
@@ -396,7 +396,7 @@
  {
   "datum": "2026-12-07",
   "naslov": "Novi jutarnji izvještaj",
-  "tekst": "jutarnji e-mail sada prvo pokazuje što je novo u aplikaciji od zadnjeg izvještaja, koji su izvori podataka osvježeni (zadnji upis i broj novih redova po izvoru), stanje na BNB lancu (pumpe, novčanici prije pumpe, mjerenje) i novčanike prije pumpe na Solani; zatim demo trgovanje, trošak po izvoru i server. Bez AI poziva."
+  "tekst": "jutarnji e-mail sada prvo pokazuje što je novo u aplikaciji od zadnjeg izvještaja, stanje na BNB lancu (pumpe, novčanici prije pumpe, mjerenje) i novčanike prije pumpe na Solani; zatim demo trgovanje."
  },
  {
   "datum": "2026-11-24",
@@ -766,10 +766,10 @@
  },
  {
   "datum": "2026-11-05",
-  "naslov": "Natjecanje: cijena pozicije s izvorom i vremenom",
-  "tekst": "svaka otvorena pozicija pokazuje odakle je cijena (DexScreener pool ili Jupiter) i kad je osvježena; stranica koja se ne uspije obnoviti više ne prikazuje stare brojeve u tišini.",
-  "naslov_en": "Competition: position price with its source and time",
-  "tekst_en": "every open position now shows where its price comes from (DexScreener pool or Jupiter) and when it was refreshed; a page that fails to rebuild no longer silently shows old numbers."
+  "naslov": "Natjecanje: cijena pozicije s vremenom",
+  "tekst": "svaka otvorena pozicija pokazuje kad je cijena osvježena; stranica koja se ne uspije obnoviti više ne prikazuje stare brojeve u tišini.",
+  "naslov_en": "Competition: position price with its time",
+  "tekst_en": "every open position now shows when its price was refreshed; a page that fails to rebuild no longer silently shows old numbers."
  },
  {
   "datum": "2026-11-05",

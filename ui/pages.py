@@ -1651,10 +1651,14 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
     if pad:
         b.append(R.hint(pad))
     if st and not st.get("has_pair"):
-        b.append(R.hint("Za ovaj token više nema trgovanja."
-                        # (the last known figure is the fully diluted value: named so, never "vrijednost")
-                        + (f" Potpuno razrijeđena vrijednost (FDV) {R.usd(st['gt_fdv'])}, promet 24 h "
-                           f"{R.usd(st.get('gt_vol24') or 0)}." if st.get("gt_fdv") else "")))
+        # 26.12.: a volume in the last 24 h and "no longer trades" never stand together; the figure is the fully diluted
+        # value: named so, never "vrijednost"
+        # the check is not repeated any more (run_sched.RETIRED): its date stands next to the figures
+        vol, kad = st.get("gt_vol24") or 0, st.get("gt_checked_ts")
+        kad = f" (stanje {time.strftime('%d.%m.%Y.', time.gmtime(kad))})" if kad else ""
+        fdv = f"Potpuno razrijeđena vrijednost (FDV) {R.usd(st['gt_fdv'])}" if st.get("gt_fdv") else ""
+        b.append(R.hint((f"{fdv}, promet 24 h {R.usd(vol)}{kad}." if fdv else f"Promet 24 h {R.usd(vol)}{kad}.") if vol > 0 else
+                        "Za ovaj token više nema trgovanja." + (f" {fdv}{kad}." if fdv else "")))
     elif not kv:
         b.append(R.hint("Tržišni podaci za ovaj token trenutno nisu dostupni."))
     s = (top or {}).get("state") or {}

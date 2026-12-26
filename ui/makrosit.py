@@ -1693,10 +1693,12 @@ def bez_izvora(html, lang):
     blocks' own texts: the source lines and the provider in brackets. An exchange the number is OF stays (a premium on
     Coinbase, longs per short on OKX). Two credits are licence duties and stay: CoinGecko's, said once, at the foot of the
     block, and alternative.me's next to the fear and greed index."""
+    from makrosit import dodaci
     from ui import makro_likv, makro_odb, makro_signali
     html = html.replace(f"<p class=mnote>{esc(makro_likv.TX[lang]['src'])}</p>", "")
     html = html.replace(esc(makro_odb.TX[lang]["src"]), FNG_OZNAKA[lang])
     html = html.replace(f"{esc(makro_signali.TX[lang]['src'])} ", "")
+    html = re.sub(f"<p class=mnote>{esc(dodaci.TX[lang]['zidovi']['note_ex'].partition('{')[0])}[^<]*</p>", "", html)   # each wall names its own
     for a, b in U_ZAGRADI.items():
         html = html.replace(a, b)
     cred = cg_credit(lang)

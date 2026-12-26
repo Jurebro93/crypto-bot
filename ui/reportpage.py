@@ -8,8 +8,31 @@ OUT = os.path.join(HERE, "output")
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-def raw(day):
-    """Bytes of one report for the iframe, or None."""
+# 26.12. (vlasnik: „Ne treba niko znati izvor”): the saved file is the owner's e-mail, so it keeps everything; who is no
+# admin reads it here without what it costs, where the data comes from and how the server is
+SAMO_ADMIN = {"Trošak jučer po izvoru", "Tjedni trošak po izvoru", "Troškovi po izvoru", "Trošak: upozorenja", "Hitno: potrošnja",
+              "Server", "Osvježeni podaci", "Mjerenje: naknada devu na pump.fun"}
+# report/render.section: the title's box, then the empty row that closes every section
+_ODJELJAK = re.compile(r'(?s)<tr><td style="background:#fff;[^"]*"><div style="font-size:16px;[^"]*">(.*?)</div>.*?'
+                       r'<tr><td style="height:12px;font-size:0">&nbsp;</td></tr>')
+# the innermost line, paragraph, box or table row
+_REDAK = re.compile(r"(?s)<(li|p|tr|div)\b[^>]*>(?:(?!<(?:li|p|tr|div|table)\b).)*?</\1>")
+_TEHNIKA = re.compile(r"(?i)besplatn|kredit|helius|twitterapi|apify|gecko|birdeye|defillama|pumpportal|solana ?tracker|"
+                      r"\bbaz[ae]\b|\b\w+\.(?:db|py|json)\b|\bcommit\b|stari podaci|po izvoru|\bIzvori?:|[A-Z][A-Z0-9]{2,}_[A-Z]")
+
+
+def bez_tehnike(html):
+    """The report for a reader who is no admin: without SAMO_ADMIN, and without a line that names a supplier, a price of
+    ours or a database."""
+    html = re.sub(r"&#(\d+);", lambda m: chr(int(m[1])) if int(m[1]) > 127 else m[0], html)       # the file is ASCII
+    html = _ODJELJAK.sub(lambda m: "" if re.sub("<[^>]+>", "", m[1]).strip() in SAMO_ADMIN else m[0], html)
+    html = re.sub(r" \([^()<]*\bkredita\)", "", html)                              # the sentence around it stays
+    html = html.replace(" · podaci iz baza bota, bez plaćenih poziva", "")
+    return _REDAK.sub(lambda m: "" if _TEHNIKA.search(re.sub("<[^>]+>", " ", m[0])) else m[0], html)
+
+
+def raw(day, admin=False):
+    """Bytes of one report for the iframe, or None. admin: the whole file."""
     if not DAY.match(day or ""):
         return None
     try:
@@ -20,7 +43,8 @@ def raw(day):
     # 25.11.: ASCII with numeric references (report/mail.ascii_html) also for a file saved before the builder did it,
     # so a download / share from this page never turns č into "?"
     from report import mail
-    return mail.ascii_html(body.decode("utf-8", "replace")).encode("ascii")
+    text = body.decode("utf-8", "replace")
+    return mail.ascii_html(text if admin else bez_tehnike(text)).encode("ascii")
 
 
 def page(qs):

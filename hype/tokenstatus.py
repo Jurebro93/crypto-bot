@@ -163,6 +163,7 @@ def market_cell(status, mcap, now=None):
         return usd(v)
     if s.get("gt_fdv"):
         txt, val, cls = usd(s["gt_fdv"])
-        return (f'{txt} <small class=mut title="Token više nema tržišta; vrijednost je zadnja poznata">zadnja poznata</small>', val, cls)
+        kad = f", provjereno {ago(s['gt_checked_ts'])[0]}" if s.get("gt_checked_ts") else ""
+        return (f'{txt} <small class=mut title="Potpuno razrijeđena vrijednost (FDV){kad}">FDV</small>', val, cls)
     return (f'<span class=mut title="Nema trgovanja za ovaj token (provjereno {ago(s.get("checked_ts"))[0]})">'
             f'nema para</span>', -1, "n")

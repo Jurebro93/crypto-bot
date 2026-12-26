@@ -1622,7 +1622,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200 if res else 404, html.encode("utf-8"))
         if path.startswith("/izvjestaj/raw/"):
             from ui import reportpage
-            body = reportpage.raw(path[len("/izvjestaj/raw/"):])
+            body = reportpage.raw(path[len("/izvjestaj/raw/"):], admin=not AUTH or self.role == "admin")
             return self._send(200 if body else 404, body or b"nema izvjestaja")
         if path == "/api/izbornik":   # 8.12. (IZBORNIK): the search list's pages only this user's role may see listed
             from ui.html import pages_extra
