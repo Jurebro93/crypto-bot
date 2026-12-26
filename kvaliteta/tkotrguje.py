@@ -68,8 +68,8 @@ PRAG = {
     # B, the coverage
     "skok_max_d": 30, "min_sati": 3, "sitno_do_h": 6, "pokriveno": 0.60, "previse": 1.15, "min_tradeova": 200,
     "min_novcanika": 30, "razvrstano": 0.30, "svijece_h": 12, "jup_h": 48,
-    # the job
-    "tokena": 40, "novcanika": 20_000, "rok_s": 60, "hype_udio": 0.25, "skup": 100,
+    # the job; rok_s 60 -> 300 on 26.12.: on the server's cold disk the first night finished 3 jumps in 60 s
+    "tokena": 40, "novcanika": 20_000, "rok_s": 300, "hype_udio": 0.25, "skup": 100,
 }
 # why B shows nothing, tried again the next day: a source was missing, the wallets' histories are often read only days after
 # the jump, or the pass ran out of time in the middle of this one (that one goes last)
