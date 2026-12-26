@@ -17,9 +17,9 @@
   - the two Telegram blog posts: 40,772 means one thing (calls a person wrote) in both posts and both languages,
     the chart carries the total of all posts, and the bot share says what it is a share of (ostalo-5)
   - /telegram-channels: the follower pass counts the channels the public pages show first and the rest in the order of
-    their last attempt (it recounted the start of the alphabet and never reached the rest); the page says "once a
-    week" only while its counts are that fresh, otherwise how many are older and since when; a change column without
-    a value is not drawn and a change over three weeks is not printed under "7 days" (ostalo-6)
+    their last attempt (it recounted the start of the alphabet and never reached the rest) and a change over three weeks is not a
+    7 day change (ostalo-6); since 26.12. nothing is counted any more, so the page and the cards never promise a
+    refresh and every count stands with its day
 No network, no keys: every input is written here.
 
     python3 -m unittest tests.test_revizija_makro_offline
@@ -747,71 +747,40 @@ class TelegramPage(tgbase.Tmp):
         con.close()
         javniteret.forget()
 
-    def test_old_counts_are_not_called_weekly(self):
-        self.count(self.names[:1], self.T0 - D)                          # 1 of 20 is fresh, 19 are 20 days old
-        day = time.strftime("%Y-%m-%d", time.gmtime(self.T0 - 20 * D))
-        for lang, bad, said in (
-                ("en", ("once a week", "updated weekly"), f"Counts older than a week: 19 of 20, the oldest from {day}."),
-                ("hr", ("jednom tjedno", "tjedno |"), f"Brojanja starijih od tjedan dana: 19 od 20, najstarije od {day}.")):
-            html = telegrampub.hub(lang)
-            for b in bad:
-                self.assertNotIn(b, html, lang)                          # title, description and lead
-            self.assertIn(said, html, lang)
-        self.assertIn("<title>Crypto Telegram call channels: follower counts | MemeSonar</title>",
-                      telegrampub.hub("en"))
+    def test_no_count_is_called_weekly(self):
+        """26.12. (vlasnik: "kompletno maknuti"): the count is off, so also a fresh one is a dated, final number."""
+        for age in (20, 1):
+            self.count(self.names, self.T0 - age * D, 3000 - age)
+        for lang, bad in (("en", ("once a week", "updated weekly", "every week")), ("hr", ("jednom tjedno", "svaki tjedan"))):
+            for html in (telegrampub.hub(lang), telegrampub.profile(self.names[0], lang)):
+                for b in bad:
+                    self.assertNotIn(b, html, lang)
+        self.assertIn("The follower counts are no longer updated either", telegrampub.hub("en"))
+        self.assertIn("Ni broj pratitelja se više ne osvježava", telegrampub.hub("hr"))
 
-    def test_croatian_lead_has_one_full_stop_after_the_date(self):
+    def test_croatian_dates_have_one_full_stop(self):
         # review 8.12.: SINCE["hr"] ends with its own full stop, so "do {since}." printed "19. 11. 2026.."
         self.count(self.names, self.T0 - 2 * D)
         html = telegrampub.hub("hr")
         self.assertNotIn("2026..", html)
-        self.assertIn("do 19. 11. 2026. Pratitelje brojimo", html)
+        self.assertIn("do 19. 11. 2026. Svaki je objavljivao", html)
 
-    def test_fresh_counts_keep_the_weekly_sentence(self):
-        self.count(self.names, self.T0 - 2 * D)
-        en, hr = telegrampub.hub("en"), telegrampub.hub("hr")
-        self.assertIn("Their followers are counted once a week from the channel's public page. Since", en)
-        self.assertIn("<title>Crypto Telegram call channels: follower counts, updated weekly", en)
-        self.assertIn("Pratitelje brojimo jednom tjedno s javne stranice kanala. Od", hr)
-        self.assertNotIn("older than a week", en)
-
-    def test_a_few_old_counts_are_named(self):
-        self.count(self.names[1:], self.T0 - 2 * D)                      # 1 of 20 could not be counted
-        en, hr = telegrampub.hub("en"), telegrampub.hub("hr")
-        self.assertIn("counted once a week from the channel's public page. Counts older than a week: 1 of 20; "
-                      "the last column shows the day of each count.", en)
-        self.assertIn("jednom tjedno s javne stranice kanala. Brojanja starijih od tjedan dana: 1 od 20; zadnji stupac "
-                      "pokazuje dan svakog brojanja.", hr)
-
-    def test_a_change_column_without_a_value_is_not_drawn(self):
-        self.count(self.names, self.T0 - D)                              # one count each: no change to show yet
-        for lang, c7, c30, last in (("en", "7 days", "30 days", "Counted"), ("hr", "7 dana", "30 dana", "Brojano")):
+    def test_every_count_on_the_list_has_its_day(self):
+        self.count(self.names[:1], self.T0 - D)                          # 1 of 20 is a day old, 19 are 20 days old
+        for lang in ("en", "hr"):
             html = telegrampub.hub(lang)
-            head = html[html.index("<thead>"):html.index("</thead>")]
-            self.assertNotIn(c7, head, lang)
-            self.assertNotIn(c30, head, lang)
-            self.assertIn(last, head, lang)
-            row = html[html.index("<tbody><tr>"):html.index("</tr>", html.index("<tbody><tr>"))]
-            self.assertEqual(row.count("<td"), len(re.findall(r"<th[ >]", head)), lang)
-            self.assertNotIn("–", row, lang)
-        self.count(self.names[:1], self.T0 - 8 * D, 1900)                # one channel has a count a week earlier
-        html = telegrampub.hub("en")
-        head = html[html.index("<thead>"):html.index("</thead>")]
-        self.assertIn("7 days", head)
-        self.assertNotIn("30 days", head)
-        self.assertIn("+100", html)
+            self.assertEqual(html.count(f">{telegrampub._dan(self.T0 - 20 * D, lang)}</small>"), 19, lang)
+            self.assertEqual(html.count(f">{telegrampub._dan(self.T0 - D, lang)}</small>"), 1, lang)
 
-    def test_a_channel_card_with_an_old_count_gives_its_day(self):
+    def test_a_channel_card_gives_the_day_of_its_count(self):
         day = time.strftime("%Y-%m-%d", time.gmtime(self.T0 - 20 * D))
         en = telegrampub.profile(self.names[0], "en")
         hr = telegrampub.profile(self.names[0], "hr")
-        self.assertNotIn("once a week", en)
-        self.assertNotIn("jednom tjedno", hr)
         self.assertIn(f"Followers: 1,000. Counted on {day} from the channel's public page.", en)
         self.assertIn(f"Pratitelja: 1.000. Brojano {day} s javne stranice kanala.", hr)
         self.count(self.names[:1], self.T0 - D, 1234)
-        fresh = telegrampub.profile(self.names[0], "en")
-        self.assertIn("Followers: 1,234. Counted once a week from the channel's public page.", fresh)
+        day = time.strftime("%Y-%m-%d", time.gmtime(self.T0 - D))
+        self.assertIn(f"Followers: 1,234. Counted on {day} from the channel's public page.", telegrampub.profile(self.names[0], "en"))
 
 
 class LastDayStrip(unittest.TestCase):

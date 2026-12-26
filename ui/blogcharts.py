@@ -13,7 +13,7 @@ Data (refresh(), the nightly job run_web.py daily, after ui/bloglive.refresh; on
              address by kind (alert-bot templates, calls from channels flagged as bots, calls written by people, other).
 - tgout      the same clean-call filter as the public profiles (ui/kolstats.py): Telegram channels against X accounts,
              share higher 1 h after the post, share that fell 90 %+ within 24 h, median 24 h result.
-- tgfollow   tg.db weekly follower counts (tg/pratitelji.pregled): channels on the list by follower size.
+- tgfollow   tg.db follower counts, frozen since 26.12. (tg/pratitelji.pregled): channels on the list by follower size.
 Stored in public.db blog_chart (one row per key). Interactive pieces (calculator, checklist, classifier) are plain
 inline JS, no library, and work without data; the data only adds measured sentences to them.
 """
@@ -148,7 +148,7 @@ def measure_tg(path, now=None):
 
 
 def measure_follow(path=None):
-    """{"n", "buckets": [channels per FOLLOW bucket]} from the weekly follower list, or None."""
+    """{"n", "buckets": [channels per FOLLOW bucket]} from the follower list, or None."""
     try:
         from tg import pratitelji
         rows = pratitelji.pregled(path)
@@ -298,7 +298,7 @@ W = {
         ou_g=("Telegram channels", "X accounts"), ou_med="Median result 24 h later",
         ou_cols=("", "Clean calls", "Higher 1 h later", "Fell 90%+", "Median 24 h"),
         fo_h="Telegram call channels by number of followers",
-        fo_sub="{n} channels on our weekly follower list, counted {d}.",
+        fo_sub="{n} channels on our list, by the last count of their followers. We no longer update it.",
         fo_cols=("Followers", "Channels", "Share"),
     ),
     "hr": dict(
@@ -329,7 +329,7 @@ W = {
         ou_g=("Telegram kanali", "X računi"), ou_med="Medijan rezultata 24 h kasnije",
         ou_cols=("", "Čistih poziva", "Viša 1 h kasnije", "Pala 90%+", "Medijan 24 h"),
         fo_h="Telegram call kanali po broju pratitelja",
-        fo_sub="{n} kanala na našem tjednom popisu pratitelja, brojano {d}",
+        fo_sub="{n} kanala na našem popisu, po zadnjem brojanju pratitelja. Više ga ne osvježavamo.",
         fo_cols=("Pratitelji", "Kanala", "Udio"),
     ),
 }

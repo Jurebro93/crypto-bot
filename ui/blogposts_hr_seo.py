@@ -34,8 +34,8 @@ može gubiti na devet od deset poziva; screenshot je onaj deseti.</p>
 pala 90 % ili više (<a href=/hr/rjecnik/rug>rug</a>). Isto mjerenje koje radimo svakom
 <a href=/hr/rjecnik/kol>KOL-u</a> na X-u.</p>
 <p class=tldr><b>Novo, 3. prosinca 2026.</b>Od 19. studenoga 2026. Telegram pozive više ne mjerimo, a
-<a href=/hr/telegram-kanali>stranica Telegram kanala</a> navodi samo broj pratitelja, osvježen jednom tjedno; ne
-rangira nijedan kanal. Račune na X-u i dalje mjerimo svaki dan na <a href=/hr/influenceri>ljestvici influencera</a>,
+<a href=/hr/telegram-kanali>stranica Telegram kanala</a> navodi kanale sa zadnjim brojem pratitelja i
+time kako su prošli njihovi pozivi u zadnjih 30 mjerenih dana; više se ne osvježava i ne rangira nijedan kanal. Račune na X-u i dalje mjerimo svaki dan na <a href=/hr/influenceri>ljestvici influencera</a>,
 a bilo koji račun na X-u možeš besplatno provjeriti alatom <a href=/hr/provjeri-influencera>Provjeri influencera</a>.
 Brojke niže su konačne brojke naših Telegram mjerenja.</p>
 
@@ -112,8 +112,8 @@ botovi počnu kupovati njegove pozive prije tebe.</li>
 </ol>
 
 <h2>Koliko pratitelja ti kanali imaju</h2>
-<p>Pratitelji su broj po kojem rangira većina popisa. Graf pokazuje kako su kanali s našeg tjednog popisa pratitelja
-raspoređeni po veličini; broji se jednom tjedno s javne stranice svakog kanala i ne govori ništa o kvaliteti
+<p>Pratitelji su broj po kojem rangira većina popisa. Graf pokazuje kako su kanali s našeg popisa
+raspoređeni po veličini; po zadnjem brojanju s javne stranice svakog kanala, a ne govori ništa o kvaliteti
 poziva.</p>
 <!--w:tg_follow-->
 
@@ -147,8 +147,8 @@ sigurnosnom provjerom.</p>
          "Crvene zastavice: plaćena VIP razina, zajamčen prinos, zadano vrijeme kupnje, isti predložak za svaki token i "
          "admini koji ti se prvi javljaju. Bilo koja od njih dovoljna je da odeš."),
         ("Rangirate li još Telegram kanale?",
-         "Ne. Od 19. studenoga 2026. Telegram pozive više ne mjerimo. Stranica Telegram kanala navodi samo broj "
-         "pratitelja, osvježen jednom tjedno. Računi na X-u i dalje se mjere na ljestvici influencera."),
+         "Ne. Od 19. studenoga 2026. Telegram pozive više ne mjerimo. Stranica Telegram kanala navodi kanale "
+         "sa zadnjim brojem pratitelja i prošlim pozivima; više se ne osvježava. Računi na X-u i dalje se mjere na ljestvici influencera."),
         ("Koliko poziva treba da bih ocijenio kanal?",
          "Najmanje 10 čistih poziva za prvi pogled i 30 za pošten sud, raspoređenih kroz više od mjesec dana. Manje od "
          "toga je sreća, dobra ili loša."),
@@ -261,8 +261,8 @@ savjet.</li>
 <li>Pročitaj tri objave. Ako svaka ima isti raspored i nijedan razlog, bot je. Ako ima razlog, pisala je osoba.</li>
 <li>Pogledaj vrijeme. Whale kanal objavi "kupio" nakon što je novčanik kupio; dok ti to pročitaš, novčanik je par
 minuta od prodaje (medijan držanja profitabilnih botova u našim podacima: 3 minute).</li>
-<li>Provjeri što admin ne pokazuje: pozive koji su otišli na nulu. Naše <a href=/hr/telegram-kanali>stranice
-kanala</a> pokazuju sve, s udjelom onih koji su pali 90 % ili više.</li>
+<li>Provjeri što admin ne pokazuje: pozive koji su otišli na nulu. Naš <a href=/hr/telegram-kanali>popis
+kanala</a> pokazuje koliko je poziva svakog kanala bilo u plusu dan kasnije, u zadnjih 30 dana mjerenja.</li>
 <li>Provjeri <a href=/hr/rjecnik/kasni-pozivi>kasne pozive</a>: poziv nakon što se cijena već udvostručila je signal
 za prodaju odjeven u kupnju.</li>
 </ol>
@@ -306,7 +306,7 @@ gubitnike.</li>
 slučajeva, a medijan rezultata nakon dana bio je −55 %. Memecoin grupa koja to dosljedno tuče je rijetka; ona koja to
 tuče s malo poziva dnevno i niskim udjelom <a href=/hr/rjecnik/rug>rugova</a> jedina je vrsta vrijedna tvog novca.
 Telegram pozive mjerili smo do 19. studenoga 2026.; od tada <a href=/hr/telegram-kanali>stranica Telegram kanala</a>
-navodi samo pratitelje. Za provjeru pozivatelja na X-u koristi <a href=/hr/provjeri-influencera>Provjeri
+je popis kanala i njihovih prošlih poziva. Za provjeru pozivatelja na X-u koristi <a href=/hr/provjeri-influencera>Provjeri
 influencera</a> (besplatno) ili pogledaj <a href=/hr/solana-meme-coini>top 100 Solana meme coina</a> sa sigurnosnom
 provjerom svakoga. Članovi dobivaju izmjerene pozive s X-a i rane novčanike uživo (<a href=/hr/cijene>cijene</a>).</p>
 """, faq=[
