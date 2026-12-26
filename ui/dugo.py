@@ -122,7 +122,7 @@ def _flagged_note(con):
         return ""
     names = ", ".join(esc(sym or m[:6]) for sym, m in rows)
     return (f"<p class=mut style='font-size:13px'>⚠️ Izvan rangiranja zbog sukoba cijena između poolova "
-            f"({len(rows)}): {names}. Vraćaju se kad se izvori slože.</p>")
+            f"({len(rows)}): {names}. Vraćaju se kad se cijene slože.</p>")
 
 
 PRICE_D = 3                # an older last daily price is no price for an open demo position
@@ -271,12 +271,12 @@ def page(qs):
         lr = [[ago(r["ts"]), KIND_HR.get(r["kind"], r["kind"]), num(r["n"]),
                badge({1: "primijenjeno", -1: "vraćeno", 0: "bez promjene"}[r["applied"]],
                      {1: "good", -1: "warn", 0: ""}[r["applied"]]), esc(r["note"])] for r in runs]
-        b.append("<details><summary>Što je bot naučio i odakle su podaci</summary>" + tdesc(
+        b.append("<details><summary>Što je bot naučio</summary>" + tdesc(
             "Ovo uči samo demo portfelj iznad, ne ocjenu kvalitete. Jednom tjedno bot uzme povijest cijena svih preživjelih i "
             "pogleda bi li izbor od prije mjesec dana bio bolji od SOL-a. Mijenja se malo po malo i samo kad je nova verzija bolja i u "
             "starijoj i u novijoj polovici povijesti, a stara se vraća ako se pokaže boljom.")
                  + table(["Kada", "Popis", "Primjera", "Ishod", "Napomena"], lr, empty="Prvo učenje nakon prvog prolaza.")
-                 + _sources() + "</details>")
+                 + "</details>")
         if n_dead:
             b.append(f"<p class=mut>{n_dead} tokena je u međuvremenu umrlo (likvidnost nestala ili pad 70%+ u danu) i "
                      "maknuto je s popisa.</p>")
@@ -345,18 +345,3 @@ def _listings(con, day):
             + table(["Token", "Vrijednost", "Drže burze", "Promjena (tjedan+)", "Velike burze", "Sve burze"],
                     [r for r, _ in rows], empty="Prvo mjerenje top holdera je u tijeku."))
 
-
-def _sources():
-    on = bool(os.environ.get("BIRDEYE_API_KEY"))
-    rows = [["DexScreener", "besplatno", "likvidnost, vrijednost, volumen, kupci/prodavači", badge("uključeno", "good")],
-            ["GeckoTerminal", "besplatno", "dnevne cijene do 400 dana unatrag (padovi, oporavci, trend)", badge("uključeno", "good")],
-            ["CoinGecko", "besplatno", "cijena BTC-a za usporedbu", badge("uključeno", "good")],
-            ["Naši KOL i Telegram podaci", "besplatno", "koliko tjedana i koliko ljudi zove token", badge("uključeno", "good")],
-            ["GeckoTerminal podaci o tokenu", "besplatno", "broj holdera i koliko drže najveći, svaka 3 dana", badge("uključeno", "good")],
-            ["Helius", "naš plan, oko 4.000 kredita tjedno", "20 najvećih holdera po tokenu, jednom tjedno", badge("uključeno", "good")],
-            ["CoinGecko", "besplatno", "na kojim je burzama izlistan", badge("uključeno", "good")],
-            ["Birdeye", "plaćeno, od oko $39 do $99 mjesečno", "točniji broj holdera i njihova povijest unatrag",
-             badge("uključeno", "good") if on else badge("nije uključeno")],
-            ["Arkham", "plaćeno, cijena na upit", "imena adresa (koja burza, koji market maker, koji fond)",
-             badge("opcija")]]
-    return "<h3>Izvori</h3>" + table(["Izvor", "Cijena", "Što daje", "Stanje"], rows)

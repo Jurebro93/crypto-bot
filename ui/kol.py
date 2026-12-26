@@ -1965,7 +1965,7 @@ def analize_page(qs):
             "posta naspram sata prije. Prodaja u poziv: insajderi (kupili sat prije, prodali 30 min poslije) i SOL "
             "prodano/kupljeno u 30 min nakon posta.") + calls_table(con, limit=60))
         b.append("<h2 id=kupnje>Kupnje i prodaje</h2>" + tdesc(
-            "Kupnje i prodaje novčanika KOL-ova koje pratimo (Helius javlja svaku). To nisu postovi: link otvara "
+            "Kupnje i prodaje novčanika KOL-ova koje pratimo. To nisu postovi: link otvara "
             "transakciju na Solscanu. KOL obično kupi prije nego što objavi, pa je ovo najraniji trag.")
                  + trades_table(con, limit=100, tid="ktrades"))
         main = "".join(b)
@@ -2069,8 +2069,7 @@ def _influence(con, handle, cfg):
          "znači vjerniju publiku."],
     ]
     return ("<h2>Koliko ga tržište sluša</h2>" + tdesc(
-        f"Iz {len(rows)} izmjerenih objava (prva objava po tokenu; cijena i volumen iz 5-min svijeća GeckoTerminala "
-        "ili snimki DexScreenera svakih 20 min). "
+        f"Iz {len(rows)} izmjerenih objava (prva objava po tokenu; cijena i volumen svakih 5 do 20 min). "
         "Ne znamo tko je točno kupio, pa reakciju pratitelja mjerimo onim što se vidi na grafu: volumen i cijena u "
         "satu nakon objave naspram sata prije.")
             + table(["Mjera", ("Vrijednost", "n"), ("Što znači", "wrap")],
@@ -2197,7 +2196,7 @@ def _wallet_page(con, handle):
     return (f"Novčanik {handle[2:]}",
             f'<p><a href="/kol/analize#kupnje">← KOL-ovi</a></p><h1>👛 {esc(handle[2:])} <span class=mut>KOL novčanik</span></h1>'
             + link + "<h2>Kupnje i prodaje</h2>" + tdesc(
-                "Novčanik s KOL liste (KOLscan / Solana Tracker) za koji ne znamo X račun. Link u zadnjem stupcu "
+                "Novčanik s javne liste KOL-ova za koji ne znamo X račun. Link u zadnjem stupcu "
                 "otvara transakciju na Solscanu.") + trades_table(con, "handle = ?", (handle,), 500, "ktrades", show_who=False))
 
 

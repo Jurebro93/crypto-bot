@@ -87,8 +87,6 @@ def summary_html(s, f, now, p24=None):
     the words "in 1 day"; it now counts the shown pumps that started in the last 24 h)."""
     p24 = p24 or {}
     last = s.get("updated")
-    calls = s.get("calls") or {}
-    free = calls.get("free") or {}
     grid = "".join([
         _stat(rd.num(s.get("tokens")), "tokena u krugu"),
         _stat(rd.num(s.get("pumps")), "pumpi pronađeno"),
@@ -103,16 +101,11 @@ def summary_html(s, f, now, p24=None):
     bits = []
     if f:
         bits.append(f"Rani kupci na pročitanim pumpama: {rd.num(f.get('rani'))}, od njih prodali u pumpu "
-                    f"{rd.num(f.get('rani_prodali'))}; blizu praga (dvije pumpe) {rd.num(f.get('blizu_praga'))}; "
-                    f"izvan besplatne povijesti {rd.num(f.get('izvan_dosega'))} pumpi.")
-    if calls.get("rpc"):
-        bits.append(f"Lanac se čita s {esc(str(calls['rpc']))}"
-                    + (" (besplatni pozivi po izvoru: " + ", ".join(f"{esc(k)} {rd.num(v)}" for k, v in free.items()) + ")"
-                       if free else "") + ".")
+                    f"{rd.num(f.get('rani_prodali'))}; blizu praga (dvije pumpe) {rd.num(f.get('blizu_praga'))}.")
     if not s.get("confirmed"):
         bits.append("Nijedan novčanik još nije potvrđen na novijim podacima: popis dolje je sirov, čita se kao statistika, "
                     "ne kao preporuka.")
-    return ('<h2 id=sazetak>Sažetak</h2>' + lead("Što je posao do sada našao na BNB Smart Chainu, sve iz besplatnih izvora.")
+    return ('<h2 id=sazetak>Sažetak</h2>' + lead("Što je posao do sada našao na BNB Smart Chainu.")
             + f'<div class=bnb-grid>{grid}</div>' + (f'<p class=bnb-note>{" ".join(bits)}</p>' if bits else ""))
 
 
@@ -189,7 +182,7 @@ def groups_html(gs, now):
             + lead("Novčanici koji su kupili prije skoka i prodali u rast, potvrđeni prvi, zatim po zadnjoj aktivnosti; dodir "
                    "na redak otvara svaki skok.") + body
             + (f'<p class=bnb-note>Prikazano {GROUPS_N} od {rd.num(len(gs))}.</p>' if len(gs) > GROUPS_N else "")
-            + '<p class=bnb-note>Statistika iz javnih podataka s lanca, nije financijski savjet; prošli rezultat ne jamči budući.</p>')
+            + '<p class=bnb-note>Statistika, nije financijski savjet; prošli rezultat ne jamči budući.</p>')
 
 
 def mjera_html(m, now):
@@ -231,7 +224,7 @@ METHOD = ('<h2 id=metoda>Kako čitati</h2>'
           '<li>Pumpa: token koji je u jednom satu ili danu skočio toliko da mu vrh pređe 2 M $ (razina 2–15 M $) ili 15 M $ (razina 15 M $ i više).</li>'
           '<li>Novčanik „kupuje prije pumpe”: više puta je kupio prije skoka i prodao u rast; „potvrđeno” znači da je isto napravio i na novijim podacima koje pravilo nije vidjelo kad je odabran.</li>'
           '<li>Mjerenje: svaka nova kupnja novčanika s popisa postaje zamišljeni ulaz s našim kašnjenjem i troškom; tek kad je to u plusu s intervalom iznad nule, ima smisla razgovarati o pravom novcu.</li>'
-          '<li>Izvori: javni podaci s lanca i javni tržišni podaci.</li></ul>')
+          '</ul>')
 
 
 def page(qs=None, now=None):

@@ -30,7 +30,7 @@ def cell(ops, ins, mint):
         return (f'<span title="{esc(_says(o))}">{badge(label + conf, kind)}</span>', o["confidence"] or 0, "")
     i = ins.get(mint)
     if i is not None and not i["ok"]:
-        return (f'<span class=mut title="{esc(i["note"] or "")}">nije pokriven</span>', -1, "")
+        return ('<span class=mut title="Za ovaj token nema mišljenja">nije pokriven</span>', -1, "")
     return ("–", -2, "")
 
 
@@ -49,18 +49,15 @@ def _pct(x):
 
 def section(con, ops, ins):
     if con is None:
-        return ("<h2 id=simianx>SimianX: drugo mišljenje</h2><div class=empty>SimianX još nije uključen: treba ključ "
-                "SIMIANX_API_KEY na Renderu. Do tada ovaj dio ostaje prazan.</div>")
+        return ""
     b = ["<h2 id=simianx>SimianX: drugo mišljenje</h2>",
-         "<p class=mut>SimianX AI (vanjski alat, Free plan) za tokene s ovih popisa koji su i na burzama OKX/Bybit "
-         "pusti svoja četiri AI analitičara na dnevni graf: graf, vijesti, fundamenti i odluka. Bot ga pita svakih "
-         "nekoliko sati, najviše ~15 bodova dnevno (0 $). Mišljenje vrijedi za burzovni par istog tokena; tokene s "
+         "<p class=mut>SimianX AI (vanjski alat) za tokene s ovih popisa koji su i na burzama OKX/Bybit "
+         "pusti svoja četiri AI analitičara na dnevni graf: graf, vijesti, fundamenti i odluka. Mišljenje "
+         "osvježavamo svakih nekoliko sati. Ono vrijedi za burzovni par istog tokena; tokene s "
          "istim tickerom a drugom cijenom bot preskače. Analiza, ne savjet za ulaganje.</p>"]
     blocked = [i for i in ins.values() if not i["ok"] and "Free plan" in (i["note"] or "")]
     if blocked:
-        b.append("<p>" + badge("Free plan ne pokriva ove tokene", "warn") + " SimianX na Free planu vraća prazan odgovor "
-                 f"za tokene s našeg popisa ({esc(', '.join(i['symbol'] for i in blocked[:8]))}). Za prava mišljenja "
-                 "treba plaćeni plan (Starter $7/mj); dok ga nema, bot ih ponovno proba jednom tjedno.</p>")
+        b.append("<p>" + f"Za ove tokene mišljenja trenutno nema: {esc(', '.join(i['symbol'] for i in blocked[:8]))}.</p>")
     rows = []
     for m, o in sorted(ops.items(), key=lambda kv: -kv[1]["ts"]):
         label, kind = VIEW.get(o["view"], VIEW["wait"])

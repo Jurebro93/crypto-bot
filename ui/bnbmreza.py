@@ -260,7 +260,7 @@ def _buyers_hr(bu, pumps):
               "medijan: kupili prije skoka"),
     ])
     return (f"<div class=bm-grid>{grid}</div><p class=bm-note>Zbroj svih novčanika na pumpama ovog tokena čije su kupnje "
-            "pročitane. Statistika iz javnih podataka s lanca: ne govori tko stoji iza novčanika ni zašto.</p>")
+            "pročitane. Statistika ne govori tko stoji iza novčanika ni zašto.</p>")
 
 
 def _owner_wallets(ws):

@@ -3,6 +3,7 @@ s mid cap tokenima"): on top the MIDCAP strategies in one table (report/midcap.s
 account by rule, Insajderi 2.0 demo, the holders' signal measurement, the walk-forward variants), below the old microcap
 comparison (strat/: demo accounts of $1000 side by side, same exit rules) as a collapsed, read-only archive while the
 owner switch fokus_midcap is on (open while it is off)."""
+import re
 import time
 
 from ui import zakljucci
@@ -176,6 +177,11 @@ def _wcell(x, vrsta):
     return (f'<span class="{c}">{p:+,.2f} $</span><br><small class=mut>{x["n"]} zatv.</small>', p, "n")
 
 
+def _bez_postavke(text):
+    """The reason of a row without the name of the setting behind it ("prekidač pravi_novac_x je isključen")."""
+    return re.sub(r"prekidač \w+ (?:je )?isključen", "isključeno", text)
+
+
 def midcap_rows_html(rows):
     from report import razumno
     out = []
@@ -188,7 +194,7 @@ def midcap_rows_html(rows):
         if razumno.sumnja({"ev_pct": ev, "ci": ci}):   # 25.11.: an impossible average is never shown as a result
             ev_html, ev = f'<small class=mut>{esc(razumno.omit_text(r))}</small>', None
         out.append([f'{badge(word, cls)} <b>{esc(r["naziv"])}</b>'
-                    + (f'<br><small class=mut>{esc(r.get("opis") or "")}</small>' if r.get("opis") else ""),
+                    + (f'<br><small class=mut>{esc(_bez_postavke(r.get("opis") or ""))}</small>' if r.get("opis") else ""),
                     num(r.get("n")), (ev_html, ev if ev is not None else -1e18, "n"),
                     (f'{r["pogodak"]:.0%}' if r.get("pogodak") is not None else "–",
                      r["pogodak"] if r.get("pogodak") is not None else -1, "n"),
@@ -257,7 +263,7 @@ def midcap_html(now):
     except Exception as e:  # noqa: BLE001 - the page shows the archive even if the midcap data is unreadable
         return note(f"Midcap usporedba se ne može pročitati ({esc(type(e).__name__)}).")
     out = ("<h2 id=midcap>Midcap strategije (MC 2M–200M)</h2>"
-           + zakljucci.blok(recenica_nacini(rows), tdesc("Od 15.11. bot trguje midcapove (prekidač fokus_midcap). U jednoj tablici: demo i pravi novac po "
+           + zakljucci.blok(recenica_nacini(rows), tdesc("Od 15.11. bot trguje midcapove. U jednoj tablici: demo i pravi novac po "
                    "pravilu (<b>dnevni raspon</b>: zona zadnjih 48 h, cijeli profit na +10 % neto; <b>raspon 7 d</b>: "
                    "zona zadnjih 7 dana), Insajderi 2.0 u demu, mjerenje signala holdera (bez novca) i backtest "
                    "(walk-forward: pravilo birano na starijim danima, testirano na novijima). Svi rezultati su nakon "
@@ -272,8 +278,8 @@ def midcap_html(now):
 
 def kopija_html(now):
     """16.11. (wallets/kopija.py): under the comparison table, what WE would have earned copying the proven wallets:
-    the verdict, the small table (after delay and cost, out of sample), the gap to the wallet's own return, the demo
-    copies and what is stale. "" before the first run; never takes the page down."""
+    the verdict, the small table (after delay and cost, out of sample), the gap to the wallet's own return and the demo
+    copies. What is stale and what a refresh would cost stays in the owner's report (report/render.py). "" before the first run; never takes the page down."""
     try:
         from report import midcap as rmid
         k = rmid.kopija(now)
@@ -325,11 +331,9 @@ def kopija_html(now):
         ev = f", prosjek {d['ev_pct']:+.2f} % po kopiji" if d.get("ev_pct") is not None else ""
         h.append(note(f"Demo kopije (mjerenje unaprijed, samo demo račun, i ispod 5M $): zatvoreno {d['n']}, otvoreno "
                       f"{d['otvoreno']}{ev}{late}. Izlaz: {esc(k.get('demo_izlaz') or 'njegov izlaz ili stop −20 %')}."))
-    if k.get("svjezina"):
-        h.append("<h3>Što je zastarjelo</h3>" + ul(k["svjezina"]))
     if k.get("napomene") or k.get("pristranosti"):
         h.append("<details><summary>Kako čitati i gdje test griješi</summary>"
-                 + ul((k.get("napomene") or []) + (k.get("pristranosti") or [])) + "</details>")
+                 + ul([x for x in k.get("napomene") or [] if not x.startswith("Izvor cijene")] + (k.get("pristranosti") or [])) + "</details>")
     return ('<h2 id=kopija>Kopiranje dokazanih novčanika: koliko bismo zaradili mi</h2>'
             + zakljucci.blok(recenica_kopija(k, now), "".join(h)))
 
@@ -363,7 +367,7 @@ def _mikrokap_body(now, paused):
     h = []
     con = store.ro()
     if con is None:
-        return tdesc("Nema zapisa mikrokap strategija (strat.db).")
+        return tdesc("Nema zapisa mikrokap strategija.")
     try:
         ex = run.exit_rules(now)
         summ = run.summary(con, cfg, ex)
@@ -389,7 +393,7 @@ def _mikrokap_body(now, paused):
            else "") + f". Signal koji vidimo kasnije od "
         f"{cfg['max_delay_min']} min se preskače. Bez pravog novca. Radi od "
         f"{time.strftime('%d.%m. %H:%M', time.gmtime(start))} UTC ({days:.1f} dana)."
-        + (" <b>Pauzirano od 15.11.</b> (prekidač fokus_midcap): bez novih ulaza, otvorene pozicije se zatvaraju "
+        + (" <b>Pauzirano od 15.11.</b>: bez novih ulaza, otvorene pozicije se zatvaraju "
            "svojim izlazima; samo za čitanje." if paused else "")))
     order = sorted((s for s in summ if not s.get("baseline")), key=lambda s: -s["value"])
     h.append("<div class=grid>" + "".join(_card(s, i + 1, len(order), color[s["key"]])

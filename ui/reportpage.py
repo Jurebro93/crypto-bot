@@ -37,10 +37,10 @@ def page(qs):
     sel = qs.get("dan") if qs.get("dan") in days else (days[0] if days else None)
     hour = os.environ.get("REPORT_HOUR", "7")
     b = ["<h1>Jutarnji izvještaj</h1><p class=mut>Svako jutro u "
-         f"{esc(hour)}:00 (Zagreb) bot složi izvještaj iz svojih baza: midcap trgovanje (demo i pravi novac po pravilu, "
+         f"{esc(hour)}:00 (Zagreb) bot složi izvještaj: midcap trgovanje (demo i pravi novac po pravilu, "
          "otvorene pozicije, dokaz pravila, novčanik i stropovi), tržište (BTC, makro režim, makro influenceri), "
-         "istraživanje (Insajderi 2.0, holderi, kritičar), trošak po izvoru i prijedlozi za midcap strategiju. AI "
-         "(Claude) interpretira brojke. Šalje se na e-mail; ovdje su zadnjih 14.</p>"]
+         "istraživanje (Insajderi 2.0, holderi, kritičar) i prijedlozi za midcap strategiju. "
+         "Šalje se na e-mail; ovdje su zadnjih 14.</p>"]
     miss = mail.missing()
     ai = "da" if os.environ.get("ANTHROPIC_API_KEY") else "ne (na serveru nema ključa za Claude)"
     line = (f"E-mail: <b>{'server ga sam ne šalje (nije upisana lozinka za slanje e-maila)' if miss else esc(mail.method()) + ' → ' + esc(', '.join(mail.recipients()))}</b>"
@@ -49,10 +49,9 @@ def page(qs):
         line += f" · zadnji poslan: {esc(st['sent'])}"
     if st.get("error") and not miss:   # with settings missing the line above already says why
         line += f"<br><span class=bad>{esc(_err(st['error']))}</span>"
-    b.append(f"<div class=card>{line}</div>")
+    b.append(f'<div class="card adm-only">{line}</div>')   # how it is sent is the admin's
     if not sel:
-        b.append("<div class=card>Još nema izvještaja. Prvi nastaje nakon deploya (ako je prošlo "
-                 f"{esc(hour)}:00) ili sljedeće jutro.</div>")
+        b.append("<div class=card>Još nema izvještaja. Prvi stiže sljedeće jutro.</div>")
         return "Izvještaj", "".join(b)
     b.append("<p>" + " · ".join(f'<a href="/izvjestaj?dan={d}">{"<b>" + d + "</b>" if d == sel else d}</a>'
                                 for d in days) + "</p>")

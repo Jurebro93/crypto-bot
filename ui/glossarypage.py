@@ -10,6 +10,12 @@ DETAIL_CATS = {"ocjene", "kol", "walleti", "grupe", "dugo"}
 ADMIN_CATS = {"eventi", "sustav"}
 
 
+# 26.12. (vlasnik: „Ne treba niko znati izvor”): the public glossary prints ui/glossary.TERMS as they are, so a term it
+# shares keeps its text there and the application shows these words instead: {key: (long, example)}
+U_APLIKACIJI = {"api": ("Preko API-ja program pita drugi servis za podatke i dobije odgovor koji može sam pročitati. Tako kripto "
+                        "aplikacije čitaju blockchain i cijene.", "")}
+
+
 def _admin_only(t):
     """True for a term only an admin may read at all."""
     if t["cat"] in ADMIN_CATS:
@@ -33,6 +39,8 @@ def _example(t):
 
 def _body(t, full=True):
     """The long explanation and the example; for a scoring term wrapped adm-only (full=None) or left out (False)."""
+    if t["k"] in U_APLIKACIJI:
+        t = dict(t, **dict(zip(("long", "primjer"), U_APLIKACIJI[t["k"]])))
     inner = _paras(t["long"]) + _example(t)
     if t["cat"] not in DETAIL_CATS or full is True:
         return inner

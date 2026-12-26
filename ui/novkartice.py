@@ -28,7 +28,7 @@ from ui import redak as rd
 CARD_N = 10
 CARD_TITLE = "Novčanici koji rano kupuju"   # 25.12. (vlasnik): copying them has not paid off
 CARD_EMPTY = ("Još skupljamo dokaze. Prvi popis objavit ćemo kad novčanici budu potvrđeni na novijim podacima.")
-CARD_FOOT = "Statistika iz javnih podataka s lanca, nije financijski savjet; prošli rezultat ne jamči budući."
+CARD_FOOT = "Statistika, nije financijski savjet; prošli rezultat ne jamči budući."
 DEMO_TITLE = "Demo praćenje novčanika (bez pravog novca)"
 
 CSS = """<style>

@@ -432,13 +432,12 @@ def data_html(now=None):
     except Exception as e:  # noqa: BLE001
         return f"<div class=card>Podaci se trenutno ne mogu prebrojati ({esc(type(e).__name__)}).</div>"
     try:
-        rows, size, n_db = db_totals()
+        rows = db_totals()[0]
     except Exception:  # noqa: BLE001
-        rows, size, n_db = 0, 0, 0
+        rows = 0
     tiles = []
     if rows:
-        tiles.append(f'<div class=ov-t><div class=l>🗄 Ukupno zapisa</div><div class=v>~{rows:,}</div>'
-                     f'<div class="d mut">{size / 1e9:.2f} GB u {n_db} baza</div></div>')
+        tiles.append(f'<div class=ov-t><div class=l>🗄 Ukupno zapisa</div><div class=v>~{rows:,}</div></div>')
     for icon, label, href, (total, new, prev) in ms:
         tiles.append(f'<a class=ov-t href="{href}" style="text-decoration:none;color:inherit"><div class=l>{icon} {esc(label)}</div>'
                      f'<div class=v>{total:,}</div><div class=d>{_growth_line(new, prev)}</div></a>')
@@ -913,15 +912,14 @@ def data_foot(now=None):
         print(f"pregled: podaci: {type(e).__name__}: {e}", flush=True)
         return ""
     try:
-        rows_, size, n_db = db_totals()
+        rows_ = db_totals()[0]
     except Exception:  # noqa: BLE001
-        rows_, size, n_db = 0, 0, 0
+        rows_ = 0
     new_w = sum(m[3][1] for m in ms)
     prev_w = sum(m[3][2] for m in ms)
     items = []
     if rows_:
-        items.append(R.row("Ukupno zapisa", reason=f"{R.num(size / 1e9, 2)} GB u {n_db} {plural(n_db, 'bazi', 'baze', 'baza')}",
-                           value=f"~{R.num(rows_)}"))
+        items.append(R.row("Ukupno zapisa", value=f"~{R.num(rows_)}"))
     for _icon, label, href, (total, new, prev) in ms:
         items.append(R.row(label, reason=f"+{R.num(new)} ovaj tjedan · prošli +{R.num(prev)}", value=R.num(total),
                            href=href))

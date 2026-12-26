@@ -125,8 +125,8 @@ def page(qs, now=None):
             kcon.close()
         if mcon is not None:
             mcon.close()
-        return TITLE, (f"<h1>{TITLE}</h1><p class=mut>Minutna provjera još nije napravila prvi krug (proces 'minute' "
-                       "puni minute.db od deploya; prve brojke za nekoliko minuta).</p>")
+        return TITLE, (f"<h1>{TITLE}</h1><p class=mut>Minutna provjera još nije napravila prvi krug (prve "
+                       "brojke za nekoliko minuta).</p>")
     try:
         cfg = minute.config(_kol_cfg())
         days = int(qs.get("dani") or cfg["days"]) if isinstance(qs, dict) else cfg["days"]
@@ -157,7 +157,7 @@ def page(qs, now=None):
         "Može li se nakon poziva uzeti +5, +10, +15, +20 ili +30 %? Brojimo samo pogotke koji dođu PRIJE stopa od −20 %, "
         "unutar 60 minuta od minute poziva, po minutnim svijećama."), tdesc(
         "Vrijeme poziva je unix vrijeme u UTC-u (X i Telegram daju pomak zone u zapisu, lanac daje vrijeme bloka); "
-        "svijeće GeckoTerminala su isto unix vrijeme, pa poziv u 10:32:20 pada u svijeću 10:32 bez ikakvog "
+        "svijeće su isto unix vrijeme, pa poziv u 10:32:20 pada u svijeću 10:32 bez ikakvog "
         "preračunavanja zona. Ulaz = zatvaranje minute u kojoj je objavljen poziv (kopija u istoj minuti plati otprilike "
         "to). Fitilj se broji najviše do 3× tijela svijeće. Tokeni ispod $30k na ulazu se ne broje. Za ekipu se mjeri "
         "PRVI poziv u grupi, pa kasni odjek ne može popraviti brojku. Rug = najniža cijena u satu ≤ −80 %, rug oznaka "
@@ -168,8 +168,8 @@ def page(qs, now=None):
             (ago(cov["last"])[0] if cov["last"] else "–", "zadnji krug")]
     b.append("<div class=grid>" + "".join(f"<div class=stat><div class=v>{v}</div><div class=l>{l}</div></div>" for v, l in grid)
              + "</div>")
-    b.append(f"<p class=mut>Razdoblje: {tabs}. Vlastiti proces puni povijest neprekidno (besplatni GeckoTerminal, ~20 tokena u "
-             "minuti), ekipe prije pojedinaca; svaki novi poziv dobiva minutnu provjeru 70 min nakon objave.</p>")
+    b.append(f"<p class=mut>Razdoblje: {tabs}. Povijest se puni neprekidno, "
+             "ekipe prije pojedinaca; svaki novi poziv dobiva minutnu provjeru 70 min nakon objave.</p>")
     from ops import autopilot_off
     if not autopilot_off.on():   # 8.12. (audit, proposal 4): with the Autopilot removed nothing here sends a reader to it
         b.append('<p>Bilo koju ekipu (ili vlastitu, npr. <code>tg:kanal1, tg:kanal2, @ime</code>) bot može pratiti pravim novcem: '
@@ -180,7 +180,7 @@ def page(qs, now=None):
         f"barem {cfg['hot_min_hit']:.0%} slučajeva i stop prvi u najviše {cfg['hot_max_sl']:.0%}; plus walleti dokazani "
         "dvaput. Telegram kanale s liste čitamo svake 2 s, "
         + ("X račune dobivamo odmah kad objave" if x_ide else "objave X računa trenutačno ne stižu odmah")
-        + ", wallete Helius javlja odmah. "
+        + ", wallete dobivamo odmah. "
         "Tko ispadne iz brojki, ispadne i s liste; tko uđe u brojke, uđe na listu u sljedećem krugu.")
              + xsvjeze.hint("influenceri", now) + _hot_html(hot) + (f"<p class=mut>Lista iz {ago(hot['ts'])[0]}.</p>" if hot.get("ts") else ""))
     b.append("<h2 id=ekipe>Ekipe s najvećim potencijalom</h2>" + tdesc(
@@ -209,7 +209,7 @@ def page(qs, now=None):
                  + table(["Račun", *HEAD], rows[:80], tid=f"ek_{plat}", empty=f"Još nema računa s {min_n}+ izmjerena poziva."))
     b.append("<h2 id=metoda>Što je ovdje drukčije od ljestvice influencera</h2>" + tdesc(
         "Ljestvica (/kol) je do sada brojala pogodak kao +50 % najvišeg fitilja u 24 h, a cijenu na pozivu kod većine "
-        "poziva uzimala iz DexScreener snimke do 25 min NAKON objave (snimke svakih ~20 min). To je za biranje koga "
+        "poziva uzimala do 25 min NAKON objave. To je za biranje koga "
         "pratiti u pravom novcu prekasno i preoptimistično. Ovdje je ulaz minuta objave, a cilj je ono što bot stvarno "
         "može prodati: +5 do +30 % prije stopa."))
     return TITLE, "".join(b)
