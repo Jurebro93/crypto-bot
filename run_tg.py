@@ -2,14 +2,17 @@
 """Telegram kanali: samo informativni popis s brojem pratitelja (19.11.2026., vlasnik: "Makni Telegram KOL-ove iz
 izračuna. Ali zadrži popis kanala, osvježen jednom tjedno, samo za broj pratitelja.").
 
-  python3 run_tg.py pratitelji     # the weekly follower count of the due channels (tg/pratitelji.py); start.sh
-                                   # starts it once a day, a channel is read at most once in TG_FOLLOWERS_EVERY_D (7)
+26.12. (vlasnik: "Telegram kanale ćemo kompletno maknuti"): nothing starts this any more; start.sh says how to turn the
+follower count back on. The stored counts stay and the public list shows them with their day (ui/telegrampub.py).
+
+  python3 run_tg.py pratitelji     # one follower count of the due channels, by hand (tg/pratitelji.py); a channel is
+                                   # read at most once in TG_FOLLOWERS_EVERY_D (7) days
   python3 run_tg.py status         # the list: channels, followers, the last pass
 
 Until 19.11. this was the 24/7 Telegram call reader (t.me/s every 30 s, discovery every hour, history backfill, TGStat
 search, the Telethon listener) whose calls went into kol.db. All of that is gone: no message is read, no call parsed,
-no channel discovered, nothing paid is asked. Its free source (the channel's public web page) is read once a week for
-the header's subscriber count only. Calculations leave the stored Telegram calls out (kol/tgout.py).
+no channel discovered, nothing paid is asked. Its free source (the channel's public web page) was read once a week for
+the header's subscriber count only, until 26.12. Calculations leave the stored Telegram calls out (kol/tgout.py).
 """
 import argparse
 import sys

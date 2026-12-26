@@ -10,7 +10,7 @@ call into a number, a ranking, a signal or a trade leaves them out through this 
     drop(handles)      the handles without Telegram ones
 
 X influencers and wallet pseudo-calls ('w:') are untouched. The channel list itself (tg.db channels) stays for the
-weekly follower count (tg/pratitelji.py) and the informational page /telegram-kanali (ui/tgkanali.py).
+public list (ui/telegrampub.py), the only page that shows what the stored Telegram calls did (26.12., frozen numbers).
 """
 PREFIX = "tg:"
 SINCE = "2026-11-19"
