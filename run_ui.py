@@ -415,9 +415,6 @@ def route(path, qs):
     if path == "/learn":
         from ui import learnpage
         return learnpage.page(qs)
-    if path == "/izvjestaj":
-        from ui import reportpage
-        return reportpage.page(qs)
     if path == "/novo":
         from ui import novo
         return novo.page(qs)
@@ -890,8 +887,7 @@ def english_search_json(body):
 
 
 def _banner(path):
-    """Nothing on top of pages any more (2.11.): spend warnings are on /usage (Sustav → Potrošnja) and the urgent
-    ones go into the morning report."""
+    """Nothing on top of pages any more (2.11.): spend warnings are on /usage (Sustav → Potrošnja)."""
     return ""
 
 
@@ -1630,10 +1626,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 html = page("Greška", _error_html(), path)
             return self._send(200 if res else 404, html.encode("utf-8"))
-        if path.startswith("/izvjestaj/raw/"):
-            from ui import reportpage
-            body = reportpage.raw(path[len("/izvjestaj/raw/"):], admin=not AUTH or self.role == "admin")
-            return self._send(200 if body else 404, body or b"nema izvjestaja")
+        if path == "/izvjestaj" or path.startswith("/izvjestaj/"):   # 26.12. (vlasnik): the morning report is gone
+            return self._redirect("/pregled", code=302)
         if path == "/api/izbornik":   # 8.12. (IZBORNIK): the search list's pages only this user's role may see listed
             from ui.html import pages_extra
             out = json.dumps(pages_extra("admin" if not AUTH else self.role, not AUTH or _owner(self.user)), ensure_ascii=False)

@@ -744,8 +744,6 @@ T("Pregledi stranica", "sustav", "Koliko je stranica ukupno otvoreno; jedna posj
   gdje=[("/analitika", "Analitika")])
 T("Zainteresirane posjete", "sustav", "Postotak posjeta koje su trajale 10+ sekundi, otvorile 2+ stranice ili nešto kliknule.",
   gdje=[("/analitika", "Analitika")], alias=["engagement rate"])
-T("Jutarnji izvještaj", "sustav", "Dnevni sažetak svega bitnog, napisan svako jutro prije 8 h.",
-  gdje=[("/izvjestaj", "Jutarnji izvještaj")])
 
 
 # ---------------------------------------------------------------- postavke (⚙️ Postavke, 1.11.2026)

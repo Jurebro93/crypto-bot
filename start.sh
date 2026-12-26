@@ -508,8 +508,8 @@ fi
 #   CORR_EVERY_MIN (KOL groups, wallet groups, pump factors, a Claude reading once a day if ANTHROPIC_API_KEY is set),
 #   once a day re-fit of hype weights and of exit rules per class (guarded, rollback), market volume every hour
 low keep sched python3 run_sched.py
-# morning report e-mail at REPORT_HOUR (Zagreb): reads the DBs only, one Claude call a day -> output/report-*.html
-low keep report python3 run_report.py loop
+# 26.12. (vlasnik: "Makni jutarnji report ne zelim ga vise"): the morning report (run_report.py loop) no longer starts; the
+# saved ones stay in output/. Back on: a line `low keep report python3 run_report.py loop` here.
 # 1.12. (vlasnik: CoinGecko x Superteam hackathon, "iskoristi ključ do kraja", plan A + B + C): the hackathon
 # collection (longtail/jobs.py): graduation survival of pump.fun / letsbonk / bags, deep reads of each graduation,
 # history 01-06 CET, and MemeSonar wallet data labelled cg_hackathon (insajderi.db i2_src, i2_cg_pnl). Only with a

@@ -147,7 +147,7 @@ class Red(unittest.TestCase):
         body = racun.page({})[1]
         listed = {h for h in re.findall(r'href="(/[^"#?]*)"', body) if h in dict.fromkeys(H.POD["/racun"] + ("/vodic", "/pojmovnik"))}
         self.assertIn("/postavke", listed)
-        for path in (*listed, "/pojmovnik", "/izvjestaj", "/usage", "/stanje", "/pravi-trade"):
+        for path in (*listed, "/pojmovnik", "/usage", "/stanje", "/pravi-trade"):
             self.assertEqual(H.page("x", "<h1>x</h1>", path).count("<a class=ms-nat "), 1, path)
         for path in ("/racun", "/pregled", "/tokens", "/osobe", "/token/abc", "/trazi", "/outputs/x", "/stanje/x"):
             self.assertNotIn("<a class=ms-nat ", H.page("x", "<h1>x</h1>", path), path)

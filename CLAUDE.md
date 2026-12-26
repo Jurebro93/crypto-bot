@@ -77,7 +77,8 @@
   se rjeđe; krediti idu na skupljanje podataka. Korisnici vide rezultat i 2–3 razloga, nikad težine, pragove ni
   formule. Veza novčanika s X računom samo za javne praćene influencere, kao „moguća veza" s dokazima, nikad javno
   indeksirano.
-- Jutarnji izvještaj (7.12., vlasnik: „što se na stranici dodalo, koji su novi podaci osvježeni, što je s BNB tokenima”):
+- Jutarnji izvještaj je UGAŠEN (26.12., vlasnik: „Makni jutarnji report ne zelim ga vise”): ne šalje se i nema ga u aplikaciji;
+  uključuje se samo ako vlasnik zatraži. Unosi u share/novosti.json i dalje se pišu, čita ih „Što je novo”. Ranije (7.12., vlasnik: „što se na stranici dodalo, koji su novi podaci osvježeni, što je s BNB tokenima”):
   report/dnevni.py, bez AI poziva; odjeljak „Što je novo” čita PR-ove iz gita i share/novosti.json, pa svaki PR koji
   mijenja nešto vidljivo korisniku dodaje unos u share/novosti.json (datum, naslov, tekst, bez env imena i ključeva).
 - Revizija 8.12. (vlasnik: „Odobravam sve prijedloge"): svih 13 prijedloga revizije se izvodi. Tablica Hyperliquid kitova na /macro-situation ostaje javna (jedina iznimka od pravila da adrese novčanika nisu javne). Disk: skupljaju se samo podaci koje stranice čitaju, ništa se ne briše i nema novog troška. Spojene izmjene Claude Code sam deploya kad provjere prođu (nikad 01–06), zatim javlja. Prekidač Solana | BNB Chain je samo na popisima coina, ne na stranici pojedinog coina.

@@ -4,7 +4,6 @@ with numeric character references, <meta charset="utf-8"> kept; the plain-text p
 
   - run_report.build: the saved file output/report-YYYY-MM-DD.html and what it hands to the e-mail / the dump
   - report/dump: the REPORT-B64 lines, also for a file saved before this fix (the restart re-dump)
-  - ui/reportpage.raw (/izvjestaj/raw/<day>: the iframe, a download or share), also for an old UTF-8 file
   - report/mail: the HTML part ASCII, the plain-text part UTF-8 letters (not &#269;)
   - a carrier that re-encodes the file as Latin-1 changes nothing: html.unescape of it gives the letters back
 
@@ -67,15 +66,6 @@ class Ascii(unittest.TestCase):
             self.assertTrue(all(x.isascii() for x in lines))
             body = dump.decode("".join(x.split(" ", 3)[3] for x in lines))
             self.check(body)
-
-    def test_the_page_that_serves_it_also_for_an_old_utf8_file(self):
-        from ui import reportpage
-        _d, _p, out, _i, _s = self.build()
-        with open(os.path.join(self.tmp.name, "report-2026-11-24.html"), "w", encoding="utf-8") as f:
-            f.write(html.unescape(out))                                   # saved before 25.11.: raw UTF-8
-        with mock.patch.object(reportpage, "OUT", self.tmp.name):
-            for day in ("2026-11-24", "2026-11-25"):
-                self.check(reportpage.raw(day).decode("ascii"))
 
     def test_the_mail_html_ascii_the_plain_text_utf8(self):
         _d, _p, out, _i, _s = self.build()

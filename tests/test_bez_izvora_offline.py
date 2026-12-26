@@ -54,7 +54,7 @@ LJUDI = ("/pregled", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=skok", 
          "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/wallets", "/kol", "/kol/analize", "/kol-makro",
          "/provjera-ruga", "/bnb", "/bnb/tokeni", "/bnb/tokeni?v=pumpe", "/ocjena-kvalitete", "/pojmovnik", "/vodic", "/racun",
          "/trazi", "/novo", "/osobe", "/api", "/postavke", "/upozorenja", "/obavijesti")
-PRIJATELJI = ("/trziste?v=analiza", "/dugorocno", "/strategije", "/ekipe", "/izvjestaj", "/nas-token", "/nas-token/strategija")
+PRIJATELJI = ("/trziste?v=analiza", "/dugorocno", "/strategije", "/ekipe", "/nas-token", "/nas-token/strategija")
 
 
 def tekst(html):
@@ -192,41 +192,6 @@ class Stranice(unittest.TestCase):
                 self.assertLessEqual(tekst(hr).count("alternative.me"), 1, v)
 
 
-class Izvjestaj(unittest.TestCase):
-    """/izvjestaj/raw/<day>: the saved e-mail, which only an admin reads whole."""
-
-    def test_a_friend_reads_it_without_costs_and_suppliers(self):
-        from report import dnevni, mail
-        from tests import test_dnevni_izvjestaj_offline as D
-        from ui import reportpage
-        p = D.Page("test_sections_with_the_data")
-        p.setUp()
-        self.addCleanup(p.tearDown)
-        data = p._data({"sent_ts": D.NOW - 86400})
-        data["midcap"] = {"troskovi": {"coingecko": {"kljuc": 1}, "twitterapi": {"usd": 1}, "apify": {"usd_bot": 1},
-                                       "pumpportal": {"tradeova": 3}, "helius": {"krediti_bot": 5}}}
-        data["spend"] = [{"title": "Helius", "detail": "x"}]
-        data["dnevni"]["trosak_upozorenja"] = ["Apify 28 $"]
-        data["dnevni"]["novcanici"] = {"n_all": 3, "n_conf": 1, "new_conf": 0, "new_groups": 0, "confirmed": [],
-                                       "last_run": {"ts": D.NOW, "kind": "pass", "credits": 500}}
-        data["dnevni"]["bnb"]["mjera"] = {"bnb_kandidat": {"signals": 4, "measured": 2}}
-        data["dnevni"]["novo"]["novosti"].append({"datum": "2026-12-03", "naslov": "Staro", "tekst": "cijena (DexScreener) s Apifyja"})
-        data["dnevni"]["novo"]["prs"].append({"ts": D.NOW, "pr": "1", "title": "X preko Apifyja"})
-        cijeli = mail.ascii_html(dnevni.render(data, None, "pravila"))
-        with open(os.path.join(p.tmp.name, "report-2026-11-30.html"), "w", encoding="ascii") as f:
-            f.write(cijeli)
-        with mock.patch.object(reportpage, "OUT", p.tmp.name):
-            self.assertEqual(reportpage.raw("2026-11-30", admin=True).decode("ascii"), cijeli)
-            out = reportpage.raw("2026-11-30").decode("ascii")
-        self.assertTrue(out.isascii())
-        for tag in ("table", "tr", "td", "div", "ul", "p"):                            # what is cut is cut whole
-            self.assertEqual(len(re.findall(rf"<{tag}\b", out)), out.count(f"</{tag}>"), tag)
-        t = tekst(unescape(out))
-        self.assertEqual(nalazi("/izvjestaj", t), [])
-        for w in ("po izvoru", "Hitno", "Trošak", "Server", "Osvježeni podaci", "baz", "commit", "Apify"):
-            self.assertNotIn(w, t)
-        for w in ("Ukratko", "Nova stranica BNB", "CAKEDOG", "Skupina ukupno 3, potvrđenih 1", "Izvor Signala Izmjereno", "#231"):
-            self.assertIn(w, t)
 
 
 class Pogledi(TS.MakroData):
@@ -331,7 +296,6 @@ class Kod(unittest.TestCase):
                    ("makro_likv", "Sources: Binance", "the same"), ("makro_odb", "Izvori: Binance", "the same"),
                    ("makro_odb", "Sources: Binance", "the same"), ("makro_signali", "Izvor: javni podaci", "the same"),
                    ("makro_signali", "Source: public data", "the same"),
-                   ("reportpage", "(?i)besplatn", "the pattern of the lines a reader never gets"),
                    ("labels", "", "names of tables and settings on the admins' pages"),
                    ("i18n", "", "instructions to the translator"),
                    ("tokens", "INSERT", "SQL"))

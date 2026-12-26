@@ -52,7 +52,6 @@ class Roles(unittest.TestCase):
         self.assertEqual(roles.role("Jure"), "osnovni")
         self.assertEqual(roles.deny_get("/usage", "prijatelj"), "admin")
         self.assertIsNone(roles.deny_get("/tokens", "osnovni"))
-        self.assertEqual(roles.deny_get("/izvjestaj/raw/x", "osnovni"), "prijatelj")
         self.assertEqual(roles.deny_post("/run/wallets", "prijatelj"), "admin")
         self.assertIsNone(roles.deny_post("/natjecanje/buy", "osnovni"))
 
@@ -99,7 +98,7 @@ class Roles(unittest.TestCase):
                                         login("Claude", "gledam"))
             # basic user: core pages yes, spend/admin/AI-cost pages and paid actions no
             for p in ("/korisnici", "/usage", "/analitika", "/zahtjevi", "/outputs", "/criteria",
-                      "/izvjestaj", "/nas-token",
+                      "/nas-token",
                       # 27.11.: these opened by URL for a basic user although the menu hides them
                       # 8.12. (USKLADI-IZBORNIK): /market (Launchpadi, one of the home page's four data sets) opens
                       # for the basic role now; checked to answer 200 below
