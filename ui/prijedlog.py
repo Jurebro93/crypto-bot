@@ -150,7 +150,7 @@ def alive(lv, min_liq=None):
     """None when the token trades right now; otherwise the plain reason it is not a pick. min_liq: the liquidity
     floor (default LIVE_MIN["liq"], the lists'); 0 = no floor (10.11. Jure: the owner's own manual buy)."""
     if lv is None:
-        return "nema živog para na DexScreeneru"
+        return "nema živog tržišta"
     if lv["txns_h1"] < LIVE_MIN["txns_h1"]:
         return f"samo {lv['txns_h1']} transakcija u zadnjem satu (treba {LIVE_MIN['txns_h1']}+)"
     if lv["vol_h1"] < LIVE_MIN["vol_h1"]:
@@ -261,7 +261,7 @@ def token_picks_ex(now=None, n=3, rows=None, status=None, ch=None, live=None, ma
         return [], [], ""
     lv = live if live is not None else live_market([p["token"] for p in cands])
     if lv is None:
-        return [], [], "provjera trenutnog prometa (DexScreener) nije uspjela, pa danas ništa ne predlažem"
+        return [], [], "provjera trenutnog prometa nije uspjela, pa danas ništa ne predlažem"
     picks, near = [], []
     for p in cands:
         m = lv.get(p["token"])

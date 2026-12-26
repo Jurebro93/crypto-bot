@@ -1218,7 +1218,7 @@ def _wallet_sub(v, addr, w, sm, sk=None):
                                     "SOL-u). Presuda na vrhu novčanika traži oboje: dokazan dvaput i kopirljiv."))
     if v == "brojke":
         items = [{"name": STAT_LABEL.get(k, k.replace("_", " ")), "value": _statfmt(k, val)}
-                 for k, val in s.items() if not isinstance(val, (list, dict)) and k != "copy_score"]
+                 for k, val in s.items() if not isinstance(val, (list, dict)) and k not in ("copy_score", "credits")]
         return "Sve brojke", (head("Sve brojke") + rd.rows(items, empty="Još nije ocijenjen.")
                               + rd.hint("Sirove brojke iz zadnjeg ocjenjivanja, iz kojih su izračunate ocjene."))
     if v == "povijest":
@@ -1304,8 +1304,8 @@ def _wallet_sub(v, addr, w, sm, sk=None):
     return "Pozicije", (head("Sve pozicije") + rd.raw(f'<p class="ms-sub">{rd.h(sub)}</p>')
                         + rd.rows([_pos_row(p, syms, priced, now) for p in items], empty="Nema spremljenih tradeova." if not bez else None)
                         + (rd.hint(f"Bez {bez} pozicija na tokenima koji izgledaju namješteno.") if bez else "")
-                        + rd.hint("Iz spremljenih tradeova. Otvorene se vrednuju živom cijenom s DexScreenera (najviše "
-                                  "1 min stara); povrat uključuje i već prodano. Token bez para na DexScreeneru ostaje "
+                        + rd.hint("Iz spremljenih tradeova. Otvorene se vrednuju živom cijenom (najviše "
+                                  "1 min stara); povrat uključuje i već prodano. Token bez tržišta ostaje "
                                   "bez cijene."))
 
 
@@ -1632,7 +1632,7 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
             if nw.get("liq") is not None:
                 liq_row = (lt["card_liq"][nw["liq_kind"]], R.usd(nw["liq"]))
             if hi.get("n"):
-                hold_row = (lt["hold_kind"][hi["kind"]], R.num(hi["n"]))
+                hold_row = (_ts.bez_izvora(lt["hold_kind"][hi["kind"]]), R.num(hi["n"]))
             pad = _ts.pad_note(nw, hi, "hr", text=True, only=("liq", "holders"))   # what this block prints
         except Exception as e:  # noqa: BLE001 - the block then prints what it always did
             print(f"token view: {type(e).__name__}: {e}"[:200])
@@ -1651,9 +1651,9 @@ def _market_html(pair, st, top, rug, det, pl, url, view=None, mint=""):
     if pad:
         b.append(R.hint(pad))
     if st and not st.get("has_pair"):
-        b.append(R.hint("DexScreener više nema par za ovaj token (nema trgovanja)."
-                        # (GeckoTerminal's figure is the fully diluted value: named so, never "vrijednost")
-                        + (f" GeckoTerminal: potpuno razrijeđena vrijednost (FDV) {R.usd(st['gt_fdv'])}, promet 24 h "
+        b.append(R.hint("Za ovaj token više nema trgovanja."
+                        # (the last known figure is the fully diluted value: named so, never "vrijednost")
+                        + (f" Potpuno razrijeđena vrijednost (FDV) {R.usd(st['gt_fdv'])}, promet 24 h "
                            f"{R.usd(st.get('gt_vol24') or 0)}." if st.get("gt_fdv") else "")))
     elif not kv:
         b.append(R.hint("Tržišni podaci za ovaj token trenutno nisu dostupni."))
@@ -1962,9 +1962,9 @@ def token(mint, qs):
         top = topstore.read_all().get(mint)
         if top and top.get("verdict") == "pao" and not locked:
             locked = "token je pao na obaveznoj provjeri sigurnosti"
-            why_bad = why_bad or ("Pao na obaveznoj provjeri sigurnosti: " + "; ".join(((top.get("safety") or {}).get("fails") or [])[:2]))
+            why_bad = why_bad or ("Pao na obaveznoj provjeri sigurnosti: " + labels.bez_sluzbe("; ".join(((top.get("safety") or {}).get("fails") or [])[:2])))
         if not why_bad and rug and rug["verdict"] == "ODBAČEN":
-            why_bad = "Rug filter ga je odbacio: " + "; ".join((rug["data"].get("hard_fails") or ["tvrdi pad"])[:2])
+            why_bad = "Rug filter ga je odbacio: " + labels.bez_sluzbe("; ".join((rug["data"].get("hard_fails") or ["tvrdi pad"])[:2]))
 
     sig = sigs[0] if sigs else None
     from ui import confidence, sansa
@@ -2225,8 +2225,19 @@ def token(mint, qs):
         own_ = f'<div class=tps>{_tsr.PRIV_CSS}{own_}</div>' if own_ else ""
     b.append(own_)
     b.append(("" if small_untracked or nezdrav else quickbuy.buy_sheet(mint, sym, locked)) + "</div>" + TOKEN_JS + _tsr.TK_JS + _tpv.JS)
+    b = _jedna_oznaka(b)
     # a detail page of about three screens: no row of section chips on top (ui/secnav builds one from 3+ <h2>)
     return sym or short(mint), "".join(b).replace("<h2", '<h2 data-sec=""')
+
+
+def _jedna_oznaka(b):
+    """26.12.: the credit of the licence ("Data by CoinGecko API") once, at the foot of the page, instead of under every
+    block that carries it (the chart, "after bonding", the exchanges), and in each language's copy of it."""
+    from ui import longtailpub
+    cred = longtailpub.credit("hr")
+    if sum(x.count(cred) for x in b) < 2:
+        return b
+    return [x.replace(cred, "") for x in b] + [cred]
 
 
 def _pulse_table(pl):
@@ -2236,7 +2247,7 @@ def _pulse_table(pl):
     return table(["Vrijeme", ("Mcap", "n"), ("Vol 5 min", "n"), ("Vol 1 h", "n"), ("Kupnje 1 h", "n"), ("Prodaje 1 h", "n"),
                   ("Holderi (puls)", "n")],
                  [[ts(x["ts"]), usd(x["mcap"]), usd(x["vol_m5"]), usd(x["vol_h1"]), num(x["buys_h1"]), num(x["sells_h1"]),
-                   (f"{x['holders']} <span class=mut>{esc(x['holders_src'] or '')}</span>", x["holders"], "n") if x["holders"] else num(None)]
+                   num(x["holders"])]
                   for x in pl[::-1][:48]])
 
 
@@ -2318,11 +2329,11 @@ def _layers_html(mint, ev, sigs, rugs, pc, best, role, opened):
         b.append(f"<p>{verdict(r['verdict'])} ocjena <b>{r['score'] if r['score'] is not None else '– (tvrdi pad)'}</b>"
                  f" · provjereno {ts(r['checked_at'])[0]} UTC</p><div class=card><ul class=r>")
         for x in d.get("hard_fails", []):
-            b.append(f'<li class=bad><b>TVRDI PAD:</b> {esc(x)}</li>')
+            b.append(f'<li class=bad><b>TVRDI PAD:</b> {esc(labels.bez_sluzbe(x))}</li>')
         for x in d.get("flags", []):
-            b.append(f'<li class=warn>{esc(x)}</li>')
+            b.append(f'<li class=warn>{esc(labels.bez_sluzbe(x))}</li>')
         for x in d.get("positives", []):
-            b.append(f'<li class=good>{esc(x)}</li>')
+            b.append(f'<li class=good>{esc(labels.bez_sluzbe(x))}</li>')
         if not (d.get("hard_fails") or d.get("flags") or d.get("positives")):
             b.append("<li>Nema zabilježenih razloga.</li>")
         # 8.12. (audit, proposal 4; owner 27.11.: a result and 2-3 reasons, never weights, thresholds or formulas):
@@ -2338,7 +2349,7 @@ def _layers_html(mint, ev, sigs, rugs, pc, best, role, opened):
                 ("Fresh walleti (rani / holderi)", f"{h.get('fresh_early_pct', '–')}% / {h.get('fresh_holders_pct', '–')}%"),
                 ("Klaster (isti izvor SOL-a)", f"{max(c.get('holding_pct', 0), c.get('early_pct', 0))}% · {len(c.get('wallets') or [])} walleta"),
                 ("Wash score", f"{d.get('wash_score', '–')} (round-trip {v.get('round_trip_volume_pct', '–')}%, top5 {v.get('top5_volume_pct', '–')}%)"),
-                ("RugCheck insajderi", f"{(d.get('rugcheck') or {}).get('insider_pct', '–')}%"),
+                ("Insajderska mreža", f"{(d.get('rugcheck') or {}).get('insider_pct', '–')}%"),
                 ("Mint / freeze authority", f"{'AKTIVNA' if (d.get('authorities') or {}).get('mintAuthority') else 'ugašena'} / "
                                             f"{'AKTIVNA' if (d.get('authorities') or {}).get('freezeAuthority') else 'ugašena'}"),
                 ("Dev", f"{short(dv.get('wallet', ''))} · napravio {dv.get('tokens_created', '–')} tokena (živih {dv.get('tokens_alive', '–')}) · "

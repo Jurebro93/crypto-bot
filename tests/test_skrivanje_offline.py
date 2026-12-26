@@ -95,11 +95,12 @@ class UserText(unittest.TestCase):
         self.assertNotIn("+12", ch)
         self.assertIn("X buzz", ch)
 
-    def test_evidence_sources_are_honest_level(self):
+    def test_evidence_names_no_source(self):
+        # 26.12. (vlasnik: "Ne treba niko znati izvor"): a block says how old its numbers are, never where they come from
         from ui import evidence
-        for name, url in evidence.SOURCES.values():
-            self.assertIsNone(INTERNAL.search(name), name)
-            self.assertNotRegex(name, r"(?i)apify|dexscreener api|rugcheck")
+        self.assertFalse(hasattr(evidence, "SOURCES"))
+        self.assertRegex(evidence._kad(1), r">Podaci: [^<]+</div>$")
+        self.assertEqual(evidence._kad(None), "")
 
     def test_page_source_has_no_file_names(self):
         from ui import html as H

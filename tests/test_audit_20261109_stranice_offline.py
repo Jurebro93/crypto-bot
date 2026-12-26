@@ -324,7 +324,7 @@ class HoldersUnknown(unittest.TestCase):
         self.assertEqual(evidence._holders_txt({}), "nema podatka o holderima")
         self.assertIn("bundleri nepoznato", evidence._holders_txt({"top10HoldersPercent": 20, "bundlerOwnedPercent": None,
                                                                    "izvor": "RugCheck"}))
-        self.assertIn("(RugCheck)", evidence._holders_txt({"top10HoldersPercent": 20, "izvor": "RugCheck"}))
+        self.assertNotIn("RugCheck", evidence._holders_txt({"top10HoldersPercent": 20, "izvor": "RugCheck"}))
         cs = dict((lab, ok) for lab, ok, _ in evidence.checks(MINT, {"score": 60, "features": "{}"},
                                                               {"pumpfun": {"top10HoldersPercent": None}}))
         self.assertIsNone(cs["Holderi"])

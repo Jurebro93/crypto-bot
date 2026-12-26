@@ -161,5 +161,5 @@ def token_html(mint, now=None, con=None):
             f'<p style="margin:0 0 6px"><b>{verdict}</b></p>'
             '<table class=t><tr><th>prozor</th><th>kupaca</th><th>prodavača</th><th>kupnja SOL</th><th>prodaja SOL</th>'
             f'<th>neto</th></tr>{rows}</table>{alert}'
-            '<p class=mut style="font-size:12px;margin:6px 0 0">Različiti novčanici po prozoru, iz živog toka PumpPortala '
-            '(besplatno). Demo bot na dump (puno prodavača, prodaja ≥ 2,5× kupnje, cijena −8 %) proda u sekundama.</p></div>')
+            '<p class=mut style="font-size:12px;margin:6px 0 0">Različiti novčanici po prozoru. '
+            'Demo bot na dump (puno prodavača, prodaja ≥ 2,5× kupnje, cijena −8 %) proda u sekundama.</p></div>')

@@ -163,6 +163,6 @@ def market_cell(status, mcap, now=None):
         return usd(v)
     if s.get("gt_fdv"):
         txt, val, cls = usd(s["gt_fdv"])
-        return (f'{txt} <small class=mut title="DexScreener više nema par; vrijednost s GeckoTerminala">GT</small>', val, cls)
-    return (f'<span class=mut title="DexScreener više nema par za ovaj token (provjereno {ago(s.get("checked_ts"))[0]})">'
+        return (f'{txt} <small class=mut title="Token više nema tržišta; vrijednost je zadnja poznata">zadnja poznata</small>', val, cls)
+    return (f'<span class=mut title="Nema trgovanja za ovaj token (provjereno {ago(s.get("checked_ts"))[0]})">'
             f'nema para</span>', -1, "n")

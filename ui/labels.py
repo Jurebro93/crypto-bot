@@ -117,6 +117,21 @@ def feat_low(k):
     return n if len(n) > 1 and n[1].isupper() else n[:1].lower() + n[1:]
 
 
+# 26.12. (vlasnik: „Ne treba niko znati izvor”): the stored reasons of the rug checks name the service that answered. The
+# rows keep them (the checks compare those texts); a page prints them through this
+_SLUZBA = ((re.compile(r"\bRugCheck (?:ga je označio|ga vodi) kao rugan"), "označen je kao rugan"),
+           (re.compile(r"\bRugCheck upozorava: "), "upozorenje: "), (re.compile(r"\bRugCheck insajderska"), "insajderska"),
+           (re.compile(r"\b(?:RugCheck i Helius|RugCheck|Helius|Jupiter|DexScreener) (?:nije odgovorio|bez odgovora)"),
+            "trenutno nema podatka"))
+
+
+def bez_sluzbe(text):
+    """A stored reason without the name of the service it came from."""
+    for rx, new in _SLUZBA:
+        text = rx.sub(new, text or "")
+    return text
+
+
 def feat(k):
     """Human name of a feature key; unknown keys get underscores turned into spaces."""
     return FEATURE.get(k) or str(k).replace("_", " ")

@@ -138,7 +138,7 @@ def dnevni_html(mint, sym="", hist=None, now=None, band=None, marks=None, buys=N
         except Exception:  # noqa: BLE001 - the range is an extra
             pojas = None
         # daily volume comes only with the stored GeckoTerminal candles (as on the public page): the line then says so
-        out[lang] = B.chart(f"td-{lang}", sym, {"px": px, "vol": vol, "marks": mk, "band": pojas, "gt": bool(vol)}, lang)
+        out[lang] = B.chart(f"td-{lang}", sym, {"px": px, "vol": vol, "marks": mk, "band": pojas, "gt": bool(vol), "app": True}, lang)
     if not out["hr"]:
         return ""
     return (f'<div class="tc" id="tc"><div class="tc-hr" lang=hr translate=no>{out["hr"]}</div>'

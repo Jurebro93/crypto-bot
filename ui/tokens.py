@@ -256,7 +256,7 @@ HEAD = ('<div class="tk-head"><button type="button" class="tk-sort" data-sheet a
         # 10.11. (prijedlog 3.2: "na računalu tooltip na zaglavlju stupca"): one sentence per column instead of an ⓘ
         '<button type="button" class="tk-h tk-hc" data-k="cf" title="Pouzdanost 0 do 100: koliko se neovisni izvori '
         'slažu (hype, smart walleti, KOL-ovi, X, rug). Dodir poreda po njoj.">Pouzdanost</button>'
-        '<button type="button" class="tk-h tk-hm" data-k="mc" title="Tržišna vrijednost sada (DexScreener ili zadnji '
+        '<button type="button" class="tk-h tk-hm" data-k="mc" title="Tržišna vrijednost sada (ili zadnji '
         'signal). Ispod 30k $ se ne analizira ni ne kupuje.">Mcap</button>'
         '<span class="tk-h tk-hl" data-col="l" title="Likvidnost para: koliko se može kupiti i prodati bez velikog '
         'pomaka cijene.">Likv.</span><span class="tk-h tk-hg" data-col="g" title="Rug filter i svježa provjera '

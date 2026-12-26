@@ -695,8 +695,8 @@ class Stranice(SaBazama):
         self.assertEqual(tkotrgujestr.blok(MI, NOW), ("", False))
 
     def test_the_days_that_were_read_are_printed(self):
-        for dana, hr, en in ((8, "Jupiter, zadnjih 7 dana.", "Jupiter, last 7 days."), (5, "Jupiter, 4 od zadnjih 7 dana.", "Jupiter, 4 of the last 7 days."),
-                             (4, "Jupiter, zadnja 24 h.", "Jupiter, last 24 h.")):
+        for dana, hr, en in ((8, "Mjereno: zadnjih 7 dana.", "Measured: last 7 days."), (5, "Mjereno: 4 od zadnjih 7 dana.", "Measured: 4 of the last 7 days."),
+                             (4, "Mjereno: zadnja 24 h.", "Measured: last 24 h.")):
             if os.path.exists(self.p):
                 os.remove(self.p)
             ST.jupiter(NOW, {MI: 0.05}, dana=dana)

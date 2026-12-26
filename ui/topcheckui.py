@@ -3,6 +3,7 @@ rug check badge, advice cell, and the token page box."""
 import time
 
 from ui.html import ago, badge, esc
+from ui.labels import bez_sluzbe
 
 RUG = {"prolazi": ("✓ rug check", "good"), "oprez": ("⚠ oprez", "warn"), "pao": ("✗ pao na rug checku", "bad"),
        "nepoznato": ("? rug check čeka", "")}
@@ -10,7 +11,7 @@ RUG = {"prolazi": ("✓ rug check", "good"), "oprez": ("⚠ oprez", "warn"), "pa
 
 def _reasons(top):
     sf = (top or {}).get("safety") or {}
-    return sf.get("fails") or [], sf.get("warns") or [], sf.get("oks") or []
+    return tuple([bez_sluzbe(x) for x in sf.get(k) or []] for k in ("fails", "warns", "oks"))
 
 
 def state_badge(top):
@@ -59,7 +60,7 @@ def fresh(top, max_age_min=30):
 
 
 CHECK_LABEL = {"mint": "Mint authority", "freeze": "Freeze authority", "lp": "LP zaključan", "holderi": "Top 10 holdera",
-               "dev": "Dev", "honeypot": "Honeypot", "rugfilter": "Rug filter (Helius)", "rugcheck": "RugCheck",
+               "dev": "Dev", "honeypot": "Honeypot", "rugfilter": "Rug filter", "rugcheck": "Oznaka ruga",
                "volumen": "Volumen (botovi)"}
 ICON = {"ok": "✓", "warn": "⚠", "fail": "✗", None: "–"}
 
@@ -68,7 +69,7 @@ ICON = {"ok": "✓", "warn": "⚠", "fail": "✗", None: "–"}
 # One row per check: name left, the result in a few words right ("Mint authority · ugašen"), a state line on top
 # ("● Prolazi sve provjere") and the age of the data next to the heading. Same data as token_box, calmer.
 ROW_LABEL = {"mint": "Mint authority", "freeze": "Freeze authority", "lp": "Likvidnost", "holderi": "Top 10 holdera",
-             "dev": "Dev", "honeypot": "Probna prodaja", "rugfilter": "Rug filter", "rugcheck": "RugCheck",
+             "dev": "Dev", "honeypot": "Probna prodaja", "rugfilter": "Rug filter", "rugcheck": "Oznaka ruga",
              "volumen": "Volumen"}
 # the words a check's text starts with, dropped on the right side ("mint authority ugašen" -> "ugašen")
 _LEAD = {"mint": "mint authority", "freeze": "freeze authority", "lp": "likvidnost", "holderi": "top 10 holdera",
@@ -81,7 +82,7 @@ def _value(k, text):
     """The result part of a check text, short: "top 10 holdera drži 21%" -> "21 %",
     "testna prodaja prolazi (97% vrijednosti)" -> "prolazi, vraća 97 %"."""
     import re
-    t = (text or "").strip()
+    t = bez_sluzbe(text).strip()
     lead = _LEAD.get(k)
     if lead and t.lower().startswith(lead):
         t = t[len(lead):].strip(" :,")
@@ -155,11 +156,11 @@ def rug_state(rug):
     if v == "PROLAZI":
         return "good", "Prolazi rug filter", rug.get("checked_at")
     if v == "OPREZ":
-        return "warn", "Oprez: " + "; ".join((d.get("flags") or ["manje zastavice"])[:2]), rug.get("checked_at")
+        return "warn", "Oprez: " + bez_sluzbe("; ".join((d.get("flags") or ["manje zastavice"])[:2])), rug.get("checked_at")
     if v == "ODBAČEN":
-        return "bad", "Odbačen: " + "; ".join((d.get("hard_fails") or ["tvrdi pad"])[:2]), rug.get("checked_at")
+        return "bad", "Odbačen: " + bez_sluzbe("; ".join((d.get("hard_fails") or ["tvrdi pad"])[:2])), rug.get("checked_at")
     if v == "VISOK RIZIK":
-        return "bad", "Visok rizik: " + "; ".join((d.get("flags") or [])[:2]), rug.get("checked_at")
+        return "bad", "Visok rizik: " + bez_sluzbe("; ".join((d.get("flags") or [])[:2])), rug.get("checked_at")
     return "", v.capitalize() or "Nije provjeren", rug.get("checked_at")
 
 
@@ -170,7 +171,7 @@ def token_box(top):
     st = top.get("state") or {}
     pass_txt = f' (prolaz provjere {esc(ago(top.get("ts"))[0])})' if top.get("rc_ts") else ""
     rows = "".join(
-        f'<li><b>{ICON.get(s, "–")}</b> {esc(CHECK_LABEL.get(k, k))}: {esc(t)}</li>'
+        f'<li><b>{ICON.get(s, "–")}</b> {esc(CHECK_LABEL.get(k, k))}: {esc(bez_sluzbe(t))}</li>'
         for k, (s, t) in ((top.get("safety") or {}).get("checks") or {}).items())
     return ('<div class=card style="margin:10px 0"><h3 style="margin:0 0 6px">Svježa provjera (preporučeni token)</h3>'
             + (f'<p style="margin:4px 0">{state_badge(top)} {esc(st.get("advice") or "")}<br>'

@@ -30,13 +30,13 @@ class Status(unittest.TestCase):
         self.assertEqual(st[A]["gt_fdv"], 7297.0)
         # the dead token's icon says so and goes to the search; the live one goes to its pair page
         dead = tlink(A, "SpaceX", st[A])
-        self.assertIn("više nema par", dead)
+        self.assertIn("više nema trgovanja", dead)
         self.assertIn("dexscreener.com/search?q=", dead)
         live = tlink(B, "ARIA", st[B])
         self.assertIn("dexscreener.com/solana/pairB", live)
         # market cap column: fresh DexScreener number, GeckoTerminal fallback, or "nema para"
         self.assertEqual(tokenstatus.market_cell(st[B], 50000)[1], 73929)
-        self.assertIn("GT", tokenstatus.market_cell(st[A], 69500)[0])
+        self.assertIn("zadnja poznata", tokenstatus.market_cell(st[A], 69500)[0])
         self.assertIn("nema para", tokenstatus.market_cell({"has_pair": 0, "checked_ts": 1_800_000_000}, 69500)[0])
         self.assertEqual(tokenstatus.market_cell(None, 69500)[1], 69500)
 
