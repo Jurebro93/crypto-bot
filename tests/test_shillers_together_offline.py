@@ -138,12 +138,6 @@ class LastFifty(unittest.TestCase):
         self.assertAlmostEqual(s["hit_last"], 0.2)  # newest 50 = 50..99: only 50..59 doubled
         self.assertAlmostEqual(s["hit_rate"], 0.6)
 
-    def test_history_table_uses_last_50_and_min_sample(self):
-        from ui import kolsummary
-        h = kolsummary.tg_history_html()
-        self.assertIn("zadnjih 50 poziva", h)
-        self.assertIn("Zadnjih poziva", h)
-
 
 if __name__ == "__main__":
     unittest.main()

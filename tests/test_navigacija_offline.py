@@ -120,7 +120,7 @@ class Red(unittest.TestCase):
             with mock.patch.object(trziste, "_part", return_value="x"), mock.patch.object(trziste, "blok", return_value="x"):
                 self.assertEqual(lit(run_ui.build("/trziste", qs)[1].decode()), [want], qs)
         # a page of another item built next in the same thread never takes over the last one's view
-        for path, want in (("/osobe", "/osobe"), ("/market", "/market"), ("/telegram-kanali", "/telegram-kanali"), ("/bnb/tokeni", "/bnb/tokeni")):
+        for path, want in (("/osobe", "/osobe"), ("/market", "/market"), ("/bnb/tokeni", "/bnb/tokeni")):
             self.assertEqual(lit(H.red(path)), [want], path)
         self.assertEqual(lit(H.red("/provjera-ruga")), [""])              # "Još"
 

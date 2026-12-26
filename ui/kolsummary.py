@@ -1,5 +1,5 @@
 """Top of the Influenceri page in plain words (like Učenje): what the data says right now, then the two new
-sections "Zovu zajedno" (kol/together.py) and "Plaćeni shilleri" (kol/shillers.json). Only reads kol.db / tg.db."""
+sections "Zovu zajedno" (kol/together.py) and "Plaćeni shilleri" (kol/shillers.json). Only reads kol.db."""
 import json
 import time
 import statistics
@@ -48,9 +48,8 @@ def proven(con, cfg, limit=None):
     return out[:limit] if limit else out
 
 
-def shill_rows(con, tg_status=None):
-    """One row per listed account: (handle, platform, status, stats dict or {}, measured calls summary)."""
-    tg_status = tg_status or {}
+def shill_rows(con):
+    """One row per listed account: the handle, its stats and the summary of its measured calls. X accounts only."""
     stats = {h.lower(): (h, sc, json.loads(st or "{}")) for h, sc, st in
              con.execute("SELECT handle, score, stats FROM kols")}
     calls = {}
@@ -68,21 +67,19 @@ def shill_rows(con, tg_status=None):
         alive[h] = (n_all, n_live, n_gone)
     rows = []
     for e in shillers.entries():
-        for kind, names in (("tg", e.get("tg", [])), ("x", e.get("x", []))):
-            for n in names:
-                key = ("tg:" + n.lower()) if kind == "tg" else n.lower()
-                h, sc, s = stats.get(key, (key if kind == "tg" else n, None, {}))
-                cs = calls.get(key, [])
-                r1 = [c[0] for c in cs if c[0] is not None]
-                summ = {"n": len(cs), "hit": (sum(1 for c in cs if (c[1] or 0) >= 1.0) / len(cs)) if cs else None,
-                        "rug": (sum(1 for c in cs if c[3] or (c[2] is not None and c[2] <= -0.9)) / len(cs)) if cs else None,
-                        "usd1h": (100 * (statistics.mean(r1) - FEE)) if r1 else None}
-                n_all, n_live, n_gone = alive.get(key, (0, 0, 0))
-                summ.update(tokens=n_all, live=n_live, gone=n_gone,
-                            alive=(n_live / (n_live + n_gone)) if n_live + n_gone else None)
-                st = tg_status.get(n.lower()) if kind == "tg" else None
-                rows.append({"handle": h, "kind": kind, "tg_status": st, "score": sc, "s": s, "c": summ,
-                             "price": e.get("price"), "note": e.get("note")})
+        for n in e.get("x", []):   # 26.12. (vlasnik): the Telegram channels of the list are not shown in the app
+            key = n.lower()
+            h, sc, s = stats.get(key, (n, None, {}))
+            cs = calls.get(key, [])
+            r1 = [c[0] for c in cs if c[0] is not None]
+            summ = {"n": len(cs), "hit": (sum(1 for c in cs if (c[1] or 0) >= 1.0) / len(cs)) if cs else None,
+                    "rug": (sum(1 for c in cs if c[3] or (c[2] is not None and c[2] <= -0.9)) / len(cs)) if cs else None,
+                    "usd1h": (100 * (statistics.mean(r1) - FEE)) if r1 else None}
+            n_all, n_live, n_gone = alive.get(key, (0, 0, 0))
+            summ.update(tokens=n_all, live=n_live, gone=n_gone,
+                        alive=(n_live / (n_live + n_gone)) if n_live + n_gone else None)
+            rows.append({"handle": h, "score": sc, "s": s, "c": summ,
+                         "price": e.get("price"), "note": e.get("note")})
     # same account listed twice (e.g. in two sheets): keep the first
     seen, out = set(), []
     for r in rows:
@@ -95,10 +92,6 @@ def shill_rows(con, tg_status=None):
 
 def shill_verdict(r, min_calls):
     c = r["c"]
-    if r["kind"] == "tg" and r["tg_status"] == "dead":
-        return "nedostupan", "Privatni kanal ili osobni račun: bez Telegram računa ne možemo čitati.", "mut"
-    if r["kind"] == "tg" and r["tg_status"] in (None, "candidate"):
-        return "čeka", "Kanal je dodan, prvo čitanje stiže u sljedećih sat vremena.", "mut"
     if not c["n"] and c.get("alive") is not None and c["live"] + c["gone"] >= 10 and c["alive"] < 0.1:
         return "loš", (f"Od {c['live'] + c['gone']} tokena koje je zvao danas se trguje samo {c['live']} "
                        f"({c['alive']:.0%}); ostali su mrtvi."), "bad"
@@ -118,20 +111,6 @@ def shill_verdict(r, min_calls):
     return "slab", f"Udvostruči se samo {c['hit']:.0%} poziva.", "bad"
 
 
-def _tg_status():
-    try:
-        from tg import store as tstore
-        con = tstore.ro()
-        if con is None:
-            return {}
-        try:
-            return dict(con.execute("SELECT name, status FROM channels"))
-        finally:
-            con.close()
-    except Exception:  # noqa: BLE001
-        return {}
-
-
 def top_html(con, cfg, tog=None):
     """The card at the top: one verdict line, three numbers, what the data says in plain words."""
     from ui.learnprogress import CSS
@@ -140,7 +119,7 @@ def top_html(con, cfg, tog=None):
     s = tog["sizes"]
     many = together._merge(s["3"], s["4+"])
     vw, vcls = _validate_word(con)
-    rows = shill_rows(con, _tg_status())
+    rows = shill_rows(con)
     mc = shillers.cfg(cfg)["min_calls"]
     verd = [shill_verdict(r, mc)[0] for r in rows]
     line = (f"Pratimo {num(con.execute('SELECT COUNT(*) FROM kols').fetchone()[0])[0]} računa; "
@@ -175,11 +154,10 @@ def top_html(con, cfg, tog=None):
     for ln in together.verdict(tog)[:2]:
         out.append(f"<li>{esc(ln)}</li>")
     if rows:
-        n_dead = verd.count("nedostupan")
         n_meas = sum(1 for r in rows if r["c"]["n"])
         bad = verd.count("loš") + verd.count("slab")
         out.append(f"<li>Tvoja lista plaćenih shillera: {len(rows)} računa, {n_meas} s izmjerenim pozivima, "
-                   f"{bad} loših ili slabih, {n_dead} nedostupnih (privatni ili osobni). Dok se ne dokažu, ne "
+                   f"{bad} loših ili slabih. Dok se ne dokažu, ne "
                    "ulaze u signale ni praćenje uživo.</li>")
     out.append("</ul><a class=uc-go href=/korelacije>Mreže računa i walleta jednog vlasnika: <b>Korelacije →</b></a>"
                "</div>")
@@ -191,7 +169,7 @@ def together_html(con, cfg, tog=None):
     out = ["<h2 id=zajedno>Zovu zajedno</h2>", '<p class=mut>Novo (9.11.): <a href="/ekipe">Ekipe i minutna provjera</a>: '
            "mogu li se nakon poziva ekipe ili računa uzeti +5/10/15/20/30 % prije stopa, po minutnim svijećama od minute "
            "poziva.</p>", tdesc(
-        f"Više računa (X i Telegram) zove isti token unutar {cfg['group_secs'] // 60} min. Uspoređujemo kako prođe "
+        f"Više računa zove isti token unutar {cfg['group_secs'] // 60} min. Uspoređujemo kako prođe "
         "token kad ga zove jedan račun i kad ga zove gužva, i tražimo ekipe koje to rade stalno (češće nego što bi "
         "dala slučajnost).")]
     out.append("<ul class=uc-ul>" + "".join(f"<li>{esc(x)}</li>" for x in together.verdict(tog)) + "</ul>")
@@ -237,46 +215,43 @@ def together_html(con, cfg, tog=None):
 
 
 def shill_html(con, cfg):
-    rows = shill_rows(con, _tg_status())
+    rows = shill_rows(con)
     if not rows:
         return ""
     mc = shillers.cfg(cfg)["min_calls"]
-    order = {"dokazan": 0, "obećava": 1, "slab": 2, "loš": 3, "premalo": 4, "čeka mjerenje": 5, "bez poziva": 6,
-             "čeka": 7, "nedostupan": 8}
+    order = {"dokazan": 0, "obećava": 1, "slab": 2, "loš": 3, "premalo": 4, "čeka mjerenje": 5, "bez poziva": 6}
     data = []
     for r in rows:
         v, why, cls = shill_verdict(r, mc)
         c = r["c"]
         net = ("–", -1e9, "n") if c["usd1h"] is None else (f"{c['usd1h']:+.0f} $", c["usd1h"], "n")
         data.append((order[v], -(c["usd1h"] or -1e9), [
-            badge(v, cls), _link(r["handle"]) + f" <span class=mut>{'Telegram' if r['kind'] == 'tg' else 'X'}</span>",
+            badge(v, cls), _link(r["handle"]),
             num(c["tokens"]), num(c["n"]), _cell(c["alive"]), _cell(c["hit"]), _cell(c["rug"]), net, (esc(why), "", "wrap"),
             (esc(r.get("price") or ""), "", "wrap mut")]))
     data.sort(key=lambda x: (x[0], x[1]))
     # accounts with nothing to show yet: one line of names instead of a card each (110 cards on a phone is a wall)
-    quiet_v = (order["bez poziva"], order["čeka"], order["nedostupan"])
+    quiet_v = (order["bez poziva"],)
     groups = {}
     for r in rows:
         v = shill_verdict(r, mc)[0]
         if order[v] in quiet_v:
             groups.setdefault(v, []).append(_link(r["handle"]))
     data = [d for d in data if d[0] not in quiet_v]
-    words = {"bez poziva": "Još bez ijednog poziva tokena na Solani (možda zovu samo ETH/BSC ili ne objavljuju)",
-             "čeka": "Dodani, čekaju prvo čitanje", "nedostupan": "Nedostupni: privatni kanal ili osobni račun"}
+    words = {"bez poziva": "Još bez ijednog poziva tokena na Solani (možda zovu samo ETH/BSC ili ne objavljuju)"}
     tail = "".join(f"<p class=uc-small><b>{esc(words[k])} ({len(v)}):</b> {', '.join(v)}</p>"
                    for k, v in groups.items())
     return ("<h2 id=shilleri>Plaćeni shilleri s tvoje liste</h2>" + tdesc(
-        "Kanali i računi iz tvoje tablice koje si plaćao za promociju. Pratimo ih kao sve ostale i mjerimo svaki "
+        "Računi na X-u iz tvoje tablice koje si plaćao za promociju. Pratimo ih kao sve ostale i mjerimo svaki "
         f"njihov poziv, ali dok ne dokažu {mc}+ poziva i sigurnu ocjenu, ne ulaze u signale, praćenje uživo ni copy "
         "trading. Na $100 = prosječni ishod ulaza na poziv i izlaza nakon 1 h, nakon ~2% troškova. Još živo = koliko "
-        "tokena koje je zvao se danas još trguje (ostali su mrtvi ili nikad nisu izašli s pump.funa). Stari pozivi "
-        "pune se sami iz povijesti kanala, nekoliko kanala na sat; stari mrtvi tokeni nemaju cijenu, pa se za njih "
-        "vidi samo koliko ih je umrlo.")
+        "tokena koje je zvao se danas još trguje (ostali su mrtvi ili nikad nisu izašli s pump.funa). Stari "
+        "mrtvi tokeni nemaju cijenu, pa se za njih vidi samo koliko ih je umrlo.")
             + table(["Ocjena", "Račun", ("Zvao tokena", "n"), ("Izmjereno", "n"), ("Još živo", "n"),
                      ("Udvostruči se", "n"), ("Rug", "n"),
                      ("Na $100 (1 h)", "n"), "Zašto", "Cijena objave (tvoja tablica)"],
                     [d[2] for d in data], tid="kshill",
-                    empty="Još nijedan račun s tvoje liste nema izmjeren poziv; povijest kanala se puni sama.")
+                    empty="Još nijedan račun s tvoje liste nema izmjeren poziv.")
             + tail)
 
 
@@ -323,70 +298,6 @@ def _mc(x):
         return ("–", -1, "n")
     txt = f"${x / 1e6:.1f}M" if x >= 1e6 else f"${x / 1e3:.0f}k"
     return (txt, x, "n")
-
-
-TG_MIN = 10  # fewer calls than this: no percentage (1 of 1 = 100% is luck)
-
-
-def tg_history_html():
-    """Telegram callers over the last 6 months from Nicholas's Call Analyser + SpyDefi exports (kol/tg_history.json)."""
-    import os
-    import time
-    from ui.html import ago
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kol", "tg_history.json")
-    try:
-        with open(path) as f:
-            d = json.load(f)
-    except (OSError, ValueError):
-        return ""
-    rows = d.get("rows") or []
-    if not rows:
-        return ""
-    now = time.time()
-    n50 = lambda r: r.get("n50", r["calls"])
-    h2 = lambda r: r["hit2_50"] if r.get("hit2_50") is not None else r["hit2"]
-    h5 = lambda r: r["hit5_50"] if r.get("hit5_50") is not None else r["hit5"]
-    def lo(r):  # Wilson lower bound: 7 of 11 does not outrank 29 of 50
-        n, p = n50(r), h2(r)
-        z = 1.64
-        return (p + z * z / (2 * n) - z * ((p * (1 - p) + z * z / (4 * n)) / n) ** 0.5) / (1 + z * z / n) if n else 0
-    rows = sorted(rows, key=lambda r: (n50(r) < TG_MIN, -lo(r) if n50(r) >= TG_MIN else -n50(r)))
-    ok = [r for r in rows if n50(r) >= TG_MIN]
-    med = statistics.median(h2(r) for r in ok) if ok else None
-    top = [r for r in ok if r["last"] >= now - 30 * 86400 and n50(r) >= 20][:5]
-    lines = [f"{len(ok)} Telegram kanala ima barem {TG_MIN} poziva; tipičan od njih udvostruči {_p(med)} "
-             f"zadnjih poziva. Kanali s manje poziva nemaju postotak, jer bi bio slučajan."]
-    if top:
-        lines.append("Najbolji aktivni (barem 20 poziva): " + ", ".join(
-            f"{_link('tg:' + r['chan'])} ({_p(h2(r))} od {n50(r)})" for r in top) + ".")
-    out = ["<h2 id=tgpovijest>Telegram calleri: zadnjih 50 poziva</h2>", tdesc(
-        "Iz tvojih izvoza: Call Analyser bilježi svaki poziv kanala (CA i mcap u trenutku poziva), a SpyDefi koliko je "
-        "puta token narastao od poziva. Za svaki kanal gledamo njegovih zadnjih 50 poziva (u zadnjih 6 mjeseci) i koliko "
-        "ih je otišlo barem 2× i 5×. To je vrh nakon poziva, ne nužno zarada: tko kupi kasno ili ne proda na vrhu, "
-        f"dobije manje. Postotak pokazujemo tek od {TG_MIN} poziva. Samo kanali koje oba izvora prate; zadnjih 30 dana "
-        "aktivni se sad čitaju uživo i mjere kao svi ostali."),
-           "<ul class=uc-ul>" + "".join(f"<li>{x}</li>" for x in lines) + "</ul>"]
-    data = []
-    for r in rows:
-        n = n50(r)
-        few = n < TG_MIN
-        if few:
-            v = badge("premalo poziva", "")
-        elif n >= 20 and h2(r) >= 0.4:
-            v = badge("jak", "good")
-        elif h2(r) < 0.15:
-            v = badge("slab", "bad")
-        else:
-            v = badge("prosječan", "warn")
-        act = badge("aktivan", "good") if r["last"] >= now - 30 * 86400 else badge("utihnuo", "")
-        pct = (lambda x: ("–", -1, "n")) if few else _cell
-        data.append([v, _link("tg:" + r["chan"]), num(n), pct(h2(r)), pct(h5(r)), num(r["calls"]),
-                     (f"{r['max_x']:.0f}×", r["max_x"], "n"), _mc(r.get("med_mcap")), act,
-                     ago(r["last"])])
-    out.append(table(["Ocjena", "Kanal", ("Zadnjih poziva", "n"), ("Barem 2×", "n"), ("Barem 5×", "n"),
-                      ("Poziva u 6 mj.", "n"), ("Najviše", "n"), ("Mcap u pozivu", "n"), "Stanje", "Zadnji poziv"],
-                     data, tid="ktghist"))
-    return "".join(out)
 
 
 # ---------- jedna presuda za influencera (10.11., Jure, prijedlog 4.0) ---------------------------------------------

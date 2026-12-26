@@ -66,8 +66,7 @@ JOBS = (
     (("run_veliki", "moc"), "moc", "moć poziva midcapova (X pretraga)", "strop 4 $ dnevno, ~2,50 $ po prolazu, svaka 3 h"),
 )
 # 19.11. kasnije (vlasnik: "Makni Telegram KOL-ove iz izračuna"): the Telegram reader, discovery, history, TGStat and
-# Telethon are gone (not gated: removed); run_tg.py only counts followers once a week on its own cadence
-# (tg/pratitelji.py, TG_FOLLOWERS_EVERY_D), outside this gate.
+# Telethon are gone (not gated: removed); since 26.12. the follower count (run_tg.py) is not started either (start.sh).
 # parts of a job that keeps running (the gate is asked inside it): key -> what stops outside the window
 PARTS = (
     ("kol_krug", "KOL krug: X webhook pravila (twitterapi), xquik monitor, snimke, konvergencija, ekipe, ocjene, "

@@ -1,6 +1,6 @@
 """/izvori until 19.11.2026: Telegram channels, KOL wallets and the convergence of sources. 19.11. (vlasnik: "Makni
-Telegram KOL-ove iz izračuna ... samo informativni popis"): the page redirects to /telegram-kanali (ui/tgkanali.py,
-run_ui.py); what stays here is the free / paid sources table that /usage shows (admins only)."""
+Telegram KOL-ove iz izračuna ... samo informativni popis"): the page is gone; since 26.12. its address leads to the
+public list (run_ui.telegram_redirect); what stays here is the free / paid sources table that /usage shows (admins only)."""
 import json
 import os
 import sqlite3
@@ -43,8 +43,6 @@ def paid_sources(kcon):
     on = lambda k: bool(os.environ.get(k))
     hook = json.loads((_q(kcon, "SELECT value FROM kv WHERE key='chain_hook'") or [("{}",)])[0][0])
     rows = [
-        ["Telegram web prikaz (t.me/s)", badge("besplatno", "good"), badge("jednom tjedno", "good"),
-         "Od 19.11. samo broj pratitelja kanala s popisa (zaglavlje stranice), jednom tjedno; poruke se ne čitaju"],
         ["KOLscan lista", badge("besplatno", "good"), badge("uključeno", "good"), "KOL novčanici s X i Telegram imenom"],
         ["Solana Tracker KOL API", badge("plaćeno"), badge("uključeno", "good") if on("SOLANATRACKER_API_KEY") else badge("čeka SOLANATRACKER_API_KEY", "warn"),
          "Svi praćeni KOL novčanici s PnL-om, ne samo dnevni top"],
@@ -79,16 +77,3 @@ def _live_badge():
     if age > 600:
         return badge(f"zadnji trade prije {age / 60:.0f} min", "bad")
     return badge(f"živ, {st['trades_24h']:,} tradeova u 24 h, {st['tokens']} tokena", "good")
-
-
-def _tg_history():
-    """kol/tg_history.json rows by channel (Nicholas's Call Analyser + SpyDefi exports), {} if missing. Kept only for
-    ui/kol.py (/kol/tg:<chan>, the navigation agent's file) until that page drops its Telegram history; listed in the
-    cleanup inventory (19.11.)."""
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "kol", "tg_history.json")
-    try:
-        with open(path) as f:
-            return {r["chan"].lower(): r for r in json.load(f).get("rows") or []}
-    except (OSError, ValueError):
-        return {}
-

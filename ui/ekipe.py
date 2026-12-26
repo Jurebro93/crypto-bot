@@ -104,13 +104,11 @@ def _crew_card(d, rank):
 
 
 def _hot_html(h):
-    if not any(h.get(k) for k in ("x", "tg", "wallets")):
+    if not any(h.get(k) for k in ("x", "wallets")):
         return "<p class=mut>Još nitko ne prolazi prag; lista se puni iz brojki ispod nakon svakog kruga.</p>"
     parts = []
     if h.get("x"):
         parts.append("<b>X:</b> " + ", ".join(_link(x) for x in h["x"]))
-    if h.get("tg"):
-        parts.append("<b>Telegram:</b> " + ", ".join(_link("tg:" + x) for x in h["tg"]))
     if h.get("wallets"):
         parts.append("<b>Walleti (dokazani dvaput):</b> " + ", ".join(
             f'<a href="/wallet/{esc(w)}">{esc(w[:4])}…{esc(w[-4:])}</a>' for w in h["wallets"]))
@@ -156,7 +154,7 @@ def page(qs, now=None):
     b = [CSS, f"<h1>{TITLE}</h1>", lead(
         "Može li se nakon poziva uzeti +5, +10, +15, +20 ili +30 %? Brojimo samo pogotke koji dođu PRIJE stopa od −20 %, "
         "unutar 60 minuta od minute poziva, po minutnim svijećama."), tdesc(
-        "Vrijeme poziva je unix vrijeme u UTC-u (X i Telegram daju pomak zone u zapisu, lanac daje vrijeme bloka); "
+        "Vrijeme poziva je unix vrijeme u UTC-u (X daje pomak zone u zapisu, lanac daje vrijeme bloka); "
         "svijeće su isto unix vrijeme, pa poziv u 10:32:20 pada u svijeću 10:32 bez ikakvog "
         "preračunavanja zona. Ulaz = zatvaranje minute u kojoj je objavljen poziv (kopija u istoj minuti plati otprilike "
         "to). Fitilj se broji najviše do 3× tijela svijeće. Tokeni ispod $30k na ulazu se ne broje. Za ekipu se mjeri "
@@ -172,19 +170,19 @@ def page(qs, now=None):
              "ekipe prije pojedinaca; svaki novi poziv dobiva minutnu provjeru 70 min nakon objave.</p>")
     from ops import autopilot_off
     if not autopilot_off.on():   # 8.12. (audit, proposal 4): with the Autopilot removed nothing here sends a reader to it
-        b.append('<p>Bilo koju ekipu (ili vlastitu, npr. <code>tg:kanal1, tg:kanal2, @ime</code>) bot može pratiti pravim novcem: '
+        b.append('<p>Bilo koju ekipu (ili vlastitu, npr. <code>@ime1, @ime2</code>) bot može pratiti pravim novcem: '
                  '<a href="/pravi-trade#pratim">Autopilot → Koga bot prati</a>, upiši račune odvojene zarezom. Ulaz čim prvi od njih objavi, '
                  'samo dok je token ispod zadanog MC-a (zadano $1M) i nije već +25 % od poziva.</p>')
-    b.append(f"<h2 id=vruce>Vruća lista: {'čita se' if x_ide else 'Telegram se čita'} svake 1–2 s</h2>" + tdesc(
+    b.append(f"<h2 id=vruce>Vruća lista{': čita se svake 1–2 s' if x_ide else ''}</h2>" + tdesc(
         f"Računi s barem {cfg['hot_min_n']} izmjerenih poziva u {cfg['hot_days']} dana, +{cfg['hot_tp']} % prije stopa u "
         f"barem {cfg['hot_min_hit']:.0%} slučajeva i stop prvi u najviše {cfg['hot_max_sl']:.0%}; plus walleti dokazani "
-        "dvaput. Telegram kanale s liste čitamo svake 2 s, "
-        + ("X račune dobivamo odmah kad objave" if x_ide else "objave X računa trenutačno ne stižu odmah")
+        "dvaput. "
+        + ("X račune dobivamo odmah kad objave" if x_ide else "Objave X računa trenutačno ne stižu odmah")
         + ", wallete dobivamo odmah. "
         "Tko ispadne iz brojki, ispadne i s liste; tko uđe u brojke, uđe na listu u sljedećem krugu.")
              + xsvjeze.hint("influenceri", now) + _hot_html(hot) + (f"<p class=mut>Lista iz {ago(hot['ts'])[0]}.</p>" if hot.get("ts") else ""))
     b.append("<h2 id=ekipe>Ekipe s najvećim potencijalom</h2>" + tdesc(
-        "Dva do četiri računa (X i Telegram) zvala su isti token unutar 30 min; pet i više je plaćena kampanja i ne broji "
+        "Dva do četiri računa zvala su isti token unutar 30 min; pet i više je plaćena kampanja i ne broji "
         "se. Rang = broj zajedničkih tokena × (udio +10 % prije stopa + pola udjela +20 % − stop prvi − rug), sve od PRVOG "
         "poziva u grupi. Po ekipi: članovi s pratiteljima, tko najčešće zove prvi, svaki zajednički token s putanjom "
         "cijene +15/+30/+60 min, stopom i rug oznakom; stara mjera (najviši fitilj 24 h) uz to za usporedbu."))
@@ -197,16 +195,11 @@ def page(qs, now=None):
                                                      empty="Još nema grupe s 2+ izmjerena prva poziva u ovom razdoblju."))
     rows = [_stat_row(_link(a) + " + " + _link(b_), s) for (a, b_), s in cs["pairs"][:40]]
     b.append("<h3>Parovi</h3>" + table(["Par", *HEAD], rows, tid="ek_pairs", empty="Još nema para s 2+ zajednička tokena."))
-    for plat, title, pred in (("x", "X računi", lambda h: not h.startswith("tg:")), ("tg", "Telegram kanali", lambda h: h.startswith("tg:"))):
-        rows = []
-        for h, s in hs:
-            if not pred(h):
-                continue
-            tag = badge("vruće", "good") if (h in hot.get("x", []) or h[3:] in hot.get("tg", [])) else ""
-            rows.append(_stat_row(_link(h) + (" " + tag if tag else ""), s))
-        b.append(f"<h2 id={plat}>{title}</h2>" + tdesc(f"Svi izmjereni pozivi računa ({min_n}+), bez obzira na ekipu. Manje poziva: "
-                                                       f"<a href=\"/ekipe?dani={days}&min=1\">prikaži sve</a>.")
-                 + table(["Račun", *HEAD], rows[:80], tid=f"ek_{plat}", empty=f"Još nema računa s {min_n}+ izmjerena poziva."))
+    rows = [_stat_row(_link(h) + (" " + badge("vruće", "good") if h in hot.get("x", []) else ""), s)
+            for h, s in hs if not h.startswith("tg:")]   # 26.12.: no Telegram channels in the app
+    b.append("<h2 id=x>X računi</h2>" + tdesc(f"Svi izmjereni pozivi računa ({min_n}+), bez obzira na ekipu. Manje poziva: "
+                                              f"<a href=\"/ekipe?dani={days}&min=1\">prikaži sve</a>.")
+             + table(["Račun", *HEAD], rows[:80], tid="ek_x", empty=f"Još nema računa s {min_n}+ izmjerena poziva."))
     b.append("<h2 id=metoda>Što je ovdje drukčije od ljestvice influencera</h2>" + tdesc(
         "Ljestvica (/kol) je do sada brojala pogodak kao +50 % najvišeg fitilja u 24 h, a cijenu na pozivu kod većine "
         "poziva uzimala do 25 min NAKON objave. To je za biranje koga "

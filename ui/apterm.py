@@ -3160,7 +3160,7 @@ def pratimo_html(tcon, cfg, owner, now, prefill=""):
                                              ("pr-t", "Tokeni", _watch_tokens(now))) if h]
     feed = (f'<div class=apx-feed data-hide-wrap hidden><h3 class=apx-h3>Tko sada zove koji token (60 min)</h3><div class=ap>'
             f'<div id=ap-zovu data-x-src=/pravi-trade/zovu data-x-every={ZOVU_EVERY_S} data-hide-empty></div>'
-            '<p class=ms-hint>Tokeni koje su u zadnjih 60 minuta objavili influenceri i Telegram kanali ili kupili walleti '
+            '<p class=ms-hint>Tokeni koje su u zadnjih 60 minuta objavili influenceri ili kupili walleti '
             'koje pratiš i dokazani walleti, a upravo se trguju. Dodirni token za provjeru uživo, podcrtano ime za cijelu ekipu. '
             'Tko od njih stvarno nosi +5/10/15/20/30 % nakon poziva: <a href="/ekipe">Ekipe i minutna provjera</a>.</p></div></div>')
     if not parts:

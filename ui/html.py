@@ -92,10 +92,9 @@ import upozorenja as _upz
 UPZ = _upz.nacin() == "1"
 CENTAR = _upz.centar_nacin() == "1"      # 25.12.: the notification centre (upozorenja/centar.py), the same way
 # two pages that have a place under the five but no card in the search list or the glossary (as before 8.12.):
-# 19.11. (vlasnik: "Telegram KOLs makni iz izračuna ... samo informativna lista skrivena negdje sa strane"): one quiet
-# link to the informational channel list (/telegram-kanali, ui/tgkanali.py)
+# 26.12. (vlasnik: "U samoj aplikaciji u izborniku ih makni skroz"): the Telegram channels have no place in the app; the
+# list is only on the public site (ui/telegrampub) and the old addresses lead there (run_ui.telegram_redirect)
 _TIHO = {p["href"]: p for p in [
-    _p("/telegram-kanali", "📨", "Telegram kanali (informativno)", "", ""),
     _p("/postavke", "⚙️", "Postavke", "", ""),
     # only while the Autopilot is not removed (ops/autopilot_off): its public page, as on the old "Više" page
     *([] if AP_OFF else [_p("/autopilot", "🤖", "Autopilot: rezultati i chat", "", "")]),
@@ -106,7 +105,7 @@ _TIHO = {p["href"]: p for p in [
 # the pages under each possible item, in the order of its row of links (a page is listed once)
 POD = {
     "/tokens": ("/provjera-ruga", "/dugorocno", "/bnb", "/strategije"),
-    "/kol": ("/telegram-kanali",),
+    "/kol": (),
     "/wallets": ("/osobe",),
     "/trziste": ("/market",),
     "/vodic": ("/pojmovnik",),
@@ -122,7 +121,7 @@ RED = {
                  ("/market", "Meme"), ("/trziste?v=analiza", "Analiza")),
     "/tokens": (("/tokens?t=raspon", "U rasponu"), ("/tokens?t=najveci", "Najveći"), ("/tokens?t=skok", "Skočili"),
                 ("/tokens?t=novi", "Novi"), ("/bnb/tokeni", "BNB")),
-    "/kol": (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro"), ("/telegram-kanali", "Telegram")),
+    "/kol": (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro")),
     "/wallets": (("/wallets", "Rani kupci"), ("/wallets?v=svi", "Svi"), ("/wallets?v=aktivnost", "Aktivnost"), ("/osobe", "Osobe")),
 }
 # a view with a stricter rule than its page (league/roles.PAGES knows only paths)
@@ -394,8 +393,6 @@ INTRO = {
                "Čuvar budžeta za slojevitu analizu: skupe razine T2/T3 žive unutar ovih limita."),
     "/outputs": ("Pisani izvještaji modula", "Markdown datoteke koje moduli pišu u output/ (kalendar, dex, rug, demo).",
                  "Sirovi izlaz za provjeru; sve bitno iz njih je i u bazama i na stranicama."),
-    "/telegram-kanali": ("Telegram kanali (informativno)", "Popis kanala i broj pratitelja, osvježava se jednom tjedno.",
-                         "Samo informativno: pozive s Telegrama od 19.11. ne mjerimo i ne ulaze ni u jedan izračun."),
     "/dugorocno": ("Sigurniji sloj: preživjeli i oživljeni tokeni", "Stariji tokeni koji se oporavljaju od padova i rastu s "
                    "tržištem (uzor Fartcoin i Useless) i stari tokeni koji se bude, s ocjenom, razlozima i demo portfeljem "
                    "usporedno sa SOL-om.", "Odvojeno od lova na nove tokene: drugi izvori, drugi horizont (tjedni i mjeseci), "
@@ -407,7 +404,7 @@ INTRO = {
                   "(X, Telegram, KOL novčanici), koliko daleko i koliko brzo token ode, pad prije toga i što bi zaradio "
                   "izlaz na +20, +30, +40 ili +50%.", "Samo mjerenje: ne miješa se s glavnim demo tradingom i bot iz nje "
                   "ne uči; rezultat pokazuje koje KOL-ove i koje izlaze vrijedi uključiti u glavnu strategiju."),
-    "/kol": ("Tko zove tokene i što se nakon toga dogodi", "KOL-ovi i influenceri s X-a i Telegrama, njihovi pozivi s linkovima, "
+    "/kol": ("Tko zove tokene i što se nakon toga dogodi", "KOL-ovi i influenceri s X-a, njihovi pozivi s linkovima, "
              "pomak cijene i volumena poslije, grupe koje zovu zajedno, moć poziva.", "Signal koordiniranog poziva u hype ocjeni "
              "i izvor rotacijskih dev walleta."),
 }
@@ -536,8 +533,7 @@ PREGLED_SVEGA = (
                  ("/trziste?v=vijesti", "Vijesti i datumi"), ("/market", "Meme tržište"))),
     ("Tokeni koje pratimo", (("/tokens?t=najveci", "Najveći"), ("/tokens?t=raspon", "Blizu dna raspona"),
                              ("/tokens?t=skok", "Skočili nedavno"), ("/tokens?t=novi", "Novi"), ("/provjera-ruga", "Provjera ruga"))),
-    ("Influenceri", (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro influenceri"),
-                     ("/telegram-kanali", "Telegram kanali"))),
+    ("Influenceri", (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro influenceri"))),
     ("Novčanici", (("/wallets", "Rani kupci"), ("/wallets?v=aktivnost", "Aktivnost"), ("/wallets?v=svi", "Svi novčanici"),
                    ("/osobe", "Osobe"))),
     ("Više o tokenima", (("/bnb/tokeni", "BNB tokeni"), ("/dugorocno", "Dugoročni"), ("/bnb", "Pumpe na BNB-u"),

@@ -33,9 +33,9 @@ BLOCKS = {
             ("board", "on the public leaderboard", "na javnoj ljestvici"),
             ("x_measured", "calls measured", "izmjerenih poziva"),
             ("x_clean10", "accounts with 10+ clean calls", "računa s 10+ čistih poziva")),
-    # 19.11. (vlasnik): Telegram calls are no longer measured; the list keeps only the channels' followers
+    # 19.11. (vlasnik): Telegram calls are no longer measured; 26.12.: the follower count is frozen too
     "telegram": (("tg_channels", "Telegram channels on the list", "Telegram kanala na popisu"),
-                 ("tg_followers", "followers in total (weekly count)", "pratitelja ukupno (tjedno brojanje)")),
+                 ("tg_followers", "followers in total (last count)", "pratitelja ukupno (zadnje brojanje)")),
     "wallets": (("wallets", "wallets tracked", "praćenih novčanika"),
                 ("scored", "wallets scored", "ocijenjenih novčanika"),
                 ("trades", "wallet trades recorded", "zabilježenih tradeova novčanika"),
@@ -54,6 +54,13 @@ T = {   # {d}: the day as the blog writes dates; the Croatian one ends with a fu
                "text above are from the dated snapshot named next to them."),
     "hr": dict(h="Stanje danas", sub="Izbrojano iz naše baze {d} Osvježava se svake noći. Brojke u tekstu iznad su sa "
                "snimke čiji je datum naveden uz njih."),
+}
+# 26.12.: the Telegram block holds frozen numbers, so it does not say that they are refreshed
+T_STALO = {
+    "en": dict(h="Our channel list", sub="Counted from our database on {d}. The follower counts are from the last count; we "
+               "no longer update them. The figures in the text above are from the dated snapshot named next to them."),
+    "hr": dict(h="Naš popis kanala", sub="Izbrojano iz naše baze {d} Broj pratitelja je iz zadnjeg brojanja i više se ne "
+               "osvježava. Brojke u tekstu iznad su sa snimke čiji je datum naveden uz njih."),
 }
 
 SCHEMA = """
@@ -173,7 +180,7 @@ def html(en_slug, lang="en", db=None):
     i = 1 if lang == "en" else 2
     tiles = "".join(f"<div class=card><b>{_num(b['data'][m[0]], lang)}</b><span>{esc(m[i])}</span></div>"
                     for m in BLOCKS[key] if m[0] in b["data"])
-    t = T["en" if lang == "en" else "hr"]
+    t = (T_STALO if key == "telegram" else T)["en" if lang == "en" else "hr"]
     more = MORE.get(key)
     link = (f"<a class=blvm href={more[0 if lang == 'en' else 1]}>{esc(more[2 if lang == 'en' else 3])} →</a>"
             if more else "")

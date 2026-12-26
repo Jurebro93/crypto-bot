@@ -350,7 +350,7 @@ T("Grupni poziv u 10 minuta", "ocjene", "3 ili više različitih KOL-ova objavi 
   "stigla u 10 minuta, pa se vidi vrijedi li više.",
   primjer="Tri KOL-a objave istu adresu u 7 minuta: grupni poziv u 10 min (0,5); pet KOL-ova: puna vrijednost.",
   vidi=["konvergencija"], alias=["grupa_10", "grupni poziv 10 min", "3 kol-a u 10 minuta"])
-T("Konvergencija", "ocjene", "Više neovisnih izvora (KOL-ovi, Telegram kanali, smart novčanici) dira isti token u kratkom roku.",
+T("Konvergencija", "ocjene", "Više neovisnih izvora (KOL-ovi, smart novčanici) dira isti token u kratkom roku.",
   "Jedan poziv može biti slučajan ili plaćen; kad 3+ KOL-a zove isti token u 15 minuta, 59% se udvostruči (naspram 33%). "
   "Za konvergenciju novčanika treba barem 6 novčanika.", vidi=["kol", "smart-money"], alias=["konvergencija izvora", "grupni poziv"])
 T("X buzz", "ocjene", "Token na X-u spominje više različitih autora ili barem jedan veći influencer.",
@@ -696,7 +696,7 @@ T("Hipoteza", "sustav", "Pravilo koje bi moglo razlikovati dobitke od gubitaka, 
 T("AI detektiv", "sustav", "Jednom dnevno AI (Claude Opus 5.6) pročita najbolje, najgore i propuštene prilike i predloži hipoteze.",
   "Oko $0,2 dnevno. Na stranici Učenje vidi se trošak i koliko je hipoteza prošlo test.", vidi=["hipoteza"],
   gdje=[("/learn", "Učenje")], alias=["detektiv"])
-T("AI čitanje objava", "sustav", "AI (Claude Haiku 5.5) pročita svaku KOL i Telegram objavu s tokenom i označi je.",
+T("AI čitanje objava", "sustav", "AI (Claude Haiku 5.5) pročita svaku KOL objavu s tokenom i označi je.",
   "Oznake: poziv, spominjanje, upozorenje, reklama, hvalisanje, šala, prepost; je li plaćeno; uvjerenje 1-5; je li autor "
   "već kupio. To postaju signali modela. Trošak je ograničen dnevnim limitom (~$0,5 do $1 dnevno), a na Učenju se mjeri "
   "isplati li se.", vidi=["model-odlucivanja", "kol"], gdje=[("/learn", "Učenje")], alias=["ai objave", "ai oznake"])

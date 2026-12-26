@@ -534,7 +534,7 @@ def _macro(now):
 def tg_filtered(now=None):
     """{channel: clean measured calls} of the Telegram channels that were tracked as crypto call channels: handle
     'tg:<channel>' in kol.db with at least MIN_CLEAN clean measured calls (the old hub's "enough data", before
-    19.11. nothing new comes in) AND on the weekly follower list of tg.db (so its page exists). None when kol.db or
+    19.11. nothing new comes in) AND on the follower list of tg.db (so its page exists). None when kol.db or
     tg.db cannot be read (the stored list then stays)."""
     from ui import kolstats as KS, public, telegrampub
     con = public._con()
@@ -564,6 +564,30 @@ def tg_filtered(now=None):
     finally:
         tcon.close()
     return out
+
+
+def _tg_mjera(kv, now=None):
+    """26.12.: the frozen numbers of the Telegram hub (ui/telegrampub.izracunaj), kept in kv 'tg_mjera': kol.db is read only
+    when they are missing or were computed by another rule. True when they were computed now."""
+    from ui import public, telegrampub
+    try:
+        if json.loads(kv.get("tg_mjera") or "{}").get("pravilo") == telegrampub.pravilo():
+            return False
+    except (ValueError, AttributeError):
+        pass
+
+    def count():
+        con = public._con()
+        if con is None:
+            return None
+        try:
+            return telegrampub.izracunaj(con, now)
+        finally:
+            con.close()
+    m = _safe(count)
+    if m:
+        kv["tg_mjera"] = json.dumps(m)
+    return bool(m)
 
 
 # ---------- the state --------------------------------------------------------------------------------------------------
@@ -726,6 +750,7 @@ def ensure(now=None, db=None, log=True):
             if tg is not None:
                 st["tg"] = {n.lower(): (n, c) for n, c in tg.items()}
                 st["tg_known"] = bool(tg)
+            nova = _tg_mjera(st["kv"], now)
             if fixed["hub"] is not None:   # 28.11.: only the important hubs (OUT_HUB stays reachable, noindex)
                 fixed["hub"] = [u for u in fixed["hub"] if not _out_hub(norm(u[0]))]
             for sec in _out_sections():
@@ -794,7 +819,7 @@ def ensure(now=None, db=None, log=True):
         finally:
             if con is not None:
                 con.close()
-    if changed and before:   # the first state of a process changes no copy made under another one
+    if (changed or nova) and before:   # the first state of a process changes no copy made under another one
         _drop_public_copies()
     return counts
 

@@ -105,8 +105,8 @@ def page(qs):
         rows.append([esc(labels.feat(k)), (f"{w.get(k, 0):g}", w.get(k, 0), "n"), (f"{100 * w.get(k, 0) / tot:.1f}%", w.get(k, 0), "n"),
                      bar(w.get(k, 0), max(w.values() or [1])), (esc(FEATURE.get(k, "")), "", "wrap")])
     b.append(table(["Signal", ("Težina", "n"), ("Udio", "n"), "", ("Što mjeri", "wrap")], rows))
-    b.append("<p><b>Kandidati:</b> novi DexScreener profili i ažuriranja, boostovi, CTO, tokeni iz 3 najbrže rastuće "
-             "teme (metas) i CA adrese iz praćenih Telegram kanala. X buzz preko Apifyja samo za "
+    b.append("<p><b>Kandidati:</b> novi DexScreener profili i ažuriranja, boostovi, CTO i tokeni iz 3 najbrže rastuće "
+             "teme (metas). X buzz preko Apifyja samo za "
              "top 5 s ocjenom ≥ 40.</p>")
 
     # ---- rug

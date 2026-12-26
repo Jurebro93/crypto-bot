@@ -36,8 +36,9 @@ screenshot can lose money on nine calls out of ten; the screenshot is the tenth.
 Solana <a href=/glossary/contract-address>contract address</a>, and measures the token's price 1 hour and 24 hours
 after the post, plus whether it fell 90 % or more (a <a href=/glossary/rug-pull>rug</a>). The same measurement we
 run on every <a href=/glossary/kol>KOL</a> on X.</p>
-<p class=tldr><b>Update, 3 December 2026</b>Since 19 November 2026 we no longer measure Telegram calls and the
-<a href=/telegram-channels>Telegram channels page</a> lists only follower counts, refreshed weekly; it ranks no channel.
+<p class=tldr><b>Update, 26 December 2026</b>Since 19 November 2026 we no longer measure Telegram calls and the
+<a href=/telegram-channels>Telegram channels page</a> lists the channels with their last follower
+count and, where we measured enough calls, how those of the last 30 measured days did; it is no longer updated and ranks no channel.
 X accounts are still measured every day on the <a href=/influencers>influencer ranking</a>, and you can check any X
 account for free with <a href=/check-influencer>Check an influencer</a>. The numbers below are the final ones from
 our Telegram measurements.</p>
@@ -115,8 +116,8 @@ it grows and bots start buying its calls first.</li>
 </ol>
 
 <h2>How many followers these channels have</h2>
-<p>Followers are the number most lists rank by. The chart shows how the channels on our weekly follower list are
-spread by size; it is counted from each channel's public page once a week and says nothing about the quality of the
+<p>Followers are the number most lists rank by. The chart shows how the channels on our list are
+spread by size, by the last count from each channel's public page; it says nothing about the quality of the
 calls.</p>
 <!--w:tg_follow-->
 
@@ -150,8 +151,8 @@ Or start from the <a href=/solana-meme-coins>top 100 Solana meme coins</a>, each
          "Red flags: a paid VIP tier, guaranteed returns, a set time to buy, the same template for every token, and "
          "admins who write to you first. Any one of these is enough to leave."),
         ("Do you still rank Telegram channels?",
-         "No. Since 19 November 2026 we no longer measure Telegram calls. The Telegram channels page lists follower "
-         "counts only, refreshed weekly. X accounts are still measured on the influencer ranking."),
+         "No. Since 19 November 2026 we no longer measure Telegram calls. The Telegram channels page lists the "
+         "channels with their last follower count and past calls; it is no longer updated. X accounts are still measured on the influencer ranking."),
         ("How many calls do I need to judge a channel?",
          "At least 10 clean calls for a first look and 30 for a fair verdict, spread over more than one month. Fewer "
          "calls than that is luck, good or bad."),
@@ -270,8 +271,8 @@ not as advice.</li>
 wrote it.</li>
 <li>Look at the timing. A whale channel posts "bought" after the wallet bought; by the time you read it, the wallet
 is minutes from selling (median hold of profitable bots in our data: 3 minutes).</li>
-<li>Check what the admin does not show: the calls that went to zero. Our <a href=/telegram-channels>channel pages</a>
-show all of them, with the share that fell 90 % or more.</li>
+<li>Check what the admin does not show: the calls that went to zero. Our <a href=/telegram-channels>channel list</a>
+shows, where we measured enough calls, how many were in profit a day later, in the last 30 days we measured them.</li>
 <li>Check for <a href=/glossary/late-call>late calls</a>: a call after the price already doubled is a sell signal
 dressed as a buy.</li>
 </ol>
@@ -314,7 +315,7 @@ long they hold, you cannot know whether you can follow them in time.</li>
 time and the median result after a day was −55 %. A memecoin group that beats that consistently is rare; one that
 beats it with few calls a day and a low <a href=/glossary/rug-pull>rug</a> share is the only kind worth your money.
 We measured Telegram calls until 19 November 2026; since then the <a href=/telegram-channels>Telegram channels
-page</a> lists followers only. To check a caller on X instead, use <a href=/check-influencer>Check an influencer</a>
+page</a> is a list of the channels and their past calls. To check a caller on X instead, use <a href=/check-influencer>Check an influencer</a>
 (free), or see the <a href=/solana-meme-coins>top 100 Solana meme coins</a> with a safety check on each. Members get
 measured X calls and early wallets live (<a href=/pricing>pricing</a>).</p>
 """, related=("best-crypto-telegram-channels", "bundles-and-snipers", "what-is-wallet-tracking"), date=D,

@@ -120,10 +120,10 @@ PROCESSES = (
     ("kol-krug", "run_kol.py", (), ROUND,
      f"krug donosi pozive praćenih računa u kol.db; zaštićen dok sam ne potroši {ROUND_CPU_S:.0f} s CPU-a "
      "(dalje je to ocjenjivanje, pa smije čekati s ostalim KOL poslovima)"),
-    # 19.11. (vlasnik: Telegram izvan izračuna): run_tg.py is only the weekly follower count now (one t.me page per
-    # channel, tg/pratitelji.py); nothing in the money path reads it, so it may wait like any job
+    # 26.12.: run_tg.py (the weekly follower count, tg/pratitelji.py) is no longer started (start.sh says how to turn it
+    # back on); the row stays so that a run by hand waits like any job
     ("tg", "run_tg.py", (), JOBS,
-     "tjedni broj pratitelja Telegram kanala (jedna javna stranica po kanalu); ništa ga ne čeka"),
+     "broj pratitelja Telegram kanala: ugašeno 26.12., samo ručno; ništa ga ne čeka"),
     ("live", "run_live.py", (), PROTECTED,
      "PumpPortal uživo: kupnje i prodaje praćenih walleta u sekundi; zaustavljen puni red i ruši vezu"),
     ("paper", "run_paper.py", (), _paper_rank(),

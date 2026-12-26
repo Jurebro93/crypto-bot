@@ -146,7 +146,7 @@ class Menu(unittest.TestCase):
 
     def test_a_page_lights_the_item_it_lives_under(self):
         for path, top in (("/tokens", "/tokens"), ("/token/abc", "/tokens"), ("/provjera-ruga", "/tokens"),
-                          ("/bnb", "/tokens"), ("/kol", "/kol"), ("/telegram-kanali", "/kol"), ("/wallets", "/wallets"),
+                          ("/bnb", "/tokens"), ("/kol", "/kol"), ("/ekipe", "/kol"), ("/wallets", "/wallets"),
                           ("/osobe", "/wallets"), ("/trziste", "/trziste"), ("/market", "/trziste"),
                           ("/racun", "/racun"), ("/vodic", "/racun"), ("/pojmovnik", "/racun"), ("/postavke", "/racun"),
                           ("/novo", "/racun"), ("/pravi-trade", "/racun"), ("/vise/sustav", "/racun"),

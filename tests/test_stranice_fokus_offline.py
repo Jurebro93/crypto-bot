@@ -197,7 +197,7 @@ class Navigation(unittest.TestCase):
         self.assertEqual(order, sorted(order))
         self.assertNotIn('href="/pravi-trade"', side)
 
-    def test_racun_groups_autopilot_and_telegram_link(self):
+    def test_racun_groups_autopilot_and_no_telegram_link(self):
         # 8.12. (IZBORNIK, revizija, prijedlog 7): the "Više" page with its five groups became Račun (ui/racun.py): the
         # lists are menu items with a row of links under them, Račun keeps the account rows and the admins' part
         from ui import racun
@@ -207,9 +207,9 @@ class Navigation(unittest.TestCase):
         self.assertIn('href="/pravi-trade"', body)
         self.assertEqual('href="/autopilot"' in body, not html.AP_OFF)   # 27.11.: no public Autopilot page while off
         pod = html.red("/kol") + html.sve_html()                         # 25.12.: the row and the overview
-        self.assertIn('href="/telegram-kanali"', pod)                    # one tap from Influenceri
-        self.assertIn(">Telegram kanali</a>", pod)
-        self.assertEqual(html.strana("/telegram-kanali")["name"], "Telegram kanali (informativno)")   # what the page calls itself
+        # 26.12. (vlasnik: "U samoj aplikaciji u izborniku ih makni skroz")
+        self.assertNotIn("telegram", (pod + body).lower())
+        self.assertIsNone(html.strana("/telegram-kanali"))
         # 8.12. (USKLADI-IZBORNIK): the note "osvježava se jednom u 5 dana" is gone; the 5-day rule for influencers
         # was abolished on 27.11. (CLAUDE.md), so the menu must not say it any more
         self.assertNotIn("5 dana", body + pod)
