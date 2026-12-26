@@ -5,6 +5,7 @@ against the sections below it in the pop-up / token page. It is a reading of the
 """
 from ui import confidence, data, evidence
 from ui.html import esc
+from ui.labels import bez_sluzbe
 
 
 def _pct(v):
@@ -158,7 +159,7 @@ def interpret(mint, view=None):
     if rug:
         d = rug["data"]
         if rug["verdict"] == "ODBAČEN":
-            con.append("Rug filter ga je <b>odbacio</b>: " + esc("; ".join(d.get("hard_fails", [])[:2])) + ".")
+            con.append("Rug filter ga je <b>odbacio</b>: " + esc(bez_sluzbe("; ".join(d.get("hard_fails", [])[:2]))) + ".")
         elif rug["verdict"] == "VISOK RIZIK":
             con.append("Rug filter: visok rizik (" + esc("; ".join(d.get("flags", [])[:2])) + ").")
         elif rug["verdict"] == "PROLAZI":

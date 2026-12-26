@@ -278,8 +278,8 @@ class Troll(Base):
     def test_app_page_has_one_liquidity_and_one_holder_count(self):
         app = self.app(A)
         self.assertIn(f"<span>Likvidnost (svi poolovi)</span><b>1,7M{NB}$</b>", app)
-        self.assertIn(f"<span>Holderi (broji Jupiter)</span><b>68{NB}860</b>", app)
-        self.assertIn("<td>Holderi (broji Jupiter)</td><td class=n><b>68.860</b></td>", app)   # the block: same count
+        self.assertIn(f"<span>Holderi</span><b>68{NB}860</b>", app)
+        self.assertIn("<td>Holderi</td><td class=n><b>68.860</b></td>", app)   # the block: same count
         self.assertIn("$1,7M", text(app))                                     # the block's sentence: same liquidity
         self.assertIn(f'<div class="tkp-px">12,1M{NB}$</div>', app)           # the live pair's market cap, as before
         self.assertIn("$12,1M", text(app))                                    # and the block reads that one
@@ -698,11 +698,15 @@ class AppExplanation(Base):
         self.assertNotIn("mcap $40.5M", t)
         self.assertNotIn("$40.5M mcap", t)
 
-    def test_a_token_without_a_pair_names_geckoterminals_fdv(self):
+    def test_a_token_without_a_pair_names_the_fdv(self):
         from ui import pages
         h = pages._market_html(None, {"has_pair": 0, "gt_fdv": 5.2e6, "gt_vol24": 1200}, None, None, {}, [], None)
-        self.assertIn("GeckoTerminal: potpuno razrijeđena vrijednost (FDV) 5,2M $, promet 24 h", text(h))
-        self.assertNotIn("GeckoTerminal: vrijednost", h)
+        self.assertIn("Potpuno razrijeđena vrijednost (FDV) 5,2M $, promet 24 h", text(h))
+        self.assertNotIn("GeckoTerminal", h)
+        self.assertNotIn("više nema trgovanja", h)                       # it had a volume: both never stand together
+        h = pages._market_html(None, {"has_pair": 0, "gt_fdv": 5.2e6, "gt_vol24": 0, "gt_checked_ts": NOW}, None, None, {}, [], None)
+        self.assertIn("Za ovaj token više nema trgovanja. Potpuno razrijeđena vrijednost (FDV) 5,2M $ (stanje ", text(h))
+        self.assertNotIn("promet 24 h", text(h))
 
 
 class FdvPairNextToARecordMarketCap(Base):

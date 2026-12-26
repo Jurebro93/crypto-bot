@@ -1,5 +1,19 @@
 [
  {
+  "datum": "2026-12-26",
+  "naslov": "Telegram kanali su maknuti iz aplikacije",
+  "tekst": "Telegram kanala više nema u aplikaciji: ni u izborniku, ni u tražilici, ni među pozivima. Ostao je popis na javnoj stranici Kripto Telegram kanali. Na vrhu sada piše koliko su poziva kanali imali u zadnjih 30 dana praćenja. Ako je izmjerenih poziva dovoljno, piše i koliko ih je bilo u plusu dan kasnije, nakon troška, i koliko kod influencera s X-a u isto vrijeme. Uz svaki kanal piše broj pratitelja s danom brojanja, broj poziva i koliko ih je bilo u plusu, a gdje je poziva premalo, piše i to. To je mjerenje prošlosti i više se ne osvježava. Popis nije preporuka. Nije financijski savjet.",
+  "naslov_en": "Telegram channels are gone from the app",
+  "tekst_en": "Telegram channels are no longer in the app: not in the menu, not in search and not among the calls. What stays is the list on the public page Crypto Telegram channels. On top it now says how many calls the channels made in the last 30 days of tracking. If enough calls were measured, it also says how many were in profit a day later, after cost, and how many were for influencers on X in the same days. Next to each channel you see its followers with the day of the count, its number of calls and how many were in profit, and where there are too few calls it says so. This is a measurement of the past and it is no longer updated. The list is not a recommendation. Not financial advice."
+ },
+ {
+  "datum": "2026-12-26",
+  "naslov": "Manje tehničkih natpisa u aplikaciji",
+  "tekst": "Iz aplikacije smo maknuli natpise koji korisniku ne trebaju: odakle dolaze brojke, što nedostaje i nazive postavki. Ostalo je ono što pomaže razumjeti broj: za koje razdoblje vrijedi, koliko slučajeva broji i koliko je star.",
+  "naslov_en": "Fewer technical notes in the app",
+  "tekst_en": "We removed notes the reader does not need: where the numbers come from, what is missing and the names of settings. What helps to understand a number stayed: which period it covers, how many cases it counts and how old it is."
+ },
+ {
   "datum": "2026-12-25",
   "naslov": "Činjenice umjesto savjeta i prvi zaključci na stranici Makro situacija",
   "tekst": "Na stranici tokena sada piše što se dogodilo, na primjer da je naglo skočio ili da još pada, a ne što napraviti. Stranica Makro situacija dobila je dva jednostavna zaključka iz naših mjerenja: kada poznati influenceri postaju optimistični i što se događalo s meme coinima nakon jako lošeg dana za velike coine. Uz svaki piše koliko smo slučajeva gledali i je li potvrđen ili je samo naznaka. Rečenicu da je strah dobar trenutak za ulaz maknuli smo jer je naša mjerenja nisu potvrdila. Popis novčanika sada se zove Novčanici koji rano kupuju. Nije financijski savjet.",
@@ -23,9 +37,9 @@
  {
   "datum": "2026-12-25",
   "naslov": "30 najvećih coina u jednoj tablici",
-  "tekst": "Stranica Makro situacija ima novu tablicu 30 najvećih coina. Za svaki vidiš ide li trend gore ili dolje, je li u 7, 30 i 90 dana jači ili slabiji od Bitcoina i pokreću li trgovanje više kupci ili prodavači. Dodirni coin i vidiš još: tko plaća kod oklada posuđenim novcem i što su meme coini radili nakon njegovih jakih pomaka. To smo provjerili od kraja 2021., a za novije coine otkad postoje na Binanceu. Gdje je bilo dovoljno slučajeva, nismo našli razliku na koju se može osloniti. Za neke, pogotovo novije, slučajeva je premalo. Stablecoini, fondovi i coini bez dobrih besplatnih podataka nisu u tablici. To je mjerenje prošlosti, nije financijski savjet.",
+  "tekst": "Stranica Makro situacija ima novu tablicu 30 najvećih coina. Za svaki vidiš ide li trend gore ili dolje, je li u 7, 30 i 90 dana jači ili slabiji od Bitcoina i pokreću li trgovanje više kupci ili prodavači. Dodirni coin i vidiš još: tko plaća kod oklada posuđenim novcem i što su meme coini radili nakon njegovih jakih pomaka. To smo provjerili od kraja 2021., a za novije coine otkad postoje na Binanceu. Gdje je bilo dovoljno slučajeva, nismo našli razliku na koju se može osloniti. Za neke, pogotovo novije, slučajeva je premalo. Stablecoini i fondovi nisu u tablici. To je mjerenje prošlosti, nije financijski savjet.",
   "naslov_en": "The 30 largest coins in one table",
-  "tekst_en": "The Macro situation page has a new table of the 30 largest coins. For each you see whether its trend is up or down, whether it is stronger or weaker than Bitcoin over 7, 30 and 90 days, and whether buyers or sellers start more of the trading. Tap a coin for more: who pays in bets with borrowed money, and what memecoins did after its strong moves. We checked that back to the end of 2021, and newer coins since their listing on Binance. Where there were enough cases, we found no difference one can rely on. For some, mostly newer ones, there are too few cases. Stablecoins, funds and coins without good free data are not in the table. This is a measurement of the past, not financial advice."
+  "tekst_en": "The Macro situation page has a new table of the 30 largest coins. For each you see whether its trend is up or down, whether it is stronger or weaker than Bitcoin over 7, 30 and 90 days, and whether buyers or sellers start more of the trading. Tap a coin for more: who pays in bets with borrowed money, and what memecoins did after its strong moves. We checked that back to the end of 2021, and newer coins since their listing on Binance. Where there were enough cases, we found no difference one can rely on. For some, mostly newer ones, there are too few cases. Stablecoins and funds are not in the table. This is a measurement of the past, not financial advice."
  },
  {
   "datum": "2026-12-25",
@@ -51,16 +65,16 @@
  {
   "datum": "2026-12-25",
   "naslov": "Novčanici: imena i ikone tokena umjesto adresa",
-  "tekst": "Na stranicama i popisima novčanika u aplikaciji tokeni se sada zovu imenom i imaju ikonu, umjesto kratke adrese. Imena dolaze s Jupitera i dodaju se postupno, najprije za novčanike koje pratimo. Uz ime u popisu pozicija stoji i kratka adresa, jer svatko može dati svom tokenu tuđe ime. Token koji nosi oznaku poznatog coina, a ima drugu adresu, ostaje prikazan adresom.",
+  "tekst": "Na stranicama i popisima novčanika u aplikaciji tokeni se sada zovu imenom i imaju ikonu, umjesto kratke adrese. Imena se dodaju postupno, najprije za novčanike koje pratimo. Uz ime u popisu pozicija stoji i kratka adresa, jer svatko može dati svom tokenu tuđe ime. Token koji nosi oznaku poznatog coina, a ima drugu adresu, ostaje prikazan adresom.",
   "naslov_en": "Wallets: token names and icons instead of addresses",
-  "tekst_en": "On the wallet pages and lists in the app, tokens now show their name and icon instead of a short address. The names come from Jupiter and are added step by step, first for the wallets we follow. In the list of positions the short address stands next to the name, because anyone can give a token someone else's name. A token that carries the ticker of a known coin but has another address is still shown by its address."
+  "tekst_en": "On the wallet pages and lists in the app, tokens now show their name and icon instead of a short address. The names are added step by step, first for the wallets we follow. In the list of positions the short address stands next to the name, because anyone can give a token someone else's name. A token that carries the ticker of a known coin but has another address is still shown by its address."
  },
  {
   "datum": "2026-12-25",
   "naslov": "Vidi se koliko trguju obični ljudi",
-  "tekst": "Na stranici tokena u aplikaciji sada piše koliki dio prometa rade obični ljudi. To je procjena, izvor je Jupiter. Ostatak nisu samo botovi, nego i trgovci koji izjednačuju cijene. Nizak udio je čest kod velikih memova, zato piše i kako token stoji prema drugima na našem popisu. Popis Najveći možeš poredati po tom udjelu. Kad smo dovoljno tradeova zadnjeg skoka pročitali, vidi se i koliko su trgovali novčanici koji izgledaju kao botovi, a koliko dugoročni vlasnici. Kad ne znamo, to i piše.",
+  "tekst": "Na stranici tokena u aplikaciji sada piše koliki dio prometa rade obični ljudi. To je procjena. Ostatak nisu samo botovi, nego i trgovci koji izjednačuju cijene. Nizak udio je čest kod velikih memova, zato piše i kako token stoji prema drugima na našem popisu. Popis Najveći možeš poredati po tom udjelu. Kad smo dovoljno tradeova zadnjeg skoka pročitali, vidi se i koliko su trgovali novčanici koji izgledaju kao botovi, a koliko dugoročni vlasnici. Kad ne znamo, to i piše.",
   "naslov_en": "See how much ordinary people trade",
-  "tekst_en": "The token page in the app now shows what part of the trading comes from ordinary people. It is an estimate, and the source is Jupiter. The rest is not only bots, but also traders who even out prices. A low share is common for big memes, so the page also says how the token compares with others on our list. You can sort the Biggest list by that share. When we have read enough trades of the last jump, you also see how much was traded by wallets that look like bots and how much by long-term holders. When we do not know, we say so."
+  "tekst_en": "The token page in the app now shows what part of the trading comes from ordinary people. It is an estimate. The rest is not only bots, but also traders who even out prices. A low share is common for big memes, so the page also says how the token compares with others on our list. You can sort the Biggest list by that share. When we have read enough trades of the last jump, you also see how much was traded by wallets that look like bots and how much by long-term holders. When we do not know, we say so."
  },
  {
   "datum": "2026-12-25",
@@ -239,7 +253,7 @@
  {
   "datum": "2026-12-17",
   "naslov": "Makro situacija: toplinska karta likvidacija, M2 i M3",
-  "tekst": "Na stranici makro situacije je nova toplinska karta likvidacija za BTC i SOL u tri razdoblja (24 sata, 7 dana i 30 dana): pokazuje na kojim cijenama bi se prisilno zatvorile pozicije s posuđenim novcem. Karta je procjena iz javnih podataka burze, uz nju su stvarne razine najvećih računa s Hyperliquida, a ispod piše kako je cijena u prošlosti išla prema većoj gomili likvidacija i je li ta razlika pouzdana. Glavni graf ima dvije nove kartice, novčanu masu M2 (SAD) i M3 (eurozona), a tablica veza sada uspoređuje i novčanu masu s Bitcoinom od 2015., ukupnu vrijednost kripto tržišta i gomile likvidacija s ostalim podacima. Sve je povijesno mjerenje, nije financijski savjet."
+  "tekst": "Na stranici makro situacije je nova toplinska karta likvidacija za BTC i SOL u tri razdoblja (24 sata, 7 dana i 30 dana): pokazuje na kojim cijenama bi se prisilno zatvorile pozicije s posuđenim novcem. Karta je procjena, uz nju su stvarne razine najvećih računa s Hyperliquida, a ispod piše kako je cijena u prošlosti išla prema većoj gomili likvidacija i je li ta razlika pouzdana. Glavni graf ima dvije nove kartice, novčanu masu M2 (SAD) i M3 (eurozona), a tablica veza sada uspoređuje i novčanu masu s Bitcoinom od 2015., ukupnu vrijednost kripto tržišta i gomile likvidacija s ostalim podacima. Sve je povijesno mjerenje, nije financijski savjet."
  },
  {
   "datum": "2026-12-16",
@@ -253,23 +267,23 @@
  },
  {
   "datum": "2026-12-14",
-  "naslov": "Stranice coina i makro situacija: izvor podataka i ispravne poveznice",
-  "tekst": "Na stranici coina ime influencera vodi na njegovu stranicu samo kad ona postoji, pa više nema poveznica koje završe greškom. Ispod grafa cijene piše odakle su dnevne svijeće, a uz graf, popis burzi i dijelove makro situacije koji dolaze s CoinGecka stoji oznaka „Data by CoinGecko API”. Odjeljak o bondanju naveden je u bloku „Više”. Na trackeru je objašnjeno zašto se broj živih nakon 7 dana malo razlikuje među dijelovima stranice, provjera tokena kad Solana čvor ne odgovori pokaže zadnje čitanje s vremenom kad je napravljeno, a stranica novčanika ima rečenicu o tome kako čitati novčanik koji je među prvim kupcima mnogih bondanja."
+  "naslov": "Stranice coina i makro situacija: ispravne poveznice",
+  "tekst": "Na stranici coina ime influencera vodi na njegovu stranicu samo kad ona postoji, pa više nema poveznica koje završe greškom. Odjeljak o bondanju naveden je u bloku „Više”. Na trackeru je objašnjeno zašto se broj živih nakon 7 dana malo razlikuje među dijelovima stranice, provjera tokena kad Solana čvor ne odgovori pokaže zadnje čitanje s vremenom kad je napravljeno, a stranica novčanika ima rečenicu o tome kako čitati novčanik koji je među prvim kupcima mnogih bondanja."
  },
  {
   "datum": "2026-12-14",
   "naslov": "Hackathon: jasnije stranice pred predaju",
-  "tekst": "Na stranici za suce demo video je sada gumb odmah ispod naslova, a uvod kaže da se preživljavanje nakon 30, 60 i 90 dana još skuplja (prva vrijednost oko 5. siječnja 2027.). Oznaka izvora „Data by CoinGecko API” stoji ispod svakog dijela trackera i stranica pobjednika koji prikazuje brojke. Provjera tokena čitanje sa Solane pokuša još jednom kad čvor ne odgovori na vrijeme. Svaki okvir s izmjerenim postocima u sebi ima „Not financial advice”, a nekoliko naslova i rečenica točnije kaže što brojke broje: kreatori, prvi kupci, živi nakon 7 dana i holderi."
+  "tekst": "Na stranici za suce demo video je sada gumb odmah ispod naslova, a uvod kaže da se preživljavanje nakon 30, 60 i 90 dana još skuplja (prva vrijednost oko 5. siječnja 2027.). Provjera tokena čitanje sa Solane pokuša još jednom kad čvor ne odgovori na vrijeme. Svaki okvir s izmjerenim postocima u sebi ima „Not financial advice”, a nekoliko naslova i rečenica točnije kaže što brojke broje: kreatori, prvi kupci, živi nakon 7 dana i holderi."
  },
  {
   "datum": "2026-12-14",
-  "naslov": "Hackathon ključ samo za hackathon projekt",
-  "tekst": "Makro stranica i istraživanje novčanika od 14.12. čitaju CoinGecko podatke našim vlastitim ključem, pa hackathon ključ koristi samo Graduation Survival Tracker. Stranica potrošnje poziva to sada i navodi."
+  "naslov": "Hackathon projekt radi odvojeno",
+  "tekst": "Hackathon projekt i ostatak MemeSonara od 14.12. rade odvojeno."
  },
  {
   "datum": "2026-12-14",
-  "naslov": "Hackathon: demo video, prezentacija i oznaka izvora podataka",
-  "tekst": "Na stranici za suce je poveznica na demo video (2:50), a prezentacija je u repozitoriju kao PDF. Uz podatke na trackeru, provjeri tokena i svim hackathon stranicama stoji oznaka izvora „Data by CoinGecko API”. Upute za pokretanje iz terminala imaju četiri slike sa stranice, a probno učitavanje bez ključa drži se ograničenja javnog API-ja i nastavlja gdje je stalo."
+  "naslov": "Hackathon: demo video i prezentacija",
+  "tekst": "Na stranici za suce je poveznica na demo video (2:50), a prezentacija je u repozitoriju kao PDF. Upute za pokretanje iz terminala imaju četiri slike sa stranice, a probno učitavanje bez ključa drži se ograničenja javnog API-ja i nastavlja gdje je stalo."
  },
  {
   "datum": "2026-12-11",
@@ -289,7 +303,7 @@
  {
   "datum": "2026-12-09",
   "naslov": "Hackathon stranica: što podaci kažu i tokeni koji su uspjeli",
-  "tekst": "Stranica Long Tail hackathona dobila je traku s podstranicama: What to do now, Winners, Wallets, Check a token, All numbers, CoinGecko API i README. What to do now u žutim boksovima pokazuje izmjerena pravila ulaza s brojem tokena i rasponom, provjerena i na najnovijim tjednima. Winners za svaki token koji je uspio prikazuje vremensku crtu, zašto je uspio, prve kupce i njihovu raniju povijest, pozive influencera, plaćeni DexScreener profil i slične tokene koji su umrli. Sve je povijesno mjerenje, nije financijski savjet."
+  "tekst": "Stranica Long Tail hackathona dobila je traku s podstranicama: What to do now, Winners, Wallets, Check a token, All numbers i README. What to do now u žutim boksovima pokazuje izmjerena pravila ulaza s brojem tokena i rasponom, provjerena i na najnovijim tjednima. Winners za svaki token koji je uspio prikazuje vremensku crtu, zašto je uspio, prve kupce i njihovu raniju povijest, pozive influencera, plaćeni DexScreener profil i slične tokene koji su umrli. Sve je povijesno mjerenje, nije financijski savjet."
  },
  {
   "datum": "2026-12-09",
@@ -329,7 +343,7 @@
  {
   "datum": "2026-12-08",
   "naslov": "Stranica za suce Long Tail hackathona",
-  "tekst": "nova stranica Hackathon (u izborniku Alati, odmah iza praćenja preživljavanja nakon bondanja) na jednom mjestu pokazuje što tracker radi, brojke uživo s veličinom uzorka, kako CoinGecko API i Solana pokreću svaku brojku i kako ga pokrenuti. Do nje vodi i poveznica na dnu stranice preživljavanja nakon bondanja."
+  "tekst": "nova stranica Hackathon (u izborniku Alati, odmah iza praćenja preživljavanja nakon bondanja) na jednom mjestu pokazuje što tracker radi, brojke uživo s veličinom uzorka, kako nastaje svaka brojka i kako ga pokrenuti. Do nje vodi i poveznica na dnu stranice preživljavanja nakon bondanja."
  },
  {
   "datum": "2026-12-08",
@@ -369,7 +383,7 @@
  {
   "datum": "2026-12-07",
   "naslov": "BNB Chain: popis se opet redovno osvježava",
-  "tekst": "analiza BNB pumpi ponovno čita tko je kupovao prije pumpe (besplatni izvor podataka je promijenio pravila pa je čitanje zapinjalo), a upozorenje o starim podacima pojavljuje se tek kad popis nije osvježen više od jednog dana."
+  "tekst": "analiza BNB pumpi ponovno čita tko je kupovao prije pumpe, a upozorenje o starim podacima pojavljuje se tek kad popis nije osvježen više od jednog dana."
  },
  {
   "datum": "2026-12-07",
@@ -389,7 +403,7 @@
  {
   "datum": "2026-12-07",
   "naslov": "Novi jutarnji izvještaj",
-  "tekst": "jutarnji e-mail sada prvo pokazuje što je novo u aplikaciji od zadnjeg izvještaja, koji su izvori podataka osvježeni (zadnji upis i broj novih redova po izvoru), stanje na BNB lancu (pumpe, novčanici prije pumpe, mjerenje) i novčanike prije pumpe na Solani; zatim demo trgovanje, trošak po izvoru i server. Bez AI poziva."
+  "tekst": "jutarnji e-mail sada prvo pokazuje što je novo u aplikaciji od zadnjeg izvještaja, stanje na BNB lancu (pumpe, novčanici prije pumpe, mjerenje) i novčanike prije pumpe na Solani; zatim demo trgovanje."
  },
  {
   "datum": "2026-11-24",
@@ -484,7 +498,7 @@
  {
   "datum": "2026-11-14",
   "naslov": "Povijest Telegram kanala za ocjene callera",
-  "tekst": "alat je dobio 11.547 povijesnih poziva iz 210 Telegram kanala (zadnjih 6 mjeseci). Server ih mjeri besplatnim izvorima cijena, uvijek tek nakon svježih poziva, pa se ocjene kanala iz zadnjih 50 poziva pune kroz par dana."
+  "tekst": "alat je dobio 11.547 povijesnih poziva iz 210 Telegram kanala (zadnjih 6 mjeseci). Mjere se uvijek tek nakon svježih poziva, pa se ocjene kanala iz zadnjih 50 poziva pune kroz par dana."
  },
  {
   "datum": "2026-11-14",
@@ -759,10 +773,10 @@
  },
  {
   "datum": "2026-11-05",
-  "naslov": "Natjecanje: cijena pozicije s izvorom i vremenom",
-  "tekst": "svaka otvorena pozicija pokazuje odakle je cijena (DexScreener pool ili Jupiter) i kad je osvježena; stranica koja se ne uspije obnoviti više ne prikazuje stare brojeve u tišini.",
-  "naslov_en": "Competition: position price with its source and time",
-  "tekst_en": "every open position now shows where its price comes from (DexScreener pool or Jupiter) and when it was refreshed; a page that fails to rebuild no longer silently shows old numbers."
+  "naslov": "Natjecanje: cijena pozicije s vremenom",
+  "tekst": "svaka otvorena pozicija pokazuje kad je cijena osvježena; stranica koja se ne uspije obnoviti više ne prikazuje stare brojeve u tišini.",
+  "naslov_en": "Competition: position price with its time",
+  "tekst_en": "every open position now shows when its price was refreshed; a page that fails to rebuild no longer silently shows old numbers."
  },
  {
   "datum": "2026-11-05",
@@ -844,9 +858,9 @@
  {
   "datum": "2026-11-05",
   "naslov": "Trending tokeni kao izvor influencera",
-  "tekst": "svaki krug sprema trending tokene (GeckoTerminal, DexScreener boosts) i pita X tko je objavio njihovu adresu: ti računi postaju KOL kandidati, a tokeni ulaze u povijesnu pretragu.",
+  "tekst": "svaki krug sprema trending tokene i pita X tko je objavio njihovu adresu: ti računi postaju KOL kandidati, a tokeni ulaze u povijesnu pretragu.",
   "naslov_en": "Trending tokens as a source of influencers",
-  "tekst_en": "every round stores the trending tokens (GeckoTerminal, DexScreener boosts) and asks X who posted their address: those accounts become KOL candidates and the tokens join the historical search."
+  "tekst_en": "every round stores the trending tokens and asks X who posted their address: those accounts become KOL candidates and the tokens join the historical search."
  },
  {
   "datum": "2026-11-05",
@@ -894,7 +908,7 @@
  {
   "datum": "2026-11-04",
   "naslov": "Tržište: BTC i Fear & Greed",
-  "tekst": "na stranici Tržište je jedan novi red: režim trencheva, promjena BTC-a kroz 7 dana i Fear & Greed indeks (izvor alternative.me, besplatno). Samo informacija: bot ih ne koristi u odluci dok test ne pokaže da dodaju nešto. Pojmovnik ima nove pojmove (kontrola, kandidat, koncentrirano, simulacija prodaje, nejasan token, sumnjiva cijena, postotni bodovi) i ispravke (confidence i šansa su bodovi, ne vjerojatnost; mint i freeze authority nisu isto; volumen je promet, ne priljev)."
+  "tekst": "na stranici Tržište je jedan novi red: režim trencheva, promjena BTC-a kroz 7 dana i Fear & Greed indeks. Samo informacija: bot ih ne koristi u odluci dok test ne pokaže da dodaju nešto. Pojmovnik ima nove pojmove (kontrola, kandidat, koncentrirano, simulacija prodaje, nejasan token, sumnjiva cijena, postotni bodovi) i ispravke (confidence i šansa su bodovi, ne vjerojatnost; mint i freeze authority nisu isto; volumen je promet, ne priljev)."
  },
  {
   "datum": "2026-11-04",
@@ -1049,7 +1063,7 @@
  {
   "datum": "2026-11-01",
   "naslov": "400 KOL-ova svakih pola sata",
-  "tekst": "čim se uključi novi izvor podataka s X-a, alat čita objave puno više KOL-ova i češće, pa brže uči tko stvarno pogađa."
+  "tekst": "alat čita objave puno više KOL-ova i češće, pa brže uči tko stvarno pogađa."
  },
  {
   "datum": "2026-11-01",

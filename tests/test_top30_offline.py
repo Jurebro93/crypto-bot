@@ -331,11 +331,11 @@ class Page(Base):
 
     def test_rows(self):
         for lang, bits in (("en", ("Show the other 2", "3 days after its strong falls the average of the memecoins was higher in "
-                                   "60% of 90 cases; usually it is 48%. A hint", "Too few strong moves so far", "Not measured yet", "missing: XMR, CC",
+                                   "60% of 90 cases; usually it is 48%. A hint", "Too few strong moves so far", "Not measured yet",
                                    "we found no reliable difference.", "Those who bet on a fall pay", "so they pushed more", "(bullish divergence)")),
                            ("hr", ("Prikaži ostalih 2", "3 dana nakon njegovih jakih padova prosjek meme coina bio je viši u 60 % slučajeva "
                                    "(ukupno 90)",
-                                   "podataka: XMR, CC", "pouzdanu razliku nismo našli.", "bikovska"))):
+                                   "pouzdanu razliku nismo našli.", "bikovska"))):
             h = self.html(lang, [0.1] * 11)
             w = text(h)
             for b in bits:
@@ -343,6 +343,8 @@ class Page(Base):
             self.assertEqual(h.count("<details class=t3d>"), 12)
             self.assertIn("&lt;ETH&gt;", h)
             self.assertNotIn("<ETH>", h)
+            for b in ("XMR", "besplatn", "free data"):               # 26.12. (vlasnik): what is not in the table is not said
+                self.assertNotIn(b, w)
             self.assertIn("coingecko.com", h)
             low = w.lower()
             for bad in ("buy now", "should buy", "kupi ", "standard deviation", "1.5", "money moves", "none"):

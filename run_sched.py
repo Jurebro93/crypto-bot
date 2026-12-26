@@ -507,7 +507,7 @@ VAL2 = [
     ("ocjena", daily_local_first, (["kvaliteta/ocjena.py", "prolaz"], 6, True, 20), "kvaliteta/ocjena.py"),
     # 25.12. (vlasnik: which part of the volume is people and which bots; kvaliteta/tkotrguje.py): once at the first start, then
     # 06:40 Zagreb. The wallet groups of the newest read price jump of each listed token. Our own databases read-only, no network,
-    # writes only tkotrguje.db, about 75 s at most; shows nothing where we read too little.
+    # writes only tkotrguje.db, about 6 minutes at most, nice 10; shows nothing where we read too little.
     ("tkotrguje", daily_local_first, (["kvaliteta/tkotrguje.py", "prolaz"], 6, True, 40), "kvaliteta/tkotrguje.py"),
     # 25.12. (vlasnik: "zanimljive postove ... data driven"; objave/posao.py): at most three post drafts a day for the
     # owner's page /objave, after the quality score of 06:20. Our own databases read-only, no network, no AI call,

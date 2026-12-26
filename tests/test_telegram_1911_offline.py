@@ -6,10 +6,11 @@ ako više nije bitno.").
     with and without the 'tg:' rows) in konsenzus, zadnjih 5, the copy ranking, the insajderi call events, the copy
     loop's signals, the moonshot callers, the convergence, the caller score
   - a follow of a Telegram channel: refused when new, stopped with a note when it exists (nothing deleted)
-  - the weekly follower count (tg/pratitelji.py): a fixture page, one row a week per channel, never more often, nothing
+  - the follower count (tg/pratitelji.py; not started since 26.12., the code stays for a run by hand): a fixture page, one row a week per channel, never more often, nothing
     but the page header read
-  - start.sh / ops/cpuguard / ops/drustveni / ops/fokus agree; the app page /telegram-kanali (data, empty, English,
-    escaping, search) and the /izvori redirect; the public /telegram-channels pages in both languages, the sitemap
+  - start.sh / ops/cpuguard / ops/drustveni / ops/fokus agree that nothing collects Telegram; the public
+    /telegram-channels pages in both languages, the sitemap (the app without Telegram and the numbers of the public
+    list: tests/test_bez_telegrama_offline)
 No network: the page fetch is a fake.
 
     python3 -m unittest tests.test_telegram_1911_offline
@@ -315,11 +316,11 @@ class Wiring(unittest.TestCase):
             self.sh = f.read()
         self.code = "\n".join(ln for ln in self.sh.splitlines() if not ln.strip().startswith("#"))
 
-    def test_start_sh_runs_only_the_follower_count(self):
+    def test_start_sh_collects_nothing_from_telegram(self):
         self.assertNotIn("run_tg.py loop", self.code)
         self.assertNotIn("telethon", self.code)
-        self.assertIn("low python3 run_tg.py pratitelji", self.code)
-        self.assertEqual(self.code.count("run_tg.py"), 1)
+        self.assertNotIn("run_tg.py", self.code)                           # 26.12.: the follower count is off too
+        self.assertIn("run_tg.py pratitelji", self.sh)                      # the comment says how to turn it back on
         self.assertEqual(pratitelji.EVERY_D, 7.0)
 
     def test_cpuguard_drustveni_fokus_agree(self):
@@ -328,7 +329,7 @@ class Wiring(unittest.TestCase):
         self.assertFalse([j for j in drustveni.JOBS if j[0][0] == "run_tg"])
         self.assertFalse([p for p in drustveni.PARTS if p[0].startswith("tg")])
         self.assertIsNone(drustveni.skip_cmd(["python3", "run_tg.py", "pratitelji"], NOW))
-        self.assertTrue(any("tg pratitelji" in k for k in fokus.KEPT))
+        self.assertFalse([k for k in fokus.KEPT if "tg" in k.split()])
         for gone in ("discover", "history", "live", "poll", "tgstat", "config.json"):
             self.assertFalse(os.path.exists(os.path.join(ROOT, "tg", gone + ("" if "." in gone else ".py"))), gone)
         import run_kol
@@ -346,59 +347,10 @@ class Wiring(unittest.TestCase):
         self.assertFalse([p for p in cpuguard.PROCESSES if p[1] == "run_whatsapp.py"])
         self.assertTrue(os.path.exists(os.path.join(ROOT, "share", "novosti.json")))   # "Što je novo" and the X posts
 
-    def test_izvori_redirects_and_the_page_is_routed(self):
-        src = open(os.path.join(ROOT, "run_ui.py"), encoding="utf-8").read()
-        self.assertRegex(src, r'if path == "/izvori":[^\n]*\n\s+return self\._redirect\("/telegram-kanali", code=301\)')
-        self.assertRegex(src, r'if path == "/telegram-kanali":[^\n]*\n\s+from ui import tgkanali\n\s+return tgkanali\.page')
+    def test_no_source_row_promises_a_count(self):
         from ui import izvori
         self.assertFalse(hasattr(izvori, "page"))
-        self.assertIn("jednom tjedno", izvori.paid_section())
-
-
-class AppPage(Tmp):
-    def fill(self):
-        con = tstore.connect(self.p("tg.db"))
-        con.executemany("INSERT INTO channels (name, title, status, subs, checked_ts) VALUES (?,?,?,?,?)",
-                        [("alpha_calls", "Alpha <b>Calls</b>", "active", 5000, NOW), ("beta_gems", None, "quiet", 9000, NOW),
-                         ("hidden", None, "candidate", 99999, NOW)])
-        con.executemany("INSERT INTO tg_pratitelji VALUES (?,?,?)", [("alpha_calls", NOW - 7 * D, 4000), ("alpha_calls", NOW, 5000)])
-        con.commit()
-        con.close()
-
-    def test_data_order_search_and_escaping(self):
-        from ui import tgkanali
-        self.fill()
-        title, body = tgkanali.page({}, path=self.p("tg.db"))
-        self.assertEqual(title, "Telegram kanali (informativno)")
-        self.assertIn("Ovo je samo popis kanala i broja pratitelja, osvježava se jednom tjedno. Pozive s Telegrama više ne "
-                      "mjerimo i ne ulaze ni u jedan izračun.", body)
-        self.assertLess(body.index("beta_gems"), body.index("alpha_calls"))   # most followers first
-        self.assertNotIn("hidden", body)
-        self.assertIn('href="https://t.me/alpha_calls"', body)
-        self.assertIn("Alpha &lt;b&gt;Calls&lt;/b&gt;", body)
-        self.assertNotIn("<b>Calls</b>", body)
-        self.assertIn("+1,000", body)                                           # the change in 7 days
-        _t, found = tgkanali.page({"q": "ALPHA"}, path=self.p("tg.db"))
-        self.assertIn("alpha_calls", found)
-        self.assertNotIn("beta_gems", found)
-        _t, evil = tgkanali.page({"q": '"><script>x</script>'}, path=self.p("tg.db"))
-        self.assertNotIn("<script>x</script>", evil)
-
-    def test_empty_and_english(self):
-        from ui import i18n, tgkanali
-        _t, body = tgkanali.page({}, path=self.p("nema.db"))
-        self.assertIn("prvo tjedno brojanje još nije prošlo", body)
-        self.fill()
-        _t, body = tgkanali.page({}, path=self.p("tg.db"))
-        tok = i18n.LANG.set("en")
-        try:
-            with mock.patch.object(i18n, "_start_worker"):
-                en = i18n.translate(f"<html><body>{body}</body></html>")
-        finally:
-            i18n.LANG.reset(tok)
-        self.assertIn("Telegram channels (informational)", en)
-        self.assertIn("This is only a list of channels and their follower counts, refreshed once a week.", en)
-        self.assertIn("Followers", en)
+        self.assertNotIn("t.me", izvori.paid_section())
 
 
 class PublicPages(Tmp):
@@ -431,18 +383,18 @@ class PublicPages(Tmp):
         code, raw, _ = public.route("/telegram-channels")
         html = raw.decode()
         self.assertEqual(code, 200)
-        self.assertIn("Only the Telegram channels we tracked as crypto call channels", html)
+        self.assertIn("These are the Telegram channels we tracked as crypto call channels", html)
         self.assertIn("Since 19 Nov 2026 we no longer measure the calls", html)
         self.assertLess(html.index("betagems"), html.index("alphacalls"))
         self.assertNotIn("candidate1", html)
-        self.assertIn("+1,000", html)
-        self.assertIn("<title>Crypto Telegram call channels: follower counts", html)
+        self.assertIn(">5,000<small", html)
+        self.assertIn("<title>Crypto Telegram call channels: followers and past calls", html)
         self.assertIn('hreflang=hr href="https://example.com/hr/telegram-kanali"', html)
         main = html[html.index("<h1>"):html.index("</table>")]
         self.assertNotRegex(main, r"(?i)hit rate|reached \+15|rugs\b|tgstat|telethon|TG_DB|api[_ ]?key")
         hr = public.route("/hr/telegram-kanali")[1].decode()
         self.assertIn("Od 19. 11. 2026. pozive više ne mjerimo", hr)
-        self.assertIn("+1.000", hr)
+        self.assertIn(">5.000<small", hr)
 
     def test_channel_card_and_hub_are_noindex_and_out_of_the_sitemap(self):
         from ui import public

@@ -131,6 +131,6 @@ def html(con, handle):
         items.append(f"<li><b>{names.get(kind, kind)}</b>: <a href='/token/{esc(mint or '')}'>{esc((mint or '')[:8])}…</a>"
                      + (f", {share:.1f} % supplya" if share else "") + extra
                      + f" <small class=mut>{time.strftime('%d.%m. %H:%M', time.gmtime(ts))} UTC</small></li>")
-    return ("<h2>Tragovi</h2><p class=mut>Transferi oko ovog računa (Helius): tokeni koje je primio, a nije kupio, pa ih zvao; "
+    return ("<h2>Tragovi</h2><p class=mut>Transferi oko ovog računa: tokeni koje je primio, a nije kupio, pa ih zvao; "
             "transferi prema drugim praćenim novčanicima; veliki dijelovi supplya. Dokaz plaćene promocije ili iste ekipe iza više računa.</p>"
             f"<ul class=r>{''.join(items)}</ul>")

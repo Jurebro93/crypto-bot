@@ -48,7 +48,7 @@ TX = {
                     "we found no reliable difference.",
               "yes": "We checked what memecoins did in the 3 days after a strong move of each coin. A difference held only for "
                      "{c}. Among so many checks one can come up by chance, and it can stop at any time."},
-        out="Not in the table, because free data is missing: {c}.", nfa="A measurement of the past, not financial advice.",
+        nfa="A measurement of the past, not financial advice.",
         exp=(("Trend", "Whether the average price of the last 50 days is above or below that of the last 200. It changes slowly. "
                        "A dot marks a new sign of the last 7 days. Such daily signs are rare: for each of the six coins we checked "
                        "there were too few to say what they meant for memecoins."),
@@ -62,7 +62,7 @@ TX = {
                                      "it held in the older years and again in the newer ones. Large coins often move together, "
                                      "and we can miss a smaller difference."),
              ("Which coins", "The largest by total value, checked once a day. Stablecoins, funds, gold and copies of other coins "
-                             "are left out, and so are coins without good free data."))),
+                             "are left out."))),
     "hr": dict(
         h2="30 najvećih coina",
         lead="Od {n} coina {u} ih vrijedi više nego prije 30 dana; od {m} coina bez Bitcoina, bolje od njega u 30 dana prošlo ih "
@@ -94,7 +94,7 @@ TX = {
                     "slučajeva, pouzdanu razliku nismo našli.",
               "yes": "Provjerili smo što su meme coini radili u 3 dana nakon jakog pomaka svakog coina. Razlika je vrijedila samo "
                      "za {c}. Među toliko provjera jedna može ispasti i slučajno, a može i prestati u svakom trenutku."},
-        out="Nisu u tablici jer za njih nema dobrih besplatnih podataka: {c}.", nfa="Mjerenje prošlosti, nije financijski savjet.",
+        nfa="Mjerenje prošlosti, nije financijski savjet.",
         exp=(("Trend", "Je li prosječna cijena zadnjih 50 dana iznad ili ispod prosjeka zadnjih 200. Mijenja se sporo. Točka "
                        "označava novi znak u zadnjih 7 dana. Takvi dnevni znakovi su rijetki: kod svakog od šest coina koje smo "
                        "provjerili bilo ih je premalo da bismo rekli što su značili za meme coine."),
@@ -109,7 +109,7 @@ TX = {
                                     "u starijim godinama i opet u novijima. Veliki coini često se kreću zajedno, a manju "
                                     "razliku možemo i propustiti."),
              ("Koji coini", "Najveći po ukupnoj vrijednosti, provjereno jednom na dan. Bez stablecoina, fondova, zlata i kopija "
-                            "drugih coina, i bez coina za koje nema dobrih besplatnih podataka."))),
+                            "drugih coina."))),
 }
 
 
@@ -263,7 +263,7 @@ def html(lang, M, hist=None):
             + f"<span class=n>{esc(t['buy'])}<br>{esc(t['d'].format(n=7))}</span><span></span></div>")
     rest = (f"<details class=t3m><summary>{esc(t['rest'].format(n=len(rows) - FIRST))}</summary>{''.join(rows[FIRST:])}"
             f"</details>") if len(rows) > FIRST else ""
-    notes = [_link(lang, st, hist), hint(lang, st, hist), t["out"].format(c=", ".join(st["out"])) if st["out"] else ""]
+    notes = [_link(lang, st, hist), hint(lang, st, hist)]
     return (f"<h2 class=s id=g-top30>{esc(t['h2'])}</h2><section class='msc t3'>"
             f"<p class=t3l>{esc(lead(lang, st))}</p><p class=mnote>{esc(t['at'].format(d=day))}</p>{head}"
             f"{''.join(rows[:FIRST])}{rest}{''.join(f'<p>{esc(x)}</p>' for x in notes if x)}"

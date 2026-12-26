@@ -280,7 +280,7 @@ def headline_html(hd):
     return ('<div class=nj-head>' + block("Što smo našli", hd["found"]) + block("Isplati li se kopirati ih", hd["pays"])
             + block("Što alat sada radi i što slijedi", hd["next"]) + '</div>'
             '<p class=nj-how>Kako čitati ovu stranicu: zeleno = dobro za nas, narančasto = još ne znamo, crveno = loše. '
-            'Sve brojke su iz javnih podataka s lanca; statistika, ne optužba.</p>')
+            'Sve brojke su statistika, ne optužba.</p>')
 
 
 # ---------- the cards ------------------------------------------------------------------------------------------------------

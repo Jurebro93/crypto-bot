@@ -311,7 +311,7 @@ class Dugo(unittest.TestCase):
             store.DB, run.config = old_db, old_cfg
 
     def bud(self, body, mint):
-        b = body[body.index("<h2>Bude se</h2>"):body.index("<h2 id=simianx>")]
+        b = body[body.index("<h2>Bude se</h2>"):body.index("<h2", body.index("<h2>Bude se</h2>") + 4)]
         return re.search(r"<tr>(?:(?!</tr>).)*>" + mint + r"<(?:(?!</tr>).)*</tr>", b).group(0)
 
     def test_without_a_record_the_page_is_as_before_and_with_one_the_row_reads_it(self):

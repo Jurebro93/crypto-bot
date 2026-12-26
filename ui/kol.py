@@ -492,7 +492,6 @@ LEADS = {  # one visible line per section of /kol: what the table shows, in plai
                "nesigurna. Presuda iz 1 h i 24 h je na ljestvici Influenceri.",
     "zajedno": "Kako prođe token kad ga zove jedan račun, a kako kad ga zove više njih u istih 30 min.",
     "shilleri": "Računi koje si plaćao za promociju: mjerimo im pozive, ali ne ulaze u signale dok se ne dokažu.",
-    "tgpovijest": "Za svaki Telegram kanal: koliko je od njegovih zadnjih 50 poziva otišlo barem 2× i 5×.",
     # 8.12. (review, USKLADI-ODGOVORI): a per-call move says it is before cost, like the hint and "Zadnji pozivi"
     "pozivi": "Zadnje objave s adresom tokena i koliko je cijena narasla ili pala od trenutka objave, prije troška.",
     "kupnje": "Što su novčanici influencera kupili ili prodali. Često kupe prije nego što objave.",
@@ -649,12 +648,11 @@ RECENT_N = 20                         # "Zadnji pozivi": zadnjih ovoliko prvih p
 CURIOUS = ("provjera", "sesije", "uzivo", "grupe", "parovi", "kopiraju", "devovi", "korelacije", "brojke")
 ANALIZE = (("zajedno", "Zovu zajedno", "grupe koje zovu isti token"),
            ("shilleri", "Plaćeni shilleri", "računi s tvoje liste"),
-           ("tgpovijest", "Telegram calleri", "zadnjih 50 poziva"),
            ("kupnje", "Kupnje i prodaje", "što rade novčanici influencera"),
            ("tablica", "Sve brojke ljestvice", "ocjena, pogodak, vrh 24 h i ostali stupci"),
            ("znatizeljne", "Za znatiželjne", f"točnost ocjene, sesije, parovi i još {len(CURIOUS) - 3}"))
-# stari linkovi /kol#<sekcija> (Pojmovnik, Pregled, Telegram stranice) vode na istu sekciju na /kol/analize
-OLD_IDS = tuple(a[0] for a in ANALIZE) + CURIOUS + ("telegram",)
+# stari linkovi /kol#<sekcija> (Pojmovnik, Pregled) vode na istu sekciju na /kol/analize
+OLD_IDS = tuple(a[0] for a in ANALIZE) + CURIOUS
 
 
 def _back(href, text):
@@ -1284,7 +1282,7 @@ def page(qs):
                   f"poziv računa o svakom tokenu. U plusu: koliko je takvih poziva bilo u plusu dan kasnije, nakon "
                   f"troška; raspon pokazuje koliko taj postotak može biti slučajan. Ljestvica od {built:%H:%M}.")
     analize = R.rows([R.row(t, s, value=str(len(CURIOUS)) if sid == "znatizeljne" else None, value_tone="mut",
-                            href=f"/kol/analize#{sid}") for sid, t, s in ANALIZE if sid != "tgpovijest"])
+                            href=f"/kol/analize#{sid}") for sid, t, s in ANALIZE])
     upd = R.hint(f"Ljestvica i pozivi: zadnji spremljeni poziv {_zg(max(last.values()))}." if last else
                  "Ljestvica i pozivi: nema izmjerenih poziva u zadnjih 30 dana.")
     # 14.12. (val 2, spoji-influenceri): two folds under the ranking (call power on larger tokens, "Zadnji pozivi") and
@@ -1955,7 +1953,7 @@ def analize_page(qs):
                  + _star_tabs(con, minf, minc))
 
         for name, fn in (("zajedno", lambda: kolsummary.together_html(con, cfg, tog)),
-                         ("shilleri", lambda: kolsummary.shill_html(con, cfg))):   # 19.11.: no Telegram history
+                         ("shilleri", lambda: kolsummary.shill_html(con, cfg))):
             try:
                 b.append(fn())
             except Exception as e:  # noqa: BLE001
@@ -1965,7 +1963,7 @@ def analize_page(qs):
             "posta naspram sata prije. Prodaja u poziv: insajderi (kupili sat prije, prodali 30 min poslije) i SOL "
             "prodano/kupljeno u 30 min nakon posta.") + calls_table(con, limit=60))
         b.append("<h2 id=kupnje>Kupnje i prodaje</h2>" + tdesc(
-            "Kupnje i prodaje novčanika KOL-ova koje pratimo (Helius javlja svaku). To nisu postovi: link otvara "
+            "Kupnje i prodaje novčanika KOL-ova koje pratimo. To nisu postovi: link otvara "
             "transakciju na Solscanu. KOL obično kupi prije nego što objavi, pa je ovo najraniji trag.")
                  + trades_table(con, limit=100, tid="ktrades"))
         main = "".join(b)
@@ -2069,8 +2067,7 @@ def _influence(con, handle, cfg):
          "znači vjerniju publiku."],
     ]
     return ("<h2>Koliko ga tržište sluša</h2>" + tdesc(
-        f"Iz {len(rows)} izmjerenih objava (prva objava po tokenu; cijena i volumen iz 5-min svijeća GeckoTerminala "
-        "ili snimki DexScreenera svakih 20 min). "
+        f"Iz {len(rows)} izmjerenih objava (prva objava po tokenu; cijena i volumen svakih 5 do 20 min). "
         "Ne znamo tko je točno kupio, pa reakciju pratitelja mjerimo onim što se vidi na grafu: volumen i cijena u "
         "satu nakon objave naspram sata prije.")
             + table(["Mjera", ("Vrijednost", "n"), ("Što znači", "wrap")],
@@ -2121,8 +2118,9 @@ def _audit_line(con, handle):
 
 def kol_page(handle, qs):
     """/kol/<ime> (profil), /kol/<ime>/pozivi (sve objave) i /kol/<ime>/vise (više o njemu). 10.11. (Jure, prijedlog
-    4.5): profil počinje presudom i četirima brojevima; stare brojke su jedan dodir dalje na podstranicama. Kanal samo
-    iz povijesti Telegrama (tg:) i novčanik bez X računa (w:) imaju svoje stranice kao i prije."""
+    4.5): profil počinje presudom i četirima brojevima; stare brojke su jedan dodir dalje na podstranicama. Novčanik bez
+    X računa (w:) ima svoju stranicu kao i prije. 26.12.: Telegram kanal (tg:) nema stranicu u aplikaciji
+    (run_ui.telegram_redirect vodi na javni popis)."""
     handle, _, sub = handle.partition("/")
     if sub not in ("", "pozivi", "vise"):
         return None
@@ -2133,10 +2131,6 @@ def kol_page(handle, qs):
         k = (_rows(con, "SELECT * FROM kols WHERE handle = ?", (handle,)) or [None])[0]
         if not k and handle.startswith("w:"):
             return _wallet_page(con, handle)
-        if not k and handle.startswith("tg:"):
-            hist = _tg_history_page(con, handle)
-            if hist:
-                return hist
         if not k:
             return "KOL", (f'<div class="ms-page kl"><style>{KL_CSS}</style>{_back("/kol", "Influenceri")}'
                            f'<div class=kl-dh><h1 class=ms-h1>{esc(kname(handle))}</h1></div>'
@@ -2150,44 +2144,6 @@ def kol_page(handle, qs):
         con.close()
 
 
-def _tg_history_page(con, handle):
-    """/kol/tg:<chan> for a channel that is only in kol/tg_history.json (Nicholas's Call Analyser + SpyDefi exports,
-    95 channels): the 6-month summary instead of "Nema poziva" (4.11.: the Influenceri table linked here and the page
-    was empty, because those exports carry per-channel totals, not the calls themselves). Live calls the bot has
-    collected for the channel since are listed under it."""
-    from ui.izvori import _tg_history
-    r = _tg_history().get(handle[3:].lower())
-    if not r:
-        return None
-    chan = handle[3:]
-    n, n50 = r.get("calls") or 0, r.get("n50") or r.get("calls") or 0
-    h2 = r["hit2_50"] if r.get("hit2_50") is not None else r.get("hit2")
-    h5 = r["hit5_50"] if r.get("hit5_50") is not None else r.get("hit5")
-    pct = lambda x: f"{x:.0%}" if x is not None else "–"
-    cards = [("Poziva u 6 mj.", f"{n:,}".replace(",", "."), ""),
-             (f"Barem 2× (zadnjih {n50})", pct(h2), "cijena bar 2× nakon poziva"),
-             (f"Barem 5× (zadnjih {n50})", pct(h5), ""),
-             ("Najviše", f"{r['max_x']:.0f}×" if r.get("max_x") else "–", ""),
-             ("Mcap u pozivu (medijan)", usd(r["med_mcap"])[0] if r.get("med_mcap") else "–", ""),
-             ("Zadnji poziv", ago(r["last"])[0] if r.get("last") else "–", "aktivan" if r.get("active") else "utihnuo")]
-    b = [f'<p><a href="/kol#telegram">← KOL-ovi</a></p><h1>✈ {esc(chan)} <span class=mut>Telegram kanal</span></h1>'
-         f'<p><a href="{profile_url(handle)}" target=_blank rel=noopener>Kanal na Telegramu ↗</a></p>',
-         tdesc("Brojke su iz izvoza Call Analysera i SpyDefija za zadnjih 6 mjeseci (sažetak po kanalu, bez pojedinačnih "
-               "poziva, pa nema ocjene ni grafova kao kod računa koje bot sam mjeri). Pozive koje bot od tada sam skupi "
-               "vidiš dolje."),
-         "<div class=grid>" + "".join(f"<div class=card><div class=l>{esc(l)}</div><div class=n>{v}</div>"
-                                      + (f"<div class=mut>{esc(o)}</div>" if o else "") + "</div>" for l, v, o in cards)
-         + "</div>"]
-    live = con.execute("SELECT COUNT(*) FROM calls WHERE LOWER(handle) = LOWER(?) AND kind = 'call'", (handle,)).fetchone()[0]
-    if live:
-        b.append("<h2>Pozivi koje je bot sam skupio</h2>"
-                 + calls_table(con, "LOWER(handle) = LOWER(?)", (handle,), 500, "kcalls", show_kol=False))
-    else:
-        b.append("<p class=mut>Bot još nije skupio nijedan poziv ovog kanala uživo (prati se kroz Telegram izvore čim ga "
-                 "otkrivanje doda).</p>")
-    return f"✈ {chan}", "".join(b)
-
-
 def _wallet_page(con, handle):
     """/kol/w:<name>: a tracked KOL wallet without a known X account: its buys and sells."""
     w = _wallet_of(con).get(handle)
@@ -2197,7 +2153,7 @@ def _wallet_page(con, handle):
     return (f"Novčanik {handle[2:]}",
             f'<p><a href="/kol/analize#kupnje">← KOL-ovi</a></p><h1>👛 {esc(handle[2:])} <span class=mut>KOL novčanik</span></h1>'
             + link + "<h2>Kupnje i prodaje</h2>" + tdesc(
-                "Novčanik s KOL liste (KOLscan / Solana Tracker) za koji ne znamo X račun. Link u zadnjem stupcu "
+                "Novčanik s javne liste KOL-ova za koji ne znamo X račun. Link u zadnjem stupcu "
                 "otvara transakciju na Solscanu.") + trades_table(con, "handle = ?", (handle,), 500, "ktrades", show_who=False))
 
 

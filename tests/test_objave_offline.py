@@ -568,7 +568,7 @@ class Granice(unittest.TestCase):
                         if re.search(r"from objave\b|import objave\b|objave\.db|OBJAVE_DB|objavestr|objave/posao\.py", h.read()):
                             tko.add(p)
         self.assertEqual(tko, {"objave/__init__.py", "objave/posao.py", "objave/store.py", "ui/objavestr.py", "run_ui.py", "run_sched.py", "critic/deep.py", "scripts/seed_objave.py",
-                               "tests/test_objave_offline.py"})
+                               "tests/test_objave_offline.py", "tests/test_bez_izvora_offline.py"})
         from critic import deep
         self.assertIn("objave.db", deep.DENY_DBS)
 

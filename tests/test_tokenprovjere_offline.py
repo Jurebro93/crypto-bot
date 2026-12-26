@@ -387,7 +387,7 @@ class Natrag(unittest.TestCase):
             self.assertIn(x, hr)
         self.assertIn("That is a lot", en)
         hr, en = oba({"return_value": {"stanje": "nema_prodaje"}})
-        self.assertIn("ne nalazi gdje bi se ovaj token prodao", hr)
+        self.assertIn("ne nalazimo gdje bi se ovaj token prodao", hr)
         self.assertIn("Careful", en)
         for st in ("zauzet", "ceka", "previse", "greska", "neispravno"):       # nobody asked, so nothing is said
             self.assertEqual(oba({"return_value": {"stanje": st}}), ("", ""), st)

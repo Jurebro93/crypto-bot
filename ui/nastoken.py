@@ -97,7 +97,7 @@ def vault_html(con, user, goal_p=None):
                  f"{_copy(addr, '📋 Kopiraj adresu')} <a href='https://solscan.io/account/{esc(addr)}' target=_blank "
                  "rel=noopener>Solscan ↗</a></div>")
         if v.get("error"):
-            b.append(f"<p class=neg>Stanje se trenutno ne može pročitati ({esc(v['error'])}). Pokušaj za par minuta.</p>")
+            b.append("<p class=neg>Stanje se trenutno ne može pročitati. Pokušaj za par minuta.</p>")
         b.append(f"<div class=grid style='display:flex;gap:18px;flex-wrap:wrap;margin-top:8px'>"
                  f"<div><span class=mut>U trezoru</span><br><b style='font-size:22px'>{usd(have)}</b> "
                  f"<span class=mut>({(v.get('sol') or 0):.3f} SOL + {(v.get('usdc') or 0):,.0f} USDC)</span></div>"

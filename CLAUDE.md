@@ -113,6 +113,15 @@
   Naznake ništa ne kupuju i ne ocjenjuju. Naslovi tokena govore što se dogodilo, nikad što napraviti.
 - Snalaženje (25.12., vlasnik: „da u bilo kojem momentu mogu doći do najbitnijih informacija”): svaka glavna stavka ima red
   pogleda na vrhu, a „Izbornik” na svakom ekranu otvara pregled svega po kategorijama; nova stranica ulazi u taj pregled.
+- Bez izvora i isprika (26.12., vlasnik: „Ne treba niko znati izvor”): u aplikaciji nigdje ne piše odakle dolaze brojke, što je
+  besplatno ili plaćeno, što nam nedostaje ni kako se zove postavka; piše razdoblje, broj slučajeva i starost podatka, a podatak
+  kojeg nema kaže se kratko, bez razloga. Iznimka: oznake koje traži licenca (CoinGecko, alternative.me, ECB, GDELT) ostaju, najviše
+  jednom po stranici, dok vlasnik ne odluči drugačije. Vijesti navode izdavača, poveznice na DexScreener i slično ostaju, a javne
+  stranice zadržavaju izvore. Čuva tests/test_bez_izvora_offline.py.
+- Telegram kanali (26.12., vlasnik: „kompletno maknuti”): u aplikaciji ih nema nigdje (izbornik, tražilica, pozivi), ništa
+  se o njima više ne skuplja (ni broj pratitelja) i ne ulaze ni u jedan izračun. Ostaje samo javni popis /telegram-channels
+  (noindex, izvan sitemapa) sa zaključkom iz spremljenih poziva zadnjih 30 dana praćenja, izračunatim jednom i zamrznutim
+  (ui/telegrampub.py). Podaci se ne brišu. Vlastita Telegram grupa tokena kao znak zajednice i dalje se gleda.
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.

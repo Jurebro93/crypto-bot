@@ -119,8 +119,8 @@ def _series(con, days, since, step4h):
     return [(d, r.get("btc"), r.get("boja")) for d, r in sorted(days.items()) if d >= since and r.get("btc")], D
 
 
-def timeline(con, days, n_days, now, token=None, events=None, tok_closes=None):
-    """The figure: legend, BTC with colour bands (and the token's line), F&G, platform volume, jumps / drops."""
+def timeline(con, days, n_days, now, token=None, events=None, tok_closes=None, izvor=True):
+    """izvor=False: the page prints the credit of Fear & Greed once, at its foot. The figure: legend, BTC with colour bands (and the token's line), F&G, platform volume, jumps / drops."""
     today = int(now) // D * D
     since = today - n_days * D
     ser, step = _series(con, days, since, n_days <= 30 and token is None)
@@ -194,7 +194,7 @@ def timeline(con, days, n_days, now, token=None, events=None, tok_closes=None):
               + '<span style="color:var(--good-t,#15803d)">▲ skok</span><span style="color:var(--bad)">▼ pad</span>'
               + (f'<span>korak: {"4 sata" if step != D else "1 dan"}</span>') + "</div>")
     return (f'<div class=tz-fig>{legend}{p1}{p2}{p3}{p4}{xax}'
-            '<p class=tz-src>Izvor: alternative.me (Fear &amp; Greed), DefiLlama (BTC, volumen platformi).</p></div>')
+            + ('<p class=tz-src>Fear &amp; Greed: alternative.me.</p>' if izvor else "") + "</div>")
 
 
 def _tip(t, p, c, day, step):
@@ -528,7 +528,7 @@ def _events_html(res, now):
     for tier in T.TIERS:
         det += f"<h3>Po kretanju Bitcoina, tokeni {tier} $</h3>" + table(cols, rows_of("boja", tier))
         det += f"<h3>Po strahu i pohlepi, tokeni {tier} $</h3>" + table(cols, rows_of("fng_klasa", tier))
-    det += (f'<p class=mut>Skokovi: {esc((res or {}).get("skokovi_izvor") or "–")}. Padovi: iz dnevnih svijeća, isto pravilo '
+    det += ('<p class=mut>Pad brojimo po istom pravilu kao skok, samo '
             "u suprotnom smjeru (pad barem 33 % u danu ili 50 % u 3 dana).</p>")
     return out + Z.blok(recenica_skokovi(res, now), det)
 
@@ -564,7 +564,7 @@ def _pitanje_tablica(res, name):
         if f.get("presuda") in PRESUDA_HR:
             rows.append([esc(SET_KRATKO[k]), _cell_pct(f["test"]["mean"]), _cell_pct(f["test_ostalo"]["mean"]),
                          esc(PRESUDA_HR[f["presuda"]])])
-    return f"<h3>{esc(q)}</h3>" + table(["Izvor", (da, "n"), (ne, "n"), "Zaključak"], rows) if rows else ""
+    return f"<h3>{esc(q)}</h3>" + table(["Mjerenje", (da, "n"), (ne, "n"), "Zaključak"], rows) if rows else ""
 
 
 def _filtri_html(o):
@@ -667,7 +667,7 @@ def analiza(qs, now=None):
             f'<a href="/trziste?d={r}#{CRTA}"{" class=on" if r == n_days else ""}>{r} dana</a>' for r in RANGES) + "</nav>"
         since = int(now) // D * D - n_days * D
         body.append(f"<h2 id={CRTA}>Vremenska crta</h2>" + seg
-                    + timeline(con, days, n_days, now, events=_events_per_day(res, since))
+                    + timeline(con, days, n_days, now, events=_events_per_day(res, since), izvor=False)
                     + f"<p class=mut>{esc(T.RULE_HR)}</p>")
         if res:
             body.append(f'<p class=mut>Izračunato {esc(R.ago(res["ts"], now))}.</p>')
@@ -754,7 +754,7 @@ def page(qs=None, now=None):
 
 
 def _foot():
-    return (f'<p class=tz-src>{esc(T.SOURCE_LINE)} '
+    return (f'<p class=tz-src>'
             'Fear &amp; Greed: <a href="https://alternative.me/crypto/fear-and-greed-index/" rel=noopener>'
             'alternative.me</a>.</p>')
 

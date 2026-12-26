@@ -224,14 +224,13 @@ T("Freeze authority", "osnove", "Pravo tvorca da zamrzne tokene u tvom novčanik
   "prođe T0.", vidi=["mint-authority", "honeypot"], alias=["freeze"])
 T("Rug check", "ocjene", "Obavezna svježa provjera svakog preporučenog tokena: može li tvorac izvući novac ili te zaključati.",
   "Za prvih 20 prijedloga alat svakih 3 minute gleda: je li mint i freeze authority ugašen, je li LP zaključan ili spaljen, "
-  "koliko drže top 10 holdera (bez poolova) i dev, je li token honeypot (testna prodaja preko Jupitera) i pun rug filter "
-  "preko Heliusa (bundleri, snajperi, serijski tvorac). ✓ prošao = sve provjereno je u redu, ⚠ oprez = ima nešto što trebaš "
-  "znati, ✗ pao = token je skriven iz prijedloga i ne nudi se za kupnju. Izvori su besplatni (RugCheck, Jupiter, "
-  "DexScreener) ili već plaćeni (Helius).", vidi=["rug-filter", "honeypot", "mint-authority", "lp-zakljucan"],
+  "koliko drže top 10 holdera (bez poolova) i dev, je li token honeypot (testna prodaja) i pun rug filter "
+  "(bundleri, snajperi, serijski tvorac). ✓ prošao = sve provjereno je u redu, ⚠ oprez = ima nešto što trebaš "
+  "znati, ✗ pao = token je skriven iz prijedloga i ne nudi se za kupnju.", vidi=["rug-filter", "honeypot", "mint-authority", "lp-zakljucan"],
   alias=["rug provjera", "✓ rug check", "⚠ oprez", "✗ pao na rug checku"])
 T("Honeypot", "osnove", "Token koji možeš kupiti, ali ne i prodati (ili ti prodaja pojede većinu vrijednosti).",
-  "Tvorac ugradi zamku: porez na prijenos, zamrzavanje računa ili pravo da ti uzme tokene. Alat to provjerava tako da od "
-  "Jupitera traži ponudu (quote) za prodaju tokena: ako bi se vratilo premalo, token pada na rug checku. "
+  "Tvorac ugradi zamku: porez na prijenos, zamrzavanje računa ili pravo da ti uzme tokene. Alat to provjerava tako da "
+  "traži ponudu (quote) za prodaju tokena: ako bi se vratilo premalo, token pada na rug checku. "
   "Ponuda nije izvršena prodaja: smanjuje rizik, ali ne jamči da će stvarna prodaja proći.",
   vidi=["rug-check", "simulacija-prodaje"], alias=["honeypot test", "testna prodaja"])
 T("Simulacija prodaje", "osnove", "Prije svake prave kupnje alat traži ponudu za kupnju pa odmah za prodaju istog iznosa natrag u SOL.",
@@ -274,9 +273,9 @@ T("Korelacija", "osnove", "Broj od −1 do +1 koji kaže idu li dvije stvari zaj
   "Između −0,15 i +0,15 je praktički slučajnost. Korelacija nije dokaz da jedno uzrokuje drugo ni da signal stiže na vrijeme.",
   alias=["korelacija s max 24 h", "spearmanova korelacija"])
 T("UTC", "osnove", "Svjetsko vrijeme. Kod nas je zimi UTC+1, ljeti UTC+2.",
-  "Neke tablice pokazuju vrijeme u UTC jer tako rade izvori podataka. 14:00 UTC je zimi 15:00 u Zagrebu.")
-T("DexScreener", "osnove", "Besplatna stranica s cijenama, grafovima i volumenom svih tokena.",
-  "Glavni izvor cijena u alatu. Male ikone pored imena tokena otvaraju ga na DexScreeneru, GMGN-u, Birdeyeu, Solscanu, "
+  "Neke tablice pokazuju vrijeme u UTC. 14:00 UTC je zimi 15:00 u Zagrebu.")
+T("DexScreener", "osnove", "Stranica s cijenama, grafovima i volumenom svih tokena.",
+  "Male ikone pored imena tokena otvaraju ga na DexScreeneru, GMGN-u, Birdeyeu, Solscanu, "
   "RugChecku i drugdje.", alias=["dexscreener"])
 T("Solscan", "osnove", "Preglednik blockchaina: tu se vidi svaka transakcija i svaki novčanik.",
   "Link 'transakcija ↗' otvara točnu kupnju ili prodaju na Solscanu, kao dokaz.", alias=["transakcija"])
@@ -300,8 +299,8 @@ T("Confidence", "ocjene", "0-100 bodova: koliko alat vjeruje da će token naprav
   vidi=["hype-ocjena", "sansa-za-skok", "klasa", "kalibracija"], gdje=[("/paper", "Demo trading"), ("/learn", "Učenje")],
   alias=["confidence pri ulazu", "pouzdanje"])
 T("Aktivni stariji tokeni", "ocjene", "Demo strategija: tokeni stariji od 3 dana koji danas imaju najviše kupnji i prodaja.",
-  "Umjesto najnovijih tokena (koji s par tisuća dolara vrijednosti vrlo često završe kao rug), alat svakih 6 sati s "
-  "GeckoTerminala uzme Solana tokene s najviše transakcija u 24 h, zadrži one starije od 3 dana, vrijedne 50k do 20M $, "
+  "Umjesto najnovijih tokena (koji s par tisuća dolara vrijednosti vrlo često završe kao rug), alat svakih 6 sati "
+  "uzme Solana tokene s najviše transakcija u 24 h, zadrži one starije od 3 dana, vrijedne 50k do 20M $, "
   "s barem 300 različitih kupaca (da izbaci botovski volumen) i pravom likvidnošću. Demo kupi takav token jednom dnevno, "
   "ako se još uvijek aktivno trguje i nije u zadnjem satu već skočio više od 40%. Mjeri se kao zasebna strategija.",
   "Token star 9 dana, 400k $ vrijednosti, danas 5.000 kupnji i prodaja od 900 različitih kupaca → ide na popis.",
@@ -321,13 +320,13 @@ T("Klasa", "ocjene", "Vrsta tokena po veličini i starosti, jer se različiti to
   "nekog događaja iz kalendara. Stabilni: mcap iznad $2M i stariji od 7 dana. Svaka klasa ima svoj cilj (što se smatra "
   "skokom) i svoja pravila.", vidi=["confidence", "event"], alias=["moonshot", "rizičan", "stabilni"])
 T("Razina", "ocjene", "Dokle je token stigao u analizi: T0 → T1 → T2 → T3. Skuplje provjere dobivaju samo bolji tokeni.",
-  "T0 je besplatno sito (samo prevare u mehanici tokena). T1 gleda prve kupce preko Heliusa. T2 radi pun rug filter i "
+  "T0 je prvo sito (samo prevare u mehanici tokena). T1 gleda prve kupce. T2 radi pun rug filter i "
   "provjeru X-a. T3 je duboka analiza. Tako alat štedi novac: tisuće tokena prođu T0, samo desetci dođu do T3.",
   vidi=["t0", "rug-filter", "helius-krediti"], alias=["t1", "t2", "t3", "slojevita analiza"])
-T("T0", "ocjene", "Prvo, besplatno sito: izbacuje samo tokene s očitom prevarom u mehanici.",
+T("T0", "ocjene", "Prvo sito: izbacuje samo tokene s očitom prevarom u mehanici.",
   "Pada token s aktivnim mint ili freeze pravom, nezaključanom likvidnošću izvan launchpada ili lažnim bazenom. "
   "Likvidnost ispod $10k se također odbija.", vidi=["mint-authority", "razina"])
-T("Rug filter", "ocjene", "Provjera prevare prije ulaza iz javnih podataka s lanca o tokenu i tvorcu.",
+T("Rug filter", "ocjene", "Provjera prevare prije ulaza: što se zna o tokenu i tvorcu.",
   "Presude: PROLAZI (nema zastavica), OPREZ (manje zastavice), VISOK RIZIK, ODBAČEN (tvrdi pad, npr. dev drži previše ili "
   "je već radio rugove). Ocjena kreće od 100 i svaka zastavica oduzima bodove.",
   vidi=["rug", "t0", "bundler"], alias=["rug presuda", "rug ocjena", "prolazi", "oprez", "visok rizik", "odbačen"])
@@ -351,7 +350,7 @@ T("Grupni poziv u 10 minuta", "ocjene", "3 ili više različitih KOL-ova objavi 
   "stigla u 10 minuta, pa se vidi vrijedi li više.",
   primjer="Tri KOL-a objave istu adresu u 7 minuta: grupni poziv u 10 min (0,5); pet KOL-ova: puna vrijednost.",
   vidi=["konvergencija"], alias=["grupa_10", "grupni poziv 10 min", "3 kol-a u 10 minuta"])
-T("Konvergencija", "ocjene", "Više neovisnih izvora (KOL-ovi, Telegram kanali, smart novčanici) dira isti token u kratkom roku.",
+T("Konvergencija", "ocjene", "Više neovisnih izvora (KOL-ovi, smart novčanici) dira isti token u kratkom roku.",
   "Jedan poziv može biti slučajan ili plaćen; kad 3+ KOL-a zove isti token u 15 minuta, 59% se udvostruči (naspram 33%). "
   "Za konvergenciju novčanika treba barem 6 novčanika.", vidi=["kol", "smart-money"], alias=["konvergencija izvora", "grupni poziv"])
 T("X buzz", "ocjene", "Token na X-u spominje više različitih autora ili barem jedan veći influencer.",
@@ -661,7 +660,7 @@ T("Učenje", "sustav", "Alat svaki dan iz ishoda sam mijenja težine signala, pr
 T("Sjenovita knjiga", "sustav", "Alat na svakoj prilici za kupnju \"na papiru\" kupi token i nakon 24 h izračuna koliko bi zaradio.",
   "Tako uči iz tisuća prilika dnevno, a ne samo iz par desetaka pravih demo kupnji, i uči i iz tokena koje nije kupio. "
   "Računa se istim pravilima izlaza, naknadama i slippageom kao demo, a pojedinačne lažne cijene se izbace. Ništa se ne "
-  "kupuje i ne troši API kredite.", primjer="Token prijeđe $100k: knjiga zapiše cijenu i sve signale u tom trenutku; "
+  "kupuje.", primjer="Token prijeđe $100k: knjiga zapiše cijenu i sve signale u tom trenutku; "
   "sutra izračuna da bi demo izašao s +18%.", vidi=["ostvariva-zarada", "tocka-odluke", "ucenje"], gdje=[("/learn", "Učenje")],
   alias=["shadow book", "sjenovita"])
 T("Model odlučivanja", "sustav", "Naučeni model (stabla odluke) koji iz signala u trenutku prilike računa šansu da trade zaradi.",
@@ -697,7 +696,7 @@ T("Hipoteza", "sustav", "Pravilo koje bi moglo razlikovati dobitke od gubitaka, 
 T("AI detektiv", "sustav", "Jednom dnevno AI (Claude Opus 5.6) pročita najbolje, najgore i propuštene prilike i predloži hipoteze.",
   "Oko $0,2 dnevno. Na stranici Učenje vidi se trošak i koliko je hipoteza prošlo test.", vidi=["hipoteza"],
   gdje=[("/learn", "Učenje")], alias=["detektiv"])
-T("AI čitanje objava", "sustav", "AI (Claude Haiku 5.5) pročita svaku KOL i Telegram objavu s tokenom i označi je.",
+T("AI čitanje objava", "sustav", "AI (Claude Haiku 5.5) pročita svaku KOL objavu s tokenom i označi je.",
   "Oznake: poziv, spominjanje, upozorenje, reklama, hvalisanje, šala, prepost; je li plaćeno; uvjerenje 1-5; je li autor "
   "već kupio. To postaju signali modela. Trošak je ograničen dnevnim limitom (~$0,5 do $1 dnevno), a na Učenju se mjeri "
   "isplati li se.", vidi=["model-odlucivanja", "kol"], gdje=[("/learn", "Učenje")], alias=["ai objave", "ai oznake"])

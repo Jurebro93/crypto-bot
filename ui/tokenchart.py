@@ -53,7 +53,8 @@ def series(mint, snaps=None, pulse=None):
 
 
 def calls(mint, con=None):
-    """[(ts, handle, mcap0)] the first post of each account with this token (no wallet trades, no bots), oldest first."""
+    """[(ts, handle, mcap0)] the first post of each account with this token (no wallet trades, no bots, 26.12.: no
+    Telegram channels), oldest first."""
     from ui import data
     try:
         from kol import store
@@ -61,7 +62,8 @@ def calls(mint, con=None):
     except Exception:  # noqa: BLE001
         return []
     rows = data.q(path, """SELECT c.handle, MIN(c.ts) AS ts, c.mcap0 FROM calls c LEFT JOIN kols k ON k.handle = c.handle
-        WHERE c.token = ? AND c.kind NOT IN ('buy', 'sell') AND c.handle NOT LIKE 'w:%' AND COALESCE(k.bot, 0) = 0
+        WHERE c.token = ? AND c.kind NOT IN ('buy', 'sell') AND c.handle NOT LIKE 'w:%'
+        AND c.handle NOT LIKE 'tg:%' AND COALESCE(k.bot, 0) = 0
         GROUP BY c.handle ORDER BY ts""", (mint,))
     return [(int(r["ts"]), r["handle"], r.get("mcap0")) for r in rows if r.get("ts")]
 
@@ -138,7 +140,7 @@ def dnevni_html(mint, sym="", hist=None, now=None, band=None, marks=None, buys=N
         except Exception:  # noqa: BLE001 - the range is an extra
             pojas = None
         # daily volume comes only with the stored GeckoTerminal candles (as on the public page): the line then says so
-        out[lang] = B.chart(f"td-{lang}", sym, {"px": px, "vol": vol, "marks": mk, "band": pojas, "gt": bool(vol)}, lang)
+        out[lang] = B.chart(f"td-{lang}", sym, {"px": px, "vol": vol, "marks": mk, "band": pojas, "gt": bool(vol), "app": True}, lang)
     if not out["hr"]:
         return ""
     return (f'<div class="tc" id="tc"><div class="tc-hr" lang=hr translate=no>{out["hr"]}</div>'

@@ -161,8 +161,8 @@ P = {
         "l_moz": "U isto vrijeme pala je i cijena, za {x} %. Ne možemo razlučiti koliko je novca povučeno iz poola, a "
                  "koliko je likvidnost pala zbog cijene.",
         "l_ne": "Razlog ne znamo.",
-        "l_svi": "Prema drugom izvoru token ukupno ima više likvidnosti nego ovaj pool, pa dio može biti u drugim poolovima.",
-        "l_manji": "Pad likvidnosti ovog tokena sada ne javljamo: prema drugom izvoru, pool koji čitamo drži samo manji "
+        "l_svi": "Token ukupno ima više likvidnosti nego ovaj pool, pa dio može biti u drugim poolovima.",
+        "l_manji": "Pad likvidnosti ovog tokena sada ne javljamo: pool koji čitamo drži samo manji "
                    "dio njegove likvidnosti.",
         "vise": "više od 99",
         "l_pool": "Sada čitamo drugi pool ovog tokena, pa je likvidnost možda samo preseljena.",
@@ -230,8 +230,8 @@ P = {
         "l_moz": "At the same time the price fell too, by {x}%. We cannot tell how much money was taken out of the pool "
                  "and how much liquidity fell because of the price.",
         "l_ne": "We do not know the reason.",
-        "l_svi": "Another source shows more liquidity for the whole token than for this pool, so a part may be in other pools.",
-        "l_manji": "We do not report liquidity falls of this token now: by another source, the pool we read holds only a "
+        "l_svi": "The whole token has more liquidity than this pool, so a part may be in other pools.",
+        "l_manji": "We do not report liquidity falls of this token now: the pool we read holds only a "
                    "small part of its liquidity.",
         "vise": "more than 99",
         "l_pool": "We now read another pool of this token, so the liquidity may only have moved.",

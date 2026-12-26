@@ -58,7 +58,7 @@ T = {
   "news_0": "U zadnjih 30 dana nema važnih službenih objava o kriptu.",
   "late": "Zadnja provjera vijesti: {t}.", "late_of": "Zadnja provjera vijesti ({s}): {t}.",
   "gone": "Vijesti trenutačno ne stižu. Zadnja provjera: {t}.",
-  "never": "Vijesti se još skupljaju.", "src": "Izvori: Fed, SEC, CFTC, Bijela kuća, ECB, Federal Register.",
+  "never": "Vijesti se još skupljaju.",
   "past_fed": "Nakon {n} odluke Feda (dignuta, spuštena ili ista kamata) Bitcoin je 24 sata poslije bio viši {k} puta. To nije dovoljno "
               "da se zna smjer.",
   "past_carine": "Nakon {n} takvih odluka Bitcoin je na kraju sljedećeg dana bio viši nego na kraju dana odluke {k} puta. To nije "
@@ -85,7 +85,7 @@ T = {
   "chk_g": {"fed": "Fed", "cpi": "inflacija", "carine": "carine", "ratovi": "ratovi", "slomovi": "slomovi kripto firmi i stablecoina",
             "krade": "velike krađe"}, "of": "{k} od {n}",
   "chk_few": "Izbora, novih fondova i zakona ima premalo za zaključak.",
-  "chk_many": "Puno vijesti o Bitcoinu obično dođe na dan velikog pomaka ili dan poslije. Smjer nisu pokazale. Izvor broja vijesti:",
+  "chk_many": "Puno vijesti o Bitcoinu obično dođe na dan velikog pomaka ili dan poslije. Smjer nisu pokazale.",
   "chk_end": "To ne znači da vijesti nemaju utjecaj. Manji pomaci u ovoliko slučajeva se ne vide. Nismo imali podatak što je tržište "
              "očekivalo. Mjerenje prošlosti, nije financijski savjet.",
   "line": "Sljedeće: {x}, {t}.", "line_k": {"fed": "odluka Feda o kamati", "cpi": "objava inflacije u SAD-u"},
@@ -107,7 +107,7 @@ T = {
   "news_0": "No important official announcements about crypto in the last 30 days.",
   "late": "News last checked: {t}.", "late_of": "News last checked ({s}): {t}.",
   "gone": "News is not arriving right now. Last checked: {t}.",
-  "never": "News is still being collected.", "src": "Sources: Fed, SEC, CFTC, White House, ECB, Federal Register.",
+  "never": "News is still being collected.",
   "past_fed": "After {n} Fed decisions (rate raised, cut or unchanged) Bitcoin was higher 24 hours later {k} times. That is not enough to "
               "know the direction.",
   "past_carine": "After {n} such decisions Bitcoin was higher at the end of the next day than at the end of the day of the decision {k} "
@@ -135,8 +135,7 @@ T = {
   "chk_g": {"fed": "Fed", "cpi": "inflation", "carine": "tariffs", "ratovi": "wars",
             "slomovi": "collapses of crypto companies and stablecoins", "krade": "large thefts"}, "of": "{k} of {n}",
   "chk_few": "There are too few elections, new funds and laws for a conclusion.",
-  "chk_many": "A lot of news about Bitcoin usually comes on the day of a big move or the day after. It did not show the direction. "
-              "Source of the news counts:",
+  "chk_many": "A lot of news about Bitcoin usually comes on the day of a big move or the day after. It did not show the direction.",
   "chk_end": "This does not mean news has no effect. Smaller moves cannot be seen in this many cases. We had no data on what the market "
              "expected. A measurement of the past, not financial advice.",
   "line": "Next: {x}, {t}.", "line_k": {"fed": "Fed rate decision", "cpi": "US inflation release"},
@@ -238,7 +237,7 @@ def news_html(con, lang, now):
         body += (f"<h3>{esc(t['media_h'])}</h3><ul class=vj-r>{''.join(item_html(i, lang) for i in media)}</ul>"
                  f"<p class=vj-s>{esc(t['media_f'])} {_ext(GDELT_HOME, 'GDELT Project')}</p>")
     return (f"<section class=vj><h2 class=nosec>{esc(t['news_h'])}</h2><p class=vj-s>{esc(t['news_s'])}</p>"
-            + (f"<p class=vj-s>{esc(note)}</p>" if note else "") + body + f"<p class=vj-s>{esc(t['src'])}</p></section>")
+            + (f"<p class=vj-s>{esc(note)}</p>" if note else "") + body + "</section>")
 
 
 def coins_html(con, lang, now):
@@ -287,7 +286,9 @@ def checked_html(con, lang, now):
     return (f"<section class='vj vj-f'><details><summary><strong>{esc(t['chk_h'])}</strong></summary><div class=vj-in>"
             f"<p>{esc(t['chk'].format(n=num(h['dogadaja'], lang), a=h['od'][:4], b=until.rstrip('.') if lang == 'hr' else until))}</p>"
             f"<p>{esc(t['chk_1'])}</p>{counts(True)}<p>{esc(t['chk_2'])}</p>{counts(False)}<p>{esc(t['chk_few'])}</p>"
-            f"<p>{esc(t['chk_many'])} {_ext(GDELT_HOME, 'GDELT Project')}.</p><p>{esc(t['chk_end'])}</p></div></details></section>")
+            f"<p>{esc(t['chk_many'])}</p><p>{esc(t['chk_end'])}</p>"
+            # the terms of GDELT ask for its name and a link wherever its data is used (gdeltproject.org/about.html)
+            f"<p class=vj-s>{_ext(GDELT_HOME, 'GDELT Project')}</p></div></details></section>")
 
 
 def _one(fn, con, lang, now):
@@ -324,7 +325,7 @@ def view(now=None, con=None):
 
 def page_html(now=None):
     from ui import makrosit
-    return makrosit.app_frame(view(now)) + f"<style>{CSS}</style>"
+    return makrosit.app_frame(view(now), vijesti=True) + f"<style>{CSS}</style>"
 
 
 def next_line(lang, now=None):

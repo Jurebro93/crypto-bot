@@ -1064,13 +1064,13 @@ def honest_block(handle, lang, me=None, kind="x"):
 SECTIONS = {
     "en": [("/solana-meme-coins", "Meme coins", "Solana meme coins", "Top 100 Solana meme coins with charts and safety checks"),
            ("/influencers", "Influencers", "Crypto influencers", "Every influencer call measured: hit rate, rugs, late calls"),
-           ("/telegram-channels", "Telegram", "Crypto Telegram channels", "Crypto Telegram channels and their follower counts, updated weekly"),
+           ("/telegram-channels", "Telegram", "Crypto Telegram channels", "Crypto Telegram call channels and their past calls"),
            ("/glossary", "Glossary", "Crypto glossary", "Crypto and meme coin terms explained in plain words"),
            ("/blog", "Blog", "Blog", "Guides on wallet tracking, copy trading and rug pulls, with our data"),
            ("/best-crypto-tools", "Tools", "Best crypto tools", "Wallet trackers, trading bots, wallets, rug checkers and APIs compared, with prices")],
     "hr": [("/hr/solana-meme-coini", "Meme coini", "Solana meme coini", "Top 100 Solana meme coina s grafovima i sigurnosnom provjerom"),
            ("/hr/influenceri", "Influenceri", "Kripto influenceri", "Svaki poziv influencera izmjeren: pogodak, rugovi, kasni pozivi"),
-           ("/hr/telegram-kanali", "Telegram", "Kripto Telegram kanali", "Kripto Telegram kanali i broj njihovih pratitelja, svaki tjedan"),
+           ("/hr/telegram-kanali", "Telegram", "Kripto Telegram kanali", "Kripto Telegram call kanali i njihovi prošli pozivi"),
            ("/hr/rjecnik", "Rječnik", "Kripto rječnik", "Kripto i meme coin pojmovi objašnjeni jednostavno"),
            ("/hr/blog", "Blog", "Blog", "Vodiči o praćenju novčanika, copy tradingu i rug pullovima, s našim podacima"),
            ("/hr/najbolji-kripto-alati", "Alati", "Najbolji kripto alati", "Usporedba alata za praćenje novčanika, botova, novčanika, provjere ruga i API-ja, s cijenama")],
@@ -1485,7 +1485,7 @@ def route(path, gate=False):
 
 # 23.11. (hitno): the copies were raw HTML (~54 KB a channel or influencer page, 2,000 of them = ~110 MB in the UI
 # process during a crawl) and were all dropped at once past 2,000. Now gzipped (~15 KB), bounded by bytes, the oldest
-# copy goes first; the Telegram pages (a list refreshed once in 5-7 days) are kept longer.
+# copy goes first; the Telegram pages (a frozen list) are kept longer.
 CACHE_MAX_MB = float(os.environ.get("PUBLIC_CACHE_MAX_MB") or 24)
 TG_CACHE_S = int(os.environ.get("PUBLIC_TG_CACHE_S") or 6 * 3600)
 KEEP_PATHS = ("/sitemap.xml", "/robots.txt")

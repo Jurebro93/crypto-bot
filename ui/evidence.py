@@ -9,23 +9,8 @@ import time
 from urllib.parse import quote
 
 from ui import data
-from ui.labels import feat, feat_low, sources as sources_hr
+from ui.labels import bez_sluzbe, feat, feat_low, sources as sources_hr
 from ui.html import tdesc, ago, badge, esc, ext_token, num, price, short, signed, table, ts, usd, verdict, wlink
-
-SOURCES = {   # 27.11. (vlasnik): izvori na razini "javni lanac, licencirani tržišni podaci", bez servisa i scrapera
-    "dex": ("javni tržišni podaci", None),
-    "hype": ("hype skener", None),
-    "x": ("javne objave na X-u", None),
-    "pumpfun": ("javni podaci launchpada", None),
-    "kol": ("praćenje KOL-ova na X-u", None),
-    "tg": ("javni Telegram kanali", None),
-    "rug": ("javni lanac i javne provjere tokena", None),
-    "event": ("javni kalendari i tržišta predviđanja", None),
-    "smart": ("smart walleti: naša analiza javnog lanca", None),
-    "paper": ("demo trading", None),
-    "wallets": ("registar walleta (javni lanac)", None),
-}
-
 
 def _iso(t):
     """Telegram post time (ISO text) as '2026-10-31 17:05 UTC'; unknown formats unchanged."""
@@ -37,10 +22,9 @@ def _iso(t):
         return str(t or "")
 
 
-def _src(key, when=None):
-    name, url = SOURCES[key]
-    label = f'<a href="{url}" target=_blank rel=noopener>{esc(name)}</a>' if url else esc(name)
-    return f'<div class=mut style="font-size:12px">Izvor: {label}' + (f" · {ago(when)[0]}" if when else "") + "</div>"
+def _kad(when=None):
+    """When the numbers of the block above were read; "" without a time. Never where they come from (26.12., vlasnik)."""
+    return f'<div class=mut style="font-size:12px">Podaci: {ago(when)[0]}</div>' if when else ""
 
 
 def tweets(mint):
@@ -94,9 +78,8 @@ def _holders_txt(pf):
         return "nema podatka o holderima"
     pct = lambda v: v / 100 if v > 100 else v  # noqa: E731
     t10, bd = pf.get("top10HoldersPercent"), pf.get("bundlerOwnedPercent")
-    src = f" ({pf['izvor']})" if pf.get("izvor") else ""
     return ((f"top10 {pct(t10):.0f}%" if t10 is not None else "top10 nepoznato") + ", "
-            + (f"bundleri {pct(bd):.0f}%" if bd is not None else "bundleri nepoznato") + src)
+            + (f"bundleri {pct(bd):.0f}%" if bd is not None else "bundleri nepoznato"))
 
 
 def checks(mint, sig=None, det=None, rug=None, ev=None, cand=None):
@@ -192,7 +175,7 @@ def fragment(mint):
             b.append(f"<p class='mut adm-only'>Nula (nije izmjereno ili nema signala): {esc(', '.join(sorted(feat_low(k) for k in zero)))}.</p>")
         b.append(f"<p>Ocjena <b>{sig['score']:.0f}</b>/100 · prvi signal {ts(sigs[-1]['ts'])[0]} UTC po cijeni "
                  f"{price(sigs[-1]['price'])[0]} · {len(sigs)} signala · otkud je došao: {esc(sources_hr(sig['sources']))}</p>"
-                 + _src("hype", sig["ts"]))
+                 + _kad(sig["ts"]))
 
     # market, live
     if pair:
@@ -219,7 +202,7 @@ def fragment(mint):
                 if u and str(u).lower().startswith(("https://", "http://"))) + "</p>")   # 10.11. (pregled): no javascript:
         if (pair.get("boosts") or {}).get("active"):
             b.append(f"<p class=mut>Dev je platio {pair['boosts']['active']} DexScreener boost(ova).</p>")
-        b.append(_src("dex", time.time()))
+        b.append(_kad(time.time()))
 
     # X / Twitter evidence
     x_ts, tw = tweets(mint)
@@ -249,7 +232,7 @@ def fragment(mint):
                              (f'<a href="{esc(t.get("url") or t.get("twitterUrl"))}" target=_blank rel=noopener>objava ↗</a>'
                               if (t.get("url") or t.get("twitterUrl")) else "–")]
                             for t in top]))
-        b.append(_src("x", x_ts or det_ts))
+        b.append(_kad(x_ts or det_ts))
 
     if det.get("x_trend"):
         b.append(f"<p>Ime je bilo <b>trending tema na X-u</b>: „{esc(det['x_trend'])}“.</p>")
@@ -258,14 +241,14 @@ def fragment(mint):
     if kol:
         b.append("<h3>Praćeni influenceri (KOL) koji su ga objavili</h3><ul class=r>" + "".join(
             f'<li><a href="https://x.com/{quote(k["handle"])}" target=_blank>@{esc(k["handle"])}</a> {ago(k["ts"])[0]}: '
-            f'<span class=mut>{esc((k["text"] or "")[:200])}</span></li>' for k in kol) + "</ul>" + _src("kol"))
+            f'<span class=mut>{esc((k["text"] or "")[:200])}</span></li>' for k in kol) + "</ul>")
 
     tg = data.multi("hype", "SELECT channel, post, time, tickers FROM tg_mentions WHERE ca=? ORDER BY time DESC LIMIT 20",
                     (mint,), lambda r: r["post"])
     if tg:
         b.append("<h3>Telegram</h3><ul class=r>" + "".join(
             f'<li><a href="https://t.me/{esc(t["post"])}" target=_blank>{esc(t["channel"] or t["post"])}</a> '
-            f'<span class=mut>{esc(_iso(t["time"]))}</span></li>' for t in tg) + "</ul>" + _src("tg"))
+            f'<span class=mut>{esc(_iso(t["time"]))}</span></li>' for t in tg) + "</ul>")
 
     pf = det.get("pumpfun") or {}
     if pf:
@@ -279,7 +262,7 @@ def fragment(mint):
                          num(pf.get("bondingCurveProgress"), "{:.0f}%")]]))
         if pf.get("pumpFunUrl"):
             b.append(f'<p><a href="{esc(pf["pumpFunUrl"])}" target=_blank>Otvori na pump.fun</a></p>')
-        b.append(_src("pumpfun", det_ts))
+        b.append(_kad(det_ts))
 
     if det.get("copycats"):
         b.append(f"<p><b>{det['copycats']}</b> drugih tokena istog imena u 3 dana: tema je živa. "
@@ -294,7 +277,7 @@ def fragment(mint):
         b.append("<h3>Smart walleti među prvim kupcima</h3>" + tdesc('Walleti s dokazanim profitom koji su kupili ovaj token rano, i gdje smo ih pronašli.') + table(
             ["Wallet", ("Ocjena", "n"), "Pronađen preko", ""],
             [[wlink(w), num((known.get(w) or {}).get("score")), esc((known.get(w) or {}).get("found_via") or "–"),
-              f'<a href="https://gmgn.ai/sol/address/{quote(w)}" target=_blank>GMGN</a>'] for w in sm]) + _src("smart"))
+              f'<a href="https://gmgn.ai/sol/address/{quote(w)}" target=_blank>GMGN</a>'] for w in sm]))
 
     sg = data.sightings(token=mint)
     if sg:
@@ -304,14 +287,14 @@ def fragment(mint):
         scored = [reg[s["wallet"]] for s in good if s["wallet"] in reg]
         b.append(f"<h3>Walleti na tokenu</h3><p>{len(good)} ranih kupaca/holdera, {len(bad)} dev/bundler/snajper walleta; "
                  f"{len(scored)} ocijenjenih" + (f", najbolja ocjena za kopiranje {max(w.get('ocjena') or 0 for w in scored):.0f}" if scored else "")
-                 + ".</p>" + _src("wallets"))
+                 + ".</p>")
 
     if rug:
         d = rug["data"]
         b.append(f"<h3>Rug filter</h3><p>{verdict(rug['verdict'])} ocjena {rug['score'] if rug['score'] is not None else '–'}</p><ul class=r>"
-                 + "".join(f"<li class=bad>{esc(t)}</li>" for t in d.get("hard_fails", []))
-                 + "".join(f"<li class=warn>{esc(t)}</li>" for t in d.get("flags", []))
-                 + "".join(f"<li class=good>{esc(t)}</li>" for t in d.get("positives", [])) + "</ul>" + _src("rug", rug["checked_at"]))
+                 + "".join(f"<li class=bad>{esc(bez_sluzbe(t))}</li>" for t in d.get("hard_fails", []))
+                 + "".join(f"<li class=warn>{esc(bez_sluzbe(t))}</li>" for t in d.get("flags", []))
+                 + "".join(f"<li class=good>{esc(bez_sluzbe(t))}</li>" for t in d.get("positives", [])) + "</ul>" + _kad(rug["checked_at"]))
 
     if ev:
         evs = {(e["date"], e["title"]): e for e in data.events()}
@@ -322,14 +305,13 @@ def fragment(mint):
             b.append(f"<li><b>{esc(e['event'])}</b> ({esc(e['event_date'])}), pojam <code>{esc(e['keyword'])}</code>, "
                      f"{'pravi token' if e['role'] == 'canonical' else 'kopija'}, organska ocjena {e['score']:.0f}"
                      f"{', hype eventa ' + format(src['hype'], '.0f') if src.get('hype') else ''}{link}</li>")
-        b.append("</ul>" + _src("event"))
+        b.append("</ul>")
 
     if cand:
         tr = data.paper_trades(mint)
         b.append(f"<h3>Demo trading</h3><p>{badge(cand.get('decision') or '–', 'good' if cand.get('trade_id') else '')} "
                  f"{esc(cand.get('reason') or '')}</p>"
                  + "".join(f"<p>Trejd #{t['id']}: {esc(t['status'])}, PnL {signed(t['pnl_usd'])[0]} $ "
-                           f"({(t['ret'] or 0):+.0%}), izlaz {esc(t['exit_reason'] or '–')}</p>" for t in tr) + _src("paper", cand["first_ts"]))
-    b.append(f"<p class=mut style='font-size:12px'>Generirano {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC iz "
-             "baza bota; tržište se čita uživo.</p>")
+                           f"({(t['ret'] or 0):+.0%}), izlaz {esc(t['exit_reason'] or '–')}</p>" for t in tr) + _kad(cand["first_ts"]))
+    b.append(f"<p class=mut style='font-size:12px'>Generirano {dt.datetime.now(dt.timezone.utc):%Y-%m-%d %H:%M} UTC.</p>")
     return "".join(b)

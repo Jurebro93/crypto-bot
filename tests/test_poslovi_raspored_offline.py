@@ -43,7 +43,7 @@ KEPT = ['-m bondmodel.posao run', '-m hype.apify', '-m live.pumpmjerenje tick', 
         'run_insajderi.py incr', 'run_insajderi.py night', 'run_insajderi.py once', 'run_kol.py backfill',
         'run_kol.py loop', 'run_kol.py minute-loop', 'run_live.py loop', 'run_longtail.py jobs', 'run_makroinf.py krug',
         'run_makroinf.py noc', 'run_paper.py run', 'run_report.py loop', 'run_sched.py', 'run_simianx.py once',
-        'run_tg.py pratitelji', 'run_top.py once', 'run_trade.py follow', 'run_ui.py', 'run_veliki.py candles',
+        'run_top.py once', 'run_trade.py follow', 'run_ui.py', 'run_veliki.py candles',
         'run_veliki.py list', 'run_veliki.py midcap', 'run_veliki.py moc', 'run_veliki.py nauceno',
         'run_veliki.py night', 'run_veliki.py once', 'run_veliki.py replay', 'run_vijece.py tick',
         'run_wallets.py copy', 'run_wallets.py dokazani', 'run_wallets.py harvest', 'run_wallets.py kopija',
@@ -121,10 +121,12 @@ class StartList(unittest.TestCase):
         got = commands(self.sh)
         self.assertEqual([c for c in REMOVED if c in got], [])
         self.assertEqual([c for c in KEPT if c not in got], [])
+        # 26.12. (vlasnik: Telegram kanali "kompletno maknuti"): the follower count is off for good, whatever the switch
+        self.assertFalse([c for c in got if "run_tg.py" in c])
         # the only new command: one look at a small local file at start, no loop (the Claude breaker, stavka 7)
         self.assertEqual(sorted(set(got) - set(KEPT)), ["-m ops.anthropic_api start"])
         self.assertRegex(self.sh, r"(?m)^python3 -m ops\.anthropic_api start \|\| true$")
-        self.assertEqual((len(REMOVED), len(KEPT)), (25, 61))    # 22 loops (3 of them with two commands) + the rest
+        self.assertEqual((len(REMOVED), len(KEPT)), (25, 60))    # 22 loops (3 of them with two commands) + the rest
 
     def test_removed_commands_are_all_off_jobs_of_the_focus_switch(self):
         from ops import fokus

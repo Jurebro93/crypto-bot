@@ -426,8 +426,12 @@ class Card(unittest.TestCase):
                     ("<ul class=bm-d>",) if d.get("days") else ()):
                 self.assertNotIn(x, top)
                 self.assertEqual(fold.count(x), whole.count(x), x)
+            src, app = (U.esc(U.T[lang][k]).replace(" %", "\u00a0%") for k in ("src", "src_app"))
+            self.assertIn(src, whole)
+            self.assertNotIn(src, part)                                          # 26.12.: the app does not name the exchanges read
+            self.assertTrue(src.endswith(app))
             self.assertEqual(sorted(re.findall(r"[^<>]+(?=<)", U.card(lang, d, NOW, kratko=True).replace(more, "", 1))),
-                             sorted(re.findall(r"[^<>]+(?=<)", whole)))          # the same words, none lost
+                             sorted(re.findall(r"[^<>]+(?=<)", whole.replace(src, app))))   # else the same words, none lost
             self.assertNotIn("bm-vise", whole)
             self.assertNotIn("bm-vise", U.public_html(lang, d, NOW).split("<style>")[0])
 

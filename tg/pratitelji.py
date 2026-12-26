@@ -7,6 +7,9 @@ no discovery, no new channel is ever added here) it reads the subscriber count f
 week in tg.db tg_pratitelji (kanal, ts, pratitelji). Nothing else of the page is read or stored: no post, no text, no
 call, no history; TGStat, Telethon and every paid source are gone with the old reader (19.11.).
 
+26.12. (vlasnik: "Telegram kanale ćemo kompletno maknuti"): start.sh no longer starts it (the line to put back is there as a
+comment); the rows stay and the public list reads them.
+
 Cadence: TG_FOLLOWERS_EVERY_D (7) days per channel. A channel is due when its newest row is older than that, so the
 job may be started daily (start.sh) and a pass cut short goes on the next day, but no channel is counted twice in a
 week. Pace: GAP_S between pages, at most MAX_PER_PASS pages a pass, low priority (start.sh "low").
@@ -25,7 +28,7 @@ The number of pages is unchanged: at most MAX_PER_PASS a pass.
     python3 run_tg.py pratitelji           one pass now (only the due channels)
     python3 run_tg.py status               the list, counts and the last pass
 
-Readers: ui/tgkanali.py (/telegram-kanali in the app), ui/telegrampub.py (the public /telegram-channels pages).
+Readers: ui/telegrampub.py (the public /telegram-channels pages), ui/bloglive.py, ui/blogcharts.py.
 """
 import os
 import time

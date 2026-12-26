@@ -145,7 +145,7 @@ class Menu(unittest.TestCase):
         for href in HREFS:
             self.assertEqual(H._role_cls(href), "", href)
         self.assertEqual(side.count('href="/kol"'), 1)
-        self.assertIn('href="/telegram-kanali"', H.red("/kol"))
+        self.assertNotIn("telegram", H.red("/kol").lower())   # 26.12. (vlasnik: "u izborniku ih makni skroz")
 
     def test_search_finds_launchpads_and_the_rug_check(self):
         for q in ("launchpad", "pump.fun", "Launchpadi", "pumpfun"):

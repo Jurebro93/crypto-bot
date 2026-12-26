@@ -131,7 +131,7 @@ class KolPage(KolFixture):
         # the admin's archive (tests/test_spoji_influenceri_offline.py)
         # 25.12.: the views are the row of the page (ui/html.RED), with the fold as "Zadnji pozivi"
         from ui import html as H
-        self.assertEqual([h for h, _n in H.RED["/kol"]], ["/kol#ljestvica", "/kol#pozivi", "/kol#makro", "/telegram-kanali"])
+        self.assertEqual([h for h, _n in H.RED["/kol"]], ["/kol#ljestvica", "/kol#pozivi", "/kol#makro"])   # 26.12.: no Telegram
         title, body = self.page()
         self.assertEqual(title, "Influenceri")
         self.assertIn('<a href="/kol#ljestvica" class="on" aria-current="page">Ljestvica</a>', H.red("/kol"))

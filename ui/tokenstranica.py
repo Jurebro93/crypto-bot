@@ -617,8 +617,8 @@ def calls_html(d, lang, private=False, with_head=True):
     return head + summ + table + fresh
 
 
-def holders_html(d, lang, top=False):
-    """top: on the top 100 page, whose safety table already has the holder count and Jupiter's authorities."""
+def holders_html(d, lang, top=False, app=False):
+    """app: the listing table without the column that says whose list was read (see BEZ_IZVORA). top: on the top 100 page, whose safety table already has the holder count and Jupiter's authorities."""
     t, P = L[lang], _P()
     h = d.get("holders") or {}
     out = []
@@ -665,9 +665,9 @@ def holders_html(d, lang, top=False):
     lst = [x for x in d.get("listing") or [] if x["st"] != "nepoznato"]
     if lst:
         rws = [(esc(x["ex"]), f"<b>{t['st'][x['st']]}</b>" if x["st"] == "da" else t["st"][x["st"]],
-                t["src"][x["src"]].format(ex=esc(x["ex"])) if x.get("src") else "–") for x in lst]
+                *(() if app else (t["src"][x["src"]].format(ex=esc(x["ex"])) if x.get("src") else "–",))) for x in lst]
         out.append(f"<h3 style='margin:16px 0 6px'>{t['lst_h']}</h3><p class=mut>{t['lst_note']}</p>"
-                   + _table(t["lcols"], rws, 9))
+                   + _table(t["lcols"][:2] if app else t["lcols"], rws, 9))
     if h.get("cg_cex"):
         names = (": " + ", ".join(esc(x) for x in h.get("cg_major") or [])) if h.get("cg_major") else ""
         out.append(f"<p>{t['cg_cex'].format(n=h['cg_cex'], names=names)}</p>")
@@ -2088,6 +2088,19 @@ def app_view(mint, pair=None):
         return {"pd": pd, "nw": None, "hi": None}
 
 
+# 26.12. (vlasnik: „Ne treba niko znati izvor”): the sections are shared with the public coin page, which keeps every word;
+# in the application the same Croatian texts lose the name of the service: {text there: text here}
+BEZ_IZVORA = {**{L["hr"]["hold_kind"][k]: "Holderi" for k in ("jup", "rc")}, " (podatak Jupitera)": "",
+              "Top 10 novčanika (RugCheck)": "Top 10 novčanika", L["hr"]["lst_note"]: "Osvježava se svaki dan.",
+              "CoinGecko ga vodi na ": "Listan je na "}
+
+
+def bez_izvora(html):
+    for a, b in BEZ_IZVORA.items():
+        html = html.replace(a, b)
+    return html
+
+
 def private_html(mint, qs=None, view=None, bondanje=True, oprez=False):
     """The token page's sections inside the app (fresh: delay 0), '' for a mint without data. Never raises.
     view: app_view(mint, pair) when the page already read it (its numbers are then the ones printed here too, and
@@ -2119,13 +2132,13 @@ def private_html(mint, qs=None, view=None, bondanje=True, oprez=False):
                + interpret_html(d, "hr", private=True).replace("<h2 class=s>", "<h2>")
                + opinion_html(op, {**d, "enough": bool(p.get("enough"))}, "hr", private=True).replace("<h2 class=s>", "<h2>"))
             + "<h2>Tko ga je zvao (svi pozivi, i svježi)</h2>" + calls_html(d, "hr", private=True, with_head=False)
-            + holders_html(d, "hr").replace("<h2 class=s>", "<h2>") + skoktoken.html(mint, d.get("ins"))
+            + holders_html(d, "hr", app=True).replace("<h2 class=s>", "<h2>") + skoktoken.html(mint, d.get("ins"))
             + ("" if oprez else _ours_html(d)))
     err = (qs or {}).get("e")
     note = f"<p class=bad role=alert>{esc(povratne.ERR[err])}</p>" if err in povratne.ERR else ""
     fb = (f"<h2 id=povratne>Povratne informacije</h2><div id=tp-fb class=tpfbx data-src=\"{FB_PATH}?m={esc(mint)}\">"
           f"{note}{_fb_initial(mint)}</div>{PRIV_JS}")
-    return "".join(head) + body + fb + "</div>"
+    return "".join(head) + bez_izvora(body) + fb + "</div>"
 
 
 # ---------- feedback inside the app (per player) ------------------------------------------------------------------------

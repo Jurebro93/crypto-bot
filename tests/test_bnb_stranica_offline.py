@@ -69,7 +69,8 @@ class Page(unittest.TestCase):
         self.assertIn("<div class=v>1 / 0</div><div class=l>pumpi u zadnja 24 h", html)
         self.assertNotIn("5 / 4", html)
         self.assertIn("Rani kupci na pročitanim pumpama: 300, od njih prodali u pumpu 60", html)
-        self.assertIn("rpc-bsc.48.club", html)
+        for x in ("rpc-bsc.48.club", "besplatn", "Izvori"):              # 26.12. (vlasnik): no source on the page
+            self.assertNotIn(x, html)
         self.assertIn("prije 10 min", html)                                 # the last pass
         # pumps: the newest first, DexScreener link, tier, peak
         pumps = html.split("<h2 id=pumpe>")[1].split("<h2 id=novcanici>")[0]

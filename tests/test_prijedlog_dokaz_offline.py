@@ -48,7 +48,7 @@ class LiveGate(unittest.TestCase):
                                                      ) if False else prijedlog.token_picks_ex(
             NOW, rows=[row(T)], status={}, ch={}, live={})   # empty live map: token not in it -> no pair
         self.assertEqual(picks, [])
-        self.assertIn("nema živog para", near[0][1])
+        self.assertIn("nema živog tržišta", near[0][1])
         saved = prijedlog.live_market
         prijedlog.live_market = lambda toks: None            # DexScreener down
         try:

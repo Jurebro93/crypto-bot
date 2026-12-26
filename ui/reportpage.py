@@ -8,8 +8,31 @@ OUT = os.path.join(HERE, "output")
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
-def raw(day):
-    """Bytes of one report for the iframe, or None."""
+# 26.12. (vlasnik: „Ne treba niko znati izvor”): the saved file is the owner's e-mail, so it keeps everything; who is no
+# admin reads it here without what it costs, where the data comes from and how the server is
+SAMO_ADMIN = {"Trošak jučer po izvoru", "Tjedni trošak po izvoru", "Troškovi po izvoru", "Trošak: upozorenja", "Hitno: potrošnja",
+              "Server", "Osvježeni podaci", "Mjerenje: naknada devu na pump.fun"}
+# report/render.section: the title's box, then the empty row that closes every section
+_ODJELJAK = re.compile(r'(?s)<tr><td style="background:#fff;[^"]*"><div style="font-size:16px;[^"]*">(.*?)</div>.*?'
+                       r'<tr><td style="height:12px;font-size:0">&nbsp;</td></tr>')
+# the innermost line, paragraph, box or table row
+_REDAK = re.compile(r"(?s)<(li|p|tr|div)\b[^>]*>(?:(?!<(?:li|p|tr|div|table)\b).)*?</\1>")
+_TEHNIKA = re.compile(r"(?i)besplatn|kredit|helius|twitterapi|apify|gecko|birdeye|defillama|pumpportal|solana ?tracker|"
+                      r"\bbaz[ae]\b|\b\w+\.(?:db|py|json)\b|\bcommit\b|stari podaci|po izvoru|\bIzvori?:|[A-Z][A-Z0-9]{2,}_[A-Z]")
+
+
+def bez_tehnike(html):
+    """The report for a reader who is no admin: without SAMO_ADMIN, and without a line that names a supplier, a price of
+    ours or a database."""
+    html = re.sub(r"&#(\d+);", lambda m: chr(int(m[1])) if int(m[1]) > 127 else m[0], html)       # the file is ASCII
+    html = _ODJELJAK.sub(lambda m: "" if re.sub("<[^>]+>", "", m[1]).strip() in SAMO_ADMIN else m[0], html)
+    html = re.sub(r" \([^()<]*\bkredita\)", "", html)                              # the sentence around it stays
+    html = html.replace(" · podaci iz baza bota, bez plaćenih poziva", "")
+    return _REDAK.sub(lambda m: "" if _TEHNIKA.search(re.sub("<[^>]+>", " ", m[0])) else m[0], html)
+
+
+def raw(day, admin=False):
+    """Bytes of one report for the iframe, or None. admin: the whole file."""
     if not DAY.match(day or ""):
         return None
     try:
@@ -20,7 +43,8 @@ def raw(day):
     # 25.11.: ASCII with numeric references (report/mail.ascii_html) also for a file saved before the builder did it,
     # so a download / share from this page never turns č into "?"
     from report import mail
-    return mail.ascii_html(body.decode("utf-8", "replace")).encode("ascii")
+    text = body.decode("utf-8", "replace")
+    return mail.ascii_html(text if admin else bez_tehnike(text)).encode("ascii")
 
 
 def page(qs):
@@ -37,10 +61,10 @@ def page(qs):
     sel = qs.get("dan") if qs.get("dan") in days else (days[0] if days else None)
     hour = os.environ.get("REPORT_HOUR", "7")
     b = ["<h1>Jutarnji izvještaj</h1><p class=mut>Svako jutro u "
-         f"{esc(hour)}:00 (Zagreb) bot složi izvještaj iz svojih baza: midcap trgovanje (demo i pravi novac po pravilu, "
+         f"{esc(hour)}:00 (Zagreb) bot složi izvještaj: midcap trgovanje (demo i pravi novac po pravilu, "
          "otvorene pozicije, dokaz pravila, novčanik i stropovi), tržište (BTC, makro režim, makro influenceri), "
-         "istraživanje (Insajderi 2.0, holderi, kritičar), trošak po izvoru i prijedlozi za midcap strategiju. AI "
-         "(Claude) interpretira brojke. Šalje se na e-mail; ovdje su zadnjih 14.</p>"]
+         "istraživanje (Insajderi 2.0, holderi, kritičar) i prijedlozi za midcap strategiju. "
+         "Šalje se na e-mail; ovdje su zadnjih 14.</p>"]
     miss = mail.missing()
     ai = "da" if os.environ.get("ANTHROPIC_API_KEY") else "ne (na serveru nema ključa za Claude)"
     line = (f"E-mail: <b>{'server ga sam ne šalje (nije upisana lozinka za slanje e-maila)' if miss else esc(mail.method()) + ' → ' + esc(', '.join(mail.recipients()))}</b>"
@@ -49,10 +73,9 @@ def page(qs):
         line += f" · zadnji poslan: {esc(st['sent'])}"
     if st.get("error") and not miss:   # with settings missing the line above already says why
         line += f"<br><span class=bad>{esc(_err(st['error']))}</span>"
-    b.append(f"<div class=card>{line}</div>")
+    b.append(f'<div class="card adm-only">{line}</div>')   # how it is sent is the admin's
     if not sel:
-        b.append("<div class=card>Još nema izvještaja. Prvi nastaje nakon deploya (ako je prošlo "
-                 f"{esc(hour)}:00) ili sljedeće jutro.</div>")
+        b.append("<div class=card>Još nema izvještaja. Prvi stiže sljedeće jutro.</div>")
         return "Izvještaj", "".join(b)
     b.append("<p>" + " · ".join(f'<a href="/izvjestaj?dan={d}">{"<b>" + d + "</b>" if d == sel else d}</a>'
                                 for d in days) + "</p>")

@@ -211,8 +211,9 @@ class Run(unittest.TestCase):
             self.assertIn("Koga bot prati", old)
             self.assertIn("poziva izmjereno po minutama", body)
             self.assertIn("ek-bars", body)
-            # 25.12.: pushed posts of X accounts do not arrive: only Telegram is read every 1-2 s
-            self.assertIn("Vruća lista: Telegram se čita svake 1–2 s", body)
+            # 25.12.: pushed posts of X accounts do not arrive, so nothing is read every 1-2 s (26.12.: no Telegram either)
+            self.assertIn("<h2 id=vruce>Vruća lista</h2>", body)
+            self.assertNotIn("Telegram", body)
             self.assertNotIn("webhookom", body)
         finally:
             store.DB = saved

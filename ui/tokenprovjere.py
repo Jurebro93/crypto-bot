@@ -64,8 +64,8 @@ T = {
         "vrh_kako": "Kako je mjereno",
         "sredina": "Sredina znači: pola coina prošlo je lošije, pola bolje.",
         "odvojeno": "To su dvije odvojene usporedbe iz prošlosti. Ne zbrajaj ih i ne množi.",
-        "nema_kupnje": "Jupiter trenutačno ne nalazi gdje bi se ovaj token kupio.",
-        "nema_prodaje": "Oprez: Jupiter trenutačno ne nalazi gdje bi se ovaj token prodao.",
+        "nema_kupnje": "Trenutačno ne nalazimo gdje bi se ovaj token kupio.",
+        "nema_prodaje": "Oprez: trenutačno ne nalazimo gdje bi se ovaj token prodao.",
     },
     "en": {
         "ime": "There is a much bigger token with the same name: check the address.",
@@ -87,8 +87,8 @@ T = {
         "vrh_kako": "How it was measured",
         "sredina": "The middle means: half of the coins did worse, half better.",
         "odvojeno": "These are two separate comparisons with the past. Do not add or multiply them.",
-        "nema_kupnje": "Jupiter does not find a place to buy this token right now.",
-        "nema_prodaje": "Careful: Jupiter does not find a place to sell this token right now.",
+        "nema_kupnje": "We do not find a place to buy this token right now.",
+        "nema_prodaje": "Careful: we do not find a place to sell this token right now.",
     },
 }
 

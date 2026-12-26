@@ -307,7 +307,7 @@ class Run(unittest.TestCase):
                 for s in ("Prate li tokeni tržište?", "Kad se događaju skokovi, a kad padovi?",
                           # 25.12. (vlasnik: "jako nejasno"): was "Bi li mirovanje u strahu i kupnja kad BTC krene gore ..."
                           "Isplati li se čekati bolji trenutak?", "tz-fig",
-                          "Izvor: alternative.me", "<details class=zk-b>", "<p class=zk1>"):
+                          "alternative.me", "<details class=zk-b>", "<p class=zk1>"):
                     self.assertIn(s, body, (d, s))
                 # 25.12. (vlasnik: zaključak prvo): "umjetno održavana cijena" was never measured, so the page does not say it
                 for s in ("umjetno održavana", "manipulacija", "orelacij", "medijan", "beta"):
