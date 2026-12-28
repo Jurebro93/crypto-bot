@@ -6,6 +6,7 @@
   serija.py          the daily prices of the projects and Bitcoin (a table in projekti.db): niz(), svjez(); no network
   podaci.py          what the pages read: kartoni(), karton(), dogadaji(), kalendar(), fondovi(), trziste(), tvrtke(), kitovi(), vrijedi(); no network
   zakljucak.py       the two sentences on top of a page: a rule, no AI, no network
+  dan.py             one finished day of a coin beside Bitcoin and the other coins: numbers and the kind of the day, pure (its page part: ui/danstr.py)
                      (the pages themselves: ui/projektistr.py)
 
 Nothing here comes from the source of prihodi/ (its terms are an open question), and the pages read well without it.

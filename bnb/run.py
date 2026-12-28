@@ -35,7 +35,7 @@ def fill(con, c, now, clock, log=print, kind="backfill", max_events=None, gt_bud
     t0 = time.monotonic()
     out["px"] = chain.fill_prices(con, now)
     last = int(float(store.kv(con, "discover_ts") or 0))
-    if now - last > 20 * 3600:
+    if now - last > float(c["discover_h"]) * 3600:
         kept, seen = pumpe.discover(con, c, now, log)
         store.kv(con, "discover_ts", int(now))
         con.commit()

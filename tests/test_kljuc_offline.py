@@ -244,6 +244,9 @@ class Choice(Base):
         self.assertEqual(H._cg_read(self.t)["jobs"], {"provjera": 1})
 
 
+# 28.12.: these three hold the order among the jobs on the whole key, so they run without the memecoins' part of it (CG_MEME_UDIO=1, the way
+# back). The same days with the part on: tests/test_petina_offline.py
+@mock.patch.dict(os.environ, {"CG_MEME_UDIO": "1"})
 class Budget(Base):
     """The own key's day: a hard part, the live jobs first, the month never passed."""
 
@@ -363,6 +366,7 @@ def hourly_burst(a_day, at=0):
     return lambda m: a_day / 24 * (m // 60 + min(1, max(0, m % 60 - at) / 5))
 
 
+@mock.patch.dict(os.environ, {"CG_MEME_UDIO": "1"})
 class Sharing(unittest.TestCase):
     """Who gets the day: 1 the live jobs, 2 the tracker up to its part, 3 the others, who always ask and ask first."""
     D0 = utc(2027, 1, 5)
@@ -486,10 +490,11 @@ class Sharing(unittest.TestCase):
                                 self.assertEqual(H.cg_allow(st, job, now, cap), main_allow(st, job, now, cap))
 
 
+@mock.patch.dict(os.environ, {"CG_MEME_UDIO": "1"})
 class Month(Base):
     """The change and the whole of January through the real day file and the real /key arithmetic, all jobs asking."""
     LIVE = (("veliki", .5), ("minute", .3), ("scan", .15), ("momentum", .05))
-    OTHERS = ("midcap", "bnb", "kol", "dugo", "makro", "holderi", "velikipovijest")
+    OTHERS = ("midcap", "bnb", "kol", "dugo", "hype", "holderi", "velikipovijest")      # "makro" is a live job since 28.12.
 
     def test_the_change_a_week_and_the_month(self):
         import random

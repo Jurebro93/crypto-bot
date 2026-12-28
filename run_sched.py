@@ -33,10 +33,14 @@ process that ends and gives its memory back; this process only keeps the clock. 
                                 a coin is missing: the daily prices of the 30 projects and Bitcoin, 31 CoinGecko calls a day; light
   prognoza prognoza/posao.py prolaz  every 60 min a look: once the day's closing prices are in, the range of every project and
                                 how often such ranges held; our own prices only, no network; light
+  zapisnik zapisnik/posao.py prolaz  every 60 min a look: copies what other jobs have said about the market, with the moment it was
+                                said and the moment it came in, and judges it when its day has come; no network; light
   top20   kvaliteta/top20.py prolaz  every 3 h a look: the 20 memecoins of the app; one CoinGecko call a day and about 30
                                 once a week; light
   likvidacije likvidacije/posao.py prolaz  every 2 h a look, one pass a day from 08:00 Zagreb (a second only when Bitcoin moved 4 %): what
                                 big accounts on X wrote about liquidations, about 2 cents a pass from the X budget; light
+  silom   silom/posao.py prolaz      every 3 h a look, one day's files from 12:00 UTC on: bets the exchange closed by force; light;
+                                only while silom/config.json is on (off as shipped)
   ocjena  kvaliteta/ocjena.py prolaz  once a day at 06:20 Zagreb (first right after a start): the quality score; light
   tkotrguje kvaliteta/tkotrguje.py prolaz  once a day at 06:40 Zagreb (first right after a start): who trades a token; light
   lanac   lanac/posao.py prolaz      once a day at 10:25 Zagreb (first right after a start, never 01-06): projects on the chain; light
@@ -552,6 +556,11 @@ VAL2 = [
     # under a second, a day costs a second of CPU, the weekly measurement a few more. Writes only prognoza.db; nothing that
     # trades reads it.
     ("prognoza", every, (["prognoza/posao.py", "prolaz"], 60.0, True), "prognoza/posao.py"),
+    # 28.12. (vlasnik: "da pokušamo predvidjeti smjer, a da alat konstantno uči"; zapisnik/posao.py): the ledger. It copies the ranges and the
+    # conclusions of the home page that other jobs have stored, with the time each was said, judges them when their day has come and seals every
+    # week with a fingerprint in the log. No network, no AI; a look takes a quarter of a second. Writes only zapisnik.db; no page and nothing that
+    # trades reads it.
+    ("zapisnik", every, (["zapisnik/posao.py", "prolaz"], 60.0, True), "zapisnik/posao.py"),
     # 28.12. (vlasnik: "strogo filtrirati da ostane top 20 meme coinova"; kvaliteta/top20.py): the short list of the app. A look every
     # 3 hours asks CoinGecko only for what is due: one call a day, one list of ids and about 30 calls about the exchanges once a week, about
     # 35 once at the start (at most 15 a look). A look with nothing to ask takes a second. Writes only top20.db.
@@ -561,6 +570,12 @@ VAL2 = [
     # a look: the hourly closes of Bitcoin and Ether (2 CoinGecko calls, about 20 a day of the app's plan), then the job decides itself whether to read
     # (from 08:00 Zagreb, once a day, never 01-06). Writes likvidacije.db and the two prices in makroinf.db.
     ("likvidacije", every, (["likvidacije/posao.py", "prolaz"], 120.0, True), "likvidacije/posao.py"),
+    # 28.12. (vlasnik: "makro tržište smjer u kojem želim ići ... leveraged shorts i longs"; silom/posao.py): how many bets with borrowed money
+    # the exchange closed by force, hour by hour, and where the open ones break. The first look asks the exchange once for Bitcoin's past prices; then a look every
+    # 3 hours that asks for nothing while no finished day is missing, while the two keys are not in the environment, before 12:00 UTC and at night (01-06). A day: about
+    # 30 MB from the archive, read in a child process of at most 300 MB under the heavy lock, and 30 requests to the exchange over 3 minutes. Writes only silom.db;
+    # nothing that trades reads it.
+    ("silom", every, (["silom/posao.py", "prolaz"], 180.0, True), "silom/posao.py"),
     # 22.12. (vlasnik: "ukomponiraj korisne podatke u samu aplikaciju"; run_prijekupnje.py): the stored answers of "How
     # this token started". Our own databases, no network; the pass ends itself at 40 tokens or 60 s, and at once inside
     # 01-06 Zagreb or with "ukljuceno" false in prijekupnje/config.json. The app computes a missing answer on view.
@@ -569,11 +584,14 @@ VAL2 = [
 
 
 def _ugasen(name):
-    """28.12.: the income of projects has a switch of its own (prihodi/config.json, off as shipped): off = no job at all."""
-    if name != "prihodi":
-        return False
-    import prihodi
-    return not prihodi.ukljuceno()
+    """28.12.: two packages have a switch of their own, off as shipped (prihodi/config.json, silom/config.json): off = no job at all."""
+    if name == "prihodi":
+        import prihodi
+        return not prihodi.ukljuceno()
+    if name == "silom":
+        import silom
+        return not silom.prikaz()
+    return False
 
 
 def val2_jobs(root=None, jobs=None):

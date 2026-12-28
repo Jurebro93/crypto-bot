@@ -10,7 +10,7 @@ Sources (every one may be missing, empty or stale; the part that needs it is the
     holderi.db moves            a large holder's traced send of supply to an exchange wallet (holderi/run.trace)
     raspon.db                   the declared ranges with the bounds they were declared with (raspon/citaj.povijest)
                                 and the 4-hour candles the ranges came from
-    midcap.db snap              the token's price at the time of a buy (DexScreener, every 90 s, kept 14 days)
+    midcap.db snap              the token's price at the time of a buy (DexScreener, every 150 s, kept 14 days)
     the token's stored record   the price that values the net flow (tokenstranice/podaci.zapis_of, the one module
                                 that imports the record; its fresh price only)
 

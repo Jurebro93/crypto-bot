@@ -58,7 +58,7 @@ OLD_DOWNS = (10, 15, 20, 25, 30, 40, 50)
 
 DEFAULT = {"budget_s": 150, "per_run": 60, "days": 30, "min_age_min": 70, "hot_min_n": 5, "hot_min_hit": 0.5,
            "hot_tp": 10, "hot_max_sl": 0.3, "hot_days": 14, "wick_x": 3.0, "loop_budget_s": 540, "loop_sleep_s": 20,
-           "idle_sleep_s": 120,
+           "idle_sleep_s": 1800,      # 28.12.: it was 120; a call is measured from its candles, so half an hour later is the same measurement
            # calls measured before the levels were stored are measured again (no new source, the same free candles),
            # but only when fewer than this many tokens with NEW calls are waiting, at most this many tokens a pass
            "relevel_per_run": 40,
@@ -605,7 +605,7 @@ def loop(cfg, log=print, once=False, sleep=time.sleep, fetch=None):
         while True:
             kcon = store.ro()
             if kcon is None:
-                sleep(c["idle_sleep_s"])
+                sleep(min(120, c["idle_sleep_s"]))      # kol.db is not there yet (a start): look again soon
                 if once:
                     return
                 continue

@@ -12,15 +12,16 @@ On the persistent disk (VELIKI_DB, else DATA_DIR/veliki.db, else next to the cod
 candles: ~2 MB.
 
 Requests (CLAUDE.md: cost per source): GeckoTerminal through event_calendar/http.get_json (the shared pacing, the 429
-pause and, with the CoinGecko key, the shared day budget under job "veliki"): the first fill 3 pages of 15m (~31 d) +
-1 page of 1h (~41 d) a token, then ONE 15m request a token a pass (every 3 h: 8 a day) and one 1h a day; capped at
-GT_PASS requests a pass. DexScreener (free) and DefiLlama (free) otherwise.
+pause and, with the CoinGecko key, the shared day budget under job "veliki"): the first fill 1 page
+of 1h (~41 d) and 1 of 1d a token, then one request of each a token a day, the fallen tokens' once a week (veliki/walk.top_up;
+the 15m bars are our own); capped at GT_PASS requests a pass. DexScreener (free) and DefiLlama (free) otherwise.
 """
 import json
 import math
 import os
 import sqlite3
 import time
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEEP_DAYS = 45
@@ -272,11 +273,26 @@ def quiet_wait(m, now, quiet_cap_s):
     return max(0, int(m["f_tried"] + delay - now))
 
 
-def fill(con, token, pool, now, budget, tables=("c15", "c1h"), log=None, quiet_cap_s=0):
+# 28.12. (one request brings 1,000 bars, yet the list asked for its newest hour every hour: 25 requests a coin and day).
+# every_s asks the forward leg once in every_s seconds, each token at a moment of its own (its address decides), so that a
+# hundred tokens never ask at once and nothing drifts; a try that got no answer is not one, the next pass asks again. In
+# between our own bars fill the hours (merge_own_bars, without volume), so two things differ from the way before:
+#   - it asks for the whole span, for the same one request: after an hour the newest bar is always our own, and a request
+#     from there on would leave every hour before it without volume for ever;
+#   - the bar still open is stored only by who asks again within the bar: for a day it would stand with the price of its
+#     first minutes, where our own bar has the whole hour.
+def na_redu(token, now, zadnji, every_s):
+    if not every_s:
+        return True
+    faza = zlib.crc32(token.encode()) % every_s
+    return (now + faza) // every_s != (zadnji + faza) // every_s
+
+
+def fill(con, token, pool, now, budget, tables=("c15", "c1h"), log=None, quiet_cap_s=0, every_s=0):
     """Top the token's candles up: newest first (one request from the last stored bar to now), then backwards until
     DAYS_* of history. Returns requests used (stops at `budget`; None from GeckoTerminal = busy, stop).
     8.12.: with the memory of fill_mem (above): an exhausted history is not asked for again for BACK_RETRY_S, and with
-    quiet_cap_s a pool whose last tries brought no newer bar is asked at a growing interval."""
+    quiet_cap_s a pool whose last tries brought no newer bar is asked at a growing interval. every_s: see above."""
     used = 0
     for table in tables:
         tf, agg, step, days = TF[table]
@@ -284,15 +300,15 @@ def fill(con, token, pool, now, budget, tables=("c15", "c1h"), log=None, quiet_c
         want0 = now - days * 86400
         mem = _mem_get(con, token, table, pool)
         # forward: from the newest stored bar to now (or the whole wanted span when empty)
-        if (hi is None or now - hi > step) and not quiet_wait(mem, now, quiet_cap_s):
+        if (hi is None or now - hi > step) and not quiet_wait(mem, now, quiet_cap_s) and na_redu(token, now, mem["f_tried"], every_s):
             if used >= budget:
                 return used
-            limit = min(1000, int(math.ceil((now - (hi or want0)) / step)) + 2)
+            limit = min(1000, int(math.ceil((now - (want0 if every_s else hi or want0)) / step)) + 2)
             rows = gt_ohlcv(pool, tf, agg, now + step, limit)
             used += 1
             if rows is None:
                 return used
-            put_candles(con, table, token, rows)
+            put_candles(con, table, token, rows if every_s <= step else [r for r in rows if r[0] + step <= now])
             con.commit()
             hi0 = hi
             lo, hi, n = span(con, table, token)

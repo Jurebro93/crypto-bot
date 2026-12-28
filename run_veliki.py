@@ -5,7 +5,7 @@ hvataj range velikih tokena"; "testiraj povijesno, NE računajući velike padove
 -> veliki.db, output/veliki.md, log lines "veliki: ...". The demo trades (veliki/live, league/auto.fast_loop) read the
 list and the live rule from veliki.db.
 
-    python3 run_veliki.py list     the list + candles + BTC (after a deploy at ~2 min, then every 3 h; light, network
+    python3 run_veliki.py list     the list + candles + BTC (after a deploy at ~2 min, then every 12 h; light, network
                                    bound, outside the heavy lock: the demo can trade as soon as zones exist)
     python3 run_veliki.py once     the backtest after a deploy (start.sh: low priority under the heavy lock, VEL_BUDGET_S
                                    ~15 min); skipped when the last run is younger than MIN_GAP_S (--force runs anyway)

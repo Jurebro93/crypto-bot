@@ -9,7 +9,8 @@ when there is none) and >= min_mcap (30k, CLAUDE.md), liquidity >= min_liq (25,0
 Candles (GeckoTerminal OHLCV, USD, the memecoin's side of its pool): daily for days_1d (180; GeckoTerminal's free
 history ends there), hourly for days_1h (45; two calls of 1000) only for a token whose daily candles moved >= +50 %
 in a day or two within those 45 days (hour_gate: a +50 % hourly jump always shows in the daily highs and lows, so the
-gate loses no 1h pump and saves ~2 calls a quiet token).
+gate loses no 1h pump and saves ~2 calls a quiet token). Asked again when the free reading says that it moved, else every
+candles_quiet_d days (za_svijece).
 
 Pumps: the SAME rules and code as Solana (insajderi/events.find_jumps, tier_of): 1h closes +mkt_x6 (50 %) within 6 h
 or +mkt_x24 (100 %) within 24 h; daily closes +mkt_x1d (50 %) in a day or +mkt_x3d (100 %) within 3 days; a daily
@@ -233,7 +234,9 @@ def fetch_candles(con, c, tok, pool, now, budget=None):
     if day and hour_gate(day, c, now):
         hr = izvor.ohlcv(pool, tok, "hour", limit=1000)
         n += 1
-        if hr and hr[0][0] > now - int(c["days_1h"]) * 86400:
+        # 28.12.: the hours before this answer are asked for once; a coin read before has them
+        if hr and hr[0][0] > now - int(c["days_1h"]) * 86400 and not store.q(
+                con, "SELECT 1 FROM bnb_candles WHERE chain = ? AND token = ? AND res = '1h' AND ts <= ? LIMIT 1", (store.CHAIN, tok, hr[0][0])):
             hr = izvor.ohlcv(pool, tok, "hour", limit=1000, before=hr[0][0]) + hr
             n += 1
         save_candles(con, tok, "1h", [x for x in hr if x[0] >= now - int(c["days_1h"]) * 86400
@@ -333,11 +336,22 @@ def load(con, tiered=True):
     return out
 
 
+def za_svijece(con, c, toks, now):
+    """The tokens whose candles are asked for now, the longest unread first. 28.12. (vlasnik: memecoini na 20 % resursa): every
+    token was asked every 20 h, though a jump of 50 % shows in the free reading every pass already has (osvjezi). So: a token
+    never read, one that moved at least candles_move % in 24 h (up or down: after a jump its peak is still being written) and
+    was not read for 20 h, and each once in candles_quiet_d days, at a moment of its own."""
+    from veliki.store import na_redu
+    chg = dict(store.q(con, "SELECT token, chg24 FROM bnb_stanje WHERE chain = ? AND ts >= ?", (store.CHAIN, int(now) - 86400)))
+    return sorted((t for t in toks if not t[4] or now - t[4] > 20 * 3600 and abs(chg.get(t[0]) or 0) >= float(c["candles_move"])
+                   or na_redu(t[0], now, t[4], float(c["candles_quiet_d"]) * 86400)), key=lambda t: t[4] or 0)
+
+
 def build(con, c, now, clock=None, log=print, gt_budget=None):
     """Candles for the universe tokens without fresh ones (oldest first, within gt_budget calls), then every
     token's events. -> {"tokens", "candled", "gt_calls", "events_new", "events"}."""
     toks = universe(con, c)
-    todo = sorted((t for t in toks if not t[4] or now - t[4] > 20 * 3600), key=lambda t: t[4] or 0)
+    todo = za_svijece(con, c, toks, now)
     calls = 0
     done = 0
     for tok, sym, pool, mcap, _cts in todo:

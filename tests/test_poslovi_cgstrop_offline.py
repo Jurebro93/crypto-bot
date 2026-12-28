@@ -13,6 +13,7 @@ import os
 import sys
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -62,6 +63,7 @@ class EvenPace(unittest.TestCase):
         self.assertGreater(cap, 2_800)                            # and the last day is as rich as the first
 
 
+@mock.patch.dict(os.environ, {"CG_MEME_UDIO": "1"})      # the order on the whole key, without the memecoins' part (tests/test_petina_offline.py)
 class Order(unittest.TestCase):
     def test_backfills_give_way_first_then_the_other_collectors(self):
         st = http._cg_blank("2026-12-07")

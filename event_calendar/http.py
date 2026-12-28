@@ -89,7 +89,16 @@ def _cg_key_raw():
 # / candles: the demo's and the real money's zones) is a live job too, so the key's whole hourly slice is its. The midcap
 # collector (job "midcap", up to its own gt_day) is not: it stops CG_RESERVE of each hour's share earlier, so that part
 # of every slice always stays for veliki
-CG_PRIORITY = ("veliki", "minute", "range", "momentum", "scan")
+# 28.12. (vlasnik: "Meme coinovi bih htio da se troši 20% resursa"): the jobs of the big coins and the macro pages are live jobs
+# too, and they alone are outside the memecoins' part (cg_udio): all other jobs together, the graduation tracker included, may
+# spend at most CG_MEME_UDIO of the day's budget. Inside their part they keep the order written here, as if it were a smaller
+# key (_mjera), and by the end of every hour they have at most that part of what the whole bot may have spent by then: the
+# rest of every hour is there when a macro job asks, at night as by day. A refused call goes where it always went. The env may
+# only lower it; exactly 1 switches the part off. It goes to 0.2 when the tracker costs less (a sample of the graduations).
+# These names are the macro jobs of ops/skupine.py that ask CoinGecko (tests/test_petina_offline.py)
+MAKRO_POSLOVI = ("makro", "makroinf", "projekti", "prihodi", "likvidacije", "cijene")
+CG_MEME_UDIO = 0.5
+CG_PRIORITY = ("veliki", "minute", "range", "momentum", "scan") + MAKRO_POSLOVI
 # 8.12. (revizija 7.12., CoinGecko 5.B; vlasnik odobrio prijedlog 2): when the day budget bites, the jobs give way in
 # this order:
 #   1. backfills (CG_BACKFILL) first: they stop a whole hour's share before the slice ends (CG_BACKFILL_RESERVE 1.0),
@@ -389,10 +398,30 @@ def _cg_blank(day):
     return {"day": day, "n": 0, "jobs": {}, "free": {}, "e429": {}, "last429": 0, "hold": 0, "late": 0, "prev": {}}
 
 
+def cg_udio():
+    """The part of the day's budget that all jobs outside MAKRO_POSLOVI may spend together (1: no part of their own)."""
+    x = _env_f("CG_MEME_UDIO", CG_MEME_UDIO)
+    return x if 0 <= x <= CG_MEME_UDIO or x == 1 else CG_MEME_UDIO
+
+
+def meme_n(st):
+    """Key calls of those jobs in a day state; "racun" is the reading of the plan itself (cg_account)."""
+    return sum(int(n or 0) for j, n in (st.get("jobs") or {}).items() if j not in MAKRO_POSLOVI and j != "racun")
+
+
+def _mjera(st, job, now, cap):
+    """(calls spent, budget) that one more call of `job` is measured by: the whole day's for a macro job, and for all others their
+    part of it; the whole one for them too once everything allowed by now is spent (then no part is left either)."""
+    n, dio = st.get("n", 0), cg_udio()
+    if dio == 1 or job in MAKRO_POSLOVI or n >= allowance(cap, now):
+        return n, cap
+    return meme_n(st), dio * cap
+
+
 def _prio_n(st):
-    """Key calls of the live jobs (CG_PRIORITY) in a day state."""
-    jobs = st.get("jobs") or {}
-    return sum(int(jobs.get(j) or 0) for j in CG_PRIORITY)
+    """Key calls of the live jobs (CG_PRIORITY) that stand before the tracker in a day state: the macro ones are outside its part."""
+    jobs, svi = st.get("jobs") or {}, cg_udio() == 1
+    return sum(int(jobs.get(j) or 0) for j in CG_PRIORITY if svi or j not in MAKRO_POSLOVI)
 
 
 def _cg_parse(text, day):
@@ -468,8 +497,8 @@ def cg_allow(st, job, now, cap=None, night=None):
     cap = cg_cap(now) if cap is None else cap
     if job == CG_TRACKER:
         return cg_tracker_allow(st, now, cap)
-    n = st.get("n", 0)
-    if n >= cap:
+    n, c = _mjera(st, job, now, cap)
+    if n >= c:
         return False, "dnevni strop"
     if job == "masovno":
         night = zagreb_night(now) if night is None else night
@@ -477,13 +506,13 @@ def cg_allow(st, job, now, cap=None, night=None):
             return False, "masovno danju ide na besplatni GeckoTerminal"
         if (st.get("jobs") or {}).get("masovno", 0) >= int(_env_f("CG_MASOVNO_NIGHT", 1000)):
             return False, "masovno: noćni strop ključa"
-    limit = allowance(cap, now)
+    limit = allowance(c, now)
     if job in CG_BACKFILL:      # 8.12.: backfills give way first (a whole hour's share), see CG_BACKFILL
-        limit -= cap / 24 * max(_env_f("CG_BACKFILL_RESERVE", 1.0), _env_f("CG_RESERVE", 0.5))
+        limit -= c / 24 * max(_env_f("CG_BACKFILL_RESERVE", 1.0), _env_f("CG_RESERVE", 0.5))
     elif job not in CG_PRIORITY:
-        limit -= cap / 24 * _env_f("CG_RESERVE", 0.5)
+        limit -= c / 24 * _env_f("CG_RESERVE", 0.5)
     if job not in CG_PRIORITY and _tracker_runs(st, now):
-        limit = min(limit, _paced(cap, now)) - _tracker_held(st, now, cap)
+        limit = min(limit, _paced(c, now)) - _tracker_held(st, now, cap)
     if n >= limit:
         return False, "satni dio potrošen"
     return True, ""
@@ -520,14 +549,14 @@ def _tracker_held(st, now, cap):
 def cg_tracker_allow(st, now, cap):
     """(True, "") when the tracker may spend one call now."""
     own, used = cg_tracker_cap(cap), (st.get("jobs") or {}).get(CG_TRACKER, 0)
-    n = st.get("n", 0)
     if used >= own:
         return False, "dnevni dio bondanja"
     if used >= _tracker_line(own, now):
         return False, "satni dio bondanja"
-    if n >= cap:
+    n, c = _mjera(st, CG_TRACKER, now, cap)
+    if n >= c:
         return False, "dnevni strop"
-    if n >= _paced(cap, now):
+    if n >= _paced(c, now):
         return False, TRACKER_WAITS
     return True, ""
 
@@ -578,9 +607,9 @@ def cg_tracker_room(now=None):
 def cg_tracker_part(st, cap, now):
     """What the tracker can expect this whole day, for its own plan (it refuses nothing): its part, less when the live
     jobs' calls so far and the day before's pace for the rest of the day (half the budget when unknown) leave less."""
-    prev = (st.get("prev") or {}).get("prio")
-    live = _prio_n(st) + (min(cap, prev) if isinstance(prev, int) else cap / 2) * (1 - now % 86400 / 86400)
-    return max(0, min(cg_tracker_cap(cap), cap - live))
+    prev, c = (st.get("prev") or {}).get("prio"), cg_udio() * cap
+    live = _prio_n(st) + (min(c, prev) if isinstance(prev, int) else c / 2) * (1 - now % 86400 / 86400)
+    return max(0, min(cg_tracker_cap(cap), c - live))
 
 
 def cg_tracker_line(now=None):
@@ -698,7 +727,8 @@ def _cg_hour_line(now, queue):
     if not st["key"]:
         return f"coingecko sat {h:02d} UTC: ključ nije postavljen; 429 prošli sat {prev} (ovaj sat {st['e429'].get(f'{h:02d}', 0)}){q}"
     return (f"coingecko sat {h:02d} UTC: ključem {_fmt(st['n'])} / dopušteno {_fmt(st['allowed'])} do sad "
-            f"(dnevni strop {_fmt(st['cap'])}), 429 prošli sat {prev} (ovaj sat {st['e429'].get(f'{h:02d}', 0)}), "
+            f"(dnevni strop {_fmt(st['cap'])}), memecoini {_fmt(meme_n(st))} od {_fmt(cg_udio() * st['allowed'])}, "
+            f"429 prošli sat {prev} (ovaj sat {st['e429'].get(f'{h:02d}', 0)}), "
             f"besplatno {_fmt(free)}{q}; po poslu: {jobs}")
 
 

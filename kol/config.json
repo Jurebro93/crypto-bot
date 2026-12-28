@@ -298,7 +298,7 @@
   "_9_11": "Minutna provjera (kol/minute.py): 1-min svijeće GeckoTerminala nakon svakog poziva; ulaz = zatvaranje minute objave; hit = +tp % prije stopa -20 % unutar 60 min. Vruća lista: n>=hot_min_n poziva u hot_days dana, hit hot_tp >= hot_min_hit, stop prvi <= hot_max_sl.",
   "loop_budget_s": 540,
   "loop_sleep_s": 20,
-  "idle_sleep_s": 120,
+  "idle_sleep_s": 1800,
   "_9_11b": "Vlastiti proces (run_kol.py minute-loop) i vlastita baza minute.db: prolazi po loop_budget_s dok ima zaostatka (ekipe prve), 30 dana povijesti; KOL krug i stranice samo čitaju."
  }
 }

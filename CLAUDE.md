@@ -152,6 +152,27 @@
   aplikacije koja sama broji likvidacije (News_crypto) ne čitamo i ne brojimo: to bi bili njezini podaci. Naš je samo broj koliko je cijena stvarno
   došla do tih razina. Procijenjena karta i zbrojevi po burzama ne vraćaju se na stranice, a spremljeno se ne briše. Ništa od
   toga ne odlučuje o trgovanju.
+- Smjer makro (28.12., vlasnik: „makro tržište smjer u kojem želim ići, a ne meme coinovi ... Meme coinovi bih htio da se troši
+  20% resursa i da to bude korisno i ne treba biti u real time-u ... da alat konstantno uči iz povijesnih podataka”): makro i veliki
+  coini su glavni, memecoini dobivaju oko petine poziva, noći i novca za X i osvježavaju se koliko treba. Demo, učenje, upozorenja
+  i skupljeni podaci ostaju. Alat objašnjava što se dogodilo i broji svoje pogotke; smjer ne obećava.
+- Petina (28.12., isti nalog): memecoini zajedno troše najviše zadani dio dnevnih poziva CoinGecka (sada pola, petina kad krene uzorak
+  bondanja), a makro se nikad ne odbija i noću ide prvi. Cijena memecoina stiže svakih 2,5 minute i nikad rjeđe; svijeće jednom na
+  dan ili rjeđe, a novi token i token koji skoči pitaju se ranije. Demo zadržava svoje cijene; tko mijenja ritam cijena, mijenja i
+  dopušteno kašnjenje u mjerenju kopiranja (tests/test_petina_offline.py). Udjeli poziva, noći, X-a i procesora pišu samo u dnevni
+  redak troška u logu. Novi posao mora dobiti skupinu u ops/skupine.py.
+- Tržište ili samo ovaj coin (28.12., projekti/dan.py, ui/danstr.py): na stranici projekta piše što je cijena radila zadnjeg
+  gotovog dana (UTC), a što Bitcoin i većina velikih coina. Svaka riječ mora se slagati sa slikom i brojkama ispod nje. Opisuje gotov
+  dan, nikad razlog ni smjer; ništa što trguje, ocjenjuje ili javlja to ne čita. Tko mijenja pravilo, provjeri sve rečenice na
+  stvarnim danima, pročita barem 20 dana uz brojke i diže PRAVILO.
+- Zapisnik (28.12., zapisnik/): svaka procjena o tržištu (raspon, smjer s početne) upisuje se prije ishoda i više se ne mijenja; uz
+  nju piše kad je rečena i kad je upisana. Presuđuje se jednom, uvijek uz to koliko se to događa i inače; ono što su ljudi vidjeli
+  broji se odvojeno od onoga što nisu, a AI odvojeno od pravila. Nova vrsta procjene dobiva svoj redak prije nego što se prikaže; kad se
+  smjer makne s početne, ista izmjena upisuje trenutak (SMJER_VIDLJIV_DO). Ništa što trguje ili obavještava ne čita zapisnik.
+- Propale oklade s jedne burze (28.12., silom/): izmjerene brojke, u aplikaciji „na jednoj velikoj burzi”, bez imena; nikad kao udio
+  pada, uzrok ili smjer; staro uvijek s datumom; zahvala (Hydromancer Reservoir, CC BY 4.0, s poveznicom) jednom na dnu stranice; samo u
+  aplikaciji, ne u API-ju ni B2B bez pisanog pristanka; u repozitoriju samo zbrojevi, bez adresa i bez cijena burze. Isključeno
+  (silom/config.json) dok vlasnik ne odluči o zahvali i Amazon računu.
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.

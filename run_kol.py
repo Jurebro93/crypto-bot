@@ -55,6 +55,29 @@ def cmd_collect(a, con=None, cfg=None):
     return n
 
 
+def _popis_dana(con, ime, dohvati, now=None):
+    """The rows of a GeckoTerminal list that is asked once a UTC day; [] when today's is in. 28.12. (vlasnik: memecoini na 20 %
+    resursa): both lists show the last 24 hours, yet every round asked for them (13 requests, about 35 times a day). A list
+    that answered only in part is stored and asked for again in the next round."""
+    from event_calendar import http
+    dan, cijeli = time.strftime("%Y-%m-%d", time.gmtime(now)), [True]
+    st = json.loads((con.execute("SELECT value FROM kv WHERE key = 'liste_dan'").fetchone() or ("{}",))[0])
+    if st.get(ime) == dan:
+        return []
+
+    def get(url, params):
+        d = None                # a refusal raises; while another job holds the shared address the answer is None, without an error
+        try:
+            d = http.get_json(url, params, ttl=600, headers={"Accept": "application/json"})
+        finally:
+            cijeli[0] = cijeli[0] and d is not None
+        return d
+    rows = dohvati(get)
+    if rows and cijeli[0]:
+        con.execute("INSERT OR REPLACE INTO kv VALUES ('liste_dan', ?)", (json.dumps({**st, ime: dan}),))
+    return rows
+
+
 def cmd_search(a, con=None, cfg=None):
     from hype import apify
     con, cfg = con or store.connect(), cfg or config()
@@ -65,14 +88,16 @@ def cmd_search(a, con=None, cfg=None):
     from kol import discover
     from kol import graduates, novcanici_x, trending
     try:
-        k = trending.collect_today(con, cfg)
+        k = trending.collect_today(con, cfg, gecko=_popis_dana(
+            con, "trending", lambda get: trending.fetch_gecko(get, pages=trending.config(cfg)["pages"])))
         con.commit()
         if k:
             print(f"trending: {k} novih tokena danas (GeckoTerminal + DexScreener boosts)")
     except Exception as e:  # noqa: BLE001
         print(f"trending: {type(e).__name__}: {e}", file=sys.stderr)
     try:   # 5.11.: graduated pump.fun tokens (PumpSwap pools by activity): the pool of tokens that did not die
-        k = graduates.collect(con, cfg)
+        c = graduates.config(cfg)
+        k = graduates.collect(con, cfg, rows=_popis_dana(con, "bondani", lambda get: graduates.fetch(get, c["pages"], c["sorts"])))
         con.commit()
         if k:
             print(f"bondani: {k} novih tokena u popisu (GeckoTerminal pumpswap)")

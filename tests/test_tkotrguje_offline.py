@@ -379,7 +379,10 @@ class SaBazama(Baza):
         return ST.skok(self.d, MI, NOW, **k)
 
     def prolaz(self, **k):
-        return K.prolaz(NOW, log=self.log.append, **k)
+        return self.prolaz_u(NOW, **k)
+
+    def prolaz_u(self, now, **k):
+        return K.prolaz(now, log=self.log.append, **k)
 
     def skokovi(self):
         con = sqlite3.connect(self.p)
@@ -444,6 +447,31 @@ class Posao(SaBazama):
         ST.skok_svijece(self.d, MI, NOW)
         self.prolaz()
         self.assertIsNone(self.skokovi()[0][3])
+
+    def test_the_other_pools_are_known_whatever_the_age_of_the_candles(self):
+        """28.12.: the hourly candles come once in 36 hours. The morning job compares them with Jupiter's reading of the same 24 hours, not with the newest."""
+        jutro = NOW // D * D + 5 * H + 2700                                                      # 06:45 in Zagreb
+        sat = lambda t: 1e5 * (1 + t // D % 3) / 24                                               # noqa: E731    every day trades differently
+        for ts in range(jutro - 5 * D, jutro, 3 * H):                                             # read every 3 hours; the last one of each day is kept
+            svi = (3 if ts < jutro - 12 * H else 2) * sum(sat(ts - k * H) for k in range(1, 25))  # this pool has a third of the trading, since last evening a half
+            K.upisi_jupiter([(MI, {**dict.fromkeys(K.JUP, 1), "kup": svi, "prod": 0.0}, True)], ts, self.p)
+        con, dobio = midcap.connect(os.path.join(self.d, "midcap.db")), []
+        self.addCleanup(con.close)
+        with mock.patch.object(K.Izvori, "dogadjaji", return_value={MI: ("e", (0, 4 * H, H))}), \
+                mock.patch.object(K, "pokrivenost", side_effect=lambda _t, _s, _w, f: dobio.append(f) or {"udio": None, "usd": {}, "n": 0, "razlog": "bez_faktora"}):
+            for zadnja in range(jutro // H * H, jutro - 38 * H, -H):
+                con.execute("DELETE FROM c1h WHERE token=?", (MI,))
+                con.executemany("INSERT INTO c1h VALUES (?,?,1,1,1,1,?)", [(MI, t, sat(t)) for t in range(zadnja, zadnja - 80 * H, -H)])
+                con.commit()
+                self.assertTrue(self.prolaz_u(jutro))
+            self.assertEqual(len(dobio), 38)
+            self.assertNotIn(None, dobio)
+            self.assertAlmostEqual(dobio[0], 2, delta=0.1)                                         # fresh candles: the newest reading
+            self.assertLess(max(min(abs(f / x - 1) for x in (2, 3)) for f in dobio), 0.25)
+            con.execute("DELETE FROM c1h WHERE token=? AND ts > ?", (MI, jutro - 70 * H))          # nothing for three days: not known
+            con.commit()
+            self.assertTrue(self.prolaz_u(jutro))
+            self.assertIsNone(dobio[-1])
 
     def test_an_exchange_and_a_relayer_are_not_people(self):
         self.sve()
@@ -748,7 +776,8 @@ class Stranice(SaBazama):
 
 class Odvojeno(unittest.TestCase):
     SMIJE = {"kvaliteta/tkotrguje.py", "ui/tkotrgujestr.py", "veliki/provjera.py", "run_sched.py", "critic/deep.py", "scripts/seed_tkotrguje.py",
-             "tests/test_tkotrguje_offline.py", "tests/test_znacajke_spoj_offline.py"}
+             "tests/test_tkotrguje_offline.py", "tests/test_znacajke_spoj_offline.py",
+             "ops/skupine.py"}      # 28.12.: it only names the job, for the day's shares
     STRANICE = {"ui/tkotrgujestr.py", "ui/tokens.py", "ui/pages.py", "ui/tokenprovjere.py", "tests/test_tkotrguje_offline.py",
                 "tests/test_prihodi_stranice_offline.py"}
 

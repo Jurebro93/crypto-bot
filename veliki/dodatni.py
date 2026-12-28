@@ -1,7 +1,7 @@
 """The tokens of the app's list of 20 (kvaliteta/top20.py) and of its bench that the midcap collector does not take (28.12.): TRUMP is above its ceiling, ACT is on
 its list of symbols. Both limits also decide what the demo and the public pages see, so they stay. These few tokens get the collector's own tables in a
 small file of their own, dodatni.db next to midcap.db, filled inside the collector's pass by the collector's own functions: one DexScreener
-request a pass (free), hourly candles every 6 hours and daily ones once a day (about 5 requests a day for a token). midcap.db never holds them, so
+request a pass (free), hourly and daily candles at the collector's pace (about 2 requests a day for a token). midcap.db never holds them, so
 the demo, the learning, the wallets' analysis, the public pages and the sitemap have exactly the tokens they had (tests/test_dodatni_offline.py).
 
 Read only by what a signed-in user sees: the list and the overview (ui/midcaplist.load20), the token's page (ui/tokenstranica.private_data), its range

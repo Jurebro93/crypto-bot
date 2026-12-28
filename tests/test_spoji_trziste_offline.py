@@ -62,8 +62,8 @@ GOLD_MARKET = {
     "season:hr": "da530626d4cf46422dd2880d22540aea276ffb9c5d66be7d425a25cd8a5809d8",
     "dex:en": "05f1bfd44ddbcfd50b36fa64e622f6cb53469ab0a2ec17ca5bd500110b247309",
     "dex:hr": "34c0cdecfb111f2baa6a681a3b45599ee9e1cd982a8d41da8aac98462b7d96fd",
-    "calls:en": "33d6950501d92b25e08a66a8d8f9e14c46429a92c22cb07c3c03414192cef543",
-    "calls:hr": "6b849e2367e211029c649578949a2f9ccae8e508d6f9b05bfc1529d588747f71",
+    "calls:en": "6df1f1515fdee40f868c3eadbc0918ef0bafa8fcde054588d51188705cd27f3c",
+    "calls:hr": "62288afc95f32c4648b7f3d37578a2868fce49b583c1b552c5d7df6085ca8285",
 }
 # 21.12.: recorded again on an export of origin/main 680984e, where the macro page gained the liquidation heat map,
 # the money supply tabs, the bounces section and the CoinGecko credit lines (#285, #286 and the credit change). The

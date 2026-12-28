@@ -8,7 +8,7 @@ Signals   every tracked wallet's first buy while it holds none (kopirljivost.ite
           influencer's first call of a token (no Telegram), at least MATURE_S old, so every cell below has had its time
 His entry the wallet's own fill (SOL per token) when known and the series is in SOL; else the first stored price within
           60 s of his buy; for a call the stored price nearest the post, within 60 s
-Arms      A   buy now: the first point at or after signal + 30 s, at most 60 s later (kopirljivost's entry)
+Arms      A   buy now: the first point at or after signal + 30 s, at most 60 s later (kopirljivost's entry of that day)
           B   wait: from signal + 30 s, at most W, for the first point at or below his entry x (1 - d)
           C   as B, only when raspon.db had WRITTEN a live range before the signal, and the price is in its lower
               third when the level is touched (the range must still be known as live then)
@@ -83,7 +83,7 @@ WAITS = (6 * H, H, 24 * H)       # the first one decides
 DROPS = (0.0, 0.03, 0.10)        # the first one decides
 MAX_DAYS = K.MAX_DAYS
 MATURE_S = 48 * H + 900          # the longest wait + the longest exit
-TOL_S = K.ENTRY_TOL_S
+TOL_S = 60                       # fixed with the rules of 22.12. (kopirljivost's own follows the pace of our price rows since 28.12.)
 COVER_S = 1800                   # a longer hole between two stored prices = we do not know what happened
 CONFIRM_GAP_S = kopija.EXIT_GAP_S   # the confirming print at most this much after touch + 30 s
 USD_AGE_S = 900                  # the range is in USD: the USD price at a touch may be this old (one 15-min candle)

@@ -307,7 +307,7 @@ def markdown():
     for key, what, how in table():
         lines.append(f"| {key} | {what or '—'} | {how} | {SAVED.get(key, '—')} |")
     lines += ["", "Zadržano: " + ", ".join(KEPT) + ".", "",
-              "Novo: sakupljač midcapova (veliki/midcap.py, run_veliki.py midcap svakih 90 s): " + start_line()]
+              "Novo: sakupljač midcapova (veliki/midcap.py, run_veliki.py midcap svakih 150 s): " + start_line()]
     return "\n".join(lines) + "\n"
 
 

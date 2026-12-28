@@ -2,9 +2,10 @@
 posebno TRENDING tokene na DexScreeneru. Kreni s njima, osvježavaj i troši što više resursa da skupimo što više podataka").
 Runs only while the owner switch fokus_midcap is on (ops/fokus.py); off: the pass ends at once (no database, no network).
 
-One short process a pass (start.sh: run_veliki.py midcap every MIDCAP every_s, 90 s), low priority, outside the heavy lock:
+One short process a pass (start.sh: run_veliki.py midcap every MIDCAP every_s, 150 s), low priority, outside the heavy lock.
+28.12. (vlasnik: memecoini na 20 % resursa): the paces below are the slower ones of that day (veliki/config.json "_note_2812").
 
-  discover   every discover_every_s (15 min): DexScreener top / latest boosts, latest token profiles, community takeovers
+  discover   every discover_every_s (3 h): DexScreener top / latest boosts, latest token profiles, community takeovers
              (free, 60/min), GeckoTerminal trending pools 1h + 24h (gt_trend_pages each, the shared GT budget), Jupiter's
              toptraded / toptrending / toporganicscore lists (free), the veliki list, dugo.db; new mints are candidates
   snapshot   EVERY pass: DexScreener /tokens (free, 30 mints a request, ~20 requests for 600 tokens) for the members and
@@ -12,8 +13,9 @@ One short process a pass (start.sh: run_veliki.py midcap every MIDCAP every_s, 9
              and data_judge, MC data_min_mcap-data_max_mcap 2M-200M, bonded only); one compact row per member per pass
              (snap: price, MC, liquidity, volume m5/h1/h6/h24, buys/sells m5/h1/h24, price change m5/h1/h6/h24)
   candles    GeckoTerminal 15m / 1h / 1d (veliki/store.fill, the same tables as veliki.db) within gt_pass a pass and
-             gt_day a day, by 24 h volume: the top_n every c15_every_h_top (1 h), the rest every c15_every_h (6 h); 1h
-             every 6 h, daily every 24 h; first fill ~31 d 15m, 41 d 1h, 180 d 1d
+             gt_day a day: 15m every c15_every_h (4 days), 1h every c1h_every_h (36 h), daily every c1d_every_h (a day),
+             each token at moments of its own (veliki/store.na_redu), so every day asks about the same; a token that has
+             just joined or jumped sooner (_brzi); first fill ~31 d 15m, 41 d 1h, 180 d 1d
   safety     RugCheck (free) top-10 share, holders, LP locked, insiders, dev %, authorities, danger flags:
              safety_pass tokens a pass, each every safety_every_h (24 h), by volume
   X          scan/xmom (twitterapi.io): the trending members first, x_pass a pass, each every x_every_min, inside the
@@ -43,12 +45,12 @@ passes data_judge.
                                  75 % of a floor) keeps a token on the edge from flapping.
 Health (23.12., kvaliteta/zdravlje.py, filled by veliki/provjera.py in this pass): whether a young token looks staged.
 Its own table: membership and collecting do not change; since 25.12. the demo and the shadow book do not enter such a token.
-Requests a day (960 passes, 30 mints a request): before ceil(N / 30) x 960 for N members; after ceil((N - X) / 30) x
+Requests a day (then 960 passes, 576 since 28.12.; 30 mints a request): before ceil(N / 30) x 960 for N members; after ceil((N - X) / 30) x
 960 + ceil(X / 30) x 48 for X tokens out. N 600, X 150: 19,200 -> 14,400 + 240 = 14,640 DexScreener requests a day;
 RugCheck X fewer a day (each member once in 24 h); the candle budget (gt_day) is a cap, so its calls stay and go to
 the tokens that trade.
-midcap.db (MIDCAP_DB, else DATA_DIR/midcap.db): ~80 B a snap row: 600 tokens x 960 passes a day ~ 45 MB a day at most,
-~0.6 GB at the 14-day cap; the hourly line logs the measured MB a day.
+midcap.db (MIDCAP_DB, else DATA_DIR/midcap.db): ~80 B a snap row: 600 tokens x 576 passes a day ~ 27 MB a day at most,
+~0.4 GB at the 14-day cap; the hourly line logs the measured MB a day.
 """
 import json
 import os
@@ -83,10 +85,11 @@ CREATE TABLE IF NOT EXISTS vrata (mint TEXT PRIMARY KEY, kod TEXT, ts INTEGER, c
 # 8.12. (quality gate): its own table, so the tokens table and everything that writes or reads it stay as they were.
 # vrata: kod = the gate's failing code (NULL = passes), ts = since when, chk = the last slow re-check of a token out of
 # tracking, fdv_only = 1 when the pool gave no market cap and tokens.mcap holds the fully diluted value (app-a-4)
-DEFAULTS = {"every_s": 90, "discover_every_s": 900, "leave_after_h": 24, "gt_day": 1500, "gt_pass": 10, "gt_pass_s": 30,
-            "gt_trend_pages": 2, "top_n": 100, "c15_every_h_top": 6, "c15_every_h": 6, "c1h_every_h": 6,
+DEFAULTS = {"every_s": 150, "discover_every_s": 10800, "leave_after_h": 24, "gt_day": 400, "gt_pass": 10, "gt_pass_s": 30,
+            "gt_trend_pages": 2, "top_n": 100, "c15_every_h_top": 96, "c15_every_h": 96, "c1h_every_h": 36,
             "c1d_every_h": 24, "safety_every_h": 24, "safety_pass": 4, "x_pass": 2, "x_every_min": 120,
             "snap_keep_days": 14, "prio_top": 10, "vrata_leave_h": 6, "vrata_every_s": 1800, "vrata_pass": 300}
+BRZO_S, SKOK_PCT = 5 * 3600, 40      # _brzi: hours are asked for again after this; a rise of this many percent is a jump
 OVER = "izvan prvih data_max_tokens"
 # 22.12. (upozorenja/likvidnost.py): snap_pool says WHICH pool the snap rows were read from, one row per CHANGE of pool
 # (a snap row belongs to the newest snap_pool row at or before it). The batch call returns one pool per token, not always
@@ -491,11 +494,32 @@ def _day(now):
     return time.strftime("%Y-%m-%d", time.gmtime(now))
 
 
+def gt_kljuc(c, now):
+    """The name of the day's counter. The budget is a part of it (28.12.): on the day it is lowered the old pace has already used more than
+    the new one, and no candle would be asked for before midnight UTC."""
+    return f"gt:{int(c['gt_day'])}:{_day(now)}"
+
+
 def gt_left(con, c, now):
     """GeckoTerminal requests this collector may still make today (gt_day, sliced by the UTC hour like the other jobs)."""
-    used = int(kv_get(con, f"gt:{_day(now)}", 0) or 0)
+    used = int(kv_get(con, gt_kljuc(c, now), 0) or 0)
     hour = time.gmtime(now).tm_hour
     return max(0, min(int(c["gt_day"]), int(c["gt_day"] * (hour + 1) / 24)) - used)
+
+
+def _brzi(con, now):
+    """{(mint, table)} asked for again after BRZO_S, whatever the slow paces say (28.12.). The hours of a token we have had for less than a
+    day: its range starts with 41 days of history only once three of its hours also have our own price, and after a day without them it
+    starts without that history for good (raspon/posao.py). And the hours and quarter hours of one that has risen SKOK_PCT in 6 or 24 h: the
+    jumps are found in the hours (insajderi/events.market_events), and who traded in a short one is worked out from both the next morning."""
+    out = set()
+    for m, nov, skok in con.execute(
+            "SELECT t.mint, (SELECT MIN(ts) FROM snap WHERE id = t.id) > ?, MAX(COALESCE(s.c6, 0), COALESCE(s.c24, 0)) >= ? FROM tokens t "
+            "JOIN snap s ON s.id = t.id AND s.ts = (SELECT MAX(ts) FROM snap WHERE id = t.id) WHERE t.member = 1 AND s.ts > ?",
+            (now - 86400, SKOK_PCT, now - 3600)):
+        out |= {(m, "c1h")} if nov or skok else set()
+        out |= {(m, "c15")} if skok else set()
+    return out
 
 
 def candles(con, c, now, log=print):
@@ -510,20 +534,23 @@ def candles(con, c, now, log=print):
         pass
     last = {(m, t): ts for m, t, ts in con.execute("SELECT mint, tbl, ts FROM fill_ts")}
     mem = con.execute("SELECT mint, pool FROM tokens WHERE member=1 AND pool IS NOT NULL ORDER BY vol24 DESC").fetchall()
-    plan = []
+    plan, brzi = [], _brzi(con, now)
     for k, (m, pool) in enumerate(mem):
         every = {"c15": c["c15_every_h_top"] if k < int(c["top_n"]) else c["c15_every_h"], "c1h": c["c1h_every_h"],
                  "c1d": c["c1d_every_h"]}
         for t in ("c1h", "c15", "c1d"):
-            if now - (last.get((m, t)) or 0) >= float(every[t]) * 3600:
+            zadnji = last.get((m, t)) or 0
+            if store.na_redu(m, now, zadnji, float(every[t]) * 3600):   # 28.12.: spread over the days by themselves
                 plan.append((0 if (m, t) not in last else 1, k, m, pool, t))   # never filled first, then by volume
+            elif (m, t) in brzi and zadnji and now - zadnji >= BRZO_S:   # last, so that a day of many jumps never delays the others
+                plan.append((2, k, m, pool, t))
     plan.sort()
     used = 0
     # 16.11. (production 09:01-12:10 UTC: 3 passes an hour instead of 40, no hourly macro / priority line for 3 h):
     # GeckoTerminal answered 429 and every refused request waited patiently (store.gt_ohlcv: up to 4 tries x 90 s, no
     # deadline here), up to 40 requests a pass, so one pass took hours and the 90-s snapshots, the priority and the
     # macro regime stood still. The candles are a top-up, the snapshots are the job: the top-up now has gt_pass_s (30 s)
-    # a pass, stops at the first refusal (the next pass, 90 s later, tries again) and a refused token is NOT marked
+    # a pass, stops at the first refusal (the next pass, 150 s later, tries again) and a refused token is NOT marked
     # filled (it used to wait 1-6 h for its next try).
     t_end = time.monotonic() + float(c.get("gt_pass_s", 30))
     keep = store.DEADLINE[0]
@@ -544,7 +571,7 @@ def candles(con, c, now, log=print):
     finally:
         store.DEADLINE[0] = keep
     if used:
-        kv_put(con, f"gt:{_day(now)}", int(kv_get(con, f"gt:{_day(now)}", 0) or 0) + used)
+        kv_put(con, gt_kljuc(c, now), int(kv_get(con, gt_kljuc(c, now), 0) or 0) + used)
         con.commit()
     return used
 

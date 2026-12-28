@@ -277,7 +277,8 @@ class Isolation(unittest.TestCase):
                  if p != os.path.join("longtail", "hkanaliza.py") and "hkanaliza" in txt]
         # 21.12. (značajke): the graduation data set and "How this token started" take the first-buyer file's path and
         # version from it; both only write files that pages read. The next test keeps them away from trading code.
-        self.assertEqual(sorted(users), sorted([os.path.join("ui", "hkpages.py"), "run_sched.py",
+        # 28.12.: ops/skupine.py only names the job, for the day's shares
+        self.assertEqual(sorted(users), sorted([os.path.join("ui", "hkpages.py"), "run_sched.py", os.path.join("ops", "skupine.py"),
                                                 os.path.join("longtail", "check.py"),
                                                 os.path.join("paket", "gradnja.py"),
                                                 os.path.join("prijekupnje", "izracun.py"), "run_prijekupnje.py"]))

@@ -59,6 +59,7 @@ class _CG(unittest.TestCase):
         return n
 
 
+@mock.patch.dict(os.environ, {"CG_MEME_UDIO": "1"})      # the hours of the whole key, without the memecoins' part (tests/test_petina_offline.py)
 class HourlyBudget(_CG):
     def test_allowance_is_cumulative_by_the_utc_hour_and_the_live_jobs_keep_the_last_part(self):
         st = http._cg_blank("2026-11-12")

@@ -1,5 +1,5 @@
 """The list "veliki" (15.11., owner: "Useless, Troll i slično ... hvataj range velikih tokena"): established Solana
-memecoins, refreshed by run_veliki.py list (after a deploy, then every 3 h; the candidates' numbers from DexScreener,
+memecoins, refreshed by run_veliki.py list (after a deploy, then every 12 h; the candidates' numbers from DexScreener,
 free).
 
 Candidates (no paid call): Jupiter's token lists (toptraded / toporganicscore / toptrending 24 h, free and keyless as

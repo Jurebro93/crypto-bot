@@ -802,7 +802,8 @@ class Kretanje(unittest.TestCase):
 class Odvojeno(unittest.TestCase):
     """Nothing that decides about a trade, a follow list or a switch reads the projects."""
     SMIJE = {"run_sched.py", "projekti/podaci.py", "projekti/posao.py", "projekti/serija.py", "projekti/zakljucak.py", "projekti/__init__.py", "projekti/kretanje.py", "critic/deep.py",
-             "scripts/seed_projekti.py", "prognoza/posao.py", "scripts/seed_prognoza.py"}      # 28.12.: the ranges are computed from the daily prices; their own test keeps traders out
+             "scripts/seed_projekti.py", "prognoza/posao.py", "scripts/seed_prognoza.py",      # 28.12.: the ranges are computed from the daily prices; their own test keeps traders out
+             "zapisnik/posao.py"}      # 28.12.: and the ledger judges claims by them; its own test does the same
     STRANICE = re.compile(r"ui/[a-z0-9_]+\.py|tests/test_[a-z0-9_]+\.py|run_ui\.py")
     NIKAD = {"ui/quickbuy.py", "ui/autopilot.py", "ui/predictor.py"}
 

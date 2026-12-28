@@ -1623,7 +1623,7 @@ TOOLS.append(
 # 15.11. (owner, veliki/): the big tokens' range (the list, zones, walk-forward per size, demo), read-only
 TOOLS.append(
     {"name": "get_big_ranges", "annotations": _READ,
-     "description": ("MemeSonar's big-token range strategy (veliki/, list every 3 h, backtest after a deploy and "
+     "description": ("MemeSonar's big-token range strategy (veliki/, list every 12 h, backtest after a deploy and "
                      "nightly): list: established Solana memecoins (MC >= $20M, liquidity >= $500k, age >= 14 d, 24 h "
                      "volume >= $500k, AMM pools, not in the rug archive; seeds USELESS / TROLL resolved to the real "
                      "mint, how: why that mint); zones: per token the support / resistance from the last 3-7 days of 1h "

@@ -19,6 +19,7 @@ import fcntl
 import os
 import subprocess
 import sys
+import threading
 import time
 
 LOCK = os.environ.get("HEAVY_LOCK", "/tmp/memesonar-heavy.lock")
@@ -97,9 +98,29 @@ def holder(lane="a"):
         return ""
 
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
 def _label(args):
-    """'run_learn.py masovno' for [python, /app/run_learn.py, masovno]: the interpreter dropped, paths shortened."""
-    return " ".join(os.path.basename(str(a)) for a in args if str(a) != sys.executable) or "?"
+    """'run_learn.py masovno' for [python, /app/run_learn.py, masovno]: the interpreter dropped, paths shortened; a job in a
+    folder of ours keeps it ('raspon/posao.py prolaz': nine jobs are called posao.py)."""
+    def kratko(a):
+        put = os.path.relpath(a, ROOT) if a.startswith(ROOT + os.sep) else a
+        return put if put.endswith(".py") and not os.path.isabs(put) else os.path.basename(a)
+    return " ".join(kratko(str(a)) for a in args if str(a) != sys.executable) or "?"
+
+
+def _zapisi(label, od, wait):
+    """28.12.: how long the job held the lock, for the day's shares (ops/skupine.py), written after it let go. It never raises; a
+    page build (wait=0, in the web process) does not wait for it."""
+    try:
+        from ops import skupine
+        if wait == 0:
+            threading.Thread(target=skupine.brava, args=(label, od, time.time())).start()
+        else:
+            skupine.brava(label, od)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 @contextlib.contextmanager
@@ -149,6 +170,7 @@ def slot(wait=None, priority=False, label=None, lane="a"):
                     break
                 time.sleep(1)
         if got:
+            od = time.time()
             try:
                 with open(_who_path(lane), "w") as wf:
                     wf.write(f"{label or 'posao'} (od {time.strftime('%H:%M', time.gmtime())} UTC, pid {os.getpid()})")
@@ -169,6 +191,8 @@ def slot(wait=None, priority=False, label=None, lane="a"):
                 os.remove(_prio_path())
             except OSError:
                 pass
+        if got:
+            _zapisi(label, od, wait)
 
 
 NICE = int(os.environ.get("HEAVY_NICE", "10"))   # 9.11. 19:05: CPU at 100 % from run_dugo/wallets score starved the UI

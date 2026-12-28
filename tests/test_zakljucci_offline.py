@@ -127,7 +127,8 @@ class Level(unittest.TestCase):
                     with open(os.path.join(d, f), encoding="utf-8") as fh:
                         if re.search(r"(?:from ui import|import)[^\n]*\bzakljucci\b|ui\.zakljucci|(?:FROM|INTO) veze\b|skok_boja", fh.read()):
                             found.add(os.path.relpath(os.path.join(d, f), ROOT))
-        self.assertEqual(found, {"market/trziste.py", "prognoza/mjera.py"})      # the two jobs that compute a page's numbers
+        self.assertEqual(found, {"market/trziste.py", "prognoza/mjera.py",      # the two jobs that compute a page's numbers
+                                 "zapisnik/podaci.py"})                         # 28.12.: and the reader of the ledger, for a page to come
 
 
 class Words(Check):

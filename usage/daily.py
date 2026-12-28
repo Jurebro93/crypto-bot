@@ -24,6 +24,7 @@ Sources (all counted by the bot itself; nothing here is a provider's invoice):
                and dugo's /defi/token_overview, usage/birdeye.py) against the month's cap (free plan 30,000 CU)
   SimianX      20.11.: simianx.db, the quick reads (opinions) of the UTC day and the points they and the symbol searches
                used, against simianx/config.json daily_points
+  udjeli       28.12.: what part of each resource the memecoins took (ops/skupine.py; only here, on no page)
 """
 import json
 import os
@@ -359,6 +360,57 @@ def xbudzet(now):
                            for k, v in st["cats"].items()}, "linija": xb.line(now, st)}
 
 
+def udjeli(d, now=None):
+    """28.12. (vlasnik: "Meme coinovi bih htio da se troši 20% resursa"): how much the memecoins took today of the four things a
+    job uses, each as {"meme", "od"}: calls of the CoinGecko key of the day's budget (as its limit counts them), minutes under
+    the heavy lock in the night hours, USD for reading X of the day's limit, seconds of processor time (with "zajednicko", what
+    the pages and the rest shared by all took). A part that nobody counted is left out. "makro_bez_kljuca": macro reads that went
+    to the public address although the key is set. "bez_grupe": names the table does not know, counted as memecoins."""
+    from event_calendar import http
+    from ops import heavy, skupine
+    import datetime as dt
+    from usage import xbudzet as xb
+    now, out, imena = int(now or d["ts"]), {}, set()
+    cg, x = d.get("coingecko") or {}, d.get("xbudzet") or {}
+    if cg.get("kljuc_postavljen"):
+        out["poziva"] = {"meme": http.meme_n({"jobs": cg["po_poslu"]}), "od": cg["strop"]}
+        out["makro_bez_kljuca"] = sum(int(n or 0) for j, n in cg["besplatno"].items() if j in http.MAKRO_POSLOVI)
+        imena |= set(cg["po_poslu"])
+    if x.get("persist"):
+        po = [(skupine.ime([j]), usd) for poslovi in x["poslovi"].values() for j, usd in poslovi.items()]
+        out["x"] = {"meme": round(sum(u for j, u in po if skupine.grupa(j) == "meme"), 4), "od": x["L"]}
+        imena |= {j for j, _u in po}
+    con, od = _ro(xb.path()), now // 86400 * 86400
+    try:
+        rows = _all(con, "SELECT sat, resurs, posao, kolicina FROM udio_h WHERE sat >= ? AND sat < ?", (od, od + 86400))
+    finally:
+        if con is not None:
+            con.close()
+    noc = {s for s in range(od, od + 86400, 3600) if heavy.night_now(dt.datetime.fromtimestamp(s, dt.timezone.utc))}
+    for ime, resurs, jedinica in (("noc", "brava", 60), ("procesor", "procesor", 1)):
+        z = {}
+        for s, r, j, k in rows:
+            if r == resurs and (r != "brava" or s in noc):
+                z[skupine.grupa(j)] = z.get(skupine.grupa(j), 0) + k / jedinica
+                imena.add(j)
+        if z:
+            out[ime] = {"meme": round(z.get("meme", 0), 1), "od": round(sum(z.values()), 1), "zajednicko": round(z.get("oboje", 0) + z.get("pogon", 0), 1)}
+    out["bez_grupe"] = sorted(imena - set(skupine.GRUPA))
+    return out
+
+
+def udjeli_dio(u):
+    """"memecoini: poziva 21 od 100 dopuštenih (643 od 3.064), noći 19 od 100 minuta, X 0,18 od 1,00 $, procesora 41 od 100 (zajedničko 37)"."""
+    sto = lambda z, k="meme": f"{100 * z[k] / z['od']:.0f}" if z["od"] else "0"  # noqa: E731
+    po = [("poziva", lambda z: f"poziva {sto(z)} od 100 dopuštenih ({_n(z['meme'])} od {_n(z['od'])})"), ("noc", lambda z: f"noći {sto(z)} od 100 minuta brave"),
+          ("x", lambda z: f"X {_usd(z['meme'])} od {_usd(z['od'])} $"), ("procesor", lambda z: f"procesora {sto(z)} od 100 (zajedničko {sto(z, 'zajednicko')})")]
+    dijelovi = [f(u[k]) for k, f in po if u.get(k)]
+    if not dijelovi:
+        return ""
+    return ("memecoini: " + ", ".join(dijelovi) + (f"; makro bez ključa {_n(u['makro_bez_kljuca'])} poziva" if "makro_bez_kljuca" in u else "")
+            + (f"; bez grupe (ops/skupine.py): {', '.join(u['bez_grupe'])}" if u.get("bez_grupe") else ""))
+
+
 def drustveni_part(dr):
     """"društveni izvori: prozor zatvoren (sljedeći 24.11.2026. 14:05 UTC)" / "otvoren (do ...)"."""
     from ops import drustveni as soc
@@ -385,7 +437,7 @@ def collect(now=None, paths=None):
                      ("helius", lambda: helius(now, paths)), ("ai", lambda: ai(now, paths)),
                      ("openai", lambda: openai(now, paths)), ("vijece", lambda: vijece(now, paths)),
                      ("birdeye", lambda: birdeye(now, paths)), ("simianx", lambda: simianx(now, paths)),
-                     ("drustveni", lambda: drustveni(now)), ("xbudzet", lambda: xbudzet(now))):
+                     ("drustveni", lambda: drustveni(now)), ("xbudzet", lambda: xbudzet(now)), ("udjeli", lambda: udjeli(out))):
         try:
             out[name] = fn()
         except Exception as e:  # noqa: BLE001 - one source costs only its part of the line
@@ -472,6 +524,9 @@ def line(d):
     if xb and not xb.get("greska") and xb.get("persist"):   # 27.11.: X budget, day and month
         parts.append(f"X budžet dan ${_usd(xb.get('dan'))}/{_usd(xb.get('L'))}, mjesec ${_usd(xb.get('mjesec'))}/"
                      f"{_usd(xb.get('strop_mjesec'))}")
+    ud = d.get("udjeli") or {}
+    if ud and not ud.get("greska") and (dio := udjeli_dio(ud)):   # 28.12.: what part of each resource the memecoins took
+        parts.append(dio)
     errs = [f"{k}: {v['greska']}" for k, v in d.items() if isinstance(v, dict) and v.get("greska")]
     return f"trošak po izvoru {d.get('day')} (UTC dan): " + " | ".join(parts) + (f" | greške: {'; '.join(errs)}" if errs else "")
 

@@ -204,7 +204,7 @@ def _prices(con, tokens, now=None):
 
 
 FRESH_S = 48 * 3600   # 7.12.: the list shows tokens seen within 48 h of the newest list update (without the refresh)
-STALE_S = 26 * 3600   # the newest list update older than this: the page says the data may be stale (discover runs every 20 h)
+STALE_S = 26 * 3600   # the newest list update older than this: the page says the data may be stale (every pass refreshes the values)
 # 8.12. (audit liste-3, ostalo-3: a token that rugged stayed listed at its old values for up to 48 h): with the
 # per-pass refresh (bnb_stanje, bnb/pumpe.osvjezi) a row whose values are more than ROW_MAX_S older than the newest
 # row's is not shown. Without the refresh (no table, no rows, or its newest row older than STALE_S) the 48 h rule.

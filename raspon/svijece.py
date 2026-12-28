@@ -3,8 +3,9 @@ midcap.db is opened read-only; nothing here asks any API, so the calculation cos
 
 Two stores hold hourly or finer prices of the tracked tokens (veliki/midcap.py):
     c1h    GeckoTerminal hourly candles of the token's deepest pool; first fill about 41 days, topped up every
-           c1h_every_h (6 h) inside the collector's shared day budget, kept 55 days (veliki/store.prune)
-    snap   the token's DexScreener price every 90 s for every member, kept 14 days
+           c1h_every_h (36 h; a new token's every 5 h on its first day) inside the collector's shared day budget, kept
+           55 days (veliki/store.prune)
+    snap   the token's DexScreener price every 150 s for every member, kept 14 days
 A 4-hour candle is built from both: the hourly candles give the true highs and lows, the snapshots give the hours
 the candles do not have yet (the newest ones, always) and the price that is known to be THIS token's.
 
