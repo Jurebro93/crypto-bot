@@ -264,6 +264,24 @@ class Leaks(unittest.TestCase):
         self.assertNotIn("x-cg-pro-api-key", self.reqs[-1][1])
         self.assertEqual(http.cg_status()["free"], {"dugo": 1})
 
+    def test_a_code_that_is_an_answer_ends_it(self):
+        import urllib.error
+        pitani = []
+
+        def fetch(req, timeout, retries=None):
+            pitani.append(req.host)
+            raise urllib.error.HTTPError(req.full_url, 404 if "pro-api" in req.host else 429, "x", {}, None)
+        os.environ["COINGECKO_API_KEY"] = "k"
+        staro, http._fetch = http._fetch, fetch
+        try:
+            for konacno, kod, n in (((404,), 404, 1), ((), 429, 2)):       # without it: the public endpoint, as before
+                pitani.clear()
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    http.cg_get_json(self.URL, {"days": 4}, ttl=600, konacno=konacno)
+                self.assertEqual((e.exception.code, len(pitani)), (kod, n))
+        finally:
+            http._fetch = staro
+
     def test_dugo_gecko_goes_through_the_key_for_its_job(self):
         from dugo import sources
         os.environ["COINGECKO_API_KEY"] = "CG-test"

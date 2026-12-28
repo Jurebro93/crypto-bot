@@ -14,7 +14,7 @@ import unicodedata
 from urllib.parse import quote
 
 from ui import data
-from ui.html import ADMIN, SECTIONS, badge, esc, ext_icons
+from ui.html import ADMIN, POGLEDI, SECTIONS, badge, esc, ext_icons
 
 HERE = data.HERE
 ADDR = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
@@ -55,7 +55,7 @@ def pages(q):
     f = fold(q)
     words = f.split()
     out = []
-    for sec, items in SECTIONS:
+    for sec, items in (*SECTIONS, *POGLEDI):
         if sec in ADMIN:   # 9.12.: the result is cached per query and served to every role, like _pages_json
             continue
         for p in items:
@@ -256,7 +256,7 @@ def wallets(q, limit=8):
 def search(q):
     q = (q or "").strip()[:80]
     if not q:
-        return {"q": q, "pages": [], "tokens": [], "kols": [], "wallets": [], "addr": False}
+        return {"q": q, "pages": [], "projekti": [], "tokens": [], "kols": [], "wallets": [], "addr": False}
     key = q.lower()
     now = time.time()
     with _LOCK:
@@ -264,6 +264,8 @@ def search(q):
         if hit and now - hit[0] < TTL:
             return hit[1]
     res = {"q": q, "pages": pages(q), "addr": bool(ADDR.match(q))}
+    from ui import projektistr
+    res["projekti"] = projektistr.trazi(q)
     res["tokens"] = tokens(q) if len(q) >= 2 else []
     res["kols"] = kols(q)
     res["wallets"] = wallets(q)
@@ -296,6 +298,11 @@ def page(qs):
         b.append("<h2>Stranice</h2><div class=mapgrid>" + "".join(
             f'<a class=mapcard href="{p["href"]}"><span class=mi>{p["icon"]}</span><b>{esc(p["name"])}</b>'
             f'<span class=mut>{esc(p["desc"])}</span></a>' for p in r["pages"]) + "</div>")
+    if r["projekti"]:   # 27.12.: the pages of the serious projects, above the tokens of the same name
+        n += len(r["projekti"])
+        b.append("<h2>Projekti</h2><ul class=sres>" + "".join(
+            f'<li><a href="{p["href"]}"><b{" translate=no" if "(" not in p["ime"] else ""}>{esc(p["ime"])}</b></a> <span class=mut translate=no>{esc(p["simbol"])}</span><div class=mut style="font-size:12px">'
+            f'{esc(p["vrsta"])}</div></li>' for p in r["projekti"]) + "</ul>")
     if r["tokens"]:
         n += len(r["tokens"])
         rows = "".join(

@@ -1,0 +1,102 @@
+{
+ "napomena": "Praćenje projekata na lancu (lanac/). Novi projekt je novi element liste projekti; kod se ne mijenja. Ovdje su SAMO adrese koje je projekt sam objavio, riznica i isplatni novčanici, javni poolovi i burze s vlastitog popisa burze. Primatelje isplata i račune koje je riznica napunila posao sam nalazi na lancu i drži u bazi; ne upisuju se ovamo jer je repozitorij javan. grupa = uloga s dokazom. racun = račun tokena (za poolove se ne može izračunati iz adrese). lansiranje = UTC dan od kojeg se riznica čita (tjedan dana ranije). veliki_primitak = od koliko primljenih tokena iz riznice račun dobiva ulogu. Tko drži barem 99 % primljenog ne čita se tjedno, nego jednom nakon svake mjesečne isplate (isplata_dan = dan u mjesecu). uzorak = čitaju se kupnje tog novčanika. kredita_dan je tvrdi strop za sve projekte zajedno; kod ga ne da podići iznad 3000.",
+ "kredita_dan": 3000,
+ "zahtjeva_u_s": 2,
+ "povijest_dana": 30,
+ "uzoraka_dan": 4,
+ "skokova_dan": 30,
+ "pracenih_najvise": 1000,
+ "projekti": [
+  {
+   "simbol": "PUMP",
+   "mint": "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn",
+   "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+   "decimale": 6,
+   "ukljuceno": true,
+   "ponuda_pocetna": 1000000000000,
+   "najmanji_pomak": 1000000,
+   "isplata_dan": 14,
+   "lansiranje": "2025-07-14",
+   "veliki_primitak": 1000000000,
+   "dokazi": [
+    "https://pump.fun/pump-token"
+   ],
+   "grupe": {
+    "otkup": {
+     "razina": "dokazano",
+     "hr": "Projekt: otkup i spaljivanje",
+     "en": "Project: buyback and burn",
+     "dokaz_hr": "Projekt je te adrese sam objavio. Na lancu se vidi da isti novčanik kupuje token pa ga spaljuje.",
+     "dokaz_en": "The project published these addresses itself. The chain shows the same wallet buying the token and then burning it."
+    },
+    "riznica": {
+     "razina": "dokazano",
+     "hr": "Projekt: glavna riznica",
+     "en": "Project: main treasury",
+     "dokaz_hr": "Primila je cijelu početnu količinu tokena i iz nje su napunjeni ostali računi.",
+     "dokaz_en": "It received the whole starting supply, and the other accounts were filled from it."
+    },
+    "isplate": {
+     "razina": "dokazano",
+     "hr": "Projekt: isplate po rasporedu (vjerojatno tim i ulagači)",
+     "en": "Project: scheduled payouts (probably the team and investors)",
+     "dokaz_hr": "Puni ih riznica i stvaraju ugovore koji tokene isplaćuju postupno. Da su primatelji tim i ulagači, pišu mediji, a projekt to nije potvrdio.",
+     "dokaz_en": "The treasury fills them and they create the contracts that pay tokens out over time. That the recipients are the team and investors comes from the press; the project has not confirmed it."
+    },
+    "napunjen": {
+     "razina": "dokazano",
+     "hr": "Primio iz riznice na dan lansiranja; namjena nepoznata",
+     "en": "Received from the treasury on launch day; purpose unknown",
+     "dokaz_hr": "Dokazano je samo da ih je riznica napunila 14.7.2025. Čiji su, ne znamo.",
+     "dokaz_en": "Only this is proven: the treasury filled them on 14 July 2025. We do not know whose they are."
+    },
+    "primio": {
+     "razina": "vjerojatno",
+     "hr": "Primio iz riznice; vlasnik nepoznat",
+     "en": "Received from the treasury; owner unknown",
+     "dokaz_hr": "Riznica im je poslala velike iznose, ali ne na dan lansiranja. Čiji su, ne znamo.",
+     "dokaz_en": "The treasury sent them large amounts, but not on launch day. We do not know whose they are."
+    },
+    "primatelj": {
+     "razina": "vjerojatno",
+     "hr": "Primatelji isplata po rasporedu (vjerojatno tim i ulagači)",
+     "en": "Recipients of scheduled payouts (probably the team and investors)",
+     "dokaz_hr": "Dokazano je da im ugovori projekta isplaćuju tokene. Tko su, projekt ne objavljuje.",
+     "dokaz_en": "It is proven that the project's contracts pay them tokens. The project does not publish who they are."
+    },
+    "burza": {
+     "razina": "dokazano",
+     "hr": "Burza: {ime}",
+     "en": "Exchange: {ime}",
+     "dokaz_hr": "Adresa je na popisu koji je burza sama objavila. To su u pravilu tokeni njezinih korisnika.",
+     "dokaz_en": "The address is on the list the exchange published itself. These are normally its customers' tokens."
+    },
+    "vjerojatno_burza": {
+     "razina": "vjerojatno",
+     "hr": "Vjerojatno burza",
+     "en": "Probably an exchange",
+     "dokaz_hr": "Ponaša se kao spremište burze, a ime nije potvrđeno.",
+     "dokaz_en": "It behaves like the storage of an exchange; the name is not confirmed."
+    },
+    "pool": {
+     "razina": "dokazano",
+     "hr": "Pool: {ime}",
+     "en": "Pool: {ime}",
+     "dokaz_hr": "Račun pripada programu na kojem se token trguje.",
+     "dokaz_en": "The account belongs to the program the token trades on."
+    }
+   },
+   "novcanici": [
+    {"novcanik": "2ifjKjqtETDeHXKsrRxeKWUuwUtXxNS4HepT6eftj6Qz", "racun": "7rGfGqbxRH5GaVW7q3FoELfJ2qYF4wqKRtgmKysD7Zuu", "grupa": "otkup", "uzorak": true},
+    {"novcanik": "78hoB7emUo7zF5kdNf9TFxzpLRKCy8Jgft5cu69Byuax", "racun": "78TsNCAkm7iZvsjN3Df1pevrkymCGbP8xeMsVrPHJK4Z", "grupa": "otkup", "uzorak": true},
+    {"novcanik": "Cfq1ts1iFr1eUWWBm8eFxUzm5R3YA3UvMZznwiShbgZt", "racun": "7AN6avKCJPMkXkW8kPwMuHmaWvJeHH69e8rKpLf9rdfk", "grupa": "riznica"},
+    {"novcanik": "GsM3emTijQshDHrWRRhSQhqG1zYC9BNnAuah7ZPEu6ya", "racun": "RBcsEReENkvy5BAiwV9pL2u4NetJNfwtkD2mzzjbkJ9", "grupa": "isplate"},
+    {"novcanik": "ESRc4ce6jpyRyvGJ9Gjgtmwc7wEtR1ZPaQPnh9kWZM67", "racun": "F6yfKLkvZJQdJDrJ1EMpbV7cGjCc9DjLDYH3bMPqjwCL", "grupa": "isplate"},
+    {"novcanik": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "racun": "A3NHkq47aEWwcGbkknGrF5ZbgU84riDRiJWd8Vu6RcT2", "grupa": "burza", "ime": "Binance"},
+    {"novcanik": "2uF4Xh61rDwxnG9woyxsVQP7zuA6kLFpb3NvnRQeoiSd", "racun": "8TqK4PL3x7zWR2dNinr1LMi8Uf4vTRSFE2Ev1yYW9bhC", "grupa": "pool", "ime": "PumpSwap PUMP/USDC"},
+    {"novcanik": "BofA2ViUSudPBTUms2KRuG6AHNeMawjNfwqTJDgx5BKW", "racun": "2wcLHj441NnqiUon4LcmMo6dGAUqwEW84nfFKnfuTnPt", "grupa": "pool", "ime": "Orca PUMP/SOL"},
+    {"novcanik": "9SMp4yLKGtW9TnLimfVPkDARsyNSfJw43WMke4r7KoZj", "racun": "6uVEyA1RRhuTzDroFGBrDsAHwE4b6hCSwgyXAHjTZEUv", "grupa": "pool", "ime": "Meteora PUMP/USDC"}
+   ]
+  }
+ ]
+}

@@ -1,0 +1,211 @@
+{
+ "id": "link",
+ "simbol": "LINK",
+ "ime": "Chainlink",
+ "cg": "chainlink",
+ "mint": "LinkhB3afbBKb2EQQu7s7umdZceV3wcvAUJhQAfQ23L",
+ "karta": false,
+ "web": "https://chain.link/",
+ "vrsta": "podaci",
+ "traziti": [
+  "chainlink"
+ ],
+ "nacin": "otkup_drzi",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2014,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Chainlink blockchainima donosi podatke izvana, na primjer cijene, i prenosi podatke i novac između različitih blockchaina.",
+  "en": "Chainlink brings outside data, such as prices, to blockchains and moves data and money between different blockchains."
+ },
+ "zaraduje": {
+  "hr": "Naplaćuje svoje usluge kripto aplikacijama i velikim tvrtkama koje ih koriste.",
+  "en": "It charges crypto apps and large companies for using its services.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Tvrtka Chainlink Labs. Bijelu knjigu iz 2017. potpisali su Steve Ellis, Ari Juels i Sergey Nazarov.",
+  "en": "The company Chainlink Labs. The 2017 white paper was signed by Steve Ellis, Ari Juels and Sergey Nazarov.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Dio prihoda pretvara se u LINK i sprema u rezervu, koja je 20. 12. 2026. imala 7.365.606 LINK-a. Ti se tokeni ne uništavaju i ne dijele vlasnicima. Tko zaključa LINK za sigurnost mreže, prima nagradu.",
+  "en": "Part of the revenue is turned into LINK and put in a reserve, which held 7,365,606 LINK on 20 Dec 2026. Those tokens are not destroyed and not paid out to holders. People who lock up LINK to secure the network receive a reward.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše može postojati 1 milijarda LINK-a. U opticaju je oko 778 milijuna, a projekt navodi da se godišnje pušta 7 % ukupne količine, to jest oko 70 milijuna.",
+  "en": "There can be at most 1 billion LINK. About 778 million are in circulation, and the project states that 7% of the total, about 70 million, is released each year.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Novih tokena stiže puno više nego što ih ulazi u rezervu: u prosincu 2026. u rezervu je ušlo oko 438 tisuća LINK-a, a godišnje se pušta oko 70 milijuna.",
+   "en": "Far more new tokens arrive than the reserve collects: about 438 thousand LINK went into the reserve in December 2026, while about 70 million are released a year.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Dio LINK-a koji još nije na tržištu pušta se svake godine, oko 70 milijuna, a točni dani nisu unaprijed objavljeni.",
+   "en": "LINK that is not on the market yet is released every year, about 70 million, and the exact days are not published in advance.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Mnoge aplikacije ovise o Chainlinkovim cijenama, pa bi velika greška pogodila mnoge odjednom.",
+   "en": "Many apps rely on Chainlink prices, so a serious error would hit many of them at once.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "dio prihoda pretvara se u token i sprema u rezervu",
+    "en": "part of the income is turned into the token and kept in a reserve",
+    "do": "2027-06-30"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "novih tokena stiže puno više nego što ih ulazi u rezervu",
+    "en": "far more new tokens arrive than go into the reserve",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "mnoge aplikacije ovise o njegovim podacima, pa bi jedna velika greška pogodila mnoge",
+    "en": "many apps depend on its data, so one big error would hit many of them",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2020-08-30",
+   "iznos_usd": 335000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Napadač je mnoštvom zahtjeva natjerao barem devet operatera koji rade za Chainlink da potroše oko 700 ETH na naknade. Chainlink kaže da mreža nije bila bitno pogođena.",
+    "en": "With a flood of requests an attacker made at least nine operators working for Chainlink spend about 700 ETH on fees. Chainlink says there was no meaningful impact on the network."
+   },
+   "vraceno": "nije_krada",
+   "napomena": null,
+   "izvor": "https://www.theblock.co/news/ecosystems/2020-09-04-chainlink-nodes-attack-eth-76986",
+   "izdavac": "The Block"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-03-17",
+   "opis": {
+    "hr": "Američki regulatori SEC i CFTC objavili su tumačenje u kojem je LINK naveden kao primjer digitalne robe, a ne vrijednosnog papira.",
+    "en": "US regulators SEC and CFTC published an interpretation that names LINK as an example of a digital commodity, not a security."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "vrijedi od 23. 3. 2026.; tumačenje, ne zakon",
+    "en": "in force since 23 Mar 2026; guidance, not a law"
+   },
+   "stanje_na": "2026-03-17",
+   "izvor": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "izdavac": "Federal Register"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2017-09",
+   "iznos_usd": 32000000,
+   "krug": {
+    "hr": "javna prodaja tokena",
+    "en": "public token sale"
+   },
+   "ulagaci": [],
+   "izvor": "https://whatislink.com/"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Rezerva: kako se puni i da se povlačenja ne očekuju više godina",
+   "url": "https://chain.link/blog/chainlink-reserve-strategic-link-reserve",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Stanje rezerve 7.365.606 LINK (17. 12. 2026.) i 438.396 LINK dodanih u prosincu",
+   "url": "https://cryptoticker.io/en/chainlink-reserve-adds-151576-link-price-recovers/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Puštanje 7 % godišnje, najviše 1 milijarda",
+   "url": "https://chain.link/circulating-supply",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Otprilike 11 % godišnjeg puštanja pokriveno prosinačkim tempom",
+   "url": "https://coinpaper.com/41178/chainlink-price-prediction-can-link-buybacks-outpace-token-unlocks-in-2027",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Količina u opticaju i Solana adresa",
+   "url": "https://api.coingecko.com/api/v3/coins/chainlink",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Osnivanje 2014., autori bijele knjige, prodaja 2017., napad na operatere 2020., bez poznatog proboja CCIP-a",
+   "url": "https://whatislink.com/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Što prodaje i tko koristi",
+   "url": "https://chain.link/faqs",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nagrade za zaključavanje LINK-a, izvori prihoda",
+   "url": "https://chain.link/economics",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "ETF-ovi GLNK i CLNK držali 16.650.795 LINK krajem trećeg tromjesečja 2026.",
+   "url": "https://chain.link/blog/quarterly-review-q3-2026",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "SVR: oko 8 milijuna $ mreži, oko 15 milijuna $ aplikacijama",
+   "url": "https://chain.link/blog/quarterly-review-q2-2026",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Tvrtka Chainlink Labs",
+   "url": "https://chainlinklabs.com/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Zajedničko pismo SEC-u, listopad 2026.",
+   "url": "https://cointelegraph.com/news/chainlink-cardano-and-other-blockchain-groups-push-sec-for-clearer-crypto-rules",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Izvor uz ulaganje ili presudu",
+   "url": "https://chainlinktoday.com/chainlink-labs-general-counsel-ben-sherwin-lauds-long-awaited-sec-crypto-guidance/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "LINK je u službenom tekstu tumačenja naveden kao primjer digitalne robe; na snazi od 23. 3. 2026.",
+   "url": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Službena Solana adresa LINK-a",
+   "url": "https://docs.chain.link/resources/link-token-contracts",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad na operatere 30. 8. 2020.: oko 700 ETH, najmanje devet operatera, izjava Chainlinka",
+   "url": "https://www.theblock.co/news/ecosystems/2020-09-04-chainlink-nodes-attack-eth-76986",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Iznos javne prodaje iz 2017. potvrđen je samo iz neslužbenog vodiča.",
+  "Koliki dio prihoda ulazi u rezervu nije objavljeno."
+ ]
+}

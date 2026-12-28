@@ -1,0 +1,256 @@
+{
+ "id": "ena",
+ "simbol": "ENA",
+ "ime": "Ethena",
+ "cg": "ethena",
+ "mint": "72QvBVwpxqmheEPfaCwWSWqEFsUy3rhWt6JhQBMNTwD1",
+ "karta": false,
+ "web": "https://ethena.fi",
+ "vrsta": "stabilni",
+ "traziti": [
+  "ethena",
+  "usde"
+ ],
+ "nacin": "nista",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2023,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Ethena izdaje digitalni dolar USDe, koji vrijednost drži pomoću drugih digitalnih dolara, zajmova i kriptovaluta osiguranih od pada cijene.",
+  "en": "Ethena issues the digital dollar USDe, which holds its value using other digital dollars, loans and crypto protected against price falls."
+ },
+ "zaraduje": {
+  "hr": "Zarađuje na novcu iza USDe: posuđuje ga i koristi razlike u cijenama na burzama; većinu zarade daje onima koji štede u USDe.",
+  "en": "It earns on the money behind USDe by lending it and using price differences on exchanges; most of the income goes to people who save in USDe.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Napravila ju je tvrtka Ethena Labs, čiji je osnivač i direktor Guy Young; uz nju postoji Ethena Foundation, kojoj se prenosi vrijednost protokola.",
+  "en": "It was built by the company Ethena Labs, whose founder and CEO is Guy Young; alongside it is the Ethena Foundation, which is to receive the protocol's value.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Od prihoda zasad ništa. Vlasnici su u rujnu 2026. izglasali otkup, ali on počinje tek kad količina USDe dosegne 7,5 milijardi dolara; krajem prosinca 2026. bila je oko 4,8 milijardi. Tada bi na otkup išlo 5 % prihoda, a udio bi rastao do 25 % kod 25 milijardi.",
+  "en": "Nothing from revenue so far. In September 2026 holders approved buybacks, but they start only when USDe supply reaches 7.5 billion dollars; in late December 2026 it was about 4.8 billion. Then 5% of revenue would go to buybacks, rising to 25% at 25 billion.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše može postojati 15 milijardi ENA, a oko 13,6 milijardi je u optjecaju. Preostali tokeni ulagača pušteni su odjednom od 5. listopada 2026. Tim i savjetnici (ukupno 30 % svih tokena) i dalje dobivaju svoje svaki mjesec do ožujka 2028.",
+  "en": "There can be at most 15 billion ENA and about 13.6 billion circulate. The remaining investor tokens were released at once from 5 October 2026. The team and advisers (30% of all tokens in total) keep receiving their share monthly until March 2028.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Vlasnik ENA zasad nema udio u zaradi, a prag za otkup je daleko: USDe bi morao narasti za više od polovice.",
+   "en": "ENA holders have no share of the income yet, and the buyback threshold is far away: USDe would have to grow by more than half.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Timu se svaki mjesec otključavaju novi tokeni, a jedna tvrtka na burzi (StablecoinX) držala je u kolovozu 2026. oko 20 % svih ENA; velika prodaja mogla bi jako spustiti cijenu.",
+   "en": "New tokens are released to the team every month, and one listed company (StablecoinX) held about 20% of all ENA in August 2026; a large sale could push the price down a lot.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Oko 62 % novca iza USDe je posuđeno drugima; ako zajmoprimci ne vrate, pričuva od oko 62 milijuna dolara je mala.",
+   "en": "About 62% of the money behind USDe is lent to others; if borrowers do not repay, the reserve of about 62 million dollars is small.",
+   "do": "2027-01-31"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "njegov digitalni dolar USDe vrijedi ukupno oko 4,8 mlrd. $",
+    "en": "its digital dollar USDe is worth about $4.8 billion in total",
+    "do": "2027-02-28"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "vlasnici zasad ne dobivaju ništa od prihoda",
+    "en": "holders get nothing of the income so far",
+    "do": "2027-03-31"
+   },
+   {
+    "hr": "timu se do ožujka 2028. svaki mjesec oslobađaju novi tokeni",
+    "en": "new tokens are released to the team every month until March 2028",
+    "do": "2028-02-28"
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2024-09-18",
+   "iznos_usd": null,
+   "vrsta": "racun",
+   "opis": {
+    "hr": "Netko je preuzeo račun internetske adrese Ethene, pa je stranica nakratko ugašena; Ethena kaže da protokol nije pogođen.",
+    "en": "Someone took over the account of Ethena's web address, so the site was briefly shut down; Ethena says the protocol was not affected."
+   },
+   "vraceno": "nije_krada",
+   "napomena": null,
+   "izvor": "https://www.theblock.co/news/regulation/2024-09-18-ethena-labs-temporarily-shutters-frontend-website-after-its-domain-registrar-account-was-compromised-317139",
+   "izdavac": "The Block"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2025-06-25",
+   "opis": {
+    "hr": "Njemački regulator BaFin naredio je zatvaranje tvrtke Ethena GmbH; vlasnici USDe imali su 42 dana za povrat, a zatim se obraćaju tvrtki na Britanskim Djevičanskim otocima.",
+    "en": "The German regulator BaFin ordered the winding-up of Ethena GmbH; USDe holders had 42 days to claim their money and after that must turn to a company in the British Virgin Islands."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "završeno",
+    "en": "finished"
+   },
+   "stanje_na": "2025-06-25",
+   "izvor": "https://www.bafin.de/SharedDocs/Veroeffentlichungen/EN/Verbrauchermitteilung/weitere/2025/meldung_2025_06_25_Ethena_GmbH_en.html",
+   "izdavac": "BaFin"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2023-07-17",
+   "iznos_usd": 6000000,
+   "krug": {
+    "hr": "početni krug (seed)",
+    "en": "first round (seed)"
+   },
+   "ulagaci": [
+    "Dragonfly Capital",
+    "Deribit",
+    "Bybit",
+    "OKX",
+    "Gemini",
+    "Huobi",
+    "Arthur Hayes"
+   ],
+   "izvor": "https://www.theblock.co/news/deals/2023-07-17-dragonfly-capital-leads-6-million-seed-funding-round-for-ethereum-stablecoin-developer-ethena-axios-240017"
+  },
+  {
+   "datum": "2024-02-16",
+   "iznos_usd": 14000000,
+   "krug": {
+    "hr": "strateški krug (tvrtka procijenjena na 300 milijuna $)",
+    "en": "strategic round (company valued at $300 million)"
+   },
+   "ulagaci": [
+    "Dragonfly",
+    "Maelstrom",
+    "Brevan Howard Digital",
+    "Franklin Templeton",
+    "Galaxy Digital",
+    "Hashed",
+    "Castle Island Ventures"
+   ],
+   "izvor": "https://www.theblock.co/news/deals/2024-02-16-ethena-usde-stablecoin-funding-valuation-paypal-brevan-howard-others-277565"
+  },
+  {
+   "datum": "2024-12",
+   "iznos_usd": 100000000,
+   "krug": {
+    "hr": "privatna prodaja ENA",
+    "en": "private sale of ENA"
+   },
+   "ulagaci": [
+    "Franklin Templeton",
+    "Polychain",
+    "Pantera",
+    "Dragonfly",
+    "F-Prime"
+   ],
+   "izvor": "https://www.theblock.co/news/deals/2025-02-24-ethena-100-million-usd-private-ena-token-sale-new-chain-institutional-product-342955"
+  },
+  {
+   "datum": "2026-12-08",
+   "iznos_usd": null,
+   "krug": {
+    "hr": "najavljeno strateško ulaganje, iznos nije objavljen i nije potvrđeno da je provedeno",
+    "en": "announced strategic investment; amount not published, not confirmed as completed"
+   },
+   "ulagaci": [
+    "Tether"
+   ],
+   "izvor": "https://www.theblock.co/news/business/2026-12-08-ethena-to-lend-usdt-against-bitcoin-ether-and-gold-as-tether-plans-investment-451491"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Stanje USDe, pričuva 62,1 mil. $, zajmovi 62 %, otkup nije počeo",
+   "url": "https://gov.ethenafoundation.com/posts/1243.json",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Pravila otkupa i potvrda glasanja",
+   "url": "https://gov.ethenafoundation.com/t/830",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Kraj mjesečnog otključavanja ulagača, StablecoinX, zaklada",
+   "url": "https://www.theblock.co/news/ecosystems/2026-08-27-ethena-foundation-proposes-fee-switch-ena-token-buybacks-other-updates-412951",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "30 % timu, 1 + 3 godine od 5. 3. 2024.",
+   "url": "https://docs.ethena.fi/overview/ena/tokenomics",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "BaFin",
+   "url": "https://www.bafin.de/SharedDocs/Veroeffentlichungen/EN/Verbrauchermitteilung/weitere/2025/meldung_2025_06_25_Ethena_GmbH_en.html",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "StablecoinX oko 20 %",
+   "url": "https://www.theblock.co/news/business/2026-08-14-ethena-treasury-company-stablecoinx-shares-jump-12-revealing-20-stake-ena-supply-411845",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Seed",
+   "url": "https://www.theblock.co/news/deals/2023-07-17-dragonfly-capital-leads-6-million-seed-funding-round-for-ethereum-stablecoin-developer-ethena-axios-240017",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Strateški krug i Guy Young",
+   "url": "https://www.theblock.co/news/deals/2024-02-16-ethena-usde-stablecoin-funding-valuation-paypal-brevan-howard-others-277565",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "100 mil. $",
+   "url": "https://www.theblock.co/news/deals/2025-02-24-ethena-100-million-usd-private-ena-token-sale-new-chain-institutional-product-342955",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad na internetsku adresu",
+   "url": "https://www.theblock.co/news/regulation/2024-09-18-ethena-labs-temporarily-shutters-frontend-website-after-its-domain-registrar-account-was-compromised-317139",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Kako radi USDe",
+   "url": "https://docs.ethena.fi/overview/how-usde-works",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ponuda i Solana adresa",
+   "url": "https://api.coingecko.com/api/v3/coins/ethena",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Tether planira ulaganje; Ethena od 2027. posuđuje USDT",
+   "url": "https://www.theblock.co/news/business/2026-12-08-ethena-to-lend-usdt-against-bitcoin-ether-and-gold-as-tether-plans-investment-451491",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Količina USDe 27. 12. 2026.: 4,81 mlrd.",
+   "url": "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=ethena-usde",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Koliko ENA drži StablecoinX i kad se ti tokeni oslobađaju.",
+  "Je li Tetherovo ulaganje provedeno."
+ ]
+}

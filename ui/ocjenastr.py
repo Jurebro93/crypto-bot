@@ -112,6 +112,8 @@ KARTICA_CSS = """<style>.ok-k{background:var(--soft);border-radius:18px;padding:
 .ok-c dd{margin:0}.ok-c dd>b,.ok-g{font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}.ok-c p{margin:0;font-size:14px;color:var(--mut)}
 .ok-f{font-size:15px;color:var(--mut);border-top:1px solid var(--line);padding-top:9px}.ok-f p{margin:0}.ok-k .ok-f ul{margin:0}
 .ok-w{display:flex;flex-wrap:wrap;gap:2px 22px;margin-top:3px}.ok-w>div>div:first-child{color:var(--mut)}.ok-w b{font-variant-numeric:tabular-nums}
+.ok-en{display:none}html[lang=en] .ok-en{display:block}html[lang=en] .ok-hr{display:none}.ok-k p{margin:4px 0}.ok-sam h3{margin-top:0}
+.ok-mj>div{display:flex;justify-content:space-between;gap:14px;align-items:baseline}.ok-mj dd{white-space:nowrap}.ok-k .ok-mj dd>b{font-size:16px}
 @media(min-width:760px){.ok-c{display:grid;grid-template-columns:1fr 1fr;column-gap:32px}.ok-c .ok-s{grid-column:1/-1}}</style>"""
 
 
@@ -247,19 +249,74 @@ def cinjenice(d, graf_ima=False):
             + ('<div class="ok-f"><p>Još ne znamo:</p><ul>' + "".join(f"<li>{esc(f)}</li>" for f in fali) + "</ul></div>" if fali else ""))
 
 
-def kartica(mint, liq=None, now=None, st=None, mcap=None, graf_ima=False):
+# 27.12. (vlasnik: "napravi rang na karticama"): the token's place among the tokens we follow, by facts already stored
+MJESTA = {   # fact: is more better, (its line, in the sentence) hr / en
+    "rast": (True, ("Rast broja holdera u 30 dana", "rastu broja holdera"), ("Growth in holders, 30 days", "growth in holders")),
+    "ljudi": (True, ("Udio običnih ljudi u trgovanju", "udjelu običnih ljudi u trgovanju"), ("Share of trading by ordinary people", "trading by ordinary people")),
+    "najveci": (False, ("Koliko malo drži 10 najvećih", "tome koliko malo drži 10 najvećih"), ("How little the 10 largest hold", "how little the 10 largest hold")),
+    "dob": (True, ("Koliko dugo postoji", "tome koliko dugo postoji"), ("How long it has existed", "how long it has existed")),
+}
+MT = {
+    "hr": dict(h="Mjesto među tokenima koje pratimo", od="{m}. od {n}", oba="U odnosu na ostale najbolje stoji po {a}, a najslabije po {b}.",
+               sve="Po svemu što ovdje uspoređujemo u boljoj je polovici.", nista="Po svemu što ovdje uspoređujemo u slabijoj je polovici.", sredina="Po ovome je oko sredine našeg popisa.",
+               kako="Prvo mjesto: najveći rast, najviše običnih ljudi, najmanje u rukama najvećih ili najstariji token. Broj holdera mogu "
+                    "povećati i prazni novčanici."),
+    "en": dict(h="Place among the tokens we follow", od="{m} of {n}", oba="Against the others it does best by {a} and worst by {b}.",
+               sve="By everything we compare here it is in the better half.", nista="By everything we compare here it is in the weaker half.", sredina="By these it is about in the middle of our list.",
+               kako="First place: the most growth, the most ordinary people, the least held by the largest, or the oldest token. Empty wallets can "
+                    "raise the number of holders too."),
+}
+
+
+def mjesta(mint, now=None, ljudi=None, f=None):
+    """[(fact, place, of how many)]; only facts that at least O.PRAG["min_skup"] tokens have. ljudi: (place, of how many) by
+    the share of ordinary people, which the page reads. A token the daily pass refused (staged, not enough read) has none."""
+    f = T.za_mjesta(now) if f is None else f
+    if not any(mint in x for x in f.values()):
+        return []
+    out = []
+    for k, (vise, *_t) in MJESTA.items():
+        x = f.get(k) or {}
+        if k == "ljudi":
+            m = ljudi
+        else:
+            m = (1 + sum(v > x[mint] if vise else v < x[mint] for v in x.values()), len(x)) if mint in x else None
+        if m and m[1] >= O.PRAG["min_skup"]:
+            out.append((k, *m))
+    return out
+
+
+def mjesta_html(red):
+    """The places as a part of the score's card, one sentence first; "" without any."""
+    if not red:
+        return ""
+    dio = {k: (m - 1) / (n - 1) for k, m, n in red}
+    a, b = min(dio, key=dio.get), max(dio, key=dio.get)
+    out = ""
+    for j, lang in enumerate(("hr", "en"), 1):
+        t = MT[lang]
+        s = (t["oba"].format(a=MJESTA[a][j][1], b=MJESTA[b][j][1]) if dio[a] <= 0.5 < dio[b] and dio[b] - dio[a] >= 0.25 else
+             "" if len(red) < 2 else t["sve"] if dio[b] <= 0.5 else t["nista"] if dio[a] > 0.5 else t["sredina"])
+        out += (f'<div class="ok-{lang}" lang={lang} translate=no><h3>{t["h"]}</h3>' + (f"<p>{esc(s)}</p>" if s else "") + '<dl class="ok-c ok-mj">'
+                + "".join(f"<div><dt>{esc(MJESTA[k][j][0])}</dt><dd><b>{t['od'].format(m=m, n=n)}</b></dd></div>" for k, m, n in red)
+                + f'</dl><p class="ok-p">{t["kako"]}</p></div>')
+    return out
+
+
+def kartica(mint, liq=None, now=None, st=None, mcap=None, graf_ima=False, mj=()):
     """"Ocjena kvalitete 82 / 100", how sure we are, the reasons, the link to the method, and under them the facts about the
     holders; "" when the token has neither. liq, mcap: the liquidity of all pools and the value the page prints, when it
-    knows them. graf_ima: the page already carries the chart's style and script. Never raises."""
+    knows them. graf_ima: the page already carries the chart's style and script. mj: what mjesta() returned. Never raises."""
     try:
         st = st or stanje(now)
         o = za_redak({"mint": mint, "liq": liq, "liq_kind": "all" if liq is not None else None, "mcap": mcap}, st, now)
         cinj = cinjenice(T.detalji(mint, now), graf_ima)
         ima = o["n"] is not None or o["red"] == 1
+        rang = mjesta_html(mj)
         if not ima and not cinj:
-            return ""
+            return f'{KARTICA_CSS}<section class="ok-k ok-sam">{rang}</section>' if rang else ""
         if not ima:
-            return f'{KARTICA_CSS}<section class="ok-k"><h2>Tko drži ovaj token</h2>{cinj}</section>'
+            return f'{KARTICA_CSS}<section class="ok-k"><h2>Tko drži ovaj token</h2>{cinj}{rang}</section>'
         if o["n"] is None:
             tijelo = f'<p class="ok-n"><b>{PROVJERAVAMO}</b></p><p class="ok-p">{PALO}</p>'
         else:
@@ -269,7 +326,7 @@ def kartica(mint, liq=None, now=None, st=None, mcap=None, graf_ima=False):
         # with the first version the facts are not what the number is made of, so the heading does not say so
         dolje = f'<h3>{"Što stoji iza ocjene" if _v2(st) else "Tko drži ovaj token"}</h3>{cinj}' if cinj else ""
         return (f'{KARTICA_CSS}<section class="ok-k"><h2>Ocjena kvalitete</h2>{tijelo}'
-                f'<p class="ok-p">Opisuje token danas, ne predviđa cijenu. {KAKO}</p>{dolje}</section>')
+                f'<p class="ok-p">Opisuje token danas, ne predviđa cijenu. {KAKO}</p>{rang}{dolje}</section>')
     except Exception as e:  # noqa: BLE001 - the page never breaks over this card
         print(f"ocjena: {type(e).__name__}: {e}"[:200])
         return ""

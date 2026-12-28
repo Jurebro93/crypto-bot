@@ -25,6 +25,10 @@ from ops import autopilot_off as _apoff
 AP_OFF = _apoff.on()
 AP_GROUP = "Pravi trade" if AP_OFF else "Autopilot"
 
+# 28.12.: the view of projects with income has a switch of its own (prihodi/config.json, off as shipped): off = no link, no view
+import prihodi as _prihodi  # noqa: E402
+PRIHODI = _prihodi.ukljuceno()
+
 # 8.12. (vlasnik: "Podaci Solana Launchpad, ko kupuje prije pumpe, provjera ruga s izmjerenom točnošću, ishod svakog
 # poziva nakon troška ... preteško naći da se drugačije zove kada se uđe u aplikaciju"; USKLADI-IZBORNIK): the four data
 # sets the home page promises (ui/naslovnica.py T[lang]["prods"]) carry ONE name in the app, in the home page's order:
@@ -72,6 +76,9 @@ _STR = {p["href"]: p for p in [
     _p("/trziste", "🌦", "Tržište", "Što pokreće kripto tržište, sljedeći važni datumi, vijesti i velike valute.",
        "btc bitcoin fear greed strah pohlepa režim tržište korelacija skokovi padovi manipulacija tokeni kripto vijesti news fed "
        "kamata inflacija cpi datumi kalendar eth ethereum sol solana xrp valute"),
+    # 27.12. (vlasnik: "Stranica za svaki projekt, kao osobna iskaznica firme"; ui/projektistr.py, projekti/)
+    _p("/projekti", "🏢", "Projekti", "Tko je tko: čime se bave, što dobivaju vlasnici tokena i koji je rizik.",
+       "projekti projekt ozbiljni iskaznica firma tvrtka hakiran hak tužba sud rizik ulagači aave uniswap hyperliquid solana ethereum bnb"),
     # 24.11. (vlasnik: "želim to sve prikazano u frontendu, raspoređeno po tabovima"): the BNB Smart Chain job (bnb/)
     _p("/bnb", "🟡", "BNB Chain", "Pumpe na BNB Smart Chainu, novčanici koji kupuju prije njih i mjerenje praćenja.",
        "bnb bsc binance smart chain pumpe novčanici prije pumpe pancakeswap"),
@@ -107,7 +114,7 @@ POD = {
     "/tokens": ("/provjera-ruga", "/dugorocno", "/bnb", "/strategije"),
     "/kol": (),
     "/wallets": ("/osobe",),
-    "/trziste": ("/market",),
+    "/trziste": ("/market", "/projekti"),
     "/vodic": ("/pojmovnik",),
     "/racun": (("/obavijesti",) if CENTAR else ()) + (("/upozorenja",) if UPZ else ()) + ("/postavke", "/novo", "/nas-token") + (() if AP_OFF else ("/autopilot",)),
 }
@@ -117,8 +124,8 @@ DOM = {"/wallets": "/tokens", "/vodic": "/racun"}
 # at most six, the rest behind "Još" (JOS). It replaced the pills of the pages under an item with the switch Tokeni |
 # Novčanici of 14.12. (both are in the bottom bar and in the overview), the segments of the views and the section chips.
 RED = {
-    "/trziste": (("/trziste", "Sada"), ("/trziste?v=top30", "Top 30"), ("/trziste?v=makro", "Makro"), ("/trziste?v=vijesti", "Vijesti"),
-                 ("/market", "Meme"), ("/trziste?v=analiza", "Analiza")),
+    "/trziste": (("/trziste", "Sada"), ("/trziste?v=top30", "Top 30"), *((("/trziste?v=prihodi", "Prihodi"),) if PRIHODI else ()), ("/trziste?v=makro", "Makro"),
+                 ("/trziste?v=vijesti", "Vijesti"), ("/market", "Meme"), ("/trziste?v=analiza", "Analiza")),
     "/tokens": (("/tokens?t=raspon", "U rasponu"), ("/tokens?t=najveci", "Najveći"), ("/tokens?t=skok", "Skočili"),
                 ("/tokens?t=novi", "Novi"), ("/bnb/tokeni", "BNB")),
     "/kol": (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro")),
@@ -220,7 +227,7 @@ VLASNIK = [
 NAV_PREFIX = {"/bnb/": "/tokens", "/postavke": "/postavke", "/osobe": "/wallets", "/token/": "/tokens", "/tokens/": "/tokens", "/dugorocno": "/tokens", "/ocjena-kvalitete": "/tokens", "/wallet/": "/wallets", "/outputs/": "/outputs", "/kol/": "/kol",
               "/prijava": "/", "/nas-token/": "/nas-token", "/registracija": "/pregled"}
 # pages outside the menu list that still belong to one of the five (which item is lit while they are open)
-POD_PREFIX = (("/kol-makro", "/kol"), ("/ekipe", "/kol"), ("/vise/", "/racun"), ("/api", "/racun"))
+POD_PREFIX = (("/kol-makro", "/kol"), ("/ekipe", "/kol"), ("/vise/", "/racun"), ("/api", "/racun"), ("/projekti", "/trziste"))
 # phone bottom bar and laptop menu: line icons, one colour
 _SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">{}</svg>'
 IKONE = {
@@ -527,8 +534,8 @@ def nazad(path):
 # go stale. A group holds 3 to 5 links; the page's own rule (league/roles.PAGES) hides a link from a role that cannot
 # open it. The four main groups come first: they fit the first screen of a small phone.
 PREGLED_SVEGA = (
-    ("Tržište", (("/trziste", "Stanje sada"), ("/trziste?v=top30", "30 najvećih valuta"), ("/trziste?v=makro", "Makro"),
-                 ("/trziste?v=vijesti", "Vijesti i datumi"), ("/market", "Meme tržište"))),
+    ("Tržište", (("/trziste", "Stanje sada"), ("/trziste?v=top30", "30 najvećih valuta"), ("/projekti", "Prvih 20 projekata"), *((("/trziste?v=prihodi", "Projekti s prihodom"),) if PRIHODI else ()),
+                 ("/trziste?v=makro", "Makro"), ("/trziste?v=vijesti", "Vijesti i datumi"), ("/market", "Meme tržište"))),
     ("Tokeni koje pratimo", (("/tokens?t=najveci", "Najveći"), ("/tokens?t=raspon", "Blizu dna raspona"),
                              ("/tokens?t=skok", "Skočili nedavno"), ("/tokens?t=novi", "Novi"), ("/provjera-ruga", "Provjera ruga"))),
     ("Influenceri", (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro influenceri"))),
@@ -615,8 +622,10 @@ BAR_CSS = """
 main:has(>.ms-red:not(.mir)) [id]{scroll-margin-top:125px}
 .ms-nat{display:inline-flex;align-items:center;gap:7px;min-height:44px;color:var(--acc);font-size:16px;text-decoration:none}
 .ms-nat::before{content:"";width:8px;height:8px;margin-left:3px;border:solid var(--acc);border-width:0 0 2px 2px;transform:rotate(45deg)}
-@media(max-width:700px){.ms-red{top:56px}}
-@media(max-width:359px){.ms-red:has(>:nth-child(5)){display:grid;grid-template-columns:repeat(3,1fr)}.ms-red a,.ms-red button{min-height:40px}
+/* seven views (Tržište, 27.12.): still one row on a phone from 360 px on, two below that */
+@media(max-width:700px){.ms-red{top:56px}.ms-red:has(>:nth-child(7)){gap:0}.ms-red:has(>:nth-child(7)) a{padding:0 3px;font-size:13.5px}}
+@media(max-width:379px){.ms-red:has(>:nth-child(7)) a{padding:0 2px;font-size:12.5px}}
+@media(max-width:359px){.ms-red:has(>:nth-child(5)){display:grid;grid-template-columns:repeat(3,1fr)}.ms-red:has(>:nth-child(7)){grid-template-columns:repeat(4,1fr)}.ms-red a,.ms-red button{min-height:40px}
  main:has(>.ms-red:not(.mir)) [id]{scroll-margin-top:165px}}
 @media(min-width:1001px){.ms-red{width:max-content;margin-left:0}.ms-red a,.ms-red button{padding:0 18px;font-size:15px;min-height:40px}
  .ms-red a:hover,.ms-red button:hover{background:#fff}.ms-red .on:hover{background:var(--fg)}}
@@ -908,13 +917,14 @@ const e=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;
 const sh=a=>a&&a.length>10?a.slice(0,4)+'…'+a.slice(-4):(a||'');
 let t=null,sel=-1,last='';
 /* 13.11.: the words as plain strings, so ui/i18n.js puts the English ones in on the English app */
-const W={pg:'Stranice',tk:'Tokeni',kc:'KOL-ovi i kanali',wl:'Novčanici',ad:'Adresa',ot:'Otvori kao token',
+const W={pg:'Stranice',pr:'Projekti',tk:'Tokeni',kc:'KOL-ovi i kanali',wl:'Novčanici',ad:'Adresa',ot:'Otvori kao token',
  ow:'Otvori kao novčanik',no:'Ništa nije pronađeno',wt:'Tražim tokene, KOL-ove i novčanike…',all:'Svi rezultati za',np:'nije prošao provjeru'};
 const it=(href,ic,main,sub)=>`<a href="${href}"><span class=ic>${ic}</span><span><b>${main}</b>${sub?'<br><span class=mut>'+sub+'</span>':''}</span></a>`;
 function render(q,j){const w=f(q).split(/\\s+/).filter(Boolean);let h='';
  const pg=P.filter(p=>w.every(x=>f(p.name+' '+p.desc+' '+p.kw+' '+p.sec).includes(x))).slice(0,5);
  if(pg.length)h+='<div class=sh>'+W.pg+'</div>'+pg.map(p=>it(p.href,p.icon,e(p.name),e(p.desc))).join('');
- if(j){if(j.tokens.length)h+='<div class=sh>'+W.tk+'</div>'+j.tokens.slice(0,6).map(x=>it('/token/'+encodeURIComponent(x.mint),'🪙',
+ if(j){if((j.projekti||[]).length)h+='<div class=sh>'+W.pr+'</div>'+j.projekti.map(p=>it(p.href,'🏢',e(p.ime)+' <span class=mut>'+e(p.simbol)+'</span>',e(p.vrsta))).join('');
+  if(j.tokens.length)h+='<div class=sh>'+W.tk+'</div>'+j.tokens.slice(0,6).map(x=>it('/token/'+encodeURIComponent(x.mint),'🪙',
    e(x.sym||sh(x.mint))+(x.name&&x.name!==x.sym?' <span class=mut>'+e(x.name)+'</span>':'')+(x.oprez?' <span class="b warn">'+W.np+'</span>':''),sh(x.mint)+' · '+e(x.src.join(', ')))).join('');
   if(j.kols.length)h+='<div class=sh>'+W.kc+'</div>'+j.kols.slice(0,5).map(x=>it('/kol/'+encodeURIComponent(x.handle),'📣',e(x.label),e(x.name||''))).join('');
   if(j.wallets.length)h+='<div class=sh>'+W.wl+'</div>'+j.wallets.slice(0,5).map(x=>it('/wallet/'+encodeURIComponent(x.wallet),'👛',e(x.label||sh(x.wallet)),x.label?sh(x.wallet):'')).join('');
@@ -942,12 +952,17 @@ def _pages(sections):
              "kw": p["kw"] + " " + p["name"], "sec": t(sec)} for sec, items in sections for p in items]
 
 
+# 27.12.: a view of a page that has its own card in the search: a reader types its word, not the name of its page
+POGLEDI = (("Tržište", [_p("/trziste?v=prihodi", "💵", "Projekti s prihodom", "Koliko stoji 1 $ prihoda na godinu i koliko ide držateljima.",
+                           "prihodi prihod zarada naknade revenue projekti ozbiljni otkup držatelji rang")]),) if PRIHODI else ()
+
+
 def _pages_json():
     """The page part of the search box, written into every page. A page is cached once and served to every role, so
     this list holds only what every signed-in user may see listed: no group of ADMIN, none of the owner's pages
     (8.12., IZBORNIK). An admin's browser asks /api/izbornik for the rest (pages_extra)."""
     import json
-    return json.dumps(_pages([(sec, items) for sec, items in SECTIONS if sec not in ADMIN]),
+    return json.dumps(_pages([(sec, items) for sec, items in SECTIONS if sec not in ADMIN] + list(POGLEDI)),
                       ensure_ascii=False).replace("</", "<\\/")
 
 

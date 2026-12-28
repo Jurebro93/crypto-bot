@@ -1097,12 +1097,14 @@ def get_json(url, params=None, ttl=CACHE_TTL, timeout=30, headers=None, retries=
 CG_PUBLIC = "https://api.coingecko.com/api/v3"
 
 
-def cg_get_json(url, params=None, ttl=CACHE_TTL, timeout=30, retries=None):
+def cg_get_json(url, params=None, ttl=CACHE_TTL, timeout=30, retries=None, konacno=()):
     """20.11.: a public CoinGecko REST URL (https://api.coingecko.com/api/v3/...) the way makroinf/prices does it: with
     the key set and while this job may spend a call of it (_cg_take: the day budget, the hour's slice, counted per job),
     the same path on the paid host with the key in a header; else, or when the paid call fails, the public endpoint
     (with the key set that call is counted as free). Cached under the public URL either way, so a cache hit costs
-    nothing and never takes from the budget. Without the key this is exactly get_json(url, ...)."""
+    nothing and never takes from the budget. Without the key this is exactly get_json(url, ...). konacno (28.12.): HTTP
+    codes that are an answer when the paid host gives them, e.g. 404 = it does not have this; raised, the public endpoint
+    is not asked."""
     if params:
         url = f"{url}?{urllib.parse.urlencode(params)}"
     key = _cg_key_raw()
@@ -1122,7 +1124,9 @@ def cg_get_json(url, params=None, ttl=CACHE_TTL, timeout=30, retries=None):
                                      headers={"User-Agent": USER_AGENT, "Accept": "application/json", **hdr})
         try:
             data = _fetch(req, timeout, retries)
-        except Exception:  # noqa: BLE001 - the public endpoint below
+        except Exception as e:  # noqa: BLE001 - the public endpoint below
+            if isinstance(e, urllib.error.HTTPError) and e.code in konacno:
+                raise
             data = None
     if data is None:
         _cg_free()

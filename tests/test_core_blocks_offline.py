@@ -64,7 +64,7 @@ class MenuTest(unittest.TestCase):
         self.assertEqual([p["href"] for p in html.SECTIONS[0][1]], ["/pregled"])
         top = {s: [p["href"] for p in items] for s, items in html.SECTIONS}
         self.assertEqual(top["Tokeni"][:2], ["/tokens", "/provjera-ruga"])
-        self.assertEqual(top["Tržište"], ["/trziste", "/market"])
+        self.assertEqual(top["Tržište"], ["/trziste", "/market", "/projekti"])
         self.assertFalse(hasattr(html, "BONUS"))                       # 19.11.: Natjecanje is gone
         self.assertNotIn("/natjecanje", [p["href"] for _s, items in html.SECTIONS for p in items])
 

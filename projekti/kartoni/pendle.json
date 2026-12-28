@@ -1,0 +1,207 @@
+{
+ "id": "pendle",
+ "simbol": "PENDLE",
+ "ime": "Pendle",
+ "cg": "pendle",
+ "mint": null,
+ "karta": false,
+ "web": "https://pendle.finance",
+ "vrsta": "burza",
+ "traziti": [
+  "pendle"
+ ],
+ "nacin": "zakljucani",
+ "ponuda": "raste",
+ "zakljucano": false,
+ "malo_novih": true,
+ "od": 2021,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Pendle omogućuje da kamatu na kriptovalute zaključaš unaprijed ili da trguješ time hoće li ona rasti ili padati.",
+  "en": "Pendle lets you fix the interest on crypto in advance, or trade on whether it will go up or down."
+ },
+ "zaraduje": {
+  "hr": "Uzima 5 % kamate koja prolazi kroz njega i dio naknade na svaku zamjenu.",
+  "en": "It takes 5% of the interest passing through it and a part of the fee on every swap.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Vodi ga tim Pendle; suosnivač i direktor javno nastupa kao TN Lee.",
+  "en": "It is run by the Pendle team; the co-founder and CEO appears publicly as TN Lee.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Od siječnja 2026. 80 % naknada glavnog proizvoda troši se na kupnju tokena PENDLE, koji se dijele onima koji ga zaključaju (sPENDLE); ne uništavaju se. Iznos je kroz 2026. pao: s oko 338 tisuća dolara u prvom razdoblju, krajem siječnja, na oko 126 tisuća sredinom prosinca. Jedno razdoblje traje dva tjedna.",
+  "en": "Since January 2026, 80% of the main product's fees is used to buy PENDLE tokens, which are given to those who lock theirs up (sPENDLE); they are not destroyed. The amount fell during 2026: from about 338 thousand dollars in the first period, in late January, to about 126 thousand in mid-December. One period is two weeks.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Tokeni za tim i ulagače svi su otključani od rujna 2024. Nema gornje granice, ali se novih tokena stvara malo: Pendle je u rujnu 2026. naveo oko 0,2 % godišnje, dok u starijim dokumentima piše 2 %. Postoji oko 282 milijuna, a oko 174 milijuna je u optjecaju.",
+  "en": "All team and investor tokens have been released since September 2024. There is no upper limit, but few new tokens are created: in September 2026 Pendle cited about 0.2% a year, while its older docs say 2%. About 282 million exist and about 174 million circulate.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Kroz 2026. projekt je skupljao sve manje naknada, a s njima pada i novac za kupnju tokena.",
+   "en": "During 2026 the project collected fewer and fewer fees, and the money for buying tokens falls with them.",
+   "do": null
+  },
+  {
+   "hr": "Pendle živi od kamata na druge kriptoprojekte; kad su kamate niske ili takav projekt propadne, manje ljudi treba Pendle.",
+   "en": "Pendle lives off interest paid by other crypto projects; when rates are low or such a project fails, fewer people need Pendle.",
+   "do": null
+  },
+  {
+   "hr": "Drugi projekti grade na Pendleu, a zbog njihove greške korisnici mogu ostati bez novca, kao kod Penpieja 2024.",
+   "en": "Other projects build on Pendle, and their mistake can cost users money, as with Penpie in 2024.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "većinom naknada kupuje se token i dijeli onima koji ga zaključaju",
+    "en": "most of the fees buy the token, which is shared among those who lock it",
+    "do": "2027-06-30"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "projekt živi od kamata na druge kriptoprojekte, pa ovisi o njima",
+    "en": "the project lives off interest on other crypto projects, so it depends on them",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2024-09-03",
+   "iznos_usd": 27000000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Okraden je Penpie, zaseban projekt koji radi na Pendleu, a ne sam Pendle. Pendle je zaustavio svoje ugovore i kaže da je time spasio oko 105 milijuna dolara.",
+    "en": "Penpie, a separate project built on Pendle, was robbed, not Pendle itself. Pendle paused its contracts and says this saved about 105 million dollars."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://www.theblock.co/news/regulation/2024-09-04-pendle-says-it-saved-105-million-that-could-have-been-further-drained-amid-penpie-hack-314616",
+   "izdavac": "The Block"
+  }
+ ],
+ "sud": [],
+ "ulaganja": [
+  {
+   "datum": "2021-04",
+   "iznos_usd": 3700000,
+   "krug": {
+    "hr": "privatni krug",
+    "en": "private round"
+   },
+   "ulagaci": [
+    "Mechanism Capital",
+    "Crypto.com Capital",
+    "HashKey Capital",
+    "Spartan Group",
+    "imToken",
+    "DeFi Alliance",
+    "LedgerPrime"
+   ],
+   "izvor": "https://finance.yahoo.com/news/pendle-raises-3-7m-defi-080000426.html"
+  },
+  {
+   "datum": "2023-08-23",
+   "iznos_usd": null,
+   "krug": {
+    "hr": "ulaganje, iznos nije objavljen",
+    "en": "investment, amount not published"
+   },
+   "ulagaci": [
+    "Binance Labs"
+   ],
+   "izvor": "https://decrypt.co/153460/binance-labs-announces-investment-fixed-yield-protocol-pendle-finance"
+  },
+  {
+   "datum": "2023-11-09",
+   "iznos_usd": null,
+   "krug": {
+    "hr": "kupnja tokena izvan burze, iznos nije objavljen",
+    "en": "tokens bought outside an exchange, amount not published"
+   },
+   "ulagaci": [
+    "Spartan Capital"
+   ],
+   "izvor": "https://cointelegraph.com/news/spartan-capital-pendle-finance"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Tokeni otključani, 2 % godišnje",
+   "url": "https://docs.pendle.finance/pendle-v2/ProtocolMechanics/Mechanisms/Tokenomics",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "80 % naknada za otkup, podjela sPENDLE",
+   "url": "https://docs.pendle.finance/pendle-v2/ProtocolMechanics/Mechanisms/sPENDLE",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Naknada 5 % i zamjene",
+   "url": "https://docs.pendle.finance/pendle-v2/ProtocolMechanics/Mechanisms/Fees",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Naknade po dvotjednim razdobljima",
+   "url": "https://api-v2.pendle.finance/core/v1/spendle/data",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prelazak na sPENDLE, 37 mil. $ prihoda 2025.",
+   "url": "https://www.theblock.co/news/ecosystems/2026-01-20-pendle-retires-vependle-multi-year-lockups-as-spendle-staking-goes-live-386255",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Penpie i 105 mil. $",
+   "url": "https://www.theblock.co/news/regulation/2024-09-04-pendle-says-it-saved-105-million-that-could-have-been-further-drained-amid-penpie-hack-314616",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ulaganje 2021.",
+   "url": "https://finance.yahoo.com/news/pendle-raises-3-7m-defi-080000426.html",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Binance Labs, TN Lee",
+   "url": "https://decrypt.co/153460/binance-labs-announces-investment-fixed-yield-protocol-pendle-finance",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Spartan",
+   "url": "https://cointelegraph.com/news/spartan-capital-pendle-finance",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Što radi",
+   "url": "https://docs.pendle.finance/pendle-v2/Introduction",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ponuda tokena",
+   "url": "https://api.coingecko.com/api/v3/coins/pendle",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Izdavanje palo 92 % od početka godine, oko 0,2 % godišnje",
+   "url": "https://coinalertnews.com/news/2026/09/18/pendle-emissions-drop-tokenized-stocks",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "U zadnjem kvartalu 2026. kupljeno oko sedam puta više tokena nego što je izdano",
+   "url": "https://www.altcoinbuzz.io/pendle-adds-fund-markets-from-janus-henderson-and-franklin-templeton",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Koliko novih tokena nastaje: 0,2 % godišnje prema objavi iz rujna 2026., 2 % prema starijim dokumentima."
+ ]
+}

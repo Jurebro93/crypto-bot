@@ -2106,11 +2106,25 @@ def token(mint, qs):
     except Exception as e:  # noqa: BLE001 - the page then stays as it was
         print(f"zdravlje: {type(e).__name__}: {e}"[:200])
         zpanel, nezdrav = "", False
+    # 27.12. (ui/prihodistr): a project with income shows what $1 of it costs; app only
+    from ui import prihodistr as _ph
+    prihod = "" if nezdrav or locked or why_bad else _ph.kartica(mint, now)
+    if prihod and not (analysed or tracked or dlist or zpanel):
+        panel = ('<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Projekt s prihodom</div><div class="ms-name">'
+                 'Nije meme token</div>' + _ph.vrh(mint, now) + '</div>' + (R.hint(rec_note) if rec_note else ""))
+    # 27.12. (ui/projektistr): the token of a serious project (PUMP, JUP, RAY) leads to the page of the project
+    from ui import projektistr as _pj
+    projekt = "" if nezdrav or locked or why_bad else _pj.redak(mint)
+    if projekt and not (prihod or analysed or tracked or dlist or zpanel):
+        panel = ('<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Projekt</div><div class="ms-name">Nije meme token</div>'
+                 '<p>Ovaj token pripada projektu, pa ga ne ocjenjujemo kao meme token. Tržište i vanjske stranice su ispod.</p></div>'
+                 + (R.hint(rec_note) if rec_note else ""))
     # 25.12.: one sentence under the name, unless a warning has to be the first thing said
     prva = None if locked or why_bad or nezdrav else recenica_token(sym or _short_addr(mint), pdd["m"])
     if prva:
         from ui import zakljucci as _Z
         b.append(f'<div data-prva>{_Z.tekst(prva)}</div>')
+    b.append(projekt)
     if zpanel:
         panel = zpanel if nezdrav or not analysed else panel + zpanel if why_bad else zpanel + panel
     buy_txt = (f"Kupnja je zaključana: {locked}." if locked else buy_line())
@@ -2149,17 +2163,22 @@ def token(mint, qs):
     pl = data.token_pulse(mint)
     # 25.12. (ui/tkotrgujestr): who trades it, for the same tokens as the quality score, app only
     from ui import tkotrgujestr as _tko
-    tko, tko_n = _tko.blok(mint, now) if tracked and not nezdrav and not vrata_kod and not locked and not why_bad else ("", False)
+    from ui import ocjenastr as _oc
+    _ok = tracked and not nezdrav and not vrata_kod and not locked and not why_bad
+    # 27.12.: its place among the tokens we follow; a project has its own page instead. The score's card says
+    # its place by the share of ordinary people, so the block under it does not compare the same number again
+    _mj = _oc.mjesta(mint, now, _tko.mjesto(mint, now)) if _ok and not prihod and not projekt else []
+    tko, tko_n = _tko.blok(mint, now, usporedba=all(x[0] != "ljudi" for x in _mj)) if _ok else ("", False)
     b.append('<section class="tkp-mk">' + _market_html(pair, st, top, rug, det, pl, url, tview, mint)
              # 22.12. (ui/tokenprovjere): does the trading look real
              + _tpv.promet_html(mint, pair, top, rug, now, udio=tko_n)
              # 25.12.: what $100 became in similar memes at Bitcoin's last new highs; the cost is a small line under it
              + ("" if nezdrav or locked or why_bad else _tpv.vrh_html(mint, pair, rug, now))
              + ("" if nezdrav else _tpv.natrag_mjesto(mint, pair)) + "</section>")
-    if tracked and not nezdrav and not vrata_kod and not locked and not why_bad:   # 25.12.: the quality score, app only
-        from ui import ocjenastr as _oc
+    b.append(prihod)
+    if _ok:   # 25.12.: the quality score, app only
         b.append(_oc.kartica(mint, (tnw or {}).get("liq") if (tnw or {}).get("liq_kind") == "all" else None,
-                             mcap=(tnw or {}).get("mcap") if (tnw or {}).get("mcap_kind") != "fdv" else None, graf_ima=bool(chart)))
+                             mcap=(tnw or {}).get("mcap") if (tnw or {}).get("mcap_kind") != "fdv" else None, graf_ima=bool(chart), mj=_mj))
     b.append(tko)
     try:   # 8.12. (prijedlog 5): the ONE range (raspon/); both languages, no translation call
         rsp = "" if nezdrav else _tsr.raspon_html(mint, "hr", app=True, now=now)
@@ -2173,6 +2192,8 @@ def token(mint, qs):
     except Exception as e:  # noqa: BLE001 - the page never breaks over this tile
         print(f"provjera: {type(e).__name__}: {e}"[:200])
         _poc = ("", "")
+    from ui import lanacstr as _lan   # 27.12.: what the project and the largest holders do on the chain ("" for a token we do not follow so)
+    b.append(_lan.blok(mint, now))
     b.append(f"<style>{_tsr.TK_CSS}</style>" + _tsr.plocice_html(_bond if _poc[0] else "", _poc[0],
         rsp, '<section id="pratimo">' + _smart_html(mint, det, now, sym) + "</section>", "<section>" + _rug_html(top, rug, now, nezdrav, sym or _short_addr(mint)) + "</section>",
         "" if _poc[0] else _bond, _poc[1]))

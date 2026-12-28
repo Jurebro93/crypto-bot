@@ -1,0 +1,12 @@
+"""Pages of the first 20 serious projects (27.12.2026., vlasnik: "da, kreni sa stranicama za prvih 20 projekata").
+
+  kartoni/<id>.json  the hand-checked facts of one project, in both languages, each text with its last day (`do`)
+  posao.py           the daily job (run_sched.py), the only writer of projekti.db, the only place with network
+  podaci.py          what the pages read: kartoni(), karton(), trziste(), tvrtke(), kitovi(), vrijedi(); no network
+  zakljucak.py       the two sentences on top of a page: a rule, no AI, no network
+                     (the pages themselves: ui/projektistr.py)
+
+Nothing here comes from the source of prihodi/ (its terms are an open question), and the pages read well without it.
+ANALYSIS ONLY: nothing that decides about a trade, a follow list or a switch may read this package
+(tests/test_projekti_offline.py scans the repository for it).
+"""

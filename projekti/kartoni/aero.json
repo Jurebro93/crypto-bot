@@ -1,0 +1,192 @@
+{
+ "id": "aero",
+ "simbol": "AERO",
+ "ime": "Aero (bivši Aerodrome)",
+ "ime_en": "Aero (formerly Aerodrome)",
+ "cg": "aero",
+ "mint": null,
+ "karta": false,
+ "web": "https://aero.xyz",
+ "vrsta": "burza",
+ "traziti": [
+  "aerodrome",
+  "velodrome",
+  "velo"
+ ],
+ "nacin": "zakljucani",
+ "ponuda": "raste",
+ "zakljucano": true,
+ "od": 2023,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Aero je mjenjačnica kriptovaluta, najjača na Coinbaseovoj mreži Base; od listopada 2026. radi i na drugim mrežama, krajem prosinca ukupno na osam.",
+  "en": "Aero is a crypto exchange, strongest on Coinbase's network Base; since October 2026 it also runs on other networks, eight in total by late December."
+ },
+ "zaraduje": {
+  "hr": "Zarađuje naknade na svaku zamjenu i novac koji projekti plaćaju da se njihov token lakše trguje.",
+  "en": "It earns fees on every swap and money that projects pay to make their token easier to trade.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Razvija ga tvrtka Dromos Labs (osnivač i direktor Alex Cutler), a token izdaje zaklada Aerodrome Foundation s Kajmanskih otoka.",
+  "en": "It is developed by the company Dromos Labs (founder and CEO Alex Cutler), and the token is issued by the Aerodrome Foundation in the Cayman Islands.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Sav prihod mjenjačnice dijeli se onima koji zaključaju AERO (sAERO); tko samo drži token ne dobiva ništa.",
+  "en": "All exchange revenue is shared with those who lock up AERO (sAERO); people who only hold the token get nothing.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Nema gornje granice. Novi AERO stalno se stvara kao nagrada: projekt očekuje oko 12 % više tokena godišnje, uz početni strop od 20 %, a zaklada povrh toga dobiva još 5 na svakih 100. Krajem prosinca 2026. postojalo je oko 2,18 milijardi AERO, a oko polovice je zaključano.",
+  "en": "There is no upper limit. New AERO is constantly created as a reward: the project expects about 12% more tokens a year, with a starting ceiling of 20%, and the foundation gets another 5 for every 100 on top. In late December 2026 about 2.18 billion AERO existed, and about half was locked up.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Stalno nastaju novi tokeni, pa onome tko ih ne zaključa udio s vremenom pada.",
+   "en": "New tokens are constantly created, so the share of anyone who does not lock theirs shrinks over time.",
+   "do": null
+  },
+  {
+   "hr": "Internetska adresa dvaput je preoteta (2023. i 2025.), a dio korisnika izgubio je novac.",
+   "en": "Its web address was hijacked twice (2023 and 2025), and some users lost money.",
+   "do": null
+  },
+  {
+   "hr": "Zaklada je krajem listopada 2026. držala oko 14 % svih tokena, pa ima velik glas u odlukama.",
+   "en": "In late October 2026 the foundation held about 14% of all tokens, so it has a large say in decisions.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "sav prihod dijeli se onima koji zaključaju token",
+    "en": "all of the income is shared among those who lock the token",
+    "do": "2027-06-30"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "novi tokeni stalno nastaju, pa udio onoga tko ih ne zaključa pada",
+    "en": "new tokens keep being made, so the share of anyone who does not lock them falls",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2025-11-21",
+   "iznos_usd": 700000,
+   "vrsta": "racun",
+   "opis": {
+    "hr": "Netko je preoteo internetsku adresu Aerodromea i Velodromea i slao ljude na lažnu stranicu koja im je praznila novčanike; sam program nije probijen.",
+    "en": "Someone took over the web addresses of Aerodrome and Velodrome and sent people to a fake site that emptied their wallets; the program itself was not broken into."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://www.blockaid.io/blog/how-blockaids-customer-data-network-contained-the-aerodrome-dns-attack",
+   "izdavac": "Blockaid",
+   "izvor2": "https://www.theblock.co/news/ecosystems/2025-11-22-top-dexs-aerodrome-velodrome-hit-with-front-end-compromise-urge-users-to-avoid-main-domains-380037"
+  },
+  {
+   "datum": "2023-11-29",
+   "iznos_usd": null,
+   "vrsta": "racun",
+   "opis": {
+    "hr": "Isti način napada: preoteta internetska adresa i lažna stranica.",
+    "en": "The same kind of attack: a hijacked web address and a fake site."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://www.theblock.co/news/ecosystems/2023-11-29-velodrome-aerodrome-hit-by-attack-on-front-end-websites-265104",
+   "izdavac": "The Block"
+  }
+ ],
+ "sud": [],
+ "ulaganja": [
+  {
+   "datum": "2024-02-26",
+   "iznos_usd": null,
+   "krug": {
+    "hr": "kupnja tokena AERO na tržištu, iznos nije objavljen",
+    "en": "purchase of AERO on the market, amount not published"
+   },
+   "ulagaci": [
+    "Base Ecosystem Fund (vodi Coinbase Ventures)"
+   ],
+   "ulagaci_en": [
+    "Base Ecosystem Fund (run by Coinbase Ventures)"
+   ],
+   "izvor": "https://crypto.news/aerodrome-aero-surge-investment-base-ecosystem/"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Izdavatelj, količina 2.133.298.113, 14 % kod zaklade, 5 na 100, strop 20 %, nova adresa tokena",
+   "url": "https://aero.xyz/documents/aero-mica-white-paper.pdf",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "100 % prihoda ide sAERO; osam mreža; 2,18 mlrd. AERO (24. 12. 2026.)",
+   "url": "https://aero.xyz/economics/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Spajanje, očekivanih 12 % godišnje, omjeri zamjene",
+   "url": "https://aero.xyz/aero-upgrade/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Spajanje i Alex Cutler",
+   "url": "https://www.theblock.co/news/defi/2026-10-21-aerodrome-velodrome-merge-aero-421514",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Bez prodaje tokena i fondova",
+   "url": "https://aero.xyz/articles/aero-launches-today/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Kupnja Base Ecosystem Funda",
+   "url": "https://crypto.news/aerodrome-aero-surge-investment-base-ecosystem/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad 2025.",
+   "url": "https://www.theblock.co/news/ecosystems/2025-11-22-top-dexs-aerodrome-velodrome-hit-with-front-end-compromise-urge-users-to-avoid-main-domains-380037",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad 2025., drugi iznos",
+   "url": "https://www.halborn.com/blog/post/explained-the-aerodrome-finance-hack-november-2025",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad 2023.",
+   "url": "https://www.theblock.co/news/ecosystems/2023-11-29-velodrome-aerodrome-hit-by-attack-on-front-end-websites-265104",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Novi token, količina",
+   "url": "https://api.coingecko.com/api/v3/coins/aero",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Stari token je zamijenjen",
+   "url": "https://api.coingecko.com/api/v3/coins/aerodrome-finance",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad ili kvar 2025-11-21",
+   "url": "https://www.blockaid.io/blog/how-blockaids-customer-data-network-contained-the-aerodrome-dns-attack",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Je li naknada korisnicima iz studenoga 2025. isplaćena.",
+  "Šteta 2025.: jedni navode oko 700 tisuća $, drugi više od milijun."
+ ]
+}

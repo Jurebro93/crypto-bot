@@ -1,0 +1,261 @@
+{
+ "id": "sol",
+ "simbol": "SOL",
+ "ime": "Solana",
+ "cg": "solana",
+ "mint": null,
+ "karta": false,
+ "web": "https://solana.com/",
+ "vrsta": "lanac",
+ "traziti": [
+  "solana"
+ ],
+ "nacin": "mreza",
+ "ponuda": "raste",
+ "zakljucano": false,
+ "od": 2020,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Brz blockchain s malim naknadama na kojem rade tuđe aplikacije: burze, plaćanja, meme tokeni.",
+  "en": "A fast blockchain with low fees that other apps run on: exchanges, payments, meme tokens."
+ },
+ "zaraduje": {
+  "hr": "Korisnici za svaku transakciju plaćaju malu naknadu u SOL-u; najveći dio dobivaju računala koja održavaju mrežu.",
+  "en": "Users pay a small fee in SOL for each transaction; most of it goes to the computers that keep the network running.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Tvrtka Solana Labs iz SAD-a (Anatoly Yakovenko i Raj Gokal) i neprofitna zaklada Solana Foundation iz Švicarske (predsjednica Lily Liu).",
+  "en": "The US company Solana Labs (Anatoly Yakovenko and Raj Gokal) and the Swiss non-profit Solana Foundation (president Lily Liu).",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Mreža sama ne otkupljuje SOL. Polovica osnovne naknade trajno se uništava, a dodatna naknada za brzinu od 12. veljače 2025. cijela ide računalima koja održavaju mrežu. Tko zaključa SOL (staking) dobiva nagrade, najvećim dijelom iz novih tokena. Solana Labs je u studenome 2026. pokrenuo aplikaciju Leap i najavio da će dijelom njezinih naknada otkupljivati i uništavati SOL; udio i početak nisu objavljeni.",
+  "en": "The network itself does not buy back SOL. Half of the base fee is destroyed for good, while the extra fee for speed has since 12 February 2025 gone entirely to the computers running the network. Those who lock SOL (staking) get rewards, mostly from new tokens. In November 2026 Solana Labs launched the Leap app and said part of its fees will buy and destroy SOL; the share and start date have not been published.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Nema gornje granice. Krajem prosinca 2026. postojalo je oko 640 milijuna SOL, a količina je rasla oko 3,5 % godišnje. Taj se rast svake godine smanjuje dok ne dođe na 1,5 %. U kolovozu 2026. izglasano je da se smanjuje dvostruko brže (30 % umjesto 15 % godišnje), a 28. prosinca 2026. to još nije bilo uključeno.",
+  "en": "There is no upper limit. In late December 2026 about 640 million SOL existed and the amount was growing about 3.5% a year. That growth shrinks each year until it reaches 1.5%. In August 2026 it was voted to shrink it twice as fast (30% instead of 15% a year), and on 28 December 2026 this was not yet switched on.",
+  "do": "2027-03-31"
+ },
+ "rizici": [
+  {
+   "hr": "Mreža zna stati: 6. veljače 2024. nije radila oko pet sati, a 12. kolovoza 2026. bila je blizu zastoja kad je kvar u jednoj tvrtki koja iznajmljuje poslužitelje isključio računala s gotovo 29 % zaključanog SOL-a.",
+   "en": "The network can stop: on 6 February 2024 it was down for about five hours, and on 12 August 2026 it came close when a fault at one hosting provider took almost 29% of the stake offline.",
+   "do": null
+  },
+  {
+   "hr": "Nema gornje granice količine; tko ne zaključa SOL, njegov se udio polako smanjuje.",
+   "en": "There is no supply limit; anyone who does not lock SOL sees their share slowly shrink.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "na njemu rade mnoge aplikacije, a dio naknada trajno se uništava",
+    "en": "many apps run on it, and part of the fees is destroyed for good",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "mreža je znala stati, a novi tokeni stalno nastaju",
+    "en": "the network has stopped before, and new tokens keep being made",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2022-08-02",
+   "iznos_usd": 5200000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Nije provala u Solanu, nego u vanjski novčanik Slope: ispražnjeno je oko 8.000 novčanika, procjena najmanje 5,2 milijuna $.",
+    "en": "Not a break-in to Solana but to an outside wallet, Slope: about 8,000 wallets were emptied, estimated at $5.2 million or more."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://fortune.com/2022/08/03/the-solana-wallet-hack-what-we-know-so-far/",
+   "izdavac": "Fortune"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-08-31",
+   "opis": {
+    "hr": "U tužbi protiv Pump.funa sutkinja je odbacila sve zahtjeve protiv Solana Labsa, Solana Foundationa i njihovih ljudi.",
+    "en": "In the Pump.fun lawsuit the judge dismissed all claims against Solana Labs, the Solana Foundation and their people."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "odbačeno za Solanu",
+    "en": "dismissed for Solana"
+   },
+   "stanje_na": "2026-08-31",
+   "izvor": "https://storage.courtlistener.com/recap/gov.uscourts.nysd.635992/gov.uscourts.nysd.635992.184.0.pdf",
+   "izdavac": "CourtListener"
+  },
+  {
+   "datum": "2026-03-17",
+   "opis": {
+    "hr": "Američki regulator SEC objavio je tumačenje u kojem je SOL naveden kao digitalna roba, a ne vrijednosni papir.",
+    "en": "The US regulator SEC published an interpretation that lists SOL as a digital commodity, not a security."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "na snazi; tumačenje, ne zakon",
+    "en": "in force; guidance, not a law"
+   },
+   "stanje_na": "2026-03-17",
+   "izvor": "https://finance.yahoo.com/markets/crypto/articles/solana-cheers-sec-guidance-saying-193124575.html",
+   "izdavac": "Yahoo Finance"
+  },
+  {
+   "datum": "2025-10-20",
+   "opis": {
+    "hr": "Zajednička tužba kupca (Young protiv Solana Labs) zbog prodaje SOL-a: žalbeni sud potvrdio je da se tvrtka ne može izvući na arbitražu umjesto suda.",
+    "en": "A buyer's class action (Young v. Solana Labs) over sales of SOL: the appeals court confirmed the company cannot force arbitration instead of court."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "odluka o samoj tužbi nije poznata",
+    "en": "no decision on the lawsuit itself known"
+   },
+   "stanje_na": "2025-10-20",
+   "izvor": "https://cdn.ca9.uscourts.gov/datastore/memoranda/2025/10/20/24-6032.pdf",
+   "izdavac": "US Court of Appeals"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2019",
+   "iznos_usd": 20000000,
+   "krug": {
+    "hr": "prvi veći krug (Series A)",
+    "en": "first larger round (Series A)"
+   },
+   "ulagaci": [],
+   "izvor": "https://www.theblock.co/post/107749/solana-labs-raises-314-million-funding-a16z-polychain-capital"
+  },
+  {
+   "datum": "2020",
+   "iznos_usd": 1800000,
+   "krug": {
+    "hr": "prodaja tokena preko CoinLista",
+    "en": "token sale through CoinList"
+   },
+   "ulagaci": [],
+   "izvor": "https://www.theblock.co/post/107749/solana-labs-raises-314-million-funding-a16z-polychain-capital"
+  },
+  {
+   "datum": "2021-06-09",
+   "iznos_usd": 314150000,
+   "krug": {
+    "hr": "privatna prodaja tokena",
+    "en": "private token sale"
+   },
+   "ulagaci": [
+    "Andreessen Horowitz (a16z)",
+    "Polychain Capital",
+    "Alameda Research",
+    "CMS Holdings",
+    "CoinShares",
+    "Jump Trading",
+    "Multicoin Capital",
+    "Sino Global Capital"
+   ],
+   "izvor": "https://www.theblock.co/post/107749/solana-labs-raises-314-million-funding-a16z-polychain-capital"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Tvrtka, zaklada, ljudi; odbačeni zahtjevi",
+   "url": "https://storage.courtlistener.com/recap/gov.uscourts.nysd.635992/gov.uscourts.nysd.635992.184.0.pdf",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Današnji rast 3,494 % godišnje, smanjenje 15 %, kraj 1,5 %; ukupno 639,98 M SOL",
+   "url": "https://api.mainnet-beta.solana.com",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prijedlog 30 %, status Review",
+   "url": "https://raw.githubusercontent.com/solana-foundation/solana-improvement-documents/main/proposals/0550-double-disinflation.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Glasanje kolovoz 2026., 67 %",
+   "url": "https://cointelegraph.com/news/solana-validators-approve-proposal-to-accelerate-sol-disinflation",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Cijela dodatna naknada računalima, status Activated",
+   "url": "https://raw.githubusercontent.com/solana-foundation/solana-improvement-documents/main/proposals/0096-reward-collected-priority-fee-in-entirety.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ulaganja 2019., 2020., 2021.; mreža pokrenuta 2020.",
+   "url": "https://www.theblock.co/post/107749/solana-labs-raises-314-million-funding-a16z-polychain-capital",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Novčanici Slope",
+   "url": "https://fortune.com/2022/08/03/the-solana-wallet-hack-what-we-know-so-far/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prekid 2024.",
+   "url": "https://www.theblock.co/news/ecosystems/2024-02-06-solana-network-restarts-after-outage-that-lasted-five-hours-276237",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Kvar 12. 8. 2026.",
+   "url": "https://decrypt.co/375404/a-routing-bug-took-solana-86-of-the-way-to-losing-finality",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nadogradnja Alpenglow na mreži od 21. 10. 2026.",
+   "url": "https://cointelegraph.com/news/solanas-alpenglow-launches-mainnet-99-faster-finality",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "SEC",
+   "url": "https://finance.yahoo.com/markets/crypto/articles/solana-cheers-sec-guidance-saying-193124575.html",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Tumačenje SEC-a, 17. 3. 2026., pet skupina",
+   "url": "https://www.orrick.com/en/insights/2026/04/sec-issues-interpretive-guidance-on-crypto-asset-classification",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Young protiv Solana Labs",
+   "url": "https://cdn.ca9.uscourts.gov/datastore/memoranda/2025/10/20/24-6032.pdf",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Leap, studeni 2026.: najava otkupa i uništavanja SOL-a",
+   "url": "https://coinranking.com/news/solana-labs-launches-leap-trading-app-sol-buybacks-burns",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Raspored nadogradnje 4.5: uključivanje od 14. 12. 2026., datumi okvirni",
+   "url": "https://coinranking.com/news/solana-starts-agave-4-5-feature-activations-mainnet-december-14",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Polovica osnovne naknade se uništava, dodatna ide računalima",
+   "url": "https://raw.githubusercontent.com/solana-foundation/solana-improvement-documents/main/proposals/0096-reward-collected-priority-fee-in-entirety.md",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Kad se uključuje brže smanjivanje rasta količine.",
+  "Tijek tužbe nakon listopada 2025.",
+  "Je li počeo otkup iz aplikacije Leap."
+ ]
+}

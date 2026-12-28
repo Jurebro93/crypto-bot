@@ -677,6 +677,9 @@ class Stranice(SaBazama):
                   "less than most tokens", "zadnjih 7 dana", "Izgleda kao bot", "Long-term holder", "ne zbraja se s gornjim", "Pročitali smo oko 75\u00a0%", "We read about 75%"):
             self.assertIn(x, h)
         self.assertEqual(h.count("class=tko-b"), 4)      # two bars, two languages
+        bez, _ = tkotrgujestr.blok(MI, NOW, usporedba=False)      # 27.12.: the score's card already says its place
+        self.assertNotRegex(bez, "nego kod većine|than most tokens")
+        self.assertIn("Obični ljudi: oko 3", bez)
         hr = re.sub(r"<style.*?</style>", "", h, flags=re.S)
         for x in ("lažn", "prevar", "fake", "scam", "prag", "krediti", ST.adresa("bot1"), MI):
             self.assertNotIn(x, hr.lower() if x.islower() else hr)
@@ -746,7 +749,8 @@ class Stranice(SaBazama):
 class Odvojeno(unittest.TestCase):
     SMIJE = {"kvaliteta/tkotrguje.py", "ui/tkotrgujestr.py", "veliki/provjera.py", "run_sched.py", "critic/deep.py", "scripts/seed_tkotrguje.py",
              "tests/test_tkotrguje_offline.py", "tests/test_znacajke_spoj_offline.py"}
-    STRANICE = {"ui/tkotrgujestr.py", "ui/tokens.py", "ui/pages.py", "ui/tokenprovjere.py", "tests/test_tkotrguje_offline.py"}
+    STRANICE = {"ui/tkotrgujestr.py", "ui/tokens.py", "ui/pages.py", "ui/tokenprovjere.py", "tests/test_tkotrguje_offline.py",
+                "tests/test_prihodi_stranice_offline.py"}
 
     def test_the_repository(self):
         tko, stranice = set(), set()

@@ -1,0 +1,300 @@
+{
+ "id": "sky",
+ "simbol": "SKY",
+ "ime": "Sky (bivši Maker)",
+ "ime_en": "Sky (formerly Maker)",
+ "cg": "sky",
+ "mint": null,
+ "karta": false,
+ "web": "https://sky.money",
+ "vrsta": "stabilni",
+ "traziti": [
+  "maker",
+  "makerdao",
+  "mkr",
+  "dai",
+  "usds"
+ ],
+ "nacin": "zakljucani",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2015,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Sky izdaje digitalne dolare USDS i DAI i nudi štednju na njih.",
+  "en": "Sky issues the digital dollars USDS and DAI and offers savings on them."
+ },
+ "zaraduje": {
+  "hr": "Zarađuje na razlici: novac iza digitalnih dolara ulaže i posuđuje, a štedišama isplati dio te zarade.",
+  "en": "It earns the difference: it invests and lends the money behind its digital dollars and pays savers part of that income.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Suosnivač je Rune Christensen, koji je 3. prosinca 2026. napustio upravu zaklade Sky Frontier Foundation i ostao joj savjetnik; o pravilima glasaju vlasnici tokena SKY, a stranicu sky.money vodi tvrtka Skybase International. Do kolovoza 2024. projekt se zvao MakerDAO.",
+  "en": "The co-founder is Rune Christensen, who left the board of the Sky Frontier Foundation on 3 December 2026 and stays on as an adviser; SKY token holders vote on the rules and the company Skybase International runs the sky.money site. Until August 2024 the project was called MakerDAO.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Dio dobiti ide vlasnicima koji zaključaju SKY; ovakva podjela vrijedi od kolovoza 2026. Za studeni 2026. raspodijeljeno je oko 8,1 milijun USDS: 45 % kao USDS onima koji zaključaju SKY, 45 % za kupnju SKY-ja koji se dijeli istim ljudima, a 10 % za kupnju i trajno uništavanje SKY-ja. Još jednako toliko dobiti ostavljeno je u pričuvi. U studenom je dodatno potrošeno 5,25 milijuna USDS na jednokratni otkup i uništavanje.",
+  "en": "Part of the profit goes to holders who lock up SKY; this split has applied since August 2026. For November 2026 about 8.1 million USDS was shared: 45% as USDS to people who lock up SKY, 45% to buy SKY that is given to the same people, and 10% to buy SKY and destroy it forever. An equal amount of profit was kept as a reserve. In November an extra 5.25 million USDS went to a one-time purchase and destruction.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Postoji oko 23,3 milijarde SKY, od čega je oko 23,1 milijarda u optjecaju. Oko 3,2 milijarde SKY koje je kupila skupina oko tvrtke Galaxy zaključano je i oslobađa se kroz šest mjeseci od 1. rujna 2027. Stari token MKR mijenja se za SKY u omjeru 1 prema 24.000.",
+  "en": "There are about 23.3 billion SKY, of which about 23.1 billion circulate. About 3.2 billion SKY bought by the Galaxy-led group is locked and will be released over six months from 1 September 2027. The old MKR token converts to SKY at 1 to 24,000.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "U studenom 2026. štediše oko dva tjedna nisu mogli podići novac iz proizvoda stUSDS jer je gotovo sve bilo posuđeno, od toga gotovo pola osnivačevoj tvrtki. Ona je 30. studenoga vratila 69 milijuna dolara, ali se na forumu Skyja i u prosincu piše da problem nije riješen do kraja.",
+   "en": "In November 2026 savers could not withdraw from the stUSDS product for about two weeks because almost everything was lent out, nearly half of it to the founder's company. It repaid 69 million dollars on 30 November, but posts on Sky's forum in December say the problem is not fully solved.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Tvrtka Inca Digital objavila je u studenom 2026. da je kroz Skyjevu mjenjačnicu prošlo 518 milijuna dolara sumnjivih zamjena; zaklada Skyja kaže da je to manje od 0,06 % prometa i većinom od 2021. do sredine 2024. Kad bi Circle zamrznuo novčanik s oko 2,7 milijardi USDC, što stručnjaci smatraju malo vjerojatnim, zamjena bi stala.",
+   "en": "In November 2026 the company Inca Digital reported that 518 million dollars of suspicious swaps passed through Sky's swap module; Sky's foundation says that is less than 0.06% of its volume and mostly from 2021 to mid-2024. If Circle froze the wallet holding about 2.7 billion USDC, which experts consider unlikely, swapping would stop.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Agencije S&P (ocjena B-, kolovoz 2025.) i Moody's (ocjena B3, listopad 2026.) svrstavaju ga među rizične dužnike. S&P kao razloge navodi malo velikih ulagača, previše moći kod malo ljudi i premalu pričuvu.",
+   "en": "The rating agencies S&P (B-, August 2025) and Moody's (B3, October 2026) place it among risky borrowers. S&P's reasons are a few large depositors, too much power with few people and too small a reserve.",
+   "do": "2027-06-30"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "dio dobiti ide onima koji zaključaju token",
+    "en": "part of the profit goes to those who lock the token",
+    "do": "2027-06-30"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "u studenom 2026. dio štediša oko dva tjedna nije mogao podići novac",
+    "en": "in November 2026 some savers could not withdraw their money for about two weeks",
+    "do": null
+   },
+   {
+    "hr": "agencije S&P i Moody's svrstavaju ga među rizične dužnike",
+    "en": "the rating agencies S&P and Moody's place it among risky borrowers",
+    "do": "2027-06-30"
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2020-03-12",
+   "iznos_usd": 8000000,
+   "vrsta": "greska",
+   "opis": {
+    "hr": "Kad je ETH pao 43 % u danu, sustav je kasnio s cijenama i neki su na dražbi uzeli tuđi zalog za nula dolara.",
+    "en": "When ETH fell 43% in a day, the system lagged on prices and some people took others' collateral at auction for zero dollars."
+   },
+   "vraceno": "dio",
+   "napomena": {
+    "hr": "Kasnija nagodba na sudu iznosila je 1,16 milijuna dolara.",
+    "en": "A later court settlement was 1.16 million dollars."
+   },
+   "izvor": "https://research.glassnode.com/what-really-happened-to-makerdao/",
+   "izdavac": "Glassnode",
+   "izvor2": "https://news.bloomberglaw.com/litigation/1-16-million-crypto-platform-class-settlement-approved-by-judge"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2020-04",
+   "opis": {
+    "hr": "Korisnici koji su izgubili zalog u ožujku 2020. tužili su tvrtke povezane s Makerom. Spor je završio nagodbom od 1,16 milijuna dolara, koju je sud konačno odobrio u veljači 2024.",
+    "en": "Users who lost collateral in March 2020 sued companies linked to Maker. The case ended with a 1.16 million dollar settlement, which the court finally approved in February 2024."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "završeno nagodbom",
+    "en": "settled"
+   },
+   "stanje_na": "2020-04",
+   "izvor": "https://news.bloomberglaw.com/litigation/1-16-million-crypto-platform-class-settlement-approved-by-judge",
+   "izdavac": "Bloomberg Law"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2018-09-24",
+   "iznos_usd": 15000000,
+   "krug": {
+    "hr": "kupnja oko 6 % tokena MKR",
+    "en": "purchase of about 6% of MKR tokens"
+   },
+   "ulagaci": [
+    "a16z crypto"
+   ],
+   "izvor": "https://www.theblock.co/news/deals/2018-09-24-maker-gets-backing-from-a16z-crypto-but-the-move-raises-questions-706"
+  },
+  {
+   "datum": "2019-12-19",
+   "iznos_usd": 27500000,
+   "krug": {
+    "hr": "kupnja oko 5,5 % tokena MKR",
+    "en": "purchase of about 5.5% of MKR tokens"
+   },
+   "ulagaci": [
+    "Dragonfly Capital",
+    "Paradigm"
+   ],
+   "izvor": "https://www.theblock.co/news/macro/2019-12-19-makerdao-receives-27-5m-from-dragonfly-and-paradigm-to-expand-into-asia-51059"
+  },
+  {
+   "datum": "2026-11-30",
+   "iznos_usd": 103000000,
+   "krug": {
+    "hr": "kupnja oko 14 % svih SKY tokena od osnivačeve tvrtke Calteram; tokeni su zaključani do rujna 2027.",
+    "en": "purchase of about 14% of all SKY from the founder's company Calteram; the tokens are locked until September 2027"
+   },
+   "ulagaci": [
+    "skupina ulagača koju vodi Galaxy Digital"
+   ],
+   "ulagaci_en": [
+    "a group of investors led by Galaxy Digital"
+   ],
+   "izvor": "https://www.theblock.co/news/defi/2026-11-30-galaxy-led-investors-agree-buy-103-million-sky-replenish-stusds-pool-448105"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Raspodjela dobiti za studeni 2026. (45/45/10), neto prihod 20,28 mil. USDS",
+   "url": "https://forum.skyeco.com/posts/108517.json",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Uništeno 134,9 mil. SKY, nagrade 146,3 mil. SKY kroz 90 dana",
+   "url": "https://forum.skyeco.com/posts/108527.json",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Jednokratni otkup 5,25 mil. USDS",
+   "url": "https://coinranking.com/news/sky-core-council-starts-one-off-5-25-million-usds-buyback",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "S&P ocjena i 9 % glasova",
+   "url": "https://www.theblock.co/news/markets/2025-08-07-sp-global-sky-protocol-366106",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Moody's ocjena",
+   "url": "https://www.theblock.co/news/business/2026-10-07-moodys-sky-protocol-b3-rating-first-stablecoin-protocol-417931",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "518 mil. $ sumnjivih zamjena, 2,7 mlrd. USDC",
+   "url": "https://forklog.com/en/sky-protocol-processes-518m-in-suspicious-transactions-stablecoin-reserves-at-risk/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Odgovor zaklade da ništa nije prošlo kroz njezine stranice",
+   "url": "https://crypto.news/ethena-usde-sky-screening/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "a16z 2018.",
+   "url": "https://www.theblock.co/news/deals/2018-09-24-maker-gets-backing-from-a16z-crypto-but-the-move-raises-questions-706",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Dragonfly i Paradigm 2019.",
+   "url": "https://www.theblock.co/news/macro/2019-12-19-makerdao-receives-27-5m-from-dragonfly-and-paradigm-to-expand-into-asia-51059",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "MKR u SKY 1:24.000",
+   "url": "https://developers.skyeco.com/protocol/tokens/sky/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Rune Christensen suosnivač, 2015.",
+   "url": "https://www.theblock.co/people/rune-christensen",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Promjena imena 2024.",
+   "url": "https://decrypt.co/246601/defi-protocol-makerdao-rebrands-to-sky-ahead-of-usds-stablecoin-launch-in-september",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "USDS 6,77 mlrd., prije oko 10 mlrd.",
+   "url": "https://forum.skyeco.com/t/28576",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ponuda tokena",
+   "url": "https://api.coingecko.com/api/v3/coins/sky",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nagodba 1,16 mil. $ konačno odobrena",
+   "url": "https://news.bloomberglaw.com/litigation/1-16-million-crypto-platform-class-settlement-approved-by-judge",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nagodba, prethodno odobrenje 15. 8. 2023.",
+   "url": "https://news.bloomberglaw.com/litigation/crypto-platform-gets-settlement-nod-in-suit-over-collateral",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Skybase vodi sky.money",
+   "url": "https://sky.money",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Galaxy i skupina kupuju 3,23 mlrd. SKY za 103 mil. $",
+   "url": "https://www.theblock.co/news/defi/2026-11-30-galaxy-led-investors-agree-buy-103-million-sky-replenish-stusds-pool-448105",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Christensen napustio upravu zaklade",
+   "url": "https://www.theblock.co/news/defi/2026-12-03-sky-co-founder-rune-christensen-resigns-from-foundation-board-stays-on-advisor-449690",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Isplate iz stUSDS-a stale, osnivač dužan oko 77 mil. $",
+   "url": "https://www.theblock.co/news/defi/2026-11-23-sky-cofounder-weighs-sky-sale-repay-77-million-stusds-pool-runs-dry-445373",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Vraćeno 69,4 mil. $, novo posuđivanje zaustavljeno",
+   "url": "https://unchainedcrypto.com/sky-co-founder-rune-christensen-repays-69-4-million-loan-as-galaxys-token-deal-settles/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Zaklada u prosincu 2026. duguje oko 41 mil. $; stUSDS i dalje napet",
+   "url": "https://forum.skyeco.com/t/28626",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Podjela 45/45/10 i račun za studeni; jednokratni otkup 124 mil. SKY 19.–27. 11.",
+   "url": "https://forum.skyeco.com/t/28153",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Podjela izvršena prvi put 17. 8. 2026.",
+   "url": "https://www.securities.io/sky-protocol-posts-37-19m-q3-net-revenue-sixth-straight-positive-quarter/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napetost u stUSDS-u neriješena 17. 12. 2026. (objava delegata Cloaky)",
+   "url": "https://forum.skyeco.com/t/21082",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad ili kvar 2020-03-12",
+   "url": "https://research.glassnode.com/what-really-happened-to-makerdao/",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Mogu li se ulozi u stUSDS slobodno podići.",
+  "Može li se SKY izdavati iznad sadašnje količine."
+ ]
+}

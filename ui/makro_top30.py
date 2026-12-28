@@ -173,7 +173,7 @@ def _tilt(net):
     return 1 + (net >= TILT) - (net <= -TILT)
 
 
-def _row(lang, c, now, hist, news=None):
+def _row(lang, c, now, hist, news=None, dod=None, proj=None):
     t = TX[lang]
     name = f"<b>{esc(c['s'])}</b><small>{esc(c['name'])}</small>"
     if "none" in c:
@@ -186,10 +186,13 @@ def _row(lang, c, now, hist, news=None):
                     f"{esc(_pc(x, lang))}</span>" for i, x in enumerate(rel))
     buy = _share((1 + c["net"]) / 2, lang) if c["net"] is not None else "–"
     lab = t["aria"].format(c=c["name"], t=word, r=_pc(rel[1], lang), b=buy)
-    dl = "".join(f"<dt>{esc(a)}</dt><dd>{'<br>'.join(esc(nb(x)) for x in xs)}</dd>" for a, xs in _facts(lang, c, now, hist, news))
-    return (f"<details class=t3d><summary class=t3r aria-label='{esc(lab)}'><span class=c>{name}</span>"
+    dl = "".join(f"<dt>{esc(a)}</dt><dd>{'<br>'.join(esc(nb(x)) for x in xs)}</dd>" for a, xs in _facts(lang, c, now, hist, news) + (dod[0] if dod else []))
+    veze = ([proj] if proj else []) + ([dod[1]] if dod else [])
+    vise = f"<p class=pr-l>{''.join(f'<a href={chr(34)}{esc(h)}{chr(34)}>{esc(n)} →</a>' for h, n in veze)}</p>" if veze else ""
+    sid = f' id="t30-{esc(c["id"])}"' if dod else ""
+    return (f"<details class=t3d{sid}><summary class=t3r aria-label='{esc(lab)}'><span class=c>{name}</span>"
             f"<span class={ {1: 'up', -1: 'dn'}.get(c['side'], 'na')}>{f'<i>{ico}</i>' if ico else ''}{esc(word)}{dot}</span>{cells}"
-            f"<span class=n>{esc(nb(buy))}</span><i class=chev aria-hidden=true></i></summary><dl>{dl}</dl></details>")
+            f"<span class=n>{esc(nb(buy))}</span><i class=chev aria-hidden=true></i></summary><dl>{dl}</dl>{vise}</details>")
 
 
 def _link(lang, st, hist):
@@ -245,8 +248,10 @@ def hint(lang, st, hist):
     return ""
 
 
-def html(lang, M, hist=None):
-    """The section, '' without a stored state."""
+def html(lang, M, hist=None, dodatak=None, projekti=None):
+    """The section, '' without a stored state. dodatak: {coin id: ([(label, [lines])], (href, words))}, more facts of a coin,
+    only in the application (ui/prihodistr.top30_dodatak); the public page passes none. projekti: {coin id: (href, words)}, the coin's own page
+    in the app (ui/projektistr.top30_veze); the public page passes none."""
     st = M.get("top30")
     if not st:
         return ""
@@ -255,7 +260,8 @@ def html(lang, M, hist=None):
     hist = T3.history() if hist is None else hist
     from makrosit import vijesti
     news = vijesti.za_tablicu([c["s"] for c in st["coins"]], lang, now)        # {} when anything fails
-    rows = [_row(lang, c, now, hist, (news.get(c["s"]) or {}).get("zadnja")) for c in st["coins"]]
+    rows = [_row(lang, c, now, hist, (news.get(c["s"]) or {}).get("zadnja"), (dodatak or {}).get(c.get("id")), (projekti or {}).get(c.get("id")))
+            for c in st["coins"]]
     g = time.gmtime(st["at"] - 1)          # the prices are of the day that ended at `at`
     day = f"{g.tm_mday}.{g.tm_mon}.{g.tm_year}." if lang == "hr" else f"{g.tm_mday} {MONTHS['en'][g.tm_mon - 1]} {g.tm_year}"
     head = (f"<div class='t3r t3h' aria-hidden=true><span>{esc(t['coin'])}</span><span>{esc(t['trend'])}</span>"

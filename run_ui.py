@@ -185,7 +185,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from ui import criteria, evidence, jobs, kol, market, overview, pages, paper, radar, tokens, usage, watch  # noqa: E402
-from ui.html import SHOW_ALL, esc, otvori, page  # noqa: E402
+from ui.html import PRIHODI, SHOW_ALL, esc, otvori, page  # noqa: E402
 from ui import pagecache  # noqa: E402
 from ui import i18n  # noqa: E402
 from ui import league  # noqa: E402
@@ -383,6 +383,9 @@ def route(path, qs):
     if path == "/trziste":   # 20.11. market/trziste.py: BTC, Fear & Greed, meme volume vs the tokens (14.12.: after the state card)
         from ui import trziste
         return trziste.page(qs)
+    if path == "/projekti" or path.startswith("/projekti/"):   # 27.12. (vlasnik: "kreni sa stranicama za prvih 20 projekata")
+        from ui import projektistr
+        return projektistr.page(path, qs)
     if path == "/bnb":   # 24.11. (vlasnik: "želim to sve prikazano u frontendu"): BNB pumps, wallets, measurement (bnb/)
         from ui import bnb_stranica
         return bnb_stranica.page(qs)
@@ -464,6 +467,11 @@ def _no_free(code, raw, gz):
 # The part is cut out of the copy every lower role gets BEFORE the page is translated, so its text is neither in that
 # reader's HTML nor sent to the translator for him. A package that needs such a part on another page adds the path.
 PRI_DIJELOVI = ("/trziste",)
+
+
+def _u_oba_jezika(path):
+    """Pages written in both languages at once (ui/makrosit.app_frame): a reader gets his own copy (_dio)."""
+    return path in PRI_DIJELOVI or path == "/projekti" or path.startswith("/projekti/")
 
 
 def _dio(code, raw, gz, pri, lang):
@@ -549,8 +557,8 @@ WARM = ("/pregled", "/tokens", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens
 # kept the same way, not warmed: the views of Tržište are built when somebody opens them (25.12.; time ?v=makro on the server
 # before it goes to WARM: it reads the whole macro state in a process of its own)
 MAIN_VIEWS = tuple(tuple(v.partition("?")[::2]) for v in WARM + (
-    "/wallets?v=svi", "/market", *(f"/trziste?v={v}" for v in ("top30", "makro", "vijesti", "analiza"))))
-SVJEZE = ("/trziste?v=makro", "/trziste?v=vijesti", "/trziste?v=top30")   # never answered older than pagecache.STALE_S
+    "/wallets?v=svi", "/market", *(f"/trziste?v={v}" for v in ("top30", *(("prihodi",) if PRIHODI else ()), "makro", "vijesti", "analiza"))))
+SVJEZE = ("/trziste?v=makro", "/trziste?v=vijesti", "/trziste?v=top30", *(("/trziste?v=prihodi",) if PRIHODI else ()))   # never answered older than pagecache.STALE_S
 WARM_IDLE_S = int(os.environ.get("UI_WARM_IDLE_S", "3600"))
 SNAPSHOT_ONLY = ("/ekipe", "/kol", "/kol/analize")   # not warmed (180 s / 30 s of CPU), their last good build is kept on disk
 # 10.11.: /kol/analize holds what /kol built before (pairs, correlations, together): same child build and snapshot
@@ -596,6 +604,8 @@ def canon(path, query):
         pairs = [p for p in pairs if p[0] == "v" and p[1] in dict(bnbmreza.VIEWS) and p[1] != "mcap"][:1]
     elif path == "/market":
         pairs = [p for p in pairs if p == ("sve", "1")][:1]
+    elif path == "/projekti" or path.startswith("/projekti/"):   # they read no parameter
+        pairs = []
     return urlencode(pairs)
 
 
@@ -872,7 +882,7 @@ def english_json_html(body):
 
 def english_search_json(body):
     """/api/trazi in English: page names, descriptions and sections and the tokens' "seen in" words through ui/i18n
-    (dictionary only; names of tokens, KOLs and wallets stay as they are)."""
+    (dictionary only; the kinds of projects; names of tokens, KOLs and wallets stay as they are)."""
     try:
         d = json.loads(body)
     except ValueError:
@@ -881,6 +891,8 @@ def english_search_json(body):
         for k in ("name", "desc", "sec"):
             if isinstance(p.get(k), str):
                 p[k] = i18n.t(p[k])
+    for p in d.get("projekti") or []:
+        p["ime"], p["vrsta"] = i18n.t(p["ime"]), i18n.t(p["vrsta"])
     for t in d.get("tokens") or []:
         t["src"] = [i18n.t(x) if isinstance(x, str) else x for x in t.get("src") or []]
     return json.dumps(d, ensure_ascii=False)
@@ -1701,7 +1713,7 @@ class Handler(BaseHTTPRequestHandler):
         # (an unknown role too: denied by default). The key carries it, so every copy made below (English, noadm,
         # noown, nofree) is this role group's own and none is served across roles.
         # 25.12.: the same step leaves the reader his own language's copy of the blocks that are written in both
-        if code == 200 and path in PRI_DIJELOVI:
+        if code == 200 and _u_oba_jezika(path):
             pri = not AUTH or roles.RANK.get(self.role, 0) >= roles.RANK["prijatelj"]
             key = key + ("dio", "pri" if pri else "nopri", self.lang)
             code, raw, gz = pagecache.derive(key, ts, lambda c=code, r=raw, g=gz: _dio(c, r, g, pri, self.lang))

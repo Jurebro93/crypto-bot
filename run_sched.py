@@ -25,8 +25,13 @@ process that ends and gives its memory back; this process only keeps the clock. 
   helius  run_longtail.py helius every LONGTAIL_HELIUS_EVERY_MIN (20) inside 01-06 Zagreb: first buyers, then the first
                                 30 minutes of a sample, from Helius (longtail/firstbuyers.py, its own caps); light
   dubina  kvaliteta/dubina.py prolaz  once a day at 00:40 Zagreb: the deep set's daily note and weekly decision; light
+  prihodi prihodi/posao.py prolaz    once a day at 09:10 Zagreb (first right after a start): income of projects; light;
+                                only while prihodi/config.json is on (off as shipped)
+  projekti projekti/posao.py prolaz  once a day at 09:25 Zagreb (first right after a start): companies that hold the first 20
+                                projects' tokens and their value, at most 21 CoinGecko calls; light
   ocjena  kvaliteta/ocjena.py prolaz  once a day at 06:20 Zagreb (first right after a start): the quality score; light
   tkotrguje kvaliteta/tkotrguje.py prolaz  once a day at 06:40 Zagreb (first right after a start): who trades a token; light
+  lanac   lanac/posao.py prolaz      once a day at 10:25 Zagreb (first right after a start, never 01-06): projects on the chain; light
   popis   run_holderi.py popis  every 60 min inside 01-06 Zagreb: the weekly holder count of the deep set from Helius
                                 (holderi/popis.py, its own caps and switch); light
   paket   run_paket.py gradi    once a day at 01:20 Zagreb: starter of the graduation data set's build; does nothing
@@ -509,10 +514,25 @@ VAL2 = [
     # 06:40 Zagreb. The wallet groups of the newest read price jump of each listed token. Our own databases read-only, no network,
     # writes only tkotrguje.db, about 6 minutes at most, nice 10; shows nothing where we read too little.
     ("tkotrguje", daily_local_first, (["kvaliteta/tkotrguje.py", "prolaz"], 6, True, 40), "kvaliteta/tkotrguje.py"),
+    # 27.12. (vlasnik: "da, dodaj praćenje Heliusom, prvo PUMP kao probu"; lanac/): does a project buy its own token, do the team
+    # and investors send tokens to exchanges, what do the largest holders do. Helius under its own hard ceiling (lanac/projekti.json,
+    # at most 3,000 credits a day; by a dry run about 95 a day, 985 once a week, 700 more once a month), 2 requests a second,
+    # light; the first pass reads 30 days back, a few minutes.
+    # At night (01-06) it ends at once and is tried at its hour. Writes only lanac.db.
+    ("lanac", daily_local_first, (["lanac/posao.py", "prolaz"], 10, True, 25), "lanac/posao.py"),
     # 25.12. (vlasnik: "zanimljive postove ... data driven"; objave/posao.py): at most three post drafts a day for the
     # owner's page /objave, after the quality score of 06:20. Our own databases read-only, no network, no AI call,
     # nothing posted; writes only objave.db.
     ("objave", daily_local_first, (["objave/posao.py", "prolaz"], 8, True, 20), "objave/posao.py"),
+    # 27.12. (vlasnik: "napravi rang na karticama i tablicu po prihodu"; prihodi/posao.py): what projects with a token earn,
+    # once at the first start, then 09:10 Zagreb, when the day before is whole. No paid source but one CoinGecko call a day
+    # from the app's budget; about a minute of waiting on the network (4 on the first pass); writes only prihodi.db. A pass
+    # without an answer writes nothing and is tried again.
+    ("prihodi", daily_local_first, (["prihodi/posao.py", "prolaz"], 9, True, 10), "prihodi/posao.py"),
+    # 27.12. (vlasnik: "da, kreni sa stranicama za prvih 20 projekata"; projekti/posao.py): which listed companies hold the
+    # tokens of the first 20 projects and what those are worth. At most 21 small CoinGecko calls from the app's budget (0.7 % of a
+    # day), about a minute of waiting on the network, at most 3 passes a day; writes only projekti.db.
+    ("projekti", daily_local_first, (["projekti/posao.py", "prolaz"], 9, True, 25), "projekti/posao.py"),
     # 22.12. (vlasnik: "ukomponiraj korisne podatke u samu aplikaciju"; run_prijekupnje.py): the stored answers of "How
     # this token started". Our own databases, no network; the pass ends itself at 40 tokens or 60 s, and at once inside
     # 01-06 Zagreb or with "ukljuceno" false in prijekupnje/config.json. The app computes a missing answer on view.
@@ -520,11 +540,19 @@ VAL2 = [
 ]
 
 
+def _ugasen(name):
+    """28.12.: the income of projects has a switch of its own (prihodi/config.json, off as shipped): off = no job at all."""
+    if name != "prihodi":
+        return False
+    import prihodi
+    return not prihodi.ukljuceno()
+
+
 def val2_jobs(root=None, jobs=None):
     """The VAL2 entries whose file exists under root, as JOBS entries (name, fn, args), in the order of VAL2."""
     root = ROOT if root is None else root
     return [(name, fn, args) for name, fn, args, need in (VAL2 if jobs is None else jobs)
-            if os.path.exists(os.path.join(root, need))]
+            if os.path.exists(os.path.join(root, need)) and not _ugasen(name)]
 
 
 try:
