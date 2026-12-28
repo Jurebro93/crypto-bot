@@ -50,10 +50,10 @@ IZNIMKE = (
     ("ui/kol.py", "Solana Tracker", "the public leaderboard that lists the wallet: the evidence of a possible link (27.11.)"),
 )
 
-LJUDI = ("/pregled", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=skok", "/tokens?t=novi", "/trziste", "/trziste?v=top30",
+LJUDI = ("/pregled", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=skok", "/tokens?t=novi", "/trziste", "/trziste?v=prognoza", "/trziste?v=top30",
          "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/wallets", "/kol", "/kol/analize", "/kol-makro",
          "/provjera-ruga", "/bnb", "/bnb/tokeni", "/bnb/tokeni?v=pumpe", "/ocjena-kvalitete", "/pojmovnik", "/vodic", "/racun",
-         "/trazi", "/trazi?q=sol", "/projekti", "/projekti/hype", "/projekti/ena", "/projekti/link", "/novo", "/osobe", "/api", "/postavke", "/upozorenja", "/obavijesti")
+         "/trazi", "/trazi?q=sol", "/projekti", "/projekti/hype", "/projekti/ena", "/projekti/link", "/projekti/ondo", "/novo", "/osobe", "/api", "/postavke", "/upozorenja", "/obavijesti")
 PRIJATELJI = ("/trziste?v=analiza", "/dugorocno", "/strategije", "/ekipe", "/nas-token", "/nas-token/strategija")
 
 
@@ -86,7 +86,7 @@ def gradi(d):
         raise OSError("no network in this test")
     urllib.request.urlopen = mreza
     from tests import test_prihodi_stranice_offline as P
-    from scripts import seed_novcanici as SN, seed_ocjena as SO, seed_pregled as SP, seed_projekti as SJ, seed_tkotrguje as ST
+    from scripts import seed_novcanici as SN, seed_ocjena as SO, seed_pregled as SP, seed_prognoza as SG, seed_projekti as SJ, seed_tkotrguje as ST
     os.environ.update({**SO.okolina(d), **ST.okolina(d), **SP.env(SP.paths_in(d))})      # before any module reads them
     now = int(time.time())
     mints = SO.seed(d)
@@ -97,6 +97,8 @@ def gradi(d):
     SN.seed(SN.paths_in(d))
     SP.seed(SP.paths_in(d))
     SJ.seed(os.path.join(d, "projekti.db"), now)
+    SJ.serija(os.path.join(d, "projekti.db"), now)                   # 28.12.: the chart, its events and their words
+    SG.knjiga(os.path.join(d, "prognoza.db"), now)                   # and how far the prices may go
     P.seed(os.path.join(d, "prihodi.db"), now)                       # 27.12.: projects with income
     # what the seeds leave out: the accounts behind the calls and the token of a BNB pump
     for baza, sql in (("kol", "INSERT OR REPLACE INTO kols (handle, name, followers, score, stats) SELECT DISTINCT handle, handle, 25000, 61, "
@@ -174,7 +176,8 @@ class Stranice(unittest.TestCase):
         for v in self.str["osnovni"]:
             self.assertIsNone(roles.deny_get(v.partition("?")[0], "osnovni"), v)
         self.assertGreater(len(tekst(self.str["osnovni"]["/bnb"])), 2000)              # with data, not the empty page
-        self.assertGreater(len(tekst(self.str["osnovni"]["/tokens?t=najveci"])), 9000)
+        self.assertGreater(len(tekst(self.str["osnovni"]["/tokens?t=najveci"])), 4000)     # 28.12.: 20 rows and the closed lists, not 49 rows
+        self.assertIn("Kako smo provjerili raspon", self.str["osnovni"]["/trziste?v=prognoza"])
         for v, html in self.str["osnovni"].items():
             for x in ("Nema poziva od ovog računa", "Ovog novčanika nema u registru", "Ovaj token još nije u našem", "Greška"):
                 self.assertNotIn(x, tekst(html), v)

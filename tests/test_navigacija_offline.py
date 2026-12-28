@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from league import roles  # noqa: E402
 from makrosit import collect, dodaci, tumac  # noqa: E402
 from makrosit import top30 as T3  # noqa: E402
-from ui import html as H, i18n, kol, makro_likv, makro_odb, makro_signali, makrosit, trziste, trzisteapp as A  # noqa: E402
+from ui import html as H, i18n, kol, likvidacije, makro_odb, makro_signali, makrosit, trziste, trzisteapp as A  # noqa: E402
 from tests import test_spoji_trziste_offline as TS  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,15 +34,25 @@ class Pregled(unittest.TestCase):
 
     def test_groups_and_links(self):
         self.assertEqual([g for g, _l in H.PREGLED_SVEGA],
-                         ["Tržište", "Tokeni koje pratimo", "Influenceri", "Novčanici", "Više o tokenima"])
+                         ["Tržište", "Tokeni koje pratimo", "Influenceri", "Novčanici"])
         hrefs = [h for _g, ls in H.PREGLED_SVEGA for h, _n in ls]
         self.assertEqual(len(hrefs), len(set(hrefs)))
         for g, ls in H.PREGLED_SVEGA:
-            self.assertTrue(3 <= len(ls) <= 6, g)
+            self.assertTrue(3 <= len(ls) <= (9 if g == "Tržište" else 6), g)      # 28.12.: the forecast, the dates of the projects and the liquidations came to Tržište
         self.assertIn(("/provjera-ruga", "Provjera ruga"), H.PREGLED_SVEGA[1][1])      # on a phone without scrolling (review)
         # what the owner asked for by name, one tap away
-        for h in ("/trziste", "/trziste?v=top30", "/projekti", "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/kol#pozivi", "/provjera-ruga"):
+        self.assertIn(("/projekti", "30 projekata"), H.PREGLED_SVEGA[0][1])
+        self.assertIn(("/projekti#datumi", "Datumi projekata"), H.PREGLED_SVEGA[0][1])
+        from ui import search
+        self.assertEqual([[p["href"] for p in search.pages(q)][:1] for q in ("prognoza", "datumi", "unlock", "meme tržište")],
+                         [["/trziste?v=prognoza"], ["/projekti#datumi"], ["/projekti#datumi"], ["/market"]])
+        for h in ("/trziste", "/trziste?v=top30", "/projekti", "/trziste?v=prognoza", "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/kol#pozivi", "/provjera-ruga"):
             self.assertIn(h, hrefs)
+        # 28.12. (vlasnik: only the best 20 memecoins): the lists of small tokens are gone from every menu; the pages open by their address
+        self.assertEqual(H.PREGLED_SVEGA[1][1][0], ("/tokens?t=najveci", "Top 20"))
+        for h in ("/tokens?t=novi", "/dugorocno", "/bnb/tokeni", "/bnb"):
+            self.assertNotIn(f'href="{h}', H.page("x", "<h1>x</h1>", "/tokens"))
+            self.assertEqual(H.top_of(h.partition("?")[0]), "/tokens")
 
     def test_roles(self):
         found = LINK.findall(H.sve_html())
@@ -55,7 +65,8 @@ class Pregled(unittest.TestCase):
             self.assertEqual(cls == "r-pri", roles.PAGES.get(path) == "prijatelj", href)
             for role in ("osnovni", "prijatelj") if not cls else ("prijatelj",):    # every link opens for whoever sees it
                 self.assertIsNone(roles.deny_get(path, role), (href, role))
-        self.assertGreaterEqual(sum(not c for c, h, n in found[-5:]), 3)             # the last group holds 3 for the basic role
+        for _g, ls in H.PREGLED_SVEGA:                                                # every group holds 3 for the basic role
+            self.assertGreaterEqual(sum(not c for c, h, n in found if h in dict(ls)), 3, _g)
 
     def test_every_word_has_its_english(self):
         d = en_dict()
@@ -80,6 +91,8 @@ class Pregled(unittest.TestCase):
             self.assertNotIn(bad, s)
         self.assertNotIn("'", H.SVE_JS)                                 # ui/i18n.js reads single-quoted strings as words
         self.assertIn("showModal", H.SVE_JS)
+        for x in ('"/tokens"&&!l.search?"?t=najveci"', 'p.indexOf("/projekti/")===0', 'pr?"true":"page"'):      # 28.12.: /tokens is its first view, a project belongs to the list
+            self.assertIn(x, H.SVE_JS)
 
     def test_a_link_works_while_kol_is_open(self):
         """The overview's /kol#makro and /kol#pozivi change only the fragment there: the page's script must follow it."""
@@ -107,7 +120,8 @@ class Red(unittest.TestCase):
                 self.assertEqual("r-pri" in re.search(rf'<a href="{re.escape(href)}" class="([^"]*)"', row).group(1),
                                  href == "/trziste?v=analiza", href)
         self.assertEqual([h for h, _n in H.RED["/trziste"] if "?v=" in h],
-                         [f"/trziste?v={v}" for v in ("top30", *(("prihodi",) if H.PRIHODI else ()), "makro", "vijesti", "analiza")])
+                         [f"/trziste?v={v}" for v in ("prognoza", "top30", *(("prihodi",) if H.PRIHODI else ()), "makro", "vijesti", "analiza")])
+        self.assertEqual([h for h, _n in H.RED["/trziste"]][:2], ["/trziste", "/projekti"])
         self.assertEqual({v for v in trziste.VIEWS if v}, {h.partition("?v=")[2] for h, _n in H.RED["/trziste"] if "?v=" in h})
         self.assertIn("Povratak na vrh i izbornik", d)
 
@@ -120,7 +134,7 @@ class Red(unittest.TestCase):
             with mock.patch.object(trziste, "_part", return_value="x"), mock.patch.object(trziste, "blok", return_value="x"):
                 self.assertEqual(lit(run_ui.build("/trziste", qs)[1].decode()), [want], qs)
         # a page of another item built next in the same thread never takes over the last one's view
-        for path, want in (("/osobe", "/osobe"), ("/market", "/market"), ("/bnb/tokeni", "/bnb/tokeni")):
+        for path, want in (("/osobe", "/osobe"), ("/projekti", "/projekti")):
             self.assertEqual(lit(H.red(path)), [want], path)
         self.assertEqual(lit(H.red("/provjera-ruga")), [""])              # "Još"
 
@@ -136,11 +150,14 @@ class Red(unittest.TestCase):
             p = H.page("x", "<h1>x</h1>", path)
             self.assertNotIn('<nav class="ms-red', p, path)
             self.assertIn("<nav class=secnav id=secnav", p, path)
-        for path in ("/token/abc", "/kol/ime", "/wallet/abc", "/osobe/1", "/bnb/token/0x1", "/kol-makro/ime"):
+        for path in ("/token/abc", "/kol/ime", "/wallet/abc", "/osobe/1", "/bnb/token/0x1", "/kol-makro/ime", "/market"):      # 28.12.: /market is no view of the row
             row = H.red(path)
             self.assertIn('class="ms-red mir"', row, path)                 # the content keeps the screen
             self.assertNotIn("aria-current", row, path)
             self.assertNotIn(' class="on', row, path)
+        row = H.red("/projekti/hype")                                      # 28.12.: the page of a project lights the list it belongs to, as its parent, not as itself
+        self.assertIn('class="ms-red mir"', row)
+        self.assertEqual(re.findall(r'<a href="([^"]+)" class="on" aria-current="(\w+)"', row), [("/projekti", "true")])
 
     def test_the_way_back_to_racun(self):
         from ui import racun
@@ -156,7 +173,10 @@ class Red(unittest.TestCase):
     def test_more_opens_the_overview_at_its_group(self):
         self.assertIn('getElementById(b.getAttribute("data-sve"))', H.SVE_JS)
         self.assertIn(f"<section id={H.JOS_ID} tabindex=-1>", H.sve_html())
-        self.assertEqual(H.JOS, ("/provjera-ruga", "/dugorocno", "/bnb", "/strategije", "/ocjena-kvalitete"))
+        self.assertEqual(H.JOS, ("/provjera-ruga", "/ocjena-kvalitete", "/strategije"))
+        grupa = re.search(rf"<section id={H.JOS_ID} .*?</section>", H.sve_html()).group(0)
+        for h in H.JOS:
+            self.assertIn(f'href="{h}"', grupa)
 
 
 def text(html):
@@ -216,7 +236,8 @@ class Pogledi(TS.MakroData):
 
     def test_makro_without_a_database(self):
         for d in ({}, {"M": {"no_db": True, "now": 1}, "en": ({}, None), "hr": ({}, None)}):
-            html = A.makro(d)
+            with mock.patch.object(likvidacije, "podaci_za", return_value=None):         # its own database, tested on its own
+                html = A.makro(d)
             self.assertEqual(html.count("Podaci se još skupljaju."), len(ANCHORS))
             self.assertNotIn("<details class=mk-z", html)
 
@@ -227,15 +248,10 @@ class Pogledi(TS.MakroData):
         self.assertIn("<details class=mk-z id=kitovi>", html)
 
     def test_answers_of_the_measured_parts(self):
-        """Who pushes the price, the map and the bounce: the row and the block read the same function."""
+        """Who pushes the price and the bounce: the row and the block read the same function."""
         kb = {"ts": 1, "since": 1, "ex": {"binance": (3e6, 2e6), "okx": (3e6, 1e6)}}
         for ex, want in (((3e6, 1e6), "više naloga za kupnju Solane"), ((1e6, 3e6), "više naloga za prodaju Solane"), ((1, 1), "Ni kupci ni prodavači")):
             self.assertIn(want, A._gura("hr", {"now": 2, "knjige": {**kb, "ex": {"binance": ex, "okx": ex}}}, {})[0])
-        for imb, want in ((.4, "više ih je iznad (70 %) nego ispod (30 %)"), (-.4, "više ih je ispod (70 %) nego iznad (30 %)"), (.02, "podjednako")):
-            w = {"imb": imb, "t": [1, 2]}
-            with mock.patch.object(makro_likv, "_views", return_value={("BTC", "7d"): w}), mock.patch.object(makro_likv, "likv_html", return_value="x"):
-                self.assertIn(want, A._likv("hr", {}, {})[0])
-        self.assertAlmostEqual(sum(makro_likv.sides({"imb": .3})), 1)
         self.assertEqual(A._last("Prva rečenica s 2,5 mil. $ i još. Zadnja, 3 %."), "Zadnja, 3 %.")
         with mock.patch.object(makro_odb, "_all", return_value=(["b"], [], 14)):
             self.assertEqual(A._odb("hr", {}, {})[0], "Iz ovih brojki dno se ne može pouzdano pogoditi.")

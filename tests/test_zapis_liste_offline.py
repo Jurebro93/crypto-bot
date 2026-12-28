@@ -82,7 +82,7 @@ class MidcapList(Base):
         a = next(t for t in got["missing"][0] if t["mint"] == A)
         self.assertEqual((a["mcap"], a["liq"], a["vol24"]), (12e6, 600e3, 2e6))   # midcap.db's own reading
         self.assertNotIn("liq_kind", a)
-        self.assertNotIn("title=", re.search(r'<a class="mc-r mc-5" href="/token/' + A + r'".*?</a>', got["missing"][2]).group(0))
+        self.assertNotIn("title=", re.search(r'<a class="mc-r mc-5 mc-20" href="/token/' + A + r'".*?</a>', got["missing"][2]).group(0))
 
     def test_list_row_prints_the_token_pages_numbers(self):
         self.put(A, newer_coin())
@@ -96,9 +96,9 @@ class MidcapList(Base):
         self.assertIn("<b>$1.6M</b><span>Liquidity (all pools)</span>", pg["en"])
         self.assertIn("<b>$3.1M</b><span>24h volume</span>", pg["en"])
         html = tokens.page({"t": "najveci"}, now=NOW, d=self.lst())[1]          # 14.12.: the 2-15 M $ tab is in "Najveći"
-        row = re.search(r'<a class="mc-r mc-5" href="/token/' + A + r'".*?</a>', html).group(0)
+        row = re.search(r'<a class="mc-r mc-5 mc-20" href="/token/' + A + r'".*?</a>', html).group(0)
         self.assertIn(f'<span class="mc-m">13,0M{NB}$</span>', row)
-        self.assertIn(f'<span class="mc-l mc-vo">3,1M{NB}$</span>', row)
+        self.assertNotIn("3,1M", row)      # 28.12.: the list prints the usual day of all exchanges (kvaliteta/top20.py), a dash until it is measured
         self.assertIn(f'<span class="mc-l" title="Likvidnost svih poolova">1,6M{NB}$</span>', row)
         self.assertNotIn("600k", row)
         self.assertNotIn("12,0M", row)
@@ -109,7 +109,7 @@ class MidcapList(Base):
         a = self.row(A)
         self.assertEqual((a["mcap"], a["fdv_only"]), (40e6, True))
         html = tokens.page({}, now=NOW, d=self.lst(), raspon=[])[1]            # 14.12.: the view is named ("Najveći")
-        row = re.search(r'<a class="mc-r mc-5" href="/token/' + A + r'".*?</a>', html).group(0)
+        row = re.search(r'<a class="mc-r mc-5 mc-20" href="/token/' + A + r'".*?</a>', html).group(0)
         self.assertIn(f'<span class="mc-m" title="{tokens.FDV_TITLE}">40,0M{NB}$ FDV</span>', row)
         self.assertIn("potpuno razrijeđena vrijednost", tokens.FDV_TITLE)
         self.assertNotIn("12,0M", row)

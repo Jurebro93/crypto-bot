@@ -202,12 +202,13 @@ class Menu(unittest.TestCase):
 
     def test_rug_check_and_launchpads_keep_their_names_one_tap_from_pregled(self):
         # 25.12. (vlasnik: a menu at the top of each item): the row of an item holds its views; the rug check is in the
-        # overview, one tap from every screen, and behind "Još" of Tokeni, the launchpads are the view "Meme" of Tržište
+        # overview, one tap from every screen, and behind "Još" of Tokeni. 28.12.: the launchpads too are in the overview; the
+        # row of Tržište has seven places and the projects and their forecast took the one of "Meme"
         self.assertIn(("/provjera-ruga", "Provjera ruga"), items(H.sve_html()))
         self.assertIn(f"data-sve={H.JOS_ID}", H.red("/tokens"))
-        self.assertIn(("/market", "Meme"), items(H.red("/trziste")))
+        self.assertIn(("/market", "Meme tržište"), items(H.sve_html()))
         self.assertEqual(items(H.red("/market")), items(H.red("/trziste")))   # the same row on both pages
-        self.assertIn('<a href="/market" class="on" aria-current="page">Meme</a>', H.red("/market"))
+        self.assertNotIn("aria-current", H.red("/market"))
         four = items(H.cetiri_links())                                 # the row of four on Pregled stays
         self.assertEqual(four, [("/kol", "Influenceri"), ("/wallets", "Novčanici"), ("/provjera-ruga", "Provjera ruga"),
                                 ("/market", "Launchpadi")])

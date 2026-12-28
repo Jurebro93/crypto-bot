@@ -14,8 +14,8 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2022,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2026-12-31",
  "sto_radi": {
   "hr": "Burza povezana s Ethereumom za trgovanje ugovorima na cijenu (perpetualima); radi i unutar novčanika Robinhood Wallet.",
   "en": "An exchange linked to Ethereum for trading contracts on price (perpetuals); it also runs inside Robinhood Wallet."
@@ -36,14 +36,14 @@
   "do": "2027-06-30"
  },
  "novi_tokeni": {
-  "hr": "Stvorena je 1 milijarda LIT, u optjecaju je oko četvrtina. Tim ima 26 %, ulagači 24 %: zaključano godinu dana od 30. prosinca 2025., a zatim se oslobađa kroz tri godine. Još 25 % je za buduće nagrade.",
-  "en": "1 billion LIT were created and about a quarter circulates. The team has 26% and investors 24%: locked for one year from 30 December 2025, then released over three years. Another 25% is for future rewards.",
-  "do": "2027-06-30"
+  "hr": "Stvorena je 1 milijarda LIT, u optjecaju je oko četvrtina. Tim ima 26 %, ulagači 24 %: zaključano je do 30. prosinca 2026., a zatim se oslobađa kroz tri godine, oko 13,5 do 13,9 milijuna mjesečno, oko 5,5 % količine na tržištu. Prvi dio stiže 30. prosinca 2026. ili krajem siječnja 2027.; točan dan nije potvrđen. Još 25 % je za buduće nagrade.",
+  "en": "1 billion LIT were created and about a quarter circulates. The team has 26% and investors 24%: locked until 30 December 2026, then released over three years, about 13.5 to 13.9 million a month, about 5.5% of the amount on the market. The first part comes on 30 December 2026 or in late January 2027; the exact day is not confirmed. Another 25% is for future rewards.",
+  "do": "2027-01-31"
  },
  "rizici": [
   {
-   "hr": "Polovica svih tokena pripada timu i ulagačima, a počinje se oslobađati krajem 2026. i početkom 2027.",
-   "en": "Half of all tokens belong to the team and investors, and release starts at the end of 2026 and early 2027.",
+   "hr": "Polovica svih tokena pripada timu i ulagačima. Zaključavanje istječe 30. prosinca 2026., a zatim im se tri godine svaki mjesec oslobađa oko 5,5 % količine koja je krajem prosinca bila na tržištu.",
+   "en": "Half of all tokens belong to the team and investors. The lock ends on 30 December 2026, and then for three years about 5.5% of the amount that was on the market in late December is released to them every month.",
    "do": "2027-03-31"
   },
   {
@@ -87,6 +87,10 @@
     "hr": "Napadač je došao do ključeva jednog trgovca jer je trgovčev vlastiti program radio grešku. Istraživač pod pseudonimom procjenjuje da je s dvaju računa velikih trgovaca uzeto ukupno oko 15,5 milijuna $; Lighter to nije potvrdio i ukupnu štetu nije objavio. Kaže da njegov sustav nije probijen.",
     "en": "An attacker obtained a trader's keys because the trader's own software made a mistake. A pseudonymous researcher estimates that about $15.5 million in total was taken from two market-maker accounts; Lighter has not confirmed this or published the total. It says its own system was not breached."
    },
+   "kratko": {
+    "hr": "Trgovcu ukradeni ključevi, procjena štete 15,5 mil. $",
+    "en": "A trader's keys stolen, the loss estimated at $15.5 million"
+   },
    "vraceno": "dio",
    "napomena": {
     "hr": "Trgovcu je vraćeno oko 5 milijuna $.",
@@ -126,6 +130,58 @@
    "izvor": "https://fortune.com/2025/11/11/lighter-fundraise-founders-fund-ribbit-capital-haun-ventures-robinhood-vladimir-novakovski/"
   }
  ],
+ "dogadaji": [
+  {
+   "datum": "2026-12-30",
+   "tocno": false,
+   "vrsta": "otkljucavanje",
+   "hr": "Istječe godina dana zaključavanja za tim i ulagače, koji imaju polovicu svih tokena. Otad im se tri godine oslobađa oko 13,5 do 13,9 milijuna LIT mjesečno, oko 5,5 % količine na tržištu.",
+   "en": "The one-year lock ends for the team and investors, who have half of all tokens. From then on about 13.5 to 13.9 million LIT a month are released to them for three years, about 5.5% of the amount on the market.",
+   "kratko": {
+    "hr": "Istječe zaključavanje za tim i ulagače",
+    "en": "The lock for the team and investors ends"
+   },
+   "graf": true,
+   "izvor": "https://www.theblock.co/news/ecosystems/2025-12-30-lighter-native-token-lit-383940",
+   "izdavac": "The Block",
+   "jos_izvori": [
+    {
+     "izvor": "https://dropstab.com/coins/lighter",
+     "izdavac": "DropsTab"
+    },
+    {
+     "izvor": "https://mrnasdog.com/token-unlocks/december-2026/lit",
+     "izdavac": "MrNasdog"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01-28",
+   "tocno": false,
+   "vrsta": "otkljucavanje",
+   "hr": "Mjesečni dio za tim i ulagače: oko 13,5 milijuna LIT, oko 5,4 % količine na tržištu. Nije potvrđeno je li to drugi dio ili tek prvi.",
+   "en": "The monthly part for the team and investors: about 13.5 million LIT, about 5.4% of the amount on the market. It is not confirmed whether it is the second part or only the first.",
+   "kratko": {
+    "hr": "Mjesečni dio za tim i ulagače: oko 13,5 milijuna LIT",
+    "en": "Monthly part for the team and investors: about 13.5 million LIT"
+   },
+   "izvor": "https://app.tokenomics.com/tokenomics/lighter/unlocks",
+   "izdavac": "Tokenomics.com",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.coinglass.com/currencies/LIT/vesting",
+     "izdavac": "CoinGlass"
+    }
+   ]
+  }
+ ],
+ "redovito": {
+  "hr": "Svaki mjesec, do kraja 2029., timu i ulagačima oslobađa se oko 13,5 do 13,9 milijuna LIT. To je oko 5,5 % količine koja je krajem prosinca 2026. bila na tržištu.",
+  "en": "Every month until the end of 2029 about 13.5 to 13.9 million LIT are released to the team and investors. That is about 5.5% of the amount on the market in late December 2026.",
+  "do": "2027-06-30",
+  "izvor": "https://app.tokenomics.com/tokenomics/lighter/unlocks",
+  "izdavac": "Tokenomics.com"
+ },
  "izvori": [
   {
    "tvrdnja": "Otkup naknadama, nagrada 6 %",
@@ -186,10 +242,25 @@
    "tvrdnja": "Procjena: prva isplata 30. 12. 2026., mjesečno do 2029.",
    "url": "https://tokenradar.ai/tokens/lighter/tokenomics",
    "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prvo oslobađanje 30. 12. 2026.: 13,5 milijuna LIT",
+   "url": "https://dropstab.com/coins/lighter",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prvo oslobađanje 30. 12. 2026.: oko 13,9 milijuna LIT",
+   "url": "https://mrnasdog.com/token-unlocks/december-2026/lit",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prvo oslobađanje 28. 1. 2027.: 13,5 milijuna LIT; podatke provjerio tim Lightera",
+   "url": "https://app.tokenomics.com/tokenomics/lighter/unlocks",
+   "procitano": "2026-12-28"
   }
  ],
  "nesigurno": [
-  "Točan dan prvog oslobađanja tokena tima i ulagača.",
+  "Dan prve isplate timu i ulagačima: 30. 12. 2026. (više izvora) ili 28. 1. 2027. (izvor čije je podatke provjerio tim Lightera).",
   "Ukupna šteta iz studenoga 2026. nije službeno objavljena."
  ]
 }

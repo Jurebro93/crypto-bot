@@ -1,0 +1,328 @@
+{
+ "id": "xlm",
+ "simbol": "XLM",
+ "ime": "Stellar",
+ "cg": "stellar",
+ "mint": null,
+ "karta": false,
+ "web": "https://stellar.org/",
+ "vrsta": "lanac",
+ "traziti": [
+  "stellar",
+  "stellar lumens",
+  "lumen",
+  "lumens"
+ ],
+ "nacin": "nista",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2014,
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Stellar je mreža za slanje novca preko granica i za izdavanje digitalnih dolara i fondova. XLM je njezin token, njime se plaća vrlo mala naknada.",
+  "en": "Stellar is a network for sending money across borders and for issuing digital dollars and funds. XLM is its token, used to pay a very small fee."
+ },
+ "zaraduje": {
+  "hr": "Mreža ne zarađuje: naknade su vrlo male, a skupljaju se na mjestu kojem nitko nema pristup. Zaklada koja je razvija živi od prodaje XLM-a koji je dobila na početku.",
+  "en": "The network does not earn: fees are very small and collect in a place nobody can access. The foundation that develops it lives off selling the XLM it received at the start.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Neprofitna zaklada Stellar Development Foundation, koju vodi Denelle Dixon. Mrežu su 2014. pokrenuli Jed McCaleb, koji je prije toga suosnovao Ripple, i Joyce Kim.",
+  "en": "The non-profit Stellar Development Foundation, led by Denelle Dixon. The network was launched in 2014 by Jed McCaleb, who had earlier co-founded Ripple, and Joyce Kim.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Vlasnici ne dobivaju ništa: nema isplate, nagrade za zaključavanje ni otkupa tokena. Od veće upotrebe mreže nemaju izravnu korist, jer su naknade vrlo male: u trećem tromjesečju 2026. cijela je mreža skupila oko 125 tisuća $.",
+  "en": "Holders get nothing: no payout, no reward for locking and no buyback. They have no direct benefit when the network is used more, because fees are very small: in the third quarter of 2026 the whole network collected about $125 thousand.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Novi XLM ne nastaje od listopada 2019. Zaklada je u studenome 2019. uništila oko 55 milijardi svojih, pa ih je ostalo oko 50 milijardi. Od toga je 28. 12. 2026. zaklada držala još oko 14 milijardi i postupno ih pušta na tržište: od 21. 7. 2026. njezina se zaliha smanjila za oko 1,6 milijardi.",
+  "en": "No new XLM has been made since October 2019. In November 2019 the foundation destroyed about 55 billion of its own, leaving about 50 billion. On 28 Dec 2026 the foundation still held about 14 billion of them and it releases them gradually: since 21 July 2026 its stock has shrunk by about 1.6 billion.",
+  "do": "2027-03-31"
+ },
+ "drzi": {
+  "hr": "Zaklada koja razvija mrežu držala je 28. 12. 2026. oko 14 milijardi XLM-a, oko 28 % svih.",
+  "en": "On 28 Dec 2026 the foundation that develops the network held about 14 billion XLM, about 28% of all.",
+  "do": "2027-03-31"
+ },
+ "rizici": [
+  {
+   "hr": "Zaklada je 28. 12. 2026. držala oko 28 % svih XLM-a. Stalno ih pušta na tržište, a dio prodaje da plati svoj rad. Od 21. 7. do 28. 12. 2026. količina na tržištu porasla je tako za oko 5 %.",
+   "en": "On 28 Dec 2026 the foundation held about 28% of all XLM. It keeps releasing it to the market, and part is sold to pay for its work. From 21 July to 28 Dec 2026 this raised the amount on the market by about 5%.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Rast mreže ne mora značiti i veću potražnju za XLM-om: za slanje digitalnih dolara i fondova treba ga vrlo malo, a vlasnici od naknada ne dobivaju ništa.",
+   "en": "Growth of the network need not mean more demand for XLM: very little of it is needed to send digital dollars and funds, and holders get nothing from the fees.",
+   "do": "2027-12-31"
+  },
+  {
+   "hr": "O pravilima odlučuje mali krug: krajem 2026. jezgru mreže činilo je 10 organizacija. One mogu dogovorom i zamrznuti račun: tako je učinjeno nakon krađe u veljači 2026., a od 6. 5. 2026. to je ugrađeno u pravila mreže.",
+   "en": "A small circle decides on the rules: in late 2026 the core of the network was 10 organisations. They can also agree to freeze an account: this was done after a theft in February 2026, and since 6 May 2026 it is built into the network's rules.",
+   "do": "2027-06-30"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "novi XLM ne nastaje od 2019., a velike financijske kuće na mreži izdaju svoje fondove",
+    "en": "no new XLM has been made since 2019, and large financial firms issue their funds on the network",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "američki regulatori naveli su ga 2026. kao primjer digitalne robe",
+    "en": "in 2026 US regulators named it as an example of a digital commodity",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "zaklada koja ga razvija drži više od četvrtine svih tokena i stalno ih pušta na tržište",
+    "en": "the foundation that develops it holds more than a quarter of all tokens and keeps releasing them to the market",
+    "do": "2027-03-31"
+   },
+   {
+    "hr": "rast mreže ne mora značiti i veću potražnju za tokenom",
+    "en": "growth of the network need not mean more demand for the token",
+    "do": null
+   },
+   {
+    "hr": "2017. je napadač zbog greške u kodu stvorio 2,25 milijardi novih tokena",
+    "en": "in 2017 an attacker used a bug in the code to create 2.25 billion new tokens",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-02-22",
+   "iznos_usd": 10200000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Iz fonda za zajmove YieldBlox, izgrađenog na Stellaru, izvučeno je oko 10,2 milijuna $: napadač je jednom trgovinom namjestio cijenu slabo trgovanog tokena. Sam Stellar nije bio probijen.",
+    "en": "About $10.2 million was taken from YieldBlox, a lending pool built on Stellar: with a single trade the attacker pushed up the price of a thinly traded token. Stellar itself was not broken into."
+   },
+   "kratko": {
+    "hr": "Iz fonda YieldBlox izvučeno oko 10,2 mil. $",
+    "en": "About $10.2 million taken from the fund YieldBlox"
+   },
+   "vraceno": "nepoznato",
+   "napomena": {
+    "hr": "Računi napadača s oko 48 milijuna XLM-a (oko 7 milijuna $) zamrznuti su na mreži. Tvrtka Script3, koja razvija YieldBlox, obećala je ulagačima nadoknaditi cijeli gubitak.",
+    "en": "The attacker's accounts with about 48 million XLM (about $7 million) were frozen on the network. Script3, the company that develops YieldBlox, promised to cover the depositors' whole loss."
+   },
+   "izvor": "https://www.halborn.com/blog/post/explained-the-yieldblox-hack-february-2026",
+   "izdavac": "Halborn",
+   "jos_izvori": [
+    {
+     "izvor": "https://protos.com/yieldblox-lending-pool-hit-by-10m-hack-on-stellar",
+     "izdavac": "Protos"
+    },
+    {
+     "izvor": "https://www.quillaudits.com/blog/hack-analysis/yeildblox-10m-hack-explained",
+     "izdavac": "QuillAudits"
+    }
+   ]
+  },
+  {
+   "datum": "2017-04",
+   "iznos_usd": 10000000,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Napadač je iskoristio grešku u kodu mreže i stvorio oko 2,25 milijardi novih XLM-a, tada vrijednih oko 10 milijuna $.",
+    "en": "An attacker used a bug in the network's code and created about 2.25 billion new XLM, then worth about $10 million."
+   },
+   "vraceno": "nije_krada",
+   "napomena": {
+    "hr": "Nikome nije uzet novac, ali novih je tokena bilo previše, pa je zaklada uništila jednaku količinu svojih. Grešku je 2017. navela u bilješkama uz program, a šira javnost za nju je saznala tek 2019.",
+    "en": "Nobody's money was taken, but there were too many tokens, so the foundation destroyed the same amount of its own. It listed the bug in its software notes in 2017, but the wider public learned of it only in 2019."
+   },
+   "izvor": "https://www.theblock.co/news/regulation/2019-03-27-report-stellar-suffered-a-2-2-billion-xlm-inflation-bug-in-2017-17389",
+   "izdavac": "The Block",
+   "jos_izvori": [
+    {
+     "izvor": "https://cointelegraph.com/news/stellar-patched-an-inflation-bug-and-burned-the-resulting-225-billion-xlm-research",
+     "izdavac": "Cointelegraph"
+    }
+   ]
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-03-17",
+   "opis": {
+    "hr": "Američki regulatori SEC i CFTC objavili su tumačenje u kojem je XLM naveden kao primjer digitalne robe, a ne vrijednosnog papira.",
+    "en": "US regulators SEC and CFTC published an interpretation that names XLM as an example of a digital commodity, not a security."
+   },
+   "kratko": {
+    "hr": "Tumačenje u SAD-u: XLM je roba, a ne vrijednosni papir",
+    "en": "US guidance: XLM is a commodity, not a security"
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "vrijedi od 23. 3. 2026.; tumačenje, ne zakon",
+    "en": "in force since 23 Mar 2026; guidance, not a law"
+   },
+   "stanje_na": "2026-03-17",
+   "izvor": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "izdavac": "Federal Register"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2014-07-31",
+   "iznos_usd": 3000000,
+   "krug": {
+    "hr": "početni novac za zakladu; Stripe je za to dobio 2 % tadašnjih tokena, oko 2 milijarde",
+    "en": "starting money for the foundation; in return Stripe got 2% of the tokens at the time, about 2 billion"
+   },
+   "ulagaci": [
+    "Stripe"
+   ],
+   "izvor": "https://techcrunch.com/2014/07/31/stripe-backs-non-profit-decentralized-payment-network-stellar-from-mt-goxs-original-creator"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-03",
+   "tocno": true,
+   "vrsta": "nadogradnja",
+   "hr": "Do kraja ožujka zaklada želi omogućiti da i obični računi dodaju zaštitu od kvantnih računala, bez promjene adrese i bez premještanja XLM-a. Promjenu prije toga moraju odobriti validatori.",
+   "en": "By the end of March the foundation wants ordinary accounts to be able to add protection against quantum computers, without changing the address or moving XLM. The validators have to approve the change first.",
+   "kratko": {
+    "hr": "Cilj zaklade: zaštita od kvantnih računala",
+    "en": "The foundation's aim: protection against quantum computers"
+   },
+   "izvor": "https://stellar.org/blog/foundation-news/stellars-quantum-preparedness-update",
+   "izdavac": "Stellar"
+  },
+  {
+   "datum": "2027-06",
+   "tocno": true,
+   "vrsta": "ostalo",
+   "hr": "Do kraja lipnja DTCC, američka tvrtka koja čuva i knjiži vrijednosne papire, planira na Stellaru omogućiti digitalne oblike dionica i obveznica koje čuva.",
+   "en": "By the end of June DTCC, the US company that keeps and records securities, plans to make digital versions of stocks and bonds it holds available on Stellar.",
+   "kratko": {
+    "hr": "DTCC planira digitalne dionice i obveznice na Stellaru",
+    "en": "DTCC plans digital stocks and bonds on Stellar"
+   },
+   "izvor": "https://www.dtcc.com/news/2026/may/27/tokenization-service-to-connect-with-stellar-public-blockchain-as-dtc-advances-multi-chain-strategy",
+   "izdavac": "DTCC"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Stanje 28. 12. 2026.: ukupno 50.001.786.699, na tržištu 35.779.632.324, zaklada 13.951.923.168, skupljene naknade 11.345.360 XLM-a",
+   "url": "https://dashboard.stellar.org/api/v3/lumens",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Stanje 21. 7. 2026.: zaklada 15.563.517.196, na tržištu 34.169.177.737 XLM-a; novi tokeni ukinuti 28. 10. 2019.; uništeno 55.442.095.286; naknade nitko ne može potrošiti",
+   "url": "https://developers.stellar.org/docs/learn/fundamentals/lumens",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Naknade se skupljaju i nitko ih ne dobiva",
+   "url": "https://developers.stellar.org/docs/learn/fundamentals/fees-resource-limits-metering",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zaklada prodaje XLM na burzama da plati troškove; neprofitna je i sama se financira",
+   "url": "https://stellar.org/foundation/mandate",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Naknade u trećem tromjesečju 2026.: 124.975 $; bez otkupa i nagrade za staking; količina na tržištu +1,04 milijarde u tromjesečju; validatori bez nagrade",
+   "url": "https://blockworks.com/api/investor-report/stellar-token-holder-report-q3-2026/pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Fondovi velikih kuća na mreži, 10 glavnih organizacija, zamrzavanje od 6. 5. 2026., DTCC u prvoj polovici 2027.",
+   "url": "https://stellar.org/blog/foundation-news/stellar-2026-year-in-review",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Vodstvo zaklade",
+   "url": "https://stellar.org/foundation/team",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Stripe dao 3 milijuna $ za 2 % tokena, 31. 7. 2014.; osnivači Jed McCaleb i Joyce Kim",
+   "url": "https://techcrunch.com/2014/07/31/stripe-backs-non-profit-decentralized-payment-network-stellar-from-mt-goxs-original-creator",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Isto ulaganje, neovisni tisak",
+   "url": "https://fortune.com/2014/07/31/stripe-launches-bitcoin-challenger-gives-it-away-for-free/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Osnivači, 2014., 2 milijarde tokena za Stripe",
+   "url": "https://en.wikipedia.org/wiki/Stellar_(payment_network)",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Jed McCaleb suosnivač Ripplea",
+   "url": "https://xrpl.org/docs/introduction/what-is-xrp",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kako validatori zamrzavaju račun",
+   "url": "https://stellar.org/blog/foundation-news/quorum-freeze-cap-77-governed-onchain-incident-response",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zaštita od kvantnih računala: druga faza pomaknuta na prvo tromjesečje 2027.",
+   "url": "https://stellar.org/blog/foundation-news/stellars-quantum-preparedness-update",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "DTCC i Stellar, prva polovica 2027.",
+   "url": "https://www.dtcc.com/news/2026/may/27/tokenization-service-to-connect-with-stellar-public-blockchain-as-dtc-advances-multi-chain-strategy",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "YieldBlox: 10,2 milijuna $, 7,2 milijuna $ zamrznuto",
+   "url": "https://www.halborn.com/blog/post/explained-the-yieldblox-hack-february-2026",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "YieldBlox: Script3 obećao punu nadoknadu ulagačima",
+   "url": "https://www.quillaudits.com/blog/hack-analysis/yeildblox-10m-hack-explained",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "YieldBlox: validatori su u veljači 2026. dogovorom zaustavili račune napadača",
+   "url": "https://blockaid.io/blog/73-quarantined-how-blockaid-and-stellar-validators-contained-a-10m-price-manipulation-attack",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "YieldBlox: 48 milijuna XLM-a zamrznuto",
+   "url": "https://protos.com/yieldblox-lending-pool-hit-by-10m-hack-on-stellar",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Greška iz 2017.; zaklada ju je dvaput navela u bilješkama uz program",
+   "url": "https://www.theblock.co/news/regulation/2019-03-27-report-stellar-suffered-a-2-2-billion-xlm-inflation-bug-in-2017-17389",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Greška iz 2017.: 2,25 milijardi, oko 10 milijuna $, jednaka količina uništena",
+   "url": "https://cointelegraph.com/news/stellar-patched-an-inflation-bug-and-burned-the-resulting-225-billion-xlm-research",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Tumačenje SEC-a i CFTC-a, službeni tekst (Stellar naveden kao digitalna roba)",
+   "url": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Je li zamrznuti XLM iz slučaja YieldBlox vraćen i koliko je Script3 isplatio ulagačima; isplate su prema rezultatima pretrage krenule u ožujku 2026., ali izvornu objavu nismo mogli otvoriti.",
+  "Koliko XLM-a zaklada proda, a koliko podijeli u potpore; na tržište dolazi oboje.",
+  "Hoće li zaštita od kvantnih računala za obične račune stići u prvom tromjesečju 2027."
+ ]
+}

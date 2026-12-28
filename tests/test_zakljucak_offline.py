@@ -162,10 +162,9 @@ class Kind(unittest.TestCase):
 
 def snap(**kw):
     day = NOW // D * D
-    M = {"now": NOW, "status": {k: {"ok_ts": NOW - 2 * H} for k in ("likv", "cg_global", "stable", "hl_kitovi")},
+    M = {"now": NOW, "status": {k: {"ok_ts": NOW - 2 * H} for k in ("cg_global", "stable", "hl_kitovi")},
          "fng": [(day, 22.0, "Extreme Fear")], "dom": {"mcap_chg24": 2.4},
          "stable": {"total": [[day - k * D, 300e9 - k * 2e8] for k in range(40, -1, -1)]},
-         "likv": {"coins": {"BTC": {"win": {"7d": {"up": [[56012, 9e8, .04]], "dn": [[51000, 3e8, -.04]]}}}}},
          "kitovi": {"ts": NOW - H, "coins": {"BTC": {"long_usd": 420e6, "short_usd": 180e6}}}}
     M.update(kw)
     return M
@@ -186,13 +185,12 @@ def good(f):
 class Facts(unittest.TestCase):
     def test_everything_fresh_is_there(self):
         f = {x["id"]: x for x in fs()}
-        self.assertLessEqual({"move", "kind", "history", "coins", "trend", "funding", "bets", "pool", "fear", "market", "stable", "influencers",
+        self.assertLessEqual({"move", "kind", "history", "coins", "trend", "funding", "bets", "fear", "market", "stable", "influencers",
                               "whales", "range", "jumped", "calls"}, set(f))
-        self.assertEqual({k: f[k]["reading"] for k in ("kind", "coins", "history", "trend", "fear", "market", "stable", "influencers", "whales", "pool")},
-                         {"kind": None, "coins": None, "history": None, "trend": -1, "fear": 1, "market": None, "stable": 1, "influencers": -1, "whales": 1, "pool": 1})
+        self.assertEqual({k: f[k]["reading"] for k in ("kind", "coins", "history", "trend", "fear", "market", "stable", "influencers", "whales")},
+                         {"kind": None, "coins": None, "history": None, "trend": -1, "fear": 1, "market": None, "stable": 1, "influencers": -1, "whales": 1})
         self.assertIsNone(f["move"]["reading"])
         self.assertIn("2,4 %", f["market"]["hr"])                      # the source's percent, not a fraction
-        self.assertIn("56.000 $", f["pool"]["hr"])
         for x in f.values():
             self.assertIsNotNone(x["age_h"], x["id"])
             self.assertIsNone(HR.search(x["en"]), x["en"])
@@ -224,21 +222,6 @@ class Facts(unittest.TestCase):
         for up7 in (0, n):                                             # even far from usual: one look of 16
             f = {x["id"]: x for x in Z.facts(snap(), {**d, "hist": {**d["hist"], "up7": up7}}, HOME)}["history"]
             self.assertEqual([f[k] for k in ("reading", "c_hr", "c_en")], [None] * 3)
-
-    def test_the_largest_pile_and_all_of_them(self):
-        def pool(up, dn, imb):
-            w = {"up": [[56012, up, .04]], "dn": [[51000, dn, -.04]], "imb": imb}
-            return {x["id"]: x for x in fs(likv={"coins": {"BTC": {"win": {"7d": w}}}})}["pool"]
-        f = pool(9e8, 3e8, .5)
-        self.assertEqual(f["reading"], 1)
-        self.assertIn("najveća skupina oklada čeka iznad cijene", f["c_hr"])
-        self.assertIn("the largest group of bets is waiting above the price", f["c_en"])
-        self.assertNotIn("više oklada", f["c_hr"])
-        self.assertIsNone(pool(9e8, 6e8, -.6)["reading"])              # one pile of 9 above, six of 6 below
-        self.assertIsNone(pool(3e8, 9e8, .1)["reading"])
-        self.assertEqual(pool(3e8, 9e8, -.1)["reading"], -1)
-        self.assertEqual(pool(9e8, 3e8, None)["reading"], 1)
-        self.assertIsNone(pool(9e8, 8e8, .5)["reading"])
 
     def test_the_move_and_the_bets_are_background(self):
         for d in (CASES["leverage"](), rep(candles(-1, .5), oi=oi(.08)), rep(candles(1, .5), oi=oi(.08))):
@@ -536,6 +519,18 @@ class Pass(Base):
             self.assertEqual(self.tick(NOW + h * H), {"zakljucak": "ok"})
         self.assertEqual((len(self.calls), Z.load(self.path)["src"]), (1, "rules"))
 
+    def test_a_reason_from_the_old_map_is_not_shown_and_is_replaced_at_once(self):
+        """28.12.: the map of estimated liquidations is gone; what was concluded from it is not shown for its last six hours."""
+        self.tick(NOW)
+        a = json.loads(self.con.execute("SELECT data FROM zk").fetchone()[0])
+        a["up"] = [{"fact": "pool", "hr": "Najveća hrpa oklada je iznad cijene.", "en": "The largest pile of bets is above the price."}]
+        self.con.execute("UPDATE zk SET data = ?", (json.dumps(a, ensure_ascii=False),))
+        self.con.commit()
+        self.assertIsNone(Z.load(self.path))
+        self.assertEqual(self.tick(NOW + H), {"zakljucak": "ok"})
+        self.assertEqual(len(self.rows()), 2)
+        self.assertNotIn("hrpa", json.dumps(Z.load(self.path), ensure_ascii=False))
+
     def test_no_fresh_report_no_conclusion(self):
         C._store(self.con, "btcminuta", NOW - 5 * H, {**CASES["spot"](), "ts": NOW - 5 * H})
         self.assertIn("nema svježeg", C.tick(self.con, NOW, only=["zakljucak"], log=None)["zakljucak"])
@@ -544,7 +539,7 @@ class Pass(Base):
 
     def test_after_its_sources(self):
         k = list(C.SOURCES)
-        for s in ("btcminuta", "likv", "novac", "stable", "hl_kitovi", "cg_global"):
+        for s in ("btcminuta", "novac", "stable", "hl_kitovi", "cg_global"):
             self.assertLess(k.index(s), k.index("zakljucak"))
 
     def test_rules_are_labelled_and_never_ai(self):

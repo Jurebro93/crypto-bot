@@ -168,6 +168,9 @@ class Figures(unittest.TestCase):
                        (f"0,004{nb}SOL", "0.004"), (f"od 1,90 to 9,10{nb}SOL", "od 1.90 to 9.10"), (f"250{nb}SOL", "250"),
                        ("1,234 SOL", "1,234"), (f"15{nb}000{nb}SOL", "15,000")):          # 25.12.: SOL amounts
             self.assertEqual(i18n.figures(f"<b>{hr}</b>").replace(nb, " "), f"<b>{en} SOL</b>")
+        for hr, en in (("$400,0k", "$400.0k"), ("a $1,2M b", "a $1.2M b"), ("$1,234", "$1,234"), ("$1,234k", "$1,234k"),      # 28.12.: the token pages' own form
+                       (f"−3,1{nb}% u 1 h", "−3.1% in 1 h"), (f"+16{nb}% u 24 h · 23,1M{nb}$", "+16% in 24 h · $23.1M"), ("u 1 h", "u 1 h")):
+            self.assertEqual(i18n.figures(f"<b>{hr}</b>"), f"<b>{en}</b>")
         self.assertEqual(i18n.figures("<span>−0,5</span><span>3,638</span><p>a, 1,5</p>"),
                          "<span>−0.5</span><span>3,638</span><p>a, 1,5</p>")          # an axis label is a node of its own
 

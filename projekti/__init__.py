@@ -1,8 +1,10 @@
-"""Pages of the first 20 serious projects (27.12.2026., vlasnik: "da, kreni sa stranicama za prvih 20 projekata").
+"""Pages of the 30 serious projects (27.12.2026., vlasnik: "da, kreni sa stranicama za prvih 20 projekata"; 28.12.: ten more).
 
-  kartoni/<id>.json  the hand-checked facts of one project, in both languages, each text with its last day (`do`)
-  posao.py           the daily job (run_sched.py), the only writer of projekti.db, the only place with network
-  podaci.py          what the pages read: kartoni(), karton(), trziste(), tvrtke(), kitovi(), vrijedi(); no network
+  kartoni/<id>.json  the hand-checked facts of one project, in both languages, each text with its last day (`do`), and the dates ahead
+  fondovi.json       which products on a stock exchange follow the price of a coin, by hand; a person goes through it every month
+  posao.py           the daily jobs (run_sched.py), the only writer of projekti.db, the only place with network
+  serija.py          the daily prices of the projects and Bitcoin (a table in projekti.db): niz(), svjez(); no network
+  podaci.py          what the pages read: kartoni(), karton(), dogadaji(), kalendar(), fondovi(), trziste(), tvrtke(), kitovi(), vrijedi(); no network
   zakljucak.py       the two sentences on top of a page: a rule, no AI, no network
                      (the pages themselves: ui/projektistr.py)
 

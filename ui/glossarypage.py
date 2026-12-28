@@ -13,7 +13,9 @@ ADMIN_CATS = {"eventi", "sustav"}
 # 26.12. (vlasnik: „Ne treba niko znati izvor”): the public glossary prints ui/glossary.TERMS as they are, so a term it
 # shares keeps its text there and the application shows these words instead: {key: (long, example)}
 U_APLIKACIJI = {"api": ("Preko API-ja program pita drugi servis za podatke i dobije odgovor koji može sam pročitati. Tako kripto "
-                        "aplikacije čitaju blockchain i cijene.", "")}
+                        "aplikacije čitaju blockchain i cijene.", ""),
+                # 28.12.: the page Dugoročni left the menu
+                "cex": ("Kad velik dio tokena leži na adresama burzi, to znači da su ga burze uvrstile, što je dobar znak za stariji token.", "")}
 
 
 def _admin_only(t):

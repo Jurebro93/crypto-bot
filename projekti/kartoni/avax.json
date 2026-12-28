@@ -1,0 +1,435 @@
+{
+ "id": "avax",
+ "simbol": "AVAX",
+ "ime": "Avalanche",
+ "cg": "avalanche-2",
+ "mint": null,
+ "karta": false,
+ "web": "https://www.avalanche.com/",
+ "vrsta": "lanac",
+ "traziti": [
+  "avalanche",
+  "ava labs"
+ ],
+ "nacin": "mreza_sve",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "nastaju": true,
+ "od": 2020,
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-02-07",
+ "sto_radi": {
+  "hr": "Avalanche je blockchain na kojem rade tuđe aplikacije, a tvrtke na njemu mogu pokrenuti i vlastitu mrežu.",
+  "en": "Avalanche is a blockchain that other apps run on, and companies can start their own network on it."
+ },
+ "zaraduje": {
+  "hr": "Nije tvrtka. Za svaku transakciju na glavnoj mreži plaća se naknada u AVAX-u i cijela se uništava; u jesen 2026. obična je transakcija koštala oko 1 do 4 američka centa.",
+  "en": "It is not a company. Every transaction on the main network costs a fee in AVAX and all of it is destroyed; in autumn 2026 an ordinary transaction cost about 1 to 4 US cents.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Mrežu razvija američka tvrtka Ava Labs. Vodi je suosnivač Emin Gün Sirer, bivši profesor sveučilišta Cornell. Uz nju radi zaklada Avalanche Foundation, koja potiče razvoj mreže.",
+  "en": "The network is developed by the US company Ava Labs. It is led by co-founder Emin Gün Sirer, a former Cornell University professor. The Avalanche Foundation works alongside it and supports the network's growth.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Sve naknade na glavnoj mreži trajno se uništavaju: od kraja rujna do sredine studenoga 2026. bilo je to oko 1.300 do 2.100 AVAX-a dnevno. Tko zaključa AVAX (staking), prima nagradu iz novih tokena. Od nadogradnje u rujnu 2026. kraće zaključavanje nosi manje: krajem prosinca 2026. najviše oko 4 % godišnje za dva tjedna, a oko 6 % za cijelu godinu. Tko AVAX samo drži, ne prima ništa.",
+  "en": "All fees on the main network are destroyed for good: from late September to mid-November 2026 that was about 1,300 to 2,100 AVAX a day. People who lock AVAX (staking) receive a reward made of new tokens. Since an upgrade in September 2026 shorter locking earns less: in late December 2026 at most about 4% a year for two weeks and about 6% for a whole year. Those who only hold AVAX receive nothing.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše može nastati 720 milijuna AVAX-a. Dana 28. 12. 2026. postojao je oko 471 milijun. Novi nastaju samo kao nagrade za staking, i to sve sporije kako se broj bliži granici. Uz to se zakladi svakih 90 dana otključava oko 1,67 milijuna ranije stvorenih, zadnji put u srpnju 2030.",
+  "en": "At most 720 million AVAX can be made. On 28 December 2026 about 471 million existed. New ones are made only as staking rewards, and ever more slowly as the number gets closer to the limit. Besides that, every 90 days about 1.67 million made earlier are released to the foundation, the last time in July 2030.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Novih tokena nastaje puno više nego što ih se uništi: od 2020. do 28. 12. 2026. kao nagrade je stvoreno oko 116 milijuna, a uništeno je oko 5,2 milijuna.",
+   "en": "Far more new tokens are made than destroyed: from 2020 to 28 December 2026 about 116 million were made as rewards and about 5.2 million were destroyed.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Zaklada je u ožujku 2026. napisala da se računala koja čuvaju mrežu plaćaju gotovo samo novim tokenima i da se to mora promijeniti. Do 28. 12. 2026. novi način nije uveden.",
+   "en": "In March 2026 the foundation wrote that the computers securing the network are paid almost only with new tokens and that this must change. By 28 December 2026 no new way had been introduced.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Mreža zna stati: 23. 2. 2024. transakcije se oko pet sati nisu potvrđivale zbog greške u programu.",
+   "en": "The network can stop: on 23 February 2024 transactions were not confirmed for about five hours because of a software bug.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "na njemu grade i velike financijske tvrtke, a sve se naknade glavne mreže trajno uništavaju",
+    "en": "large financial firms build on it too, and all fees of the main network are destroyed for good",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "broj tokena ima gornju granicu od 720 milijuna",
+    "en": "the number of tokens has an upper limit of 720 million",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "novih tokena nastaje puno više nego što ih se uništi",
+    "en": "far more new tokens are made than destroyed",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "mreža je 2024. stala na oko pet sati",
+    "en": "in 2024 the network stopped for about five hours",
+    "do": null
+   },
+   {
+    "hr": "zaklada tek traži novi način plaćanja računala koja čuvaju mrežu",
+    "en": "the foundation is still looking for a new way to pay the computers that secure the network",
+    "do": "2027-06-30"
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-12-24",
+   "iznos_usd": null,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Kibernetički napad nije bio na mrežu Avalanche, nego na tvrtku Gunzilla Games. Ona je zaustavila svoju zasebnu mrežu GUNZ za igru Off The Grid, izrađenu Avalancheovom tehnologijom; do 28. 12. 2026. mreža nije ponovno pokrenuta.",
+    "en": "The cyberattack was not on the Avalanche network but on the company Gunzilla Games. The company stopped its separate GUNZ network for the game Off The Grid, built with Avalanche technology; by 28 December 2026 that network had not restarted."
+   },
+   "kratko": {
+    "hr": "Napad na tvrtku Gunzilla Games, stala njezina mreža GUNZ",
+    "en": "Attack on the company Gunzilla Games, its GUNZ network stopped"
+   },
+   "vraceno": "nepoznato",
+   "napomena": {
+    "hr": "Tvrtka je 24. 12. 2026. javila da ne vidi znakove krađe novca ni osobnih podataka. Avalanche u to vrijeme nije prijavio smetnje na glavnoj mreži.",
+    "en": "On 24 December 2026 the company said it saw no sign that money or personal data were taken. Avalanche reported no trouble on its main network at that time."
+   },
+   "izvor": "https://cointelegraph.com/news/no-merry-christmas-for-crypto-as-holiday-hacks-hit-record-high",
+   "izdavac": "Cointelegraph",
+   "jos_izvori": [
+    {
+     "izvor": "https://en.cryptonomist.ch/2026/12/24/off-the-grid-gunzilla/",
+     "izdavac": "The Cryptonomist"
+    }
+   ]
+  },
+  {
+   "datum": "2026-10-28",
+   "iznos_usd": 1010000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Iz jednog fonda za zajmove na Avalancheu izvučeno je oko 1,01 milijun $. Greška je bila u programu fonda, ne u mreži Avalanche.",
+    "en": "About $1.01 million was drained from a lending fund on Avalanche. The mistake was in the fund's program, not in the Avalanche network."
+   },
+   "kratko": {
+    "hr": "Oko 1 mil. $ izvučeno iz fonda za zajmove na Avalancheu",
+    "en": "About $1 million drained from a lending fund on Avalanche"
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://unchainedcrypto.com/flash-loan-attacker-drains-about-1-million-in-usdc-from-avalanche-based-tranche-vault/",
+   "izdavac": "Unchained",
+   "jos_izvori": [
+    {
+     "izvor": "https://dev.to/pandasecurity/tranchepool-exploit-a-midnight-rollover-drained-101m-55c0",
+     "izdavac": "PandaSecurity"
+    }
+   ]
+  },
+  {
+   "datum": "2021-09-20",
+   "iznos_usd": 35000000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Aplikacija za zajmove Vee Finance, tek pokrenuta na Avalancheu, izgubila je oko 35 milijuna $. Mreža Avalanche nije bila hakirana.",
+    "en": "Vee Finance, a lending app that had just started on Avalanche, lost about $35 million. The Avalanche network itself was not hacked."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://cointelegraph.com/news/defi-platform-vee-finance-exploited-for-35m-on-avalanche-blockchain",
+   "izdavac": "Cointelegraph"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-03-17",
+   "opis": {
+    "hr": "Američki regulatori SEC i CFTC objavili su tumačenje u kojem je AVAX naveden kao primjer digitalne robe, a ne vrijednosnog papira.",
+    "en": "US regulators SEC and CFTC published an interpretation that names AVAX as an example of a digital commodity, not a security."
+   },
+   "kratko": {
+    "hr": "Tumačenje u SAD-u: AVAX je roba, a ne vrijednosni papir",
+    "en": "US guidance: AVAX is a commodity, not a security"
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "vrijedi od 23. 3. 2026.; tumačenje, ne zakon",
+    "en": "in force since 23 Mar 2026; guidance, not a law"
+   },
+   "stanje_na": "2026-03-17",
+   "izvor": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "izdavac": "Federal Register"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2019-02",
+   "iznos_usd": 6000000,
+   "krug": {
+    "hr": "prvi krug ulaganja",
+    "en": "first funding round"
+   },
+   "ulagaci": [
+    "Andreessen Horowitz (a16z)",
+    "Polychain Capital",
+    "MetaStable Capital"
+   ],
+   "izvor": "https://dropstab.com/coins/avalanche"
+  },
+  {
+   "datum": "2020-06",
+   "iznos_usd": 12000000,
+   "krug": {
+    "hr": "privatna prodaja tokena",
+    "en": "private token sale"
+   },
+   "ulagaci": [],
+   "izvor": "https://www.theblock.co/linked/72597/blockchain-project-ava-raises-42-million-in-a-public-token-sale"
+  },
+  {
+   "datum": "2020-07-15",
+   "iznos_usd": 42000000,
+   "krug": {
+    "hr": "javna prodaja tokena",
+    "en": "public token sale"
+   },
+   "ulagaci": [],
+   "izvor": "https://www.theblock.co/linked/72597/blockchain-project-ava-raises-42-million-in-a-public-token-sale"
+  },
+  {
+   "datum": "2021-09-16",
+   "iznos_usd": 230000000,
+   "krug": {
+    "hr": "prodaja tokena ulagačima",
+    "en": "token sale to investors"
+   },
+   "ulagaci": [
+    "Polychain Capital",
+    "Three Arrows Capital",
+    "Dragonfly",
+    "CMS Holdings",
+    "R/Crypto Fund",
+    "Collab+Currency",
+    "Lvna Capital"
+   ],
+   "izvor": "https://theblock.co/news/ecosystems/2021-09-16-polychain-three-arrows-capital-lead-230-million-avalanche-117895"
+  },
+  {
+   "datum": "2024-12-12",
+   "iznos_usd": 250000000,
+   "krug": {
+    "hr": "prodaja zaključanih tokena ulagačima",
+    "en": "sale of locked tokens to investors"
+   },
+   "ulagaci": [
+    "Galaxy Digital",
+    "Dragonfly",
+    "ParaFi Capital",
+    "SkyBridge",
+    "Republic Capital",
+    "Morgan Creek Digital"
+   ],
+   "izvor": "https://www.avax.network/about/press/avalanche-momentum-accelerates-as-galaxy-dragonfly-and-parafi-lead-250m-investment-in-support-of-avalanche9000-upgrade"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-02-06",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Zakladi se otključava oko 1,67 milijuna AVAX-a, oko 0,4 % količine na tržištu. Raspored je upisan u mrežu od početka: tako je svakih 90 dana do srpnja 2030.",
+   "en": "About 1.67 million AVAX are released to the foundation, about 0.4% of the amount on the market. The schedule was written into the network from the start: this happens every 90 days until July 2030.",
+   "kratko": {
+    "hr": "Zakladi se otključava oko 1,67 milijuna AVAX-a",
+    "en": "About 1.67 million AVAX are released to the foundation"
+   },
+   "izvor": "https://tokenomist.ai/avalanche-2",
+   "izdavac": "Tokenomist",
+   "jos_izvori": [
+    {
+     "izvor": "https://raw.githubusercontent.com/ava-labs/avalanchego/master/genesis/genesis_mainnet.json",
+     "izdavac": "Ava Labs"
+    }
+   ]
+  },
+  {
+   "datum": "2027-05-07",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Zakladi se otključava oko 1,67 milijuna AVAX-a, oko 0,4 % količine na tržištu.",
+   "en": "About 1.67 million AVAX are released to the foundation, about 0.4% of the amount on the market.",
+   "kratko": {
+    "hr": "Zakladi se otključava oko 1,67 milijuna AVAX-a",
+    "en": "About 1.67 million AVAX are released to the foundation"
+   },
+   "izvor": "https://raw.githubusercontent.com/ava-labs/avalanchego/master/genesis/genesis_mainnet.json",
+   "izdavac": "Ava Labs"
+  }
+ ],
+ "redovito": {
+  "hr": "Svakih 90 dana, do srpnja 2030., zakladi se otključava oko 1,67 milijuna AVAX-a. To je oko 0,4 % količine koja je krajem prosinca 2026. bila na tržištu.",
+  "en": "Every 90 days until July 2030 about 1.67 million AVAX are released to the foundation. That is about 0.4% of the amount on the market in late December 2026.",
+  "do": "2027-06-30",
+  "izvor": "https://tokenomist.ai/avalanche-2",
+  "izdavac": "Tokenomist"
+ },
+ "izvori": [
+  {
+   "tvrdnja": "Mreža GUNZ stoji i 28. 12. 2026.; napad objavljen 24. 12.",
+   "url": "https://cointelegraph.com/news/no-merry-christmas-for-crypto-as-holiday-hacks-hit-record-high",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "GUNZ je zasebna mreža izrađena Avalancheovom tehnologijom; tvrtka ne vidi znakove krađe",
+   "url": "https://en.cryptonomist.ch/2026/12/24/off-the-grid-gunzilla/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Mreža GUNZ: zadnji blok 28.228.029, bez novoga do 28. 12. 2026. u 14 sati",
+   "url": "https://gunzscan.io/api/v2/main-page/blocks",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Službeni popis smetnji: na glavnoj mreži nijedna u studenome i prosincu 2026.",
+   "url": "https://status.avax.network/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Najviše 720 milijuna, naknade se uništavaju, nagrade su novi tokeni; formula nagrade i najmanja stopa s 10 na 7,5 % (puni učinak 90 dana nakon 22. 9. 2026.). Izračun iz te formule i 477,35 milijuna: 3,9 % godišnje za dva tjedna, 6,1 % za godinu, prije provizije onoga kome je povjereno",
+   "url": "https://build.avax.network/docs/primary-network/avax-token",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "28. 12. 2026.: postoji 471,1 milijun, nagrade ukupno 116,3 milijuna, uništeno 5,22 milijuna (P 21.225, C 5.158.008, X 45.632), zaključano 216,4 milijuna",
+   "url": "https://build.avax.network/api/avax-supply",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zapis mreže: 477,35 milijuna bez odbijenih naknada; uništeno na glavnoj mreži 5,24 milijuna (28. 12. 2026.)",
+   "url": "https://api.avax.network/ext/bc/P",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Uništavanje 1.300 do 2.100 AVAX-a dnevno, obična transakcija 1 do 4 centa; mjereno od 22. 8. do 16. 11. 2026.",
+   "url": "https://www.avalanche.com/about/blog/post-helicon-report-minimum-gas-price-impact-on-avalanche-c-chain-activity-fees-and-burn",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zaklada: nagrade su gotovo jedini prihod čuvara mreže, 6 do 7 % godišnje; to se mora promijeniti (19. 3. 2026.)",
+   "url": "https://www.avax.network/about/blog/why-avalanche-validator-economics-need-a-redesign",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Nadogradnja Helicon 22. 9. 2026.: kraće zaključavanje nosi manju nagradu, promjena uvedena kroz 90 dana",
+   "url": "https://docs.avax.network/docs/primary-network/helicon-upgrade",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Popis prijedloga promjena mreže: nijedan ne uvodi dio naknada za računala koja čuvaju mrežu",
+   "url": "https://build.avax.network/docs/acps",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zastoj 23. 2. 2024.: prijavljen u 11:30, potvrđivanje se vraća u 16:36, riješeno u 17:43 UTC",
+   "url": "https://stspg.io/70fzmp1v3wvw",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Clear Street gradi obračun za platformu povezanu s NYSE-om (10. 12. 2026.)",
+   "url": "https://www.avalanche.com/about/blog/avalanche-is-bringing-settlement-up-to-the-speed-of-trading",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "NYSE i Avalanche: čeka se odobrenje vlasti, datum početka nije objavljen; Emin Gün Sirer naveden kao direktor Ava Labsa (9. 11. 2026.)",
+   "url": "https://finance.yahoo.com/markets/crypto/articles/avalanche-lands-role-nyse-planned-155500541.html",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Suosnivač i direktor Emin Gün Sirer, bivši profesor na Cornellu",
+   "url": "https://www.theblock.co/people/emin-gun-sirer",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Promjene u vodstvu Ava Labsa 18. 8. 2026. (novi predsjednik, stari postaje savjetnik)",
+   "url": "https://cryptobriefing.com/ava-labs-charley-cooper-president-lydia-chiu-cfo/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ava Labs: sjedište u New Yorku",
+   "url": "https://cbinsights.com/company/ava-labs",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Otključavanje zakladi 6. 2. 2027., 1,67 milijuna; raspored do 2030.",
+   "url": "https://tokenomist.ai/avalanche-2",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Popis otključavanja upisan u mrežu od početka: 1.666.800 AVAX-a 6. 2. i 7. 5. 2027., zatim svakih 90 dana do 20. 7. 2030.; zbroj preostalog 25,0 milijuna",
+   "url": "https://raw.githubusercontent.com/ava-labs/avalanchego/master/genesis/genesis_mainnet.json",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Drugi popis: otključavanje zakladi 9. 3. 2027. (razlikuje se od zapisa mreže); prvo ulaganje u veljači 2019., 5,94 milijuna $, tko je uložio",
+   "url": "https://dropstab.com/coins/avalanche",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prodaje tokena 2020.: 42 i 12 milijuna $",
+   "url": "https://www.theblock.co/linked/72597/blockchain-project-ava-raises-42-million-in-a-public-token-sale",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prodaja tokena 230 milijuna $; mreža pokrenuta u rujnu 2020.",
+   "url": "https://theblock.co/news/ecosystems/2021-09-16-polychain-three-arrows-capital-lead-230-million-avalanche-117895",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prodaja zaključanih tokena 250 milijuna $",
+   "url": "https://www.avax.network/about/press/avalanche-momentum-accelerates-as-galaxy-dragonfly-and-parafi-lead-250m-investment-in-support-of-avalanche9000-upgrade",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "AVAX naveden kao primjer digitalne robe, na snazi od 23. 3. 2026.",
+   "url": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Krađa iz fonda na Avalancheu, 28. 10. 2026., 1,01 milijun $",
+   "url": "https://unchainedcrypto.com/flash-loan-attacker-drains-about-1-million-in-usdc-from-avalanche-based-tranche-vault/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista krađa, uzrok u obračunu fonda",
+   "url": "https://dev.to/pandasecurity/tranchepool-exploit-a-midnight-rollover-drained-101m-55c0",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Vee Finance, rujan 2021., 35 milijuna $",
+   "url": "https://cointelegraph.com/news/defi-platform-vee-finance-exploited-for-35m-on-avalanche-blockchain",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Kad će platforma povezana s NYSE-om početi raditi i hoće li to povećati potražnju za AVAX-om.",
+  "Jedan popis za otključavanje zakladi navodi 9. 3. 2027.; ovdje su dani iz popisa upisanog u samu mrežu.",
+  "Količina na tržištu: službeni pregled broji svih 471 milijun, a drugi izvori oko 447 milijuna.",
+  "Kako će se ubuduće plaćati računala koja čuvaju mrežu; zaklada razmatra i da im da dio naknada, pa bi se manje uništavalo.",
+  "Je li itko nadoknadio štetu nakon krađe iz fonda u listopadu 2026.",
+  "Kada će mreža GUNZ ponovno raditi; da ništa nije ukradeno, zasad kaže samo tvrtka Gunzilla Games."
+ ]
+}

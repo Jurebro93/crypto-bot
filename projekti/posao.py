@@ -1,8 +1,9 @@
-"""The daily reading of projekti.db (run_sched.py, 09:25 Zagreb and once after the first start). Light: it waits on the network.
+"""The two daily readings of projekti.db (run_sched.py). Light: they wait on the network. Everything goes through the app's own
+CoinGecko client and budget (event_calendar/http, job "projekti"). No key of its own, no new subscription, no AI.
 
-At most NAJVISE = 21 calls a pass, all through the app's own CoinGecko client and budget (event_calendar/http, job "projekti"):
-one /coins/markets for the value and the amount of all tokens, and one /companies/public_treasury per coin for the listed
-companies that hold it. At most PROLAZA passes a day, whatever fails. No key of its own, no new subscription, no AI.
+prolaz (09:25 Zagreb and once after the first start): at most NAJVISE = 31 calls a pass, one /coins/markets for the value and the
+amount of all tokens, and one /companies/public_treasury per coin for the listed companies that hold it. At most PROLAZA passes a
+day, whatever fails.
 
 Each call fails alone. What came decides the state of the day's row:
     ok         a whole answer. Companies with an amount of 0 are left out; none left = "no company we know of" (n 0)
@@ -12,10 +13,19 @@ Each call fails alone. What came decides the state of the day's row:
 The pages keep the last good row. TRI_429 times "too many requests" in a row end the pass, the rest is read tomorrow. When
 nothing at all came, nothing is written and the job fails (the scheduler tries again).
 
+serija (06:20 Zagreb and once after the first start): the daily prices of every project and of Bitcoin (serija.py), one
+/coins/{id}/market_chart a coin, so 31 calls a day. A coin whose last finished day is stored is not asked again, so a repeated pass
+goes on where the last one stopped; the scheduler repeats it every few hours only while a coin is missing. The pass ends, and the
+rest waits, when the app's part of the day is used up, at a 429 or a refused key, and after TRI_429 calls in a row without an
+answer. Never more than SERIJA_NAJVISE calls for one finished day. When the plan refuses S.DANA days, S.DANA_MALO are asked for,
+and that is remembered until the next day.
+
     python3 projekti/posao.py prolaz [--ponovo]    the daily pass; without --ponovo a second run on the same day ends at once
+    python3 projekti/posao.py serija               the daily prices that are still missing
     python3 projekti/posao.py stanje               what the pages would read, and what ran out or is due for a check
 """
 import argparse
+import datetime as dt
 import json
 import math
 import os
@@ -28,11 +38,14 @@ if __package__ in (None, ""):   # started by its path (run_sched.py)
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from event_calendar import http   # noqa: E402
-from projekti import podaci as P   # noqa: E402
+from projekti import podaci as P, serija as S   # noqa: E402
 
 D = 86400
 CG = "https://api.coingecko.com/api/v3"
-NAJVISE, PROLAZA, TRI_429 = 21, 3, 3
+NAJVISE, PROLAZA, TRI_429 = 31, 3, 3
+SERIJA_NAJVISE = 62    # two whole passes
+SPREMNO_S = 35 * 60    # a UTC day is whole at the source this long after its end
+ODBIJA = (400, 401, 403, 422)     # how it can refuse a past that is too long
 RAZMAK_S, TTL = 2.0, 3600
 SKOK, SKOK_MC, USPOREDI_D = 2.0, 3.0, 10     # a change overnight by this factor is not believed at once; older rows do not compare
 POTVRDA, BLIZU = 3, 1.3
@@ -46,9 +59,9 @@ def _broj(v):
     return float(v) if ok else None
 
 
-def _cg(put, params=None):
+def _cg(put, params=None, konacno=(404,)):
     # a 404 of our own access is the answer "I do not follow it"; asked again in public it could come back as a 429
-    return http.cg_get_json(CG + put, params, ttl=TTL, retries=1, konacno=(404,))
+    return http.cg_get_json(CG + put, params, ttl=TTL, retries=1, konacno=konacno)
 
 
 def procitaj_tvrtke(d):
@@ -184,6 +197,62 @@ def prolaz(now=None, path=None, ponovo=False, log=print, spavaj=time.sleep):
         con.close()
 
 
+def serija(now=None, path=None, log=print, spavaj=time.sleep):
+    """The prices that are still missing; True once every coin has yesterday (Zagreb), so a run right after midnight is not the day's run."""
+    now = now or time.time()
+    kraj = S._dan(now - SPREMNO_S - D)                                   # the last UTC day that is whole
+    jucer = (dt.date.fromisoformat(P.dan_zg(now)) - dt.timedelta(days=1)).isoformat()
+    http.set_cg_job("projekti")
+    con = sqlite3.connect(path or P.db_path(), timeout=30)
+    try:
+        con.executescript(P.SCHEMA + S.SCHEMA)
+        svi, ima = [S.BTC, *P.kartoni()], dict(con.execute("SELECT id, MAX(dan) FROM serija GROUP BY id"))
+        ostalo = sorted((k for k in svi if ima.get(k["id"], "") < kraj), key=lambda k: ima.get(k["id"], ""))        # the oldest first
+        r = con.execute("SELECT v FROM kv WHERE k='serija'").fetchone()
+        z = json.loads(r[0]) if r else {}
+        if z.get("dan") != kraj:
+            z = {"dan": kraj, "poziva": 0, "dana": S.DANA}
+
+        def pitaj(cg):
+            while True:
+                z["poziva"] += 1
+                with con:
+                    con.execute("INSERT OR REPLACE INTO kv VALUES ('serija', ?)", (json.dumps(z),))
+                try:
+                    return _cg(f"/coins/{cg}/market_chart", {"vs_currency": "usd", "days": z["dana"], "interval": "daily"}, (*ODBIJA, 404, 429))
+                except urllib.error.HTTPError as e:
+                    if e.code not in ODBIJA or z["dana"] == S.DANA_MALO:
+                        raise
+                    z["dana"] = S.DANA_MALO                              # the plan gives less
+
+        dobro, lose, zaredom, stop = 0, [], 0, ""
+        while ostalo and not stop:
+            if z["poziva"] >= SERIJA_NAJVISE or http.cg_configured() and not http.cg_key():
+                stop = "dnevni dio poziva je potrošen"
+                break
+            if dobro or lose:
+                spavaj(RAZMAK_S)
+            k = ostalo.pop(0)
+            try:
+                red = S.procitaj(pitaj(k["cg"]))
+                with con:
+                    S.upisi(con, k["id"], red)
+                ima[k["id"]] = red[-1][0]
+                dobro, zaredom = dobro + 1, 0
+            except Exception as e:  # noqa: BLE001 - only this coin, the next pass asks for it again
+                kod, zasto = getattr(e, "code", 0), _greska(e)[1]
+                lose.append(f"{k['simbol']} ({zasto})")
+                zaredom = 0 if isinstance(e, ValueError) or 400 <= kod < 500 else zaredom + 1       # a coin with a strange answer never stops the others
+                if kod in (401, 403, 429) or zaredom >= TRI_429:
+                    stop = f"izvor ne odgovara ({zasto})"
+        fali = [k["simbol"] for k in svi if ima.get(k["id"], "") < jucer]
+        log(f"projekti, dnevne cijene do {kraj}: upisano {dobro}, poziva za taj dan {z['poziva']}, fali {len(fali)} od {len(svi)}"
+            + (f"; {stop}" if stop else "") + (f"; odbijeno: {', '.join(lose)}"[:400] if lose else ""))
+        return not fali
+    finally:
+        con.close()
+
+
 def stanje(now=None, path=None, log=print):
     now = now or time.time()
     dan, t, kit = P.dan_zg(now), P.trziste(now, path), P.kitovi(now)
@@ -196,13 +265,17 @@ def stanje(now=None, path=None, log=print):
             + (f" zadnje: {z['stanje']} {z['razlog'] or ''} {z['dan']}" if z and z["stanje"] != "ok" else "")
             + (f" | veliki računi {w['n_long']}/{w['n_short']}" if w else "")
             + (f" | PROVJERITI KARTON ({k['sljedeca']})" if dan >= k["sljedeca"] else "") + (f" | isteklo: {', '.join(P.isteklo(k, dan))}" if P.isteklo(k, dan) else ""))
+    s, f = P._redci("SELECT id, COUNT(*) n, MAX(dan) d FROM serija GROUP BY id ORDER BY n", path=path), P.fondovi().get("sljedeca") or ""
+    log("dnevne cijene: " + (f"{len(s)} coina, svi do {min(x['d'] for x in s)}, najkraće {s[0]['id']} ({s[0]['n']} dana)" if s else "-")
+        + f" | fondovi na burzi: {'PROVJERITI' if dan >= f else 'sljedeća provjera'} {f}")
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Tvrtke i vrijednost prvih 20 projekata. Analiza, ništa ne kupuje.")
+    ap = argparse.ArgumentParser(description="Tvrtke, vrijednost i dnevne cijene projekata. Analiza, ništa ne kupuje.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("prolaz", help="dnevno očitanje")
     a.add_argument("--ponovo", action="store_true", help="i kad je današnje već tu")
+    sub.add_parser("serija", help="dnevne cijene koje još fale")
     sub.add_parser("stanje", help="što bi stranice pročitale")
     a = ap.parse_args(argv)
     if a.cmd == "stanje":
@@ -212,7 +285,7 @@ def main(argv=None):
         os.nice(10)
     except OSError:
         pass
-    return 0 if prolaz(ponovo=a.ponovo) else 1
+    return 0 if (serija() if a.cmd == "serija" else prolaz(ponovo=a.ponovo)) else 1
 
 
 if __name__ == "__main__":

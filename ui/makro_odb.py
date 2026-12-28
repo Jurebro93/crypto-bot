@@ -11,7 +11,7 @@ from ui.html import esc
 from ui.makro_likv import MONTHS, nb
 
 COINS = ("BTC", "ETH")
-ORDER = ("fund", "vol", "fng", "dd", "m2", "inf", "liq")
+ORDER = ("fund", "vol", "fng", "dd", "m2", "inf")
 
 TX = {
     "en": dict(
@@ -33,7 +33,7 @@ TX = {
         third={-1: "low", 0: "middle", 1: "high"},
         signs={"fund": "Funding (last 3 days)", "vol": "Volume (last 3 days against usual)", "fng": "Fear and greed",
                "dd": "Depth of the fall (low = deeper)", "m2": "US money supply M2 (3-month change)",
-               "inf": "Macro influencers' mood", "liq": "Liquidation pools (above minus below)"},
+               "inf": "Macro influencers' mood"},
         none="No sign passed the check, for either coin ({k} comparisons): what the older years showed did not "
              "repeat in the newer ones. From these numbers the bottom cannot be called reliably.",
         some="Passed the check ({k} comparisons were made, so one can still pass by chance):",
@@ -72,8 +72,7 @@ TX = {
         third={-1: "nisko", 0: "srednje", 1: "visoko"},
         signs={"fund": "Funding (zadnja 3 dana)", "vol": "Promet (zadnja 3 dana prema uobičajenom)",
                "fng": "Strah i pohlepa", "dd": "Dubina pada (nisko = dublji pad)",
-               "m2": "Novčana masa M2 u SAD-u (promjena u 3 mjeseca)", "inf": "Raspoloženje makro influencera",
-               "liq": "Gomile likvidacija (iznad minus ispod)"},
+               "m2": "Novčana masa M2 u SAD-u (promjena u 3 mjeseca)", "inf": "Raspoloženje makro influencera"},
         none="Nijedan znak nije prošao provjeru, ni za jedan coin ({k} usporedbi): ono što su pokazale starije "
              "godine nije se ponovilo u novijima. Iz ovih brojki dno se ne može pouzdano pogoditi.",
         some="Prošlo provjeru (napravljeno je {k} usporedbi, pa jedna može proći i slučajno):",

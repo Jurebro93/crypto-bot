@@ -340,8 +340,8 @@ def _metrics_now(now):
             ("🗣", "Pozivi influencera (X)", "/kol", kol_store.DB, "calls", "ts", "kind = 'call' AND handle NOT LIKE 'tg:%'"),
             # 9.11. (audit P70): calls buy/sell come from every Helius-webhook wallet (leaderboard), not only followed ones
             ("👛", "Kupnje i prodaje svih webhook novčanika", "/kol", kol_store.DB, "calls", "ts", "kind IN ('buy', 'sell')"),
-            ("🪙", "Midcap tokeni koje smo pratili", "/tokens", _midcap_db(), "tokens", "first_ts", "1=1"),
-            ("📈", "Skokovi midcapova (pumpe)", "/tokens?t=skok", _ins_db(), "i2_events", "t0", "tier IS NOT NULL"),
+            ("🪙", "Tokeni koje smo dosad mjerili", "/tokens", _midcap_db(), "tokens", "first_ts", "1=1"),
+            ("📈", "Skokovi tokena koje mjerimo (pumpe)", "/tokens?t=skok", _ins_db(), "i2_events", "t0", "tier IS NOT NULL"),
             ("🔎", "Rani kupci pumpi", "/wallets", _ins_db(), "i2_part", "buy_ts", "bought_before = 1"))
     # 10.11. (pregled): the specs that read the same table and column are counted in one pass (_sql_counts_many)
     groups = {}
@@ -951,8 +951,8 @@ PG_CSS = ("<style>.pg-a{font-size:16px;line-height:1.45;margin:10px 0 0}"
 # (it moves when the box reloads itself every minute) or the build time
 AGE_JS = ("<script>(()=>{const a=document.getElementById('pdj-age');if(!a)return;function f(){const b=document."
           "getElementById('pdj'),ts=+((b&&b.dataset.ts)||a.dataset.ts||0);if(!ts)return;const s=Math.round(Date.now()/1000-ts);"
-          "a.textContent=s<60?'osvježeno upravo sada':s<3600?'osvježeno prije '+Math.floor(s/60)+' min':'osvježeno prije '+"
-          "Math.floor(s/3600)+' h'}f();setInterval(f,15000)})()</script>")
+          "a.textContent=s<60?'osvježeno upravo sada':s<3600?'osvježeno prije # min'.replace('#',Math.floor(s/60)):"
+          "'osvježeno prije # h'.replace('#',Math.floor(s/3600))}f();setInterval(f,15000)})()</script>")
 
 
 def _safe(label, fn):
@@ -1063,7 +1063,7 @@ def wallet_answers(f):
         return ["Još tražimo novčanike koji kupuju prije pumpe: prvi rezultati dolaze nakon noćnog prolaza."]
     g, c, n = f["groups"], f["confirmed"], f["pumps"]
     out = [f"Našli smo {R.num(g)} {plural(g, 'skupinu', 'skupine', 'skupina')} novčanika koje kupuju prije skoka cijene "
-           f"i prodaju u skok (pregledano {R.num(n)} {plural(n, 'skok', 'skoka', 'skokova')} midcap tokena)."]
+           f"i prodaju u skok (pregledano {R.num(n)} {plural(n, 'skok', 'skoka', 'skokova')} tokena koje mjerimo)."]
     out.append(f"Na novijim podacima potvrđeno ih je {R.num(c)}." if c else
                "Nijedna još nije potvrđena na novijim podacima.")
     cp = f.get("copy")
@@ -1144,14 +1144,12 @@ def makro_line(now=None):
 
 
 def jumped_html(now=None, d=None, n=5):
-    """"Skočili nedavno": the pumps of the tracked midcaps (ui/midcaplist: each token once), rows of the Tokeni page."""
+    """"Skočili nedavno": the jumps of the 20 (ui/midcaplist.load20: each token once), rows of the Tokeni page."""
     from ui import midcaplist, tokens, redak as R
-    d = d if d is not None else midcaplist.load(now)
+    d = d if d is not None else midcaplist.load20(now)
     pl = (d.get("pumps") or [])[:n]
     if not pl:
-        return R.hint("Nijedan token koji je prošao provjeru nije skočio u zadnjih 30 dana." if d.get("pumps_skriveno") else
-                      "Nijedan praćeni midcap nije skočio u zadnjih 30 dana." if d.get("tokens") else
-                      "Popis midcap tokena još se puni.")
+        return R.hint(f"U zadnjih {midcaplist.PUMP_LIST_DAYS} dana nijedan praćeni token nije skočio." if d.get("updated") else tokens.EMPTY)
     return (f'{tokens.MC_CSS}<div class="mc-list">' + "".join(tokens.mid_row(p, pump=p) for p in pl) + "</div>"
             + R.raw('<p class=ms-hint><a class=ms-acc href="/tokens?t=skok">Svi skokovi</a></p>'))
 
@@ -1212,18 +1210,12 @@ TRIO_CSS = ("<style>.pg-trio{margin:0}.pg-trio .ms-h2{margin-top:22px}"
             "line-height:1.45}.pg-tz-l a{display:inline-block;margin-right:20px}</style>")
 
 
-def raspon_blok(now=None, rows=None, svjez=None, n=TRIO_RASPON_N):
+def raspon_blok(rows, now=None, n=TRIO_RASPON_N):
     """"U rasponu sada": the sentence of the Tokeni list (tokens.raspon_head) and its first n rows, the link to the
-    whole list (/tokens?t=raspon). "" when the range data are not fresh: a job that did not run never says
-    "0 tokena". rows / svjez: test seams (tokenstranice/podaci.u_rasponu, raspon_svjez)."""
-    from tokenstranice import podaci
+    whole list (/tokens?t=raspon). rows: tokens._raspon_rows(); "" for None: a job that did not run never says "0 tokena"."""
     from ui import redak as R, tokens
-    if svjez is None:
-        svjez = podaci.raspon_svjez(now)
-    if not svjez:
-        return ""
     if rows is None:
-        rows = podaci.u_rasponu(now)
+        return ""
     head = R.section("U rasponu sada", "Tokeni", "/tokens?t=raspon", sid="pg-raspon")
     if not rows:
         return (f'<section class=pg-trio>{head}'
@@ -1289,16 +1281,16 @@ def page(qs=None, now=None):
     25.12. (pregled dizajna, vlasnik odobrio): the page was nine phone screens. Open stay Bitcoin, "Upravo sada", "Tokeni
     koji se sada miču" and the fresh calls (3 rows each and a link to all) with the four links; everything else is on the
     page as before, behind one closed "Prikaži sve"."""
-    from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R, zakljucci
+    from ui import html as H, midcaplist, novkartice, pregledsvjeze, redak as R, tokens, zakljucci
     now = now or time.time()
     t = now
     # 25.12.: between marks, because run_ui.with_open_real puts the current line there on every view of a stored page
     risk = f'<!--pg-open-->{_safe("otvoreno", open_real_line) or ""}<!--/pg-open-->'
     btc = _safe("bitcoin u minuti", lambda: btc_blok(now)) or ""
     four = _safe("četiri", H.cetiri_links) or ""
-    d = _safe("midcap", lambda: midcaplist.load(now)) or {}
+    d = _safe("midcap", lambda: midcaplist.load20(now)) or {}
     fresh, fresh_more, activity = _safe("svježe", lambda: pregledsvjeze.first_screen(now, d=d)) or ("", "", {})
-    dva = (_safe("raspon", lambda: raspon_blok(now)) or "") + (_safe("tržište", lambda: trziste_blok(now)) or "")
+    dva = (_safe("raspon", lambda: raspon_blok(tokens._raspon_rows({x["mint"] for x in d.get("tokens") or ()}, now), now)) or "") + (_safe("tržište", lambda: trziste_blok(now)) or "")
     t = data.stage("/pregled svježe", t)
     f = _safe("novčanici", wallet_facts)
     ans = wallet_answers(f)

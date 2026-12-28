@@ -15,8 +15,8 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2024,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-15",
  "sto_radi": {
   "hr": "Stranica na kojoj svatko u par klikova napravi svoj token, najčešće meme coin, i trguje njime.",
   "en": "A site where anyone can create a token in a few clicks, mostly meme coins, and trade it."
@@ -37,8 +37,8 @@
   "do": "2027-04-27"
  },
  "novi_tokeni": {
-  "hr": "Najviše je stvoreno 1 bilijun (1.000 milijardi) PUMP; nakon uništavanja krajem prosinca 2026. bilo ih je oko 815 milijardi. Tim ima 20 %, raniji ulagači 13 %. Bili su zaključani godinu dana, a od srpnja 2026. oslobađaju se tri godine; prvih 57,3 milijarde razdijeljeno je 15. srpnja 2026.",
-  "en": "At most 1 trillion PUMP were created; after burns there were about 815 billion in late December 2026. The team has 20%, earlier investors 13%. They were locked for one year and since July 2026 are released over three years; the first 57.3 billion were distributed on 15 July 2026.",
+  "hr": "Najviše je stvoreno 1 bilijun (1.000 milijardi) PUMP; nakon uništavanja krajem prosinca 2026. bilo ih je oko 815 milijardi. Tim ima 20 %, raniji ulagači 13 %. Bili su zaključani godinu dana, a od srpnja 2026. oslobađaju se tri godine: 57,3 milijarde odjednom u srpnju, a od rujna oko 5 milijardi mjesečno.",
+  "en": "At most 1 trillion PUMP were created; after burns there were about 815 billion in late December 2026. The team has 20%, earlier investors 13%. They were locked for one year and since July 2026 are released over three years: 57.3 billion at once in July, and about 5 billion a month since September.",
   "do": "2027-06-30"
  },
  "rizici": [
@@ -68,8 +68,8 @@
   ],
   "rizik": [
    {
-    "hr": "u SAD-u traje tužba kupaca tokena",
-    "en": "a lawsuit by token buyers is going on in the US",
+    "hr": "u SAD-u traje tužba kupaca meme coina napravljenih na Pump.funu",
+    "en": "a lawsuit by buyers of memecoins made on Pump.fun is going on in the US",
     "do": "2027-03-31"
    },
    {
@@ -98,8 +98,12 @@
   {
    "datum": "2026-08-31",
    "opis": {
-    "hr": "Skupna tužba kupaca u New Yorku (Aguilar protiv Baton Corp.): sutkinja je odbacila dio o vrijednosnim papirima, ali zahtjevi dvojice tužitelja po zakonu protiv organiziranog kriminala (RICO) idu dalje protiv tvrtke i trojice osnivača.",
-    "en": "Class action by buyers in New York (Aguilar v. Baton Corp.): the judge dismissed the securities part, but two plaintiffs' claims under the racketeering law (RICO) go on against the company and its three founders."
+    "hr": "Skupna tužba u New Yorku kupaca meme coina napravljenih na Pump.funu (Aguilar protiv Baton Corp.): sutkinja je odbacila dio o vrijednosnim papirima, ali zahtjevi dvojice tužitelja po zakonu protiv organiziranog kriminala (RICO) idu dalje protiv tvrtke i trojice osnivača.",
+    "en": "Class action in New York by buyers of memecoins made on Pump.fun (Aguilar v. Baton Corp.): the judge dismissed the securities part, but two plaintiffs' claims under the racketeering law (RICO) go on against the company and its three founders."
+   },
+   "kratko": {
+    "hr": "Tužba kupaca meme coina: dio odbačen, dio ide dalje",
+    "en": "Memecoin buyers' lawsuit: part dismissed, part goes on"
    },
    "otvoreno": true,
    "stanje": {
@@ -148,6 +152,67 @@
    "izvor": "https://www.theblock.co/news/ecosystems/2025-07-12-pump-fun-raises-500-million-in-12-minutes-as-pump-tokens-fully-sell-out-362320"
   }
  ],
+ "dogadaji": [
+  {
+   "datum": "2026-07-15",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Timu i ranim ulagačima podijeljeno je prvih 57,3 milijarde PUMP nakon godinu dana zaključavanja, oko 17 % količine koja je krajem prosinca 2026. bila na tržištu.",
+   "en": "The first 57.3 billion PUMP were handed to the team and early investors after a one-year lock, about 17% of the amount on the market in late December 2026.",
+   "kratko": {
+    "hr": "Timu i ulagačima podijeljeno 57,3 milijarde PUMP",
+    "en": "57.3 billion PUMP handed to the team and investors"
+   },
+   "graf": true,
+   "izvor": "https://www.kucoin.com/news/flash/pump-fun-unlocks-57b-pump-tokens-across-121-wallets",
+   "izdavac": "KuCoin",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.vestream.io/tokens/pump",
+     "izdavac": "Vestream"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01-14",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Oslobađa se 4,8 do 9,2 milijarde PUMP, oko 1,4 do 2,7 % količine na tržištu; prema izvještajima idu timu i ranim ulagačima. Tako je sredinom svakog mjeseca, do kraja lipnja 2027. ukupno najmanje oko 9 %.",
+   "en": "4.8 to 9.2 billion PUMP are released, about 1.4 to 2.7% of the amount on the market; according to reports they go to the team and early investors. This happens in the middle of every month, at least about 9% in total by the end of June 2027.",
+   "kratko": {
+    "hr": "Oslobađa se 4,8 do 9,2 milijarde PUMP",
+    "en": "4.8 to 9.2 billion PUMP are released"
+   },
+   "izvor": "https://www.vestream.io/tokens/pump",
+   "izdavac": "Vestream",
+   "jos_izvori": [
+    {
+     "izvor": "https://app.tokenomics.com/tokenomics/pump-fun/unlocks",
+     "izdavac": "Tokenomics.com"
+    }
+   ]
+  },
+  {
+   "datum": "2027-04-28",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Istječe godina dana na koju je Pump.fun obećao polovicom neto prihoda otkupljivati i uništavati PUMP. Nije objavljeno hoće li to nastaviti.",
+   "en": "The one year ends for which Pump.fun promised to use half of its net revenue to buy back and destroy PUMP. It has not said whether it will continue.",
+   "kratko": {
+    "hr": "Istječe obećanje o otkupu i uništavanju PUMP-a",
+    "en": "The promise to buy back and destroy PUMP ends"
+   },
+   "izvor": "https://www.theblock.co/news/ecosystems/2026-04-28-pump-fun-burns-370-million-pump-399288",
+   "izdavac": "The Block"
+  }
+ ],
+ "redovito": {
+  "hr": "Sredinom svakog mjeseca, do sredine 2029., timu i ranim ulagačima oslobađa se najmanje oko 5 milijardi PUMP. To je oko 1,4 % količine koja je krajem prosinca 2026. bila na tržištu.",
+  "en": "In the middle of every month until mid-2029 at least about 5 billion PUMP are released to the team and early investors. That is about 1.4% of the amount on the market in late December 2026.",
+  "do": "2027-06-30",
+  "izvor": "https://www.vestream.io/tokens/pump",
+  "izdavac": "Vestream"
+ },
  "izvori": [
   {
    "tvrdnja": "Tvrtka, osnivači, početak rada siječanj 2024., odluka suda od 31. 8. 2026.",
@@ -208,6 +273,16 @@
    "tvrdnja": "Nova naknada na snazi od 4. 12. 2026., 1 %, pola u otkup",
    "url": "https://coinranking.com/news/pump-funs-1-block0-fee-live-half-going-pump-burns",
    "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ugovori o oslobađanju na Solani: 57,3 milijarde u srpnju, oko 5 milijardi mjesečno od rujna 2026. do kolovoza 2027.",
+   "url": "https://www.vestream.io/tokens/pump",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Podjela 57,279 milijardi PUMP 15. 7. 2026., 121 novčanik",
+   "url": "https://www.kucoin.com/news/flash/pump-fun-unlocks-57b-pump-tokens-across-121-wallets",
+   "procitano": "2026-12-28"
   }
  ],
  "nesigurno": [

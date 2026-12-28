@@ -249,6 +249,25 @@ def prolaz(now=None, log=print, mid_path=None, path=None, p=None):
     return s
 
 
+def dodatni(now=None, log=print):
+    """28.12.: the same calculation for the few tokens of the app's list of 20 the collector does not hold (veliki/dodatni.py), into a file of its
+    own: raspon.db, and with it the public pages and the record over all tokens, stays as it is. Their sentences use that record too."""
+    from veliki import dodatni as V
+    if not os.path.exists(V.db_path()):
+        return None
+    s = prolaz(now, lambda x: log(x.replace(PREFIX, PREFIX + "dodatni: ", 1)), V.db_path(), store.dodatni_path())
+    svi = store.ro()
+    if svi is not None:
+        con = store.connect(store.dodatni_path())
+        try:
+            store.kv_put(con, "ucinak", store.kv_get(svi, "ucinak"))
+            con.commit()
+        finally:
+            con.close()
+            svi.close()
+    return s
+
+
 def status(tokeni=False, path=None, log=print):
     con = store.ro(path)
     if con is None:
@@ -295,12 +314,14 @@ def main(argv=None):
         sentry.init("raspon")
     except Exception:  # noqa: BLE001
         pass
-    try:
-        prolaz(log=lambda s: print(s, flush=True))
-    except Exception as e:  # noqa: BLE001 - one line, never a traceback with paths in the shared log
-        print(PREFIX + f"prolaz nije uspio: {type(e).__name__}", flush=True)
-        return 1
-    return 0
+    kod = 0
+    for korak in (prolaz, dodatni):
+        try:
+            korak(log=lambda s: print(s, flush=True))
+        except Exception as e:  # noqa: BLE001 - one line, never a traceback with paths in the shared log
+            print(PREFIX + f"{korak.__name__} nije uspio: {type(e).__name__}", flush=True)
+            kod = 1
+    return kod
 
 
 if __name__ == "__main__":

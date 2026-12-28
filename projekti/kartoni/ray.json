@@ -14,7 +14,7 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2021,
- "provjereno": "2026-12-27",
+ "provjereno": "2026-12-28",
  "sljedeca": "2027-03-31",
  "sto_radi": {
   "hr": "Burza na Solani gdje se tokeni mijenjaju iz zajedničkih „bazena” novca i gdje se mogu pokrenuti novi tokeni.",
@@ -82,6 +82,10 @@
     "hr": "Iskorištena je greška u starom programu ugašenom 2021.; iz neaktivnih bazena odneseno je oko 1,34 milijuna $. Raydium je rekao da će gubitke pokriti iz blagajne i da sadašnji korisnici nisu pogođeni.",
     "en": "A flaw in an old programme retired in 2021 was used; about $1.34 million was taken from inactive pools. Raydium said its treasury would cover the losses and that current users were not affected."
    },
+   "kratko": {
+    "hr": "Iz starog, ugašenog programa odneseno 1,3 mil. $",
+    "en": "$1.3 million taken through an old, retired programme"
+   },
    "vraceno": "nepoznato",
    "napomena": null,
    "izvor": "https://www.theblock.co/news/ecosystems/2026-06-10-raydium-dex-1-34-million-exploit-retired-amm-program-treasury-cover-losses-404304",
@@ -103,6 +107,7 @@
  ],
  "sud": [],
  "ulaganja": [],
+ "dogadaji": [],
  "izvori": [
   {
    "tvrdnja": "Zaklada, direktori, raspodjela, najveća količina, pokretanje 2021.",

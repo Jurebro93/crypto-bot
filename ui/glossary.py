@@ -63,7 +63,7 @@ T("Token", "osnove", "Digitalni novčić na Solana mreži kojim se trguje kao di
   "nikakvu vrijednost osim pažnje koju dobiju. Cijena raste kad ga ljudi kupuju i pada kad prodaju. Alat svaki dan vidi "
   "tisuće novih tokena i pokušava pronaći one rijetke koji će narasti, a izbaciti prevare.",
   "FARTCOIN, USELESS i TRUMP su tokeni. Svaki ima svoju adresu (CA) po kojoj se razlikuje od kopija istog imena.",
-  vidi=["ca", "mcap", "memecoin", "rug"], gdje=[("/tokens", "Svi tokeni")], alias=["tokeni", "coin"])
+  vidi=["ca", "mcap", "memecoin", "rug"], gdje=[("/tokens", "Top 20")], alias=["tokeni", "coin"])
 T("CA", "osnove", "Contract address: jedinstvena adresa tokena, kao OIB.",
   "Ime tokena (npr. TRUMP) može imati stotine kopija, ali adresa je jedinstvena. Kad netko 'zove' token, objavi njegovu "
   "adresu da ljudi kupe baš taj. Gumb 'Kopiraj adresu' u alatu kopira CA da ga zalijepiš u Phantom ili Jupiter.",
@@ -102,7 +102,7 @@ T("Wallet", "osnove", "Novčanik na blockchainu (npr. Phantom). Ima javnu adresu
   vidi=["smart-money", "copy-ocjena", "kol-novcanik"], gdje=[("/wallets", "Novčanici")],
   alias=["novčanik", "novčanici", "walleti", "adresa"])
 T("SOL", "osnove", "Kriptovaluta Solana mreže. Njome se plaćaju tokeni i naknade.",
-  "Novčanici kupuju tokene za SOL, pa su zarade novčanika u alatu izražene u SOL-u. Cijena SOL-a se stalno mijenja, alat je uzima uživo. Na stranici Dugoročni tokeni se uspoređuju sa SOL-om: token koji ne raste brže od SOL-a nije vrijedan rizika.",
+  "Novčanici kupuju tokene za SOL, pa su zarade novčanika u alatu izražene u SOL-u. Cijena SOL-a se stalno mijenja, alat je uzima uživo.",
   alias=["solana"])
 T("DEX", "osnove", "Mjenjačnica na blockchainu bez posrednika (Raydium, Meteora, Jupiter…).",
   "Na DEX-u trguješ izravno iz svog novčanika. Suprotno je CEX: burza poput Binancea gdje novac držiš kod njih. Novi "
@@ -642,7 +642,7 @@ T("Organiziranost", "grupe", "0-100: koliko grupa izgleda kao jedna ekipa. Najor
 T("Dugoročni token", "dugo", "Stariji token s većom vrijednošću i stalnim dnevnim volumenom koji preživljava i raste.",
   "Sigurniji sloj od lova na nove tokene: uzor su Fartcoin i Useless. Alat traži tokene koji se oporavljaju od padova, "
   "rastu brže od SOL-a i kojima broj holdera ne pada. Tjedno gleda i top 20 holdera i koliko drže burze.",
-  vidi=["cex", "jaki-tokeni"], gdje=[("/dugorocno", "Dugoročni")], alias=["dugoročni", "dugoročni tokeni"])
+  vidi=["cex", "jaki-tokeni"], alias=["dugoročni", "dugoročni tokeni"])
 
 # ---------------------------------------------------------------- naš token
 T("Trezor", "nastoken", "Zajednički novčanik u koji igrači uplaćuju za lansiranje našeg tokena. Alat čita stanje svakih 10 min.",

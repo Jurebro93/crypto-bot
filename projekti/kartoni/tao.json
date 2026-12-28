@@ -1,0 +1,298 @@
+{
+ "id": "tao",
+ "simbol": "TAO",
+ "ime": "Bittensor",
+ "cg": "bittensor",
+ "mint": null,
+ "karta": false,
+ "web": "https://www.bittensor.com/",
+ "vrsta": "lanac",
+ "traziti": [
+  "bittensor",
+  "opentensor",
+  "rao foundation"
+ ],
+ "nacin": "unistenje",
+ "ponuda": "najvise",
+ "zakljucano": false,
+ "od": 2021,
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-20",
+ "sto_radi": {
+  "hr": "Bittensor je mreža na kojoj se ljudi i tvrtke natječu tko će bolje odraditi posao za umjetnu inteligenciju, a najbolji dobivaju token TAO.",
+  "en": "Bittensor is a network where people and companies compete to do the best work for artificial intelligence, and the best are paid in the TAO token."
+ },
+ "zaraduje": {
+  "hr": "Nije tvrtka. Posao na mreži nagrađuje se novim tokenima, krajem prosinca 2026. oko 3.600 TAO-a na dan. Naknade za transakcije dobiva računalo koje potvrdi blok.",
+  "en": "It is not a company. Work on the network is rewarded with new tokens, about 3,600 TAO a day in late December 2026. Transaction fees go to the computer that confirms the block.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Osnovali su je Jacob Steeves i Ala Shaabana. U veljači 2026. obojica su odstupila s čelnih mjesta u zakladi Opentensor Foundation, ali Steeves i dalje piše programe mreže. Program razvija zaklada Rao Foundation. Steeves je u lipnju 2026. najavio da će mreža do kraja 2027. prijeći na otvoreno upravljanje.",
+  "en": "It was founded by Jacob Steeves and Ala Shaabana. In February 2026 both stepped down from leading roles at the Opentensor Foundation, but Steeves still writes the network's software. The software is developed by the Rao Foundation. In June 2026 Steeves announced that the network would move to open governance by the end of 2027.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Tko zaključa TAO (staking), dobiva nagradu iz novih tokena. Od 16. 12. 2026. mreža trajno uništava i dio TAO-a iz zajedničkih zaliha za zamjenu tokena, po stopi od 18 % godišnje: od 21. do 28. 12. 2026. oko 1.050 TAO-a na dan. Tu stopu upravitelji mreže mogu promijeniti ili ugasiti. Tko TAO samo drži, ne prima ništa.",
+  "en": "People who lock TAO (staking) receive a reward made of new tokens. Since 16 December 2026 the network also destroys for good some of the TAO in its shared pools for swapping tokens, at a rate of 18% a year: about 1,050 TAO a day from 21 to 28 December 2026. Those who run the network can change that rate or switch it off. Those who only hold TAO receive nothing.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše može nastati 21 milijun TAO-a. Do 28. 12. 2026. izdano je oko 11,88 milijuna, a oko 12.000 od njih već je uništeno. Svaki dan nastaje oko 3.600 novih. Kad izdano dođe do 15,75 milijuna, nastajat će upola manje; istim tempom to bi bilo krajem 2029.",
+  "en": "At most 21 million TAO can be made. By 28 December 2026 about 11.88 million had been issued, and about 12,000 of them had already been destroyed. About 3,600 new ones are made every day. When the issued amount reaches 15.75 million, half as many will be made; at the same pace that would be in late 2029.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Mreža još nije otvorena: blokove potvrđuje 20 odobrenih računala (28. 12. 2026.), a izmjene odobravaju dva od tri ključa zaklade Rao Foundation. Tko drži te ključeve, može mijenjati i pravila o tokenu.",
+   "en": "The network is not open yet: 20 approved computers confirm the blocks (28 December 2026), and changes are approved by two of three keys of the Rao Foundation. Whoever holds those keys can also change the rules of the token.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Od 10. 12. 2026. upravitelji mreže mogu u nuždi zaustaviti prijenose sa starih vrsta novčanika, kao zaštitu od kvantnih računala. Mogu i bez dokaza vlasnika dodijeliti novi ključ računu čiji je ključ izgubljen. Do 28. 12. 2026. zaustavljanje nije bilo uključeno.",
+   "en": "Since 10 December 2026 those who run the network can, in an emergency, stop transfers from older kinds of wallets as protection against quantum computers. They can also give a new key to an account whose key was lost, without proof from the owner. By 28 December 2026 the stop had not been switched on.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Službeni program projekta dvaput je bio zaražen, 2024. i 2026. godine; tko ga je tada skinuo, mogao je izgubiti sve tokene iz novčanika.",
+   "en": "The project's official software was infected twice, in 2024 and 2026; anyone who downloaded it then could lose all the tokens in their wallet.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "od prosinca 2026. svaki se dan trajno uništava dio tokena",
+    "en": "since December 2026 some of the tokens are destroyed for good every day",
+    "do": "2027-03-31"
+   },
+   {
+    "hr": "osnivači i ulagači nisu unaprijed dobili dio tokena",
+    "en": "founders and investors were not given any tokens in advance",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "o izmjenama mreže odlučuju dva od tri ključa jedne zaklade",
+    "en": "changes to the network are decided by two of three keys of one foundation",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "novih tokena nastaje više nego što ih se uništi",
+    "en": "more new tokens are made than destroyed",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "službeni program projekta dvaput je bio zaražen",
+    "en": "the project's official software was infected twice",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-03-17",
+   "iznos_usd": null,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Na službenom mjestu za preuzimanje oko dva dana stajala je zaražena inačica programa za novčanike Bittensora, koja je slala ključeve napadaču. Povučena je 17. 3. 2026.; nije poznato je li itko pokraden.",
+    "en": "For about two days an infected version of Bittensor's wallet software was available in the official download location and sent keys to the attacker. It was pulled on 17 March 2026; it is not known whether anyone was robbed."
+   },
+   "kratko": {
+    "hr": "Zaražen službeni program za novčanike",
+    "en": "The official wallet software was infected"
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://www.stepsecurity.io/blog/bittensor-wallet-4-0-2-compromised-on-pypi---backdoor-exfiltrates-private-keys",
+   "izdavac": "StepSecurity",
+   "jos_izvori": [
+    {
+     "izvor": "https://isotope13.pages.dev/compendium/2026/bittensor-wallet/",
+     "izdavac": "isotope13"
+    }
+   ]
+  },
+  {
+   "datum": "2024-07-02",
+   "iznos_usd": 8000000,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Zaražena inačica službenog programa krala je ključeve korisnika. Šteta je tada procijenjena na oko 8 milijuna $. Zaklada je odmah zaustavila mrežu; u sam blockchain nije bilo provaljeno.",
+    "en": "An infected version of the official software stole users' keys. The damage was put at about $8 million at the time. The foundation stopped the network at once; the blockchain itself was not broken into."
+   },
+   "vraceno": "nepoznato",
+   "napomena": {
+    "hr": "Tužba u ime žrtava navodi više: oko 61.800 TAO-a iz 32 novčanika od svibnja do srpnja 2024., oko 30,3 milijuna $.",
+    "en": "The lawsuit on behalf of the victims gives a higher figure: about 61,800 TAO from 32 wallets between May and July 2024, about $30.3 million."
+   },
+   "izvor": "https://www.theblock.co/news/regulation/2024-07-04-bittensor-exploit-303547",
+   "izdavac": "The Block",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.govinfo.gov/content/pkg/USCOURTS-caed-2_25-cv-00380/pdf/USCOURTS-caed-2_25-cv-00380-3.pdf",
+     "izdavac": "US District Court"
+    }
+   ]
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2025-01-27",
+   "opis": {
+    "hr": "U ime žrtava krađe iz 2024. u Kaliforniji je tuženo troje ljudi, među njima dvoje bivših zaposlenika zaklade Opentensor Foundation, jer su navodno zarazili službeni program i ukrali oko 30,3 milijuna $. Zaklada nije tužena.",
+    "en": "On behalf of victims of the 2024 theft, three people were sued in California, among them two former employees of the Opentensor Foundation, for allegedly infecting the official software and stealing about $30.3 million. The foundation is not being sued."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "tvrdnje nisu dokazane; sud je dio zahtjeva odbacio, a ostatak ide dalje",
+    "en": "the claims are not proven; the court dismissed some of them and the rest go on"
+   },
+   "stanje_na": "2025-11-17",
+   "izvor": "https://www.govinfo.gov/content/pkg/USCOURTS-caed-2_25-cv-00380/pdf/USCOURTS-caed-2_25-cv-00380-3.pdf",
+   "izdavac": "US District Court"
+  }
+ ],
+ "ulaganja": [],
+ "dogadaji": [
+  {
+   "datum": "2027-01-19",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Najraniji dan kad bi u SAD-u mogao krenuti Bitwiseov fond koji ulaže u TAO: prijava stupa na snagu u nedjelju 17. 1., a u ponedjeljak su američke burze zatvorene. Početak je već više puta odgođen, pa se to može ponoviti.",
+   "en": "The earliest day a US fund by Bitwise that invests in TAO could start: the filing takes effect on Sunday 17 Jan, and US exchanges are closed on the Monday. The start has already been postponed several times, and that can happen again.",
+   "kratko": {
+    "hr": "Najraniji početak Bitwiseova fonda u SAD-u",
+    "en": "Earliest start of Bitwise's US fund"
+   },
+   "izvor": "https://www.sec.gov/Archives/edgar/data/1928561/000121390026130747/ea0315766-01_485bxt.htm",
+   "izdavac": "SEC"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Zapis mreže 28. 12. 2026.: izdano 11.879.606, postoji 11.867.364, uništeno 12.242 TAO; od 21. do 28. 12. uništavano 1.040 do 1.060 na dan, izdavano 3.600; stopa 1.800 (18 % godišnje); 20 računala potvrđuje blokove; zaustavljanje starih novčanika nije uključeno",
+   "url": "https://archive.chain.opentensor.ai/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Najviše 21 milijun, 3.600 dnevno, prvo prepolavljanje u prosincu 2025., sljedeće kad izdano dođe do 15,75 milijuna; naknade idu onome tko potvrdi blok",
+   "url": "https://www.bittensor.com/llms.mdx/docs/concepts/emissions/content.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Blokove potvrđuju samo odobrena računala; prelazak na otvoreni način planiran otprilike u idućih godinu dana, bez čvrstog datuma",
+   "url": "https://www.bittensor.com/llms.mdx/docs/concepts/chain-consensus/content.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Povlaštene radnje (nadogradnje, promjene pravila) idu preko zajedničkog ključa zaklade Rao Foundation; glasanje senata uklonjeno",
+   "url": "https://www.bittensor.com/llms.mdx/docs/guides/validating/content.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Izmjene glavne mreže odobravaju dva od tri potpisnika",
+   "url": "https://www.bittensor.com/llms.mdx/docs/internals/release-process/content.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Inačica 508: uništavanje dijela bazena, najviše 50 % godišnje, stopu mijenja upravitelj; tokeni se uništavaju, a ne izdaju ponovno",
+   "url": "https://www.bittensor.com/releases/v508-upgrade",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Inačica 500: upravitelj može zaustaviti prijenose sa starih vrsta novčanika i dodijeliti novi ključ računu s izgubljenim ključem bez dokaza vlasnika",
+   "url": "https://www.bittensor.com/releases/v500-upgrade",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Mogućnost zaustavljanja od 10. 12. 2026., tko je može uključiti",
+   "url": "https://www.kucoin.com/news/flash/bittensor-s-quantum-upgrade-sparks-centralization-concerns-for-tao-holders",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Novi potpisi za računala koja potvrđuju blokove, 18. 12. 2026.",
+   "url": "https://cointelegraph.com/news/bittensor-upgrades-to-quantum-resistant-signatures-with-emergency-kill-switch",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Jacob Steeves (Const) potpisuje se kao programer zaklade Rao Foundation",
+   "url": "https://www.bittensor.com/about",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Steeves odstupio s čela zaklade Opentensor Foundation 12. 2. 2026., i dalje piše programe",
+   "url": "https://www.tao.media/bittensor-ceo-jacob-steeves-steps-down-passes-torch-to-ecosystem/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Tko upravlja Bittensorom (21. 9. 2026.)",
+   "url": "https://www.tao.media/who-controls-bittensor/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Plan iz lipnja 2026.: potpuno otvoreno upravljanje oko prosinca 2027.",
+   "url": "https://cryptobriefing.com/bittensor-decentralization-roadmap-18-months/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Shaabana odstupio u veljači 2026.; ključevi upravitelja zamijenjeni u prosincu 2026., i dalje dva od tri; fond Bitwise odgođen na 17. 1. 2027.",
+   "url": "https://ownyourmind.ai/projects/bittensor/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Osnivači, početak mreže 2021., bez prodaje i bez dijeljenja tokena unaprijed",
+   "url": "https://whatisbittensor.com/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Osnivači i početak 2021.",
+   "url": "https://koinly.io/blog/what-is-bittensor/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Krađa 2. 7. 2024., oko 8 milijuna $, uzrok zaražena inačica 6.12.2",
+   "url": "https://www.theblock.co/news/regulation/2024-07-04-bittensor-exploit-303547",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Odluka saveznog suda u Kaliforniji od 17. 11. 2025. (predmet 2:25-cv-00380): navodi o 61.793,90 TAO-a iz 32 novčanika i 30,3 milijuna $; dio zahtjeva odbačen uz mogućnost dopune",
+   "url": "https://www.govinfo.gov/content/pkg/USCOURTS-caed-2_25-cv-00380/pdf/USCOURTS-caed-2_25-cv-00380-3.pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zaražena inačica programa za novčanike 4.0.2, 15. do 17. 3. 2026.",
+   "url": "https://www.stepsecurity.io/blog/bittensor-wallet-4-0-2-compromised-on-pypi---backdoor-exfiltrates-private-keys",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista zaraza, drugi izvor",
+   "url": "https://isotope13.pages.dev/compendium/2026/bittensor-wallet/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Odlazak graditelja Covenant AI u travnju 2026. i pad cijene",
+   "url": "https://www.theblock.co/post/396959/covenant-ai-exits-bittensor-tao",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Fond Bitwise na čekanju",
+   "url": "https://www.theblock.co/etfs/other/bitwise-bittensor-strategy-etf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Bitwise: prijava fonda za TAO i još deset fondova stupa na snagu 17. 1. 2027.",
+   "url": "https://www.sec.gov/Archives/edgar/data/1928561/000121390026130747/ea0315766-01_485bxt.htm",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Hoće li stopa uništavanja ostati 18 % godišnje; upravitelji je mogu promijeniti u svakom trenutku.",
+  "Kada mreža prelazi na otvoreno potvrđivanje blokova: dokumentacija kaže otprilike u idućih godinu dana, plan iz lipnja 2026. kraj 2027.",
+  "Je li itko pokraden zaraženim programom iz ožujka 2026.; jedan izvor navodi da oštećenih nije bilo.",
+  "Tijek kalifornijske tužbe nakon studenoga 2025.",
+  "Hoće li američki regulator pustiti fondove tvrtki Grayscale i Bitwise; do 28. 12. 2026. nijedan nije počeo s radom.",
+  "TAO nije među primjerima digitalne robe u tumačenju američkih regulatora iz ožujka 2026.; to ne znači da su odlučili suprotno."
+ ]
+}

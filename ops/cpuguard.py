@@ -178,6 +178,8 @@ PROCESSES = (
     # 8.12. (raspon/): hourly from the scheduler, reads midcap.db only (no network), at most 60 s a pass; nobody waits
     ("raspon", "posao.py", ("prolaz", "status"), JOBS, "raspon cijene svaki sat iz naših baza (samo čita midcap.db), "
      "najviše 60 s po prolazu"),
+    # 28.12. (projekti/): once a day from the scheduler, waits on the network; nobody waits for it
+    ("projekti-serija", "posao.py", ("serija",), JOBS, "dnevne cijene projekata za graf, čeka mrežu (raspored)"),
     # 14.12. (val 2, raspored): once a day at 00:40 from the scheduler, reads our own databases (no network), under a
     # second; nobody waits for it
     ("dubina", "dubina.py", ("prolaz", "status"), JOBS, "duboki skup tokena: dnevna bilješka i tjedna odluka iz naših "

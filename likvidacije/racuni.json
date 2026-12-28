@@ -1,0 +1,23 @@
+{
+ "_comment": "Koje račune na X-u pitamo za likvidacije i koliko to smije stajati (likvidacije/posao.py). racuni: 27 računa iz pretrage od 28.12.2026. (od 6 tisuća do 5 milijuna pratitelja); račun bez ijedne upotrebljive objave u miruje_dana dana pita se samo jednom u tjedan_dana. ne_broji: računi koje više ne pitamo ni ne brojimo jer objavljuju brojke aplikacije koja likvidacije sama broji (59 od 93 objave je imenuju), a njezine uvjete nismo pročitali; spremljeni redci ostaju. isti_glas: računi koji objavljuju iste tekstove (drugi nekoliko sati poslije prvog) broje se kao jedan. popis_od: od kada ih pitamo. rijeci: samo objave s jednom od njih. upit_znakova: cijeli upit s vremenom ostaje ispod 300 znakova (dalje nije provjereno), zato svi računi stanu u 3 upita. objava_po_upitu i cijena: 3 upita po najviše 60 objava = najviše oko 0,07 $ po prolazu, običan dan oko 0,02 $. sat: najranije u koliko sati (Zagreb); preklop_h: koliko se unatrag čita iznova da kasna objava ne ostane van; najvise_unatrag_h: toliko daleko unatrag ide prvi prolaz nakon stanke (trošak je i tada ograničen brojem objava); drugi_prolaz_pomak: drugi prolaz istog dana samo kad se Bitcoin u 24 h pomaknuo barem toliko. cijena_h: satne cijene Bitcoina i Ethera starije od toliko osvježavaju se uz svaki pogled posla (2 poziva CoinGecka iz plana aplikacije, oko 20 dnevno).",
+ "racuni": ["CryptoReviewing", "seth_fin", "WatcherGuru", "Cointelegraph", "BullTheoryio", "cryptorover", "MaxCrypto", "martypartymusic", "AshCrypto", "coinbureau",
+  "Sarmad_Crypto", "BitcoinArchive", "WhaleInsider", "Shibtoken", "KobeissiLetter", "JA_Maartun", "wallstreetbets", "CTNewsApp", "brickcryptox", "SeniorDeFi", "spetsnaz_3",
+  "mandalaangel", "AltcoinDaily", "realNayem", "joao_wedson", "WhaleNewsDaily", "DrProfitCrypto"],
+ "ne_broji": ["News_crypto"],
+ "isti_glas": [["CryptoReviewing", "Sarmad_Crypto"]],
+ "popis_od": "2026-12-01",
+ "rijeci": ["liquidated", "liquidations", "liquidation", "liquidating"],
+ "racuna_po_upitu": 12,
+ "upit_znakova": 330,
+ "objava_po_upitu": 60,
+ "miruje_dana": 30,
+ "tjedan_dana": 7,
+ "sat": 8,
+ "preklop_h": 24,
+ "najvise_unatrag_h": 192,
+ "pokusaja_dnevno": 3,
+ "razmak_pokusaja_h": 1.5,
+ "drugi_prolaz_pomak": 0.04,
+ "drugi_prolaz_nakon_h": 5,
+ "cijena_h": 1.5
+}

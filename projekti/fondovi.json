@@ -1,0 +1,154 @@
+{
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-28",
+ "projekti": {
+  "hype": {"sad": [
+   {"oznaka": "THYP", "ime": "21shares Hyperliquid Staking ETF", "od": "2026-05-12", "izvor": "https://www.globenewswire.com/news-release/2026/05/12/3293005/0/en/21shares-launches-thyp-and-txxh-the-first-u-s-etfs-tracking-hyperliquid.html"},
+   {"oznaka": "BHYP", "ime": "Bitwise Hyperliquid ETF", "od": "2026-05-15", "izvor": "https://www.prnewswire.com/news-releases/bitwise-launches-spot-hyperliquid-etf-bhyp-offers-exposure-to-leading-onchain-derivatives-exchange-with-staking-rewards-302772855.html"},
+   {"oznaka": "HYPG", "ime": "Grayscale Hyperliquid Staking ETF", "od": "2026-06-03", "izvor": "https://www.globenewswire.com/news-release/2026/06/03/3305973/0/en/grayscale-investments-launches-the-lowest-gross-fee-hyperliquid-etp-in-the-u-s-with-grayscale-hyperliquid-staking-etf-ticker-hypg.html"}], "eu": [
+   {"oznaka": "LIQD", "ime": "CoinShares Hyperliquid Staking", "od": "2026-02-24", "isin": "GB00BVBJQ593", "izvor": "https://live.deutsche-boerse.com/en/etf/coinshares-hyperliquid-staking-etp"},
+   {"oznaka": "BHYP", "ime": "Bitwise Hyperliquid Staking", "od": "2026-04-09", "isin": "DE000A4ARTJ5", "izvor": "https://live.deutsche-boerse.com/en/etf/bitwise-hyperliquid-staking-etp"},
+   {"oznaka": "21HY", "ime": "21Shares Hyperliquid Staking", "od": "2026-04-10", "isin": "CH1471826029", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-hyperliquid-staking-etp"},
+   {"oznaka": "VRTH", "ime": "Virtune Hyperliquid", "od": "2026-04-27", "isin": "SE0028425314", "izvor": "https://live.deutsche-boerse.com/en/etf/virtune-hyperliquid-etp"},
+   {"oznaka": "VHRL", "ime": "VanEck Hyperliquid", "od": "2026-05-28", "isin": "DE000A4AT2X6", "izvor": "https://live.deutsche-boerse.com/en/etf/vaneck-hyperliquid-etn"}]},
+  "pump": {"sad": [], "eu": []},
+  "aave": {"sad": [], "eu": [
+   {"oznaka": "AVMX", "ime": "Global X AAVE", "od": "2023-03-14", "isin": "GB00BM9JYH62", "izvor": "https://live.deutsche-boerse.com/en/etf/global-x-aave-etp"},
+   {"oznaka": "21XV", "ime": "21Shares Aave", "od": "2025-08-19", "isin": "CH1135202120", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-aave-etp"}]},
+  "sky": {"sad": [], "eu": []},
+  "uni": {"sad": [], "eu": [
+   {"oznaka": "2UNI", "ime": "21Shares Uniswap", "od": "2022-04-06", "isin": "CH1135202096", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-uniswap-etp"},
+   {"oznaka": "CIWP", "ime": "CoinShares Uniswap", "od": "2022-05-04", "isin": "GB00BNRRG624", "izvor": "https://live.deutsche-boerse.com/en/etf/coinshares-uniswap-etp"},
+   {"oznaka": "UNIX", "ime": "Global X Uniswap", "od": "2023-03-14", "isin": "GB00BM9JYK91", "izvor": "https://live.deutsche-boerse.com/en/etf/global-x-uniswap-etp"}]},
+  "jup": {"sad": [], "eu": []},
+  "ena": {"sad": [], "eu": []},
+  "link": {"sad": [
+   {"oznaka": "GLNK", "ime": "Grayscale Chainlink Trust ETF", "od": "2025-12-02", "izvor": "https://www.globenewswire.com/news-release/2025/12/02/3197932/0/en/Grayscale-Chainlink-Trust-ETF-Ticker-GLNK-Launches-on-NYSE-Arca-as-New-Spot-ETP.html"},
+   {"oznaka": "CLNK", "ime": "Bitwise Chainlink ETF", "od": "2026-01-14", "izvor": "https://www.prnewswire.com/news-releases/the-bitwise-chainlink-etf-clnk-launches-on-nyse-arca-providing-exposure-to-the-leading-platform-connecting-blockchains-to-real-world-data-302660469.html"},
+   {"oznaka": "CHNL", "ime": "Chainlink ETF", "od": "2026-04-01", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/CHNL/", "ugovori": true}], "eu": [
+   {"oznaka": "21XL", "ime": "21Shares Chainlink", "od": "2022-04-06", "isin": "CH1100083471", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-chainlink-etp"},
+   {"oznaka": "CCHA", "ime": "CoinShares Chainlink", "od": "2022-05-04", "isin": "GB00BMWB4910", "izvor": "https://live.deutsche-boerse.com/en/etf/coinshares-chainlink-etp"},
+   {"oznaka": "VLNK", "ime": "VanEck Chainlink", "od": "2022-05-04", "isin": "DE000A3GXNV0", "izvor": "https://live.deutsche-boerse.com/en/etf/vaneck-chainlink-etn"},
+   {"oznaka": "LI0X", "ime": "Global X Chainlink", "od": "2023-03-14", "isin": "GB00BM9JYJ86", "izvor": "https://live.deutsche-boerse.com/en/etf/global-x-chainlink-etp"},
+   {"oznaka": "VRTL", "ime": "Virtune Chainlink", "od": "2025-12-23", "isin": "SE0021149259", "izvor": "https://live.deutsche-boerse.com/en/etf/virtune-chainlink-etp"}]},
+  "aero": {"sad": [], "eu": []},
+  "ldo": {"sad": [], "eu": []},
+  "cake": {"sad": [], "eu": []},
+  "pendle": {"sad": [], "eu": []},
+  "ray": {"sad": [], "eu": []},
+  "lit": {"sad": [], "eu": [
+   {"oznaka": "BLIT", "ime": "Bitwise Lighter Staking", "od": "2026-09-23", "isin": "DE000A4AV9T5", "izvor": "https://live.deutsche-boerse.com/en/etf/bitwise-lighter-staking-etp"},
+   {"oznaka": "LIHT", "ime": "21Shares Lighter", "od": "2026-10-20", "isin": "CH1615641755", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-lighter-etp"}]},
+  "ondo": {"sad": [], "eu": [
+   {"oznaka": "21ON", "ime": "21Shares Ondo", "od": "2026-04-10", "isin": "CH1396389921", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-ondo-etp"}]},
+  "render": {"sad": [], "eu": []},
+  "near": {"sad": [
+   {"oznaka": "NRR", "ime": "Bitwise NEAR ETF", "od": "2026-09-29", "izvor": "https://www.prnewswire.com/news-releases/the-bitwise-near-etf-nrr-launches-as-first-spot-near-etp-in-the-us-providing-investors-exposure-to-the-future-of-ai-money-302892203.html"}], "eu": [
+   {"oznaka": "NEAR", "ime": "Bitwise NEAR Staking", "od": "2025-07-02", "isin": "DE000A4A5GV2", "izvor": "https://live.deutsche-boerse.com/en/etf/bitwise-near-staking-etp"},
+   {"oznaka": "21NR", "ime": "21Shares NEAR Protocol Staking", "od": "2025-08-19", "isin": "CH1162108893", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-near-protocol-staking-etp"},
+   {"oznaka": "VRTR", "ime": "Virtune Staked NEAR", "od": "2026-10-28", "isin": "SE0025837735", "izvor": "https://live.deutsche-boerse.com/en/etf/virtune-staked-near-etp"}]},
+  "sol": {"sad": [
+   {"oznaka": "SOLZ", "ime": "Solana ETF", "od": "2025-03-20", "izvor": "https://www.volatilityshares.com/solz", "ugovori": true},
+   {"oznaka": "SSK", "ime": "REX-Osprey SOL + Staking ETF", "od": "2025-07-02", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/SSK/"},
+   {"oznaka": "BSOL", "ime": "Bitwise Solana Staking ETF", "od": "2025-10-28", "izvor": "https://www.prnewswire.com/news-releases/bitwise-solana-staking-etf-bsol-surpasses-500m-in-assets-under-management-302623279.html"},
+   {"oznaka": "GSOL", "ime": "Grayscale Solana Staking ETF", "od": "2025-10-29", "izvor": "https://www.globenewswire.com/news-release/2025/10/29/3176258/0/en/Grayscale-Solana-Trust-ETF-Ticker-GSOL-Launches-on-NYSE-Arca-with-Staking.html"},
+   {"oznaka": "VSOL", "ime": "VanEck Solana ETF", "od": "2025-11-17", "izvor": "https://www.businesswire.com/news/home/20251117326608/en/VanEck-Debuts-Solana-ETF-VSOL-Launches-with-Zero-Fees"},
+   {"oznaka": "FSOL", "ime": "Fidelity Solana Fund", "od": "2025-11-18", "izvor": "https://theblock.co/news/regulation/2025-11-18-game-on-asset-management-giant-fidelity-debuts-solana-exchange-traded-fund-379240"},
+   {"oznaka": "SOLC", "ime": "Canary Marinade Solana ETF", "od": "2025-11-18", "izvor": "https://canaryetfs.com/solc/"},
+   {"oznaka": "TSOL", "ime": "21Shares Solana ETF", "od": "2025-11-19", "izvor": "https://www.globenewswire.com/news-release/2025/11/19/3191083/0/en/21shares-Launches-Solana-ETF-TSOL-as-the-Latest-Addition-to-its-Growing-U-S-Product-Lineup.html"},
+   {"oznaka": "SOEZ", "ime": "Franklin Solana ETF", "od": "2025-12-03", "izvor": "https://www.franklintempleton.com/press-releases/news-room/2025/franklin-templeton-expands-its-digital-asset-etp-suite-with-launch-of-franklin-solana-etf-soez"},
+   {"oznaka": "QSOL", "ime": "Invesco Galaxy Solana ETF", "od": "2025-12-15", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/QSOL/"},
+   {"oznaka": "MSOL", "ime": "Morgan Stanley Solana Trust", "od": "2026-07-28", "izvor": "https://www.morganstanley.com/im/en-us/institutional-investor/insights/press-release/msim-expands-etp-offerings-with-launch-of-ethereum-and-solana-exchange-traded-products.html"}], "eu": [
+   {"oznaka": "VS0L", "ime": "VanEck Solana", "od": "2021-09-21", "isin": "DE000A3GSUD3", "izvor": "https://live.deutsche-boerse.com/en/etf/vaneck-solana-etn"},
+   {"oznaka": "ASOL", "ime": "21Shares Solana Staking", "od": "2021-09-23", "isin": "CH1114873776", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-solana-staking-etp"},
+   {"oznaka": "ESOL", "ime": "Bitwise Physical Solana", "od": "2021-12-15", "isin": "DE000A3GVKZ1", "izvor": "https://live.deutsche-boerse.com/en/etf/bitwise-physical-solana-etp"},
+   {"oznaka": "SLNC", "ime": "CoinShares Solana Staking", "od": "2022-03-23", "isin": "GB00BNRRFY34", "izvor": "https://live.deutsche-boerse.com/en/etf/coinshares-solana-staking-etp"},
+   {"oznaka": "DSOL", "ime": "WisdomTree Physical Solana", "od": "2022-03-29", "isin": "GB00BNGJ9G01", "izvor": "https://live.deutsche-boerse.com/en/etf/wisdomtree-physical-solana-etp"},
+   {"oznaka": "BSOL", "ime": "Bitwise Solana Staking", "od": "2024-12-18", "isin": "DE000A4A59D2", "izvor": "https://live.deutsche-boerse.com/en/etf/bitwise-solana-staking-etp"},
+   {"oznaka": "2SCS", "ime": "21Shares Solana Core Staking", "od": "2025-02-13", "isin": "CH1385084384", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-solana-core-staking-etp"},
+   {"oznaka": "VRTS", "ime": "Virtune Staked Solana", "od": "2025-07-16", "isin": "SE0021309754", "izvor": "https://live.deutsche-boerse.com/en/etf/virtune-staked-solana-etp"},
+   {"oznaka": "21JS", "ime": "21Shares Jito Staked SOL", "od": "2026-04-10", "isin": "CH1521714696", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-jito-staked-sol-etp"}]},
+  "eth": {"sad": [
+   {"oznaka": "EETH", "ime": "ProShares Ether ETF", "od": "2023-10-02", "izvor": "https://www.proshares.com/our-etfs/strategic/eeth", "ugovori": true},
+   {"oznaka": "ETH", "ime": "Grayscale Ethereum Staking Mini ETF", "od": "2024-07-23", "izvor": "https://www.globenewswire.com/news-release/2024/07/23/2917023/0/en/Grayscale-Ethereum-Mini-Trust-Ticker-ETH-and-Grayscale-Ethereum-Trust-Ticker-ETHE-Begin-Trading-on-NYSE-Arca-as-Spot-Ethereum-ETPs.html"},
+   {"oznaka": "ETHE", "ime": "Grayscale Ethereum Staking ETF", "od": "2024-07-23", "izvor": "https://www.globenewswire.com/news-release/2024/07/23/2917023/0/en/Grayscale-Ethereum-Mini-Trust-Ticker-ETH-and-Grayscale-Ethereum-Trust-Ticker-ETHE-Begin-Trading-on-NYSE-Arca-as-Spot-Ethereum-ETPs.html"},
+   {"oznaka": "ETHV", "ime": "VanEck Ethereum ETF", "od": "2024-07-23", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/ETHV/"},
+   {"oznaka": "EZET", "ime": "Franklin Ethereum ETF", "od": "2024-07-23", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/EZET/"},
+   {"oznaka": "FETH", "ime": "Fidelity Ethereum Fund", "od": "2024-07-23", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/FETH/"},
+   {"oznaka": "QETH", "ime": "Invesco Galaxy Ethereum ETF", "od": "2024-07-23", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/QETH/"},
+   {"oznaka": "TETH", "ime": "21Shares Ethereum ETF", "od": "2024-07-23", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/TETH/"},
+   {"oznaka": "ETHB", "ime": "iShares Staked Ethereum Trust ETF", "od": "2026-03-12", "izvor": "https://www.blackrock.com/ae/intermediaries/products/348532/ishares-staked-ethereum-trust-etf"},
+   {"oznaka": "MSSE", "ime": "Morgan Stanley Ethereum Trust", "od": "2026-07-28", "izvor": "https://www.morganstanley.com/im/en-us/institutional-investor/insights/press-release/msim-expands-etp-offerings-with-launch-of-ethereum-and-solana-exchange-traded-products.html"},
+   {"oznaka": "ETHA", "ime": "iShares Ethereum Trust ETF", "od": null, "izvor": null},
+   {"oznaka": "ETHW", "ime": "Bitwise Ethereum ETF", "od": null, "izvor": null}], "eu": [
+   {"oznaka": "ETHA", "ime": "21Shares Ethereum Staking", "od": "2021-03-09", "isin": "CH0454664027", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-ethereum-staking-etp"},
+   {"oznaka": "ZETH", "ime": "Bitwise Physical Ethereum", "od": "2021-03-09", "isin": "DE000A3GMKD7", "izvor": "https://live.deutsche-boerse.com/en/etf/bitwise-physical-ethereum-etp"},
+   {"oznaka": "VETH", "ime": "VanEck Ethereum", "od": "2021-03-31", "isin": "DE000A3GPSP7", "izvor": "https://live.deutsche-boerse.com/en/etf/vaneck-ethereum-etn"},
+   {"oznaka": "WETH", "ime": "WisdomTree Physical Ethereum", "od": "2021-04-29", "isin": "GB00BJYDH394", "izvor": "https://live.deutsche-boerse.com/en/etf/wisdomtree-physical-ethereum-etp"},
+   {"oznaka": "CETH", "ime": "CoinShares Staked Ethereum", "od": "2021-06-07", "isin": "GB00BLD4ZM24", "izvor": "https://live.deutsche-boerse.com/en/etf/coinshares-staked-ethereum-etp"},
+   {"oznaka": "IETH", "ime": "DDA Physical Ethereum", "od": "2021-12-20", "isin": "DE000A3GTML1", "izvor": "https://live.deutsche-boerse.com/en/etf/dda-physical-ethereum-etp"},
+   {"oznaka": "ET0Y", "ime": "Global X Ether", "od": "2022-07-01", "isin": "GB00BLBDZW12", "izvor": "https://live.deutsche-boerse.com/en/etf/global-x-ether-etn"},
+   {"oznaka": "ETHC", "ime": "21Shares Ethereum Core Staking", "od": "2022-09-29", "isin": "CH1209763130", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-ethereum-core-staking-etp"},
+   {"oznaka": "1VET", "ime": "1Valour Ethereum Physical Staking", "od": "2023-08-17", "isin": "GB00BRBMZ190", "izvor": "https://live.deutsche-boerse.com/en/etf/1valour-ethereum-physical-staking-etp"},
+   {"oznaka": "ET32", "ime": "Bitwise Ethereum Staking", "od": "2024-02-27", "isin": "DE000A3G90G9", "izvor": "https://live.deutsche-boerse.com/en/etf/bitwise-ethereum-staking-etp"},
+   {"oznaka": "XETH", "ime": "Xtrackers Galaxy Physical Ethereum", "od": "2024-04-04", "isin": "CH1315732268", "izvor": "https://live.deutsche-boerse.com/en/etf/xtrackers-galaxy-physical-ethereum-etc"},
+   {"oznaka": "NXTE", "ime": "nxtAssets Ethereum Direct", "od": "2025-02-26", "isin": "DE000NXTA026", "izvor": "https://live.deutsche-boerse.com/en/etf/nxtassets-ethereum-direct-etp"},
+   {"oznaka": "LSTE", "ime": "WisdomTree Physical Lido Staked Ether", "od": "2025-12-04", "isin": "GB00BN6NHH92", "izvor": "https://live.deutsche-boerse.com/en/etf/wisdomtree-physical-lido-staked-ether"},
+   {"oznaka": "VRTE", "ime": "Virtune Staked Ethereum", "od": "2025-12-23", "isin": "SE0020541639", "izvor": "https://live.deutsche-boerse.com/en/etf/virtune-staked-ethereum-etp"}]},
+  "bnb": {"sad": [
+   {"oznaka": "VBNB", "ime": "VanEck BNB ETF", "od": "2026-05-28", "izvor": "https://www.businesswire.com/news/home/20260528927407/en/VanEck-Launches-First-U.S.-Spot-BNB-ETF-VBNB"}], "eu": [
+   {"oznaka": "21XJ", "ime": "21Shares Binance BNB", "od": "2022-04-06", "isin": "CH0496454155", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-binance-bnb-etp"},
+   {"oznaka": "VBNB", "ime": "Virtune BNB", "od": "2026-02-12", "isin": "SE0027598202", "izvor": "https://live.deutsche-boerse.com/en/etf/virtune-bnb-etp"},
+   {"oznaka": "CBNB", "ime": "CoinShares BNB Staking", "od": "2026-03-19", "isin": "GB00BVLNRK36", "izvor": "https://live.deutsche-boerse.com/en/etf/coinshares-bnb-staking-etp"}]},
+  "xrp": {"sad": [
+   {"oznaka": "XRPI", "ime": "XRP ETF", "od": "2025-05-22", "izvor": "https://www.volatilityshares.com/xrpi", "ugovori": true},
+   {"oznaka": "XRPR", "ime": "REX-Osprey XRP ETF", "od": "2025-09-18", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/XRPR/"},
+   {"oznaka": "XRPC", "ime": "Canary XRP ETF", "od": "2025-11-13", "izvor": "https://canaryetfs.com/xrpc/"},
+   {"oznaka": "XRP", "ime": "Bitwise XRP ETF", "od": "2025-11-20", "izvor": "https://www.prnewswire.com/news-releases/the-bitwise-xrp-etf-ticker-xrp-begins-trading-on-nyse-with-0-34-management-fee-fee-set-at-0-for-first-month-on-500m-in-assets-302621840.html"},
+   {"oznaka": "GXRP", "ime": "Grayscale XRP Trust ETF", "od": "2025-11-24", "izvor": "https://www.globenewswire.com/news-release/2025/11/24/3193558/0/en/Grayscale-Investments-Launches-Grayscale-XRP-Trust-ETF-Ticker-GXRP-on-NYSE-Arca.html"},
+   {"oznaka": "XRPZ", "ime": "Franklin XRP ETF", "od": "2025-11-24", "izvor": "https://www.theblock.co/post/380184/franklin-templeton-debuts-xrpz-etf-joining-growing-crypto-fund-offerings"},
+   {"oznaka": "TOXR", "ime": "21Shares XRP ETF", "od": "2025-12-11", "izvor": "https://www.globenewswire.com/news-release/2025/12/11/3204020/0/en/21shares-Broadens-US-Spot-Crypto-Lineup-with-the-Launch-of-XRP-ETF-TOXR.html"}], "eu": [
+   {"oznaka": "21XP", "ime": "21Shares XRP", "od": "2022-04-06", "isin": "CH0454664043", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-xrp-etp"},
+   {"oznaka": "XRRL", "ime": "CoinShares XRP", "od": "2022-04-08", "isin": "GB00BLD4ZN31", "izvor": "https://live.deutsche-boerse.com/en/etf/coinshares-xrp-etp"},
+   {"oznaka": "GXRP", "ime": "Bitwise Physical XRP", "od": "2022-04-22", "isin": "DE000A3GYNB0", "izvor": "https://live.deutsche-boerse.com/en/etf/bitwise-physical-xrp-etp"},
+   {"oznaka": "WXRP", "ime": "WisdomTree Physical XRP", "od": "2024-11-21", "isin": "GB00BRXHQ425", "izvor": "https://live.deutsche-boerse.com/en/etf/wisdomtree-physical-xrp-etp"},
+   {"oznaka": "VRTX", "ime": "Virtune XRP", "od": "2025-05-23", "isin": "SE0021486156", "izvor": "https://live.deutsche-boerse.com/en/etf/virtune-xrp-etp"},
+   {"oznaka": "NXTX", "ime": "nxtAssets Ripple Direct", "od": "2025-10-15", "isin": "DE000NXTA034", "izvor": "https://live.deutsche-boerse.com/en/etf/nxtassets-ripple-direct-etp"}]},
+  "trx": {"sad": [
+   {"oznaka": "TRXS", "ime": "Canary Staked TRX ETF", "od": "2026-09-09", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/TRXS/"}], "eu": [
+   {"oznaka": "VTRX", "ime": "VanEck TRON", "od": "2021-09-21", "isin": "DE000A3GSUE1", "izvor": "https://live.deutsche-boerse.com/en/etf/vaneck-tron-etn"}]},
+  "zec": {"sad": [
+   {"oznaka": "ZCSH", "ime": "The Zcash ETF", "od": "2026-08-25", "izvor": "https://www.globenewswire.com/news-release/2026/8/25/3350404/0/en/the-zcash-etf-ticker-zcsh-built-by-grayscale-begins-trading-on-nyse-arca-expanding-investor-access-to-the-leading-privacy-focused-digital-currency.html"}], "eu": []},
+  "ada": {"sad": [
+   {"oznaka": "CRDD", "ime": "Cardano ETF", "od": "2026-04-01", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/CRDD/", "ugovori": true}], "eu": [
+   {"oznaka": "ADAA", "ime": "21Shares Cardano", "od": "2021-09-23", "isin": "CH1102728750", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-cardano-etp"},
+   {"oznaka": "CSDA", "ime": "CoinShares Cardano Staking", "od": "2022-03-11", "isin": "GB00BNRRF659", "izvor": "https://live.deutsche-boerse.com/en/etf/coinshares-cardano-staking-etp"},
+   {"oznaka": "WADA", "ime": "WisdomTree Physical Cardano", "od": "2022-03-29", "isin": "GB00BNGJ9J32", "izvor": "https://live.deutsche-boerse.com/en/etf/wisdomtree-physical-cardano-etp"},
+   {"oznaka": "CSLE", "ime": "Cardano Impact for UNHCR", "od": "2024-05-22", "isin": "CH1327686056", "izvor": "https://live.deutsche-boerse.com/en/etf/cardano-impact-for-unhcr-etp"}]},
+  "xlm": {"sad": [
+   {"oznaka": "STLR", "ime": "Stellar ETF", "od": "2026-04-01", "izvor": "https://www.cboe.com/markets/us/equities/market-statistics/listings/symbols/STLR/", "ugovori": true}], "eu": [
+   {"oznaka": "XLME", "ime": "21Shares Stellar Lumens", "od": "2021-09-23", "isin": "CH1109575535", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-stellar-lumens-etp"},
+   {"oznaka": "WXLM", "ime": "WisdomTree Physical Stellar Lumens", "od": "2025-10-15", "isin": "GB00BN7K9C82", "izvor": "https://live.deutsche-boerse.com/en/etf/wisdomtree-physical-stellar-lumens"},
+   {"oznaka": "VXLM", "ime": "Virtune Stellar", "od": "2026-03-11", "isin": "SE0024417356", "izvor": "https://live.deutsche-boerse.com/en/etf/virtune-stellar-etp"}]},
+  "avax": {"sad": [
+   {"oznaka": "VAVX", "ime": "VanEck Avalanche ETF", "od": "2026-01-26", "izvor": "https://www.businesswire.com/news/home/20260126788202/en/VanEck-Introduces-Another-First-with-Launch-of-the-VanEck-Avalanche-ETF-VAVX"},
+   {"oznaka": "GAVA", "ime": "Grayscale Avalanche Staking ETF", "od": "2026-03-12", "izvor": "https://www.globenewswire.com/news-release/2026/03/12/3254656/0/en/grayscale-avalanche-staking-etf-ticker-gava-debuts-on-nasdaq-with-avax-staking-exposure.html"},
+   {"oznaka": "BAVA", "ime": "Bitwise Avalanche ETF", "od": "2026-04-15", "izvor": "https://www.prnewswire.com/news-releases/bitwise-launches-spot-avalanche-etp-bava-includes-in-house-staking-to-maximize-staking-rewards-and-oversight-302742668.html"}], "eu": [
+   {"oznaka": "V21A", "ime": "21Shares Avalanche Staking", "od": "2022-04-06", "isin": "CH1135202088", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-avalanche-staking-etp"},
+   {"oznaka": "VAVA", "ime": "VanEck Avalanche", "od": "2022-04-06", "isin": "DE000A3GV1T7", "izvor": "https://live.deutsche-boerse.com/en/etf/vaneck-avalanche-etn"}]},
+  "sui": {"sad": [
+   {"oznaka": "GSUI", "ime": "Grayscale Sui Staking ETF", "od": "2026-02-18", "izvor": "https://www.globenewswire.com/news-release/2026/02/18/3240219/0/en/Grayscale-Sui-Staking-ETF-Ticker-GSUI-Launches-on-NYSE-Arca-with-Staking.html"},
+   {"oznaka": "SUIS", "ime": "Canary Staked SUI ETF", "od": "2026-02-18", "izvor": "https://canaryetfs.com/suis/"},
+   {"oznaka": "TSUI", "ime": "21shares Sui Staking ETF", "od": "2026-02-24", "izvor": "https://www.globenewswire.com/news-release/2026/02/24/3243733/0/en/21shares-Launches-Spot-Sui-ETF-TSUI-in-the-United-States.html"}], "eu": [
+   {"oznaka": "VRTU", "ime": "Virtune Sui", "od": "2026-01-28", "isin": "SE0025159833", "izvor": "https://live.deutsche-boerse.com/en/etf/virtune-sui-etp"},
+   {"oznaka": "VESU", "ime": "VanEck Sui", "od": "2026-01-30", "isin": "DE000A4A5Z72", "izvor": "https://live.deutsche-boerse.com/en/etf/vaneck-sui-etn"},
+   {"oznaka": "21SI", "ime": "21Shares Sui Staking", "od": "2026-04-10", "isin": "CH1360612159", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-sui-staking-etp"}]},
+  "tao": {"sad": [], "eu": []},
+  "gram": {"sad": [], "eu": [
+   {"oznaka": "GR4M", "ime": "CoinShares Gram Staking", "od": "2026-03-19", "isin": "GB00BVBM1L91", "izvor": "https://live.deutsche-boerse.com/en/etf/coinshares-gram-staking-etp"},
+   {"oznaka": "21GR", "ime": "21Shares Gram Staking", "od": "2026-04-10", "isin": "CH1297762812", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-gram-staking-etp"}]},
+  "hbar": {"sad": [
+   {"oznaka": "HBR", "ime": "Canary HBAR ETF", "od": "2025-10-28", "izvor": "https://canaryetfs.com/hbr/"}], "eu": [
+   {"oznaka": "HDRA", "ime": "21Shares Hedera Staking", "od": "2026-04-10", "isin": "CH1456607683", "izvor": "https://live.deutsche-boerse.com/en/etf/21shares-hedera-staking-etp"}]}
+ }
+}

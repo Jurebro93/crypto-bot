@@ -130,6 +130,28 @@
   provjerava neovisni pregled: svaka tvrdnja ima svoj izvor, tekst o sadašnjosti ima rok, količine nose datum. Prihodi projekata (paket
   prihodi/) izrađeni su, ali isključeni u prihodi/config.json dok vlasnik ne odluči; dotad se ne dohvaćaju i nigdje ne
   prikazuju. Ništa od toga ne odlučuje o trgovanju. Demo, prag 30k $ i javne stranice time se ne mijenjaju.
+- Top 20, 30 projekata i prognoza (28.12., vlasnik: „Cilj je sada strogo filtrirati da ostane top 20 meme coinova, da se dodaju
+  pravi projekti veliki”, „Što se tiče analiza i predikcije gdje će ići, možeš dodati još 10 tokena. Kako njihove stranice
+  poboljšati”): aplikacija prikazuje samo 20 Solana meme coina (kvaliteta/top20.py), po stvarnom prometu svih burzi zajedno i po
+  vrijednosti. Ispada token koji se premalo trguje, koji je premalen ili premlad, kojem promet pada puno brže nego drugima, čijem
+  prometu ne vjerujemo ili ga gotovo cijelog drži nekoliko novčanika. Promjena mora trajati tjedan dana; odmah izlazi samo onaj
+  kojem se cijena sruši, koji se preseli na drugu mrežu ili padne provjeru. Izlazak ima datum i razlog riječima, a mjesto nije
+  savjet. Stranica tokena koji je izašao i dalje se otvara, brojke mu se osvježavaju, a podaci se ne brišu. Demo, istraživač,
+  knjiga sjene, učenje, ocjena kvalitete, provjera zdravlja, javne stranice i sitemap zadržavaju širi skup i taj popis ne čitaju;
+  zbog TRUMP-a i ACT-a (veliki/dodatni.py) ne mijenjaju se DATA_MAX_MCAP ni NON_MEME. Prikaza „Novi” više nema, a „Dugoročni” i
+  BNB popisi nisu u izborniku; njihove stranice i poslovi rade dalje. Projekata je 30 (projekti/): cijena i graf godine, što
+  dolazi i što je bilo, svaki datum s izvorom; oznaka na grafu je činjenica, nikad uzrok. Prognoza (prognoza/) kaže samo raspon u
+  kojem bi cijena mogla biti, izmjeren na spremljenim cijenama, uvijek uz to koliko je često takav raspon vrijedio, i prikazuje se
+  samo dok pogađa. O smjeru, gore ili dolje, piše samo ono što je izmjereno. Po popisu i po prognozi ništa ne trguje i ne
+  ocjenjuje. Nove stranice ne smiju koristiti podatke Binancea, ni brojke izmjerene na njima, dok vlasnik ne odluči o dozvoli;
+  ono što je već uživo ostaje kako je.
+- Likvidacije iz objava na X-u (28.12., vlasnik: „da, stavi oba grafa u aplikaciju i na javnu stranicu”): koliko je oklada s
+  posuđenim novcem propalo i gdje bi mogle iduće prikazuje se iz objava 27 računa na X-u (likvidacije/, jedno čitanje dnevno,
+  najviše 0,15 $), uvijek s imenom i poveznicom, kao njihova tvrdnja, a ne naše mjerenje. Iznos ide na dan koji njegova 24 sata
+  najviše pokrivaju, a usamljen iznos triput veći od svih drugih čeka drugi račun. Račun
+  aplikacije koja sama broji likvidacije (News_crypto) ne čitamo i ne brojimo: to bi bili njezini podaci. Naš je samo broj koliko je cijena stvarno
+  došla do tih razina. Procijenjena karta i zbrojevi po burzama ne vraćaju se na stranice, a spremljeno se ne briše. Ništa od
+  toga ne odlučuje o trgovanju.
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.

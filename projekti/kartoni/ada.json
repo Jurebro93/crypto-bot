@@ -1,0 +1,332 @@
+{
+ "id": "ada",
+ "simbol": "ADA",
+ "ime": "Cardano",
+ "cg": "cardano",
+ "mint": null,
+ "karta": false,
+ "web": "https://cardano.org/",
+ "vrsta": "lanac",
+ "traziti": [
+  "cardano",
+  "input output",
+  "iohk",
+  "hoskinson"
+ ],
+ "nacin": "staking",
+ "ponuda": "najvise",
+ "zakljucano": false,
+ "od": 2017,
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-10",
+ "sto_radi": {
+  "hr": "Cardano je blockchain na kojem rade druge aplikacije i tokeni. ADA je njegov token: njome se plaćaju naknade i glasa o odlukama.",
+  "en": "Cardano is a blockchain that other apps and tokens run on. ADA is its token: it pays the fees and is used to vote on decisions."
+ },
+ "zaraduje": {
+  "hr": "Nije tvrtka. Korisnici za svaku transakciju plaćaju naknadu u ADA-i: četiri petine idu onima koji sudjeluju u stakingu, a petina u zajedničku blagajnu.",
+  "en": "It is not a company. Users pay a fee in ADA for each transaction: four fifths go to those who take part in staking and one fifth to the shared treasury.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Nema vlasnika. Osmislili su ga Charles Hoskinson i Jeremy Wood. Najviše ga razvija njihova tvrtka Input Output, a uz nju su od početka švicarska zaklada Cardano Foundation i tvrtka EMURGO. Novac za razvoj iz zajedničke blagajne odobrava se glasanjem, a posao usklađuje udruga Intersect.",
+  "en": "It has no owner. Charles Hoskinson and Jeremy Wood conceived it. Most of the development is done by their company Input Output, joined from the start by the Swiss Cardano Foundation and the company EMURGO. Money for development from the shared treasury is approved by vote, and the association Intersect coordinates the work.",
+  "do": "2027-03-31"
+ },
+ "vlasnicima": {
+  "hr": "Tko ADA-u uključi u staking, otprilike svakih pet dana dobiva nagradu. ADA pritom nije zaključana: ostaje u njegovu novčaniku i može je potrošiti. Nagrade su gotovo sasvim od novih ADA; naknade korisnika u prosincu 2026. pokrivale su manje od 1 %. Tko ne sudjeluje, ne dobiva ništa.",
+  "en": "Those who put ADA into staking get a reward about every five days. The ADA is not locked: it stays in their wallet and can be spent. The rewards are almost entirely new ADA; users' fees covered less than 1% of them in December 2026. Those who do not take part get nothing.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše može nastati 45 milijardi ADA. Do 25. 12. 2026. nastalo ih je oko 39,1 milijarda. Ostatak izlazi iz zalihe sve sporije: u godini do tada izašlo je oko 742 milijuna, oko 1,9 % već postojećih.",
+  "en": "At most 45 billion ADA can be made. By 25 Dec 2026 about 39.1 billion had been made. The rest leaves the reserve ever more slowly: in the year to that day about 742 million came out, about 1.9% of those already there.",
+  "do": "2027-03-31"
+ },
+ "rizici": [
+  {
+   "hr": "Mreža se razmjerno malo koristi, pa nagrade ovise o novim tokenima. Od 20. do 25. 12. 2026. korisnici su platili oko 45 tisuća ADA naknada, a iz zalihe je izašlo oko 9,7 milijuna ADA. Kako se zaliha smanjuje, smanjuju se i nagrade.",
+   "en": "The network is used relatively little, so rewards depend on new tokens. From 20 to 25 Dec 2026 users paid about 45 thousand ADA in fees, while about 9.7 million ADA came out of the reserve. As the reserve shrinks, so do the rewards.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "EMURGO, jedna od triju osnivačkih organizacija, povukla se 2026. iz upravljanja nakon krađe iz njezina novčanika. Tko je svoj glas povjerio EMURGO-u ili Yoroiju, od 21. 12. 2026. ne može podići nagrade dok ne izabere drugog predstavnika ili stalnu suzdržanost; nagrade mu se dotad i dalje skupljaju.",
+   "en": "EMURGO, one of the three founding organisations, withdrew from governance in 2026 after a theft from its wallet. Those who entrusted their vote to EMURGO or Yoroi cannot withdraw rewards since 21 Dec 2026 until they choose another representative or permanent abstention; until then the rewards keep adding up.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Mreža se 21. 11. 2025. na oko 14,5 sati podijelila na dva lanca, jer je jedna neispravna transakcija iskoristila staru grešku u programu. Novac korisnika nije nestao, ali su burze zaustavile uplate i isplate.",
+   "en": "On 21 Nov 2025 the network split into two chains for about 14.5 hours, because one faulty transaction used an old bug in the software. No user money was lost, but exchanges paused deposits and withdrawals.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "za nagradu se ADA ne mora zaključati, a najviše može nastati 45 milijardi tokena",
+    "en": "ADA need not be locked to earn a reward, and at most 45 billion tokens can be made",
+    "do": null
+   },
+   {
+    "hr": "američki regulatori naveli su je 2026. kao primjer digitalne robe",
+    "en": "in 2026 US regulators named it as an example of a digital commodity",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "mreža se razmjerno malo koristi, pa nagrade dolaze gotovo samo iz novih tokena",
+    "en": "the network is used relatively little, so rewards come almost only from new tokens",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "jedna od osnivačkih tvrtki, EMURGO, povukla se 2026. iz upravljanja nakon krađe iz njezina novčanika",
+    "en": "one of the founding companies, EMURGO, withdrew from governance in 2026 after a theft from its wallet",
+    "do": null
+   },
+   {
+    "hr": "mreža se u studenome 2025. na oko 14,5 sati podijelila na dva lanca",
+    "en": "in November 2025 the network split into two chains for about 14.5 hours",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-06-21",
+   "iznos_usd": 2600000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Iz novčanika SecondFi (prije Yoroi) tvrtke EMURGO ukradeno je oko 16,1 milijun ADA s 374 adrese zbog greške u programu novčanika. Krađa je trajala do 23. 6. Blockchain Cardano nije bio pogođen.",
+    "en": "About 16.1 million ADA was stolen from 374 addresses of the wallet SecondFi (formerly Yoroi) of the company EMURGO because of a bug in the wallet's software. The theft went on until 23 June. The Cardano blockchain was not affected."
+   },
+   "kratko": {
+    "hr": "Ukradeno oko 16,1 milijun ADA iz novčanika SecondFi",
+    "en": "About 16.1 million ADA stolen from the wallet SecondFi"
+   },
+   "vraceno": "nepoznato",
+   "napomena": {
+    "hr": "Novčanik se gasi. Nakon više odgoda 7. 10. 2026. otvorena je stranica na kojoj oštećeni mogu zatražiti povrat; koliko je vraćeno, nije poznato.",
+    "en": "The wallet is shutting down. After several delays a page where victims can claim their money back opened on 7 Oct 2026; how much was returned is not known."
+   },
+   "izvor": "https://cointelegraph.com/news/secondfi-shutdown-ada-theft-wallet-flaw",
+   "izdavac": "Cointelegraph",
+   "jos_izvori": [
+    {
+     "izvor": "https://protos.com/secondfi-offers-8-for-every-unrecoverable-nft-lost-in-21m-hack/",
+     "izdavac": "Protos"
+    }
+   ]
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-03-17",
+   "opis": {
+    "hr": "Američki regulatori SEC i CFTC objavili su tumačenje u kojem je ADA navedena kao primjer digitalne robe, a ne vrijednosnog papira.",
+    "en": "US regulators SEC and CFTC published an interpretation that names ADA as an example of a digital commodity, not a security."
+   },
+   "kratko": {
+    "hr": "Tumačenje u SAD-u: ADA je roba, a ne vrijednosni papir",
+    "en": "US guidance: ADA is a commodity, not a security"
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "vrijedi od 23. 3. 2026.; tumačenje, ne zakon",
+    "en": "in force since 23 Mar 2026; guidance, not a law"
+   },
+   "stanje_na": "2026-03-17",
+   "izvor": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "izdavac": "Federal Register"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2017-01",
+   "iznos_usd": 62200000,
+   "krug": {
+    "hr": "prodaja tokena u Aziji od rujna 2015. do siječnja 2017.",
+    "en": "token sale in Asia from September 2015 to January 2017"
+   },
+   "ulagaci": [],
+   "izvor": "https://coincodex.com/ico/cardano/"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-01-09",
+   "tocno": true,
+   "vrsta": "glasanje",
+   "hr": "Završava glasanje o tome koliko se iz zajedničke blagajne smije potrošiti u godini od 29. 1. 2027. Predloženo je najviše 520 milijuna ADA. Dosadašnja je granica 500 milijuna, ali za duže razdoblje, oko 17 mjeseci.",
+   "en": "The vote on how much may be spent from the shared treasury in the year from 29 Jan 2027 ends. The proposal is at most 520 million ADA. The current limit is 500 million, but for a longer period, about 17 months.",
+   "kratko": {
+    "hr": "Završava glasanje o potrošnji iz zajedničke blagajne",
+    "en": "The vote on spending from the shared treasury ends"
+   },
+   "izvor": "https://intersectmbo.org/a-net-change-limit-proposal-for-2027/",
+   "izdavac": "Intersect"
+  },
+  {
+   "datum": "2027-01-24",
+   "tocno": true,
+   "vrsta": "glasanje",
+   "hr": "Završava glasanje o promjeni pravila (ustava) prije nadogradnje Dijkstra. Traži se najmanje 75 % glasova. O samoj nadogradnji glasat će se posebno.",
+   "en": "The vote on changing the rules (constitution) before the Dijkstra upgrade ends. At least 75% of the votes are needed. The upgrade itself will have a separate vote.",
+   "kratko": {
+    "hr": "Završava glasanje o promjeni pravila",
+    "en": "The vote on changing the rules ends"
+   },
+   "izvor": "https://forklog.com/en/cardano-proposes-constitutional-amendments-ahead-of-dijkstra-hard-fork/",
+   "izdavac": "ForkLog"
+  },
+  {
+   "datum": "2027-01-31",
+   "tocno": true,
+   "vrsta": "ostalo",
+   "hr": "Gasi se Blockfrost, usluga preko koje mnoge aplikacije čitaju podatke s Cardana. Aplikacije koje dotad ne prijeđu na drugu uslugu mogle bi prestati raditi; sama ADA nije pogođena.",
+   "en": "Blockfrost, a service many apps use to read data from Cardano, shuts down. Apps that have not moved to another service by then could stop working; ADA itself is not affected.",
+   "kratko": {
+    "hr": "Gasi se Blockfrost, usluga koju koriste mnoge aplikacije",
+    "en": "Blockfrost, a service many apps use, shuts down"
+   },
+   "izvor": "https://blog.blockfrost.io/blockfrost-is-shutting-down/",
+   "izdavac": "Blockfrost"
+  },
+  {
+   "datum": "2027-03",
+   "tocno": true,
+   "vrsta": "nadogradnja",
+   "hr": "Do kraja ožujka planirana je velika nadogradnja Dijkstra. Ona priprema mrežu za tri do pet puta veći kapacitet, ali on se uključuje tek poslije i postupno. Dan nije određen, a prije toga trebaju završiti testovi i glasanje.",
+   "en": "The big Dijkstra upgrade is planned by the end of March. It prepares the network for three to five times more capacity, but that is switched on only later and step by step. The day is not set, and tests and a vote have to come first.",
+   "kratko": {
+    "hr": "Planirana velika nadogradnja Dijkstra",
+    "en": "The big Dijkstra upgrade is planned"
+   },
+   "izvor": "https://crypto.news/cardano-dijkstra-hard-fork-q1-2027-leios-upgrade/",
+   "izdavac": "crypto.news"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Stanje 25. 12. 2026. (razdoblje 676): nastalo 39.076.669.957 ADA, zaliha 5.923.330.043, blagajna 1.455.231.756; godinu prije nastalo 38.334.220.573",
+   "url": "https://api.koios.rest/api/v1/totals?_epoch_no=676",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Naknade od 20. do 25. 12. 2026.: 45.169 ADA, 142.463 transakcije",
+   "url": "https://api.koios.rest/api/v1/epoch_info?_epoch_no=675",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Nagrade 6,12 milijuna ADA prema 35.112 ADA naknada, razdoblje 674",
+   "url": "https://api.koios.rest/api/v1/epoch_info?_epoch_no=674",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Petina naknada i novih ADA ide u blagajnu, ostalo za nagrade; zaliha se troši sve sporije",
+   "url": "https://docs.cardano.org/about-cardano/explore-more/monetary-policy",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Staking bez zaključavanja, nagrade svakih pet dana",
+   "url": "https://cardano.org/stake-pool-delegation/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Osnivači, organizacije, početak rada 27. 9. 2017.",
+   "url": "https://en.wikipedia.org/wiki/Cardano_(blockchain_platform)",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prva podjela: prodano 25.927.070.538 ADA za 108.844,5 BTC, trima organizacijama 5.185.414.108",
+   "url": "https://cardano.org/genesis/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prodaja tokena, oko 62,2 milijuna $",
+   "url": "https://coincodex.com/ico/cardano/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Glasanje o ustavu od 22. 12.; EMURGO i Yoroi odjavili se kao predstavnici 21. 12. 2026.",
+   "url": "https://cardano.org/news/2026-12-23-community-digest/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Nagrade se ne mogu podići dok se ne izabere novi predstavnik",
+   "url": "https://crypto.news/cardano-emurgo-yoroi-exit-ada-staking-rewards/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "EMURGO napustio zajedničku skupinu za upravljanje, srpanj 2026.",
+   "url": "https://www.theblock.co/news/ecosystems/2026-07-08-cardano-founding-entity-emurgo-steps-down-pentad-governance-role-wallet-exploit-407593",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Krađa iz SecondFija, gašenje, povrat kasni",
+   "url": "https://cointelegraph.com/news/secondfi-shutdown-ada-theft-wallet-flaw",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Stranica za prijavu povrata otvorena 7. 10. 2026.",
+   "url": "https://protos.com/secondfi-offers-8-for-every-unrecoverable-nft-lost-in-21m-hack/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista krađa: 16,1 milijun ADA, 374 adrese, 21.–23. 6. 2026.",
+   "url": "https://forklog.com/en/secondfi-to-shut-down-after-2-6-million-ada-theft/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Podjela mreže 21. 11. 2025., oporavak u 14,5 sati",
+   "url": "https://cardano.org/news/2025-11-23-cardano-mainnet-incident/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista podjela: burze zaustavile uplate i isplate",
+   "url": "https://www.theblock.co/news/ecosystems/2025-11-23-hoskinson-involves-fbi-after-developers-careless-experiment-splits-cardano-blockchain-380056",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Granica potrošnje za 2027., glasanje do 9. 1. 2027.",
+   "url": "https://cardano.org/news/2026-12-10-a-net-change-limit-proposal-for-2027/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Granica za 2027.: 520 milijuna ADA za 73 razdoblja od 29. 1. 2027.; dosadašnja 500 milijuna za 101 razdoblje do srpnja 2027. (51 % niže vrijedi samo za iznos u dolarima)",
+   "url": "https://intersectmbo.org/a-net-change-limit-proposal-for-2027/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Hoskinson 12. 12. 2026. o ulozi osnivača u 2027. i o udjelima tvrtke Input Output",
+   "url": "https://www.altcoinbuzz.io/cardano-treasury-holds-1-44b-ada-as-hoskinson-vows-disclosure",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Glasanje o ustavu do 24. 1. 2027., potrebno 75 %",
+   "url": "https://forklog.com/en/cardano-proposes-constitutional-amendments-ahead-of-dijkstra-hard-fork/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Gašenje Blockfrosta 31. 1. 2027.",
+   "url": "https://blog.blockfrost.io/blockfrost-is-shutting-down/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Nadogradnja Dijkstra u prvom tromjesečju 2027., prema objavi udruge Intersect; veći kapacitet ne dolazi odmah s njom",
+   "url": "https://crypto.news/cardano-dijkstra-hard-fork-q1-2027-leios-upgrade/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Tumačenje SEC-a i CFTC-a, službeni tekst (Cardano naveden kao digitalna roba)",
+   "url": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Koliko je ukradenog iz novčanika SecondFi vraćeno korisnicima: prijava povrata otvorena je 7. 10. 2026., a podatak o isplatama nismo vidjeli.",
+  "Točan dan nadogradnje Dijkstra i hoće li proći posebno glasanje.",
+  "Koje će aplikacije stati kad se 31. 1. 2027. ugasi Blockfrost.",
+  "Udjeli tvrtke Input Output u projektima koji traže novac iz blagajne: Hoskinson ih je 12. 12. 2026. obećao objaviti."
+ ]
+}

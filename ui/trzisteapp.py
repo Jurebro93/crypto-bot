@@ -19,7 +19,7 @@ T = {
         date="Sljedeći važan datum", date_a="Vijesti i datumi", why="Zašto se tržište kreće",
         why_t="Znakovi na grafu, tko gura cijenu, posuđeni novac.", why_a="Makro",
         top_0="Popis 30 najvećih valuta još se skuplja. U međuvremenu pogledaj tokene koje pratimo.",
-        top_a="Najveći meme tokeni koje pratimo",
+        top_a="Top 20 meme coina koje pratimo",
         now="Tržište sada:", tap="Dodirni redak za brojke i objašnjenje.", none="Podaci se još skupljaju.",
         more="Objašnjenja i pitanja",
         rows=dict(znakovi="Znakovi na grafu", gura="Tko gura cijenu", likv="Gdje bi pukle posuđene oklade",
@@ -27,16 +27,12 @@ T = {
                   tradfi="Dolar i burze", odb="Kad se cijena odbila nakon pada", kor="Što se s čim poklapa"),
         books={"buy": "Na svim burzama koje pratimo sada je više naloga za kupnju Solane nego za prodaju.",
                "sell": "Na svim burzama koje pratimo sada je više naloga za prodaju Solane nego za kupnju.",
-               "even": "Ni kupci ni prodavači Solane sada nemaju jasnu prednost na svim burzama."},
-        likv=("Procjena: blizu cijene {c} više ih je iznad ({a}) nego ispod ({b}).",
-              "Procjena: blizu cijene {c} više ih je ispod ({b}) nego iznad ({a}).",
-              "Procjena: blizu cijene {c} podjednako ih je iznad i ispod."),
-        coin={"BTC": "Bitcoina", "SOL": "Solane"}),
+               "even": "Ni kupci ni prodavači Solane sada nemaju jasnu prednost na svim burzama."}),
     "en": dict(
         date="Next big date", date_a="News and dates", why="Why the market moves",
         why_t="Signs on the chart, who pushes the price, borrowed money.", why_a="Macro",
         top_0="The list of the 30 largest coins is still being collected. Meanwhile, see the tokens we track.",
-        top_a="The biggest meme tokens we track",
+        top_a="The top 20 memecoins we follow",
         now="The market now:", tap="Tap a row for the numbers and an explanation.", none="Data is still being collected.",
         more="Explanations and questions",
         rows=dict(znakovi="Signs on the chart", gura="Who pushes the price", likv="Where borrowed bets would break",
@@ -44,11 +40,7 @@ T = {
                   tradfi="The dollar and stock markets", odb="When the price bounced after a fall", kor="What moves together"),
         books={"buy": "On all the exchanges we follow there are more orders to buy Solana than to sell it right now.",
                "sell": "On all the exchanges we follow there are more orders to sell Solana than to buy it right now.",
-               "even": "Neither buyers nor sellers of Solana clearly lead on all the exchanges right now."},
-        likv=("An estimate: near the price of {c} more of them are above ({a}) than below ({b}).",
-              "An estimate: near the price of {c} more of them are below ({b}) than above ({a}).",
-              "An estimate: near the price of {c} about as many are above as below."),
-        coin={"BTC": "Bitcoin", "SOL": "Solana"}),
+               "even": "Neither buyers nor sellers of Solana clearly lead on all the exchanges right now."}),
 }
 MAKRO = "/trziste?v=makro"
 
@@ -68,12 +60,10 @@ CSS = """
 .ms div.mk-z b,.ms div.mk-z small{display:block}.ms div.mk-z b{font-size:16px;font-weight:600}.ms div.mk-z small{font-size:14.5px;color:var(--mut)}
 .ms summary.t3r{color:var(--fg)}.mk-b{padding:2px 0 14px}.mk-b .ms-g{margin:0}.ms .mk-b .gp{margin:0 0 12px}.ms .sd-a{margin:16px 0 0;font-size:15px}.sd-a a{color:var(--acc);font-weight:600}
 """
-# a link to a part of the page (a notification's #kitovi) opens every closed box around it, at load and while the page is
-# open; the map in a box is drawn at its real width once the box opens (ui/makro_likv listens to resize)
+# a link to a part of the page (a notification's #kitovi) opens every closed box around it, at load and while the page is open
 JS = ('(function(){function o(){var h;try{h=decodeURIComponent(location.hash.slice(1))}catch(x){return}var e=h&&document.getElementById(h);'
       'if(!e)return;for(var d=e.closest("details");d;d=d.parentElement&&d.parentElement.closest("details"))d.open=true;e.scrollIntoView()}'
-      'document.querySelectorAll(".mk-z").forEach(function(d){d.addEventListener("toggle",function(){'
-      'if(d.open)window.dispatchEvent(new Event("resize"))})});addEventListener("hashchange",o);'
+      'addEventListener("hashchange",o);'
       'if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",o);else o()})()')
 
 
@@ -189,14 +179,9 @@ def _gura(lang, M, cs):
 
 
 def _likv(lang, M, cs):
-    from ui import makro_likv as L
-    coin, w = L.first_view(lang, M)
-    x, t = L.sides(w), T[lang]
-    if not w:
-        return "", ""
-    text = L._summary(lang, coin, w, M)[0] if x is None else t["likv"][0 if x[0] - x[1] > .1 else 1 if x[1] - x[0] > .1 else 2].format(
-        c=t["coin"].get(coin, coin), a=L._share(x[0], lang), b=L._share(x[1], lang))
-    return text, L.likv_html(lang, M)
+    from ui import likvidacije as L            # 28.12.: what big accounts publish on X, in place of our estimated map
+    v = L.podaci_za(M)
+    return L.red(lang, v), L.html(lang, v)
 
 
 def _odb(lang, M, cs):

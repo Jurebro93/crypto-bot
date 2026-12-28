@@ -15,12 +15,14 @@ Nothing here reads a database or the network: the caller passes what it already 
 the labels are UTC. No external script and no library.
 
 SERIES: a list of dicts, drawn in the order given. Common keys: "kind" (required), "name" (legend and table header;
-each kind has a default), "fmt" (how its numbers are written: "price" $0.01234, "usd" $1.2M, "pct" 21% from 0.21,
-"spct" +21%, "int" 1,234, "num" plain), "panel" ("main", or "sub" = the small panel under the main one).
+each kind has a default), "fmt" (how its numbers are written: "price" $0.01234, "cijena" the same with the sign behind
+the number in Croatian, "usd" $1.2M, "pct" 21% from 0.21, "spct" +21%, "int" 1,234, "num" plain), "panel" ("main", or
+"sub" = the small panel under the main one).
 
     {"kind": "candles", "data": [(ts, o, h, l, c)]}        also (ts, o, h, l, c, v), (ts, c), or dicts with those keys.
                                                            Rows without o/h/l are closes: when no row has them the
-                                                           series is drawn as a LINE. A 6th value v becomes volume
+                                                           series is drawn as a LINE, with a wash down to the axis
+                                                           unless "area" is False. A 6th value v becomes volume
                                                            bars in the sub panel unless a "bars" series is given.
     {"kind": "line", "data": [(ts, v)]}                    optional "step": True (stairs), "area": True, "dash": True
     {"kind": "bars", "data": [(ts, v)]}                    volume and the like; "panel" defaults to "sub" next to
@@ -36,6 +38,10 @@ each kind has a default), "fmt" (how its numbers are written: "price" $0.01234, 
                                                            label is kept for "call" (a public handle) and ignored for
                                                            "buy" and "sell"; any address-like text is removed from
                                                            every label and name. Markers in one candle are added up.
+    {"kind": "events", "data": [(ts, number, label)]}      28.12.: numbered events of a line. The number stands above the
+                                                           plot, a hairline leads to a dot on the line; what happened
+                                                           is the caller's list under the same numbers. The label is in
+                                                           the table and the tooltip. Needs assets(events=True).
 
 All series of one panel share ONE axis (never two scales on one plot), so put only the same unit in one panel.
 A series with more than MAX_SLOTS points is merged into wider candles / bars / points (o first, h max, l min, c last,
@@ -56,6 +62,11 @@ OPTS (all optional):
     "empty": text          shown in the frame when there is no data; without it html() returns ""
     "frame": False         no border and padding (the page puts the chart in its own card)
     "tabs_label": text     accessible name of the tab group
+    "points": n            points a view may have before they are merged (instead of MAX_SLOTS)
+    "caption": False       without the sentence of dates and prices over the plot (the page says it itself)
+    "under": HTML          of the caller, between the plot and its closed table
+    "table": (text, HTML)  the words that open the table, and HTML of the caller above its rows; with a third value False the rows are kept for the tooltip
+                           only and the caller's HTML is all a reader sees
 
 HOW IT IS BUILT. Every tab is drawn on the server as a complete static picture (stretched SVG for the marks, plain HTML
 text for axis labels and markers, so text keeps its size at 360 px and at 1280 px). The tabs are radio buttons switched
@@ -92,6 +103,8 @@ BAND_ROOM = 0.6          # a band may add this share of the price span above and
 DOTS_UP_TO = 24          # a line with this few points also gets a dot on every point
 PHONE_PLOT = 220         # px: the plot on a 360 px phone; what is printed beside a marker must fit at this width
 LABEL_MAX = 40
+EVENT_LABEL = 80         # characters of what happened, in the table and the tooltip
+EVENT_GAP = 8.0          # percent of the width between two numbers of one row: 21 px on the plot of a 360 px phone
 
 # bucket widths the merge may use (so merged candles are 2-hour, 8-hour, daily ... never 22.5-hour)
 _NICE = (60, 300, 900, 1800, 3600, 2 * 3600, 4 * 3600, 6 * 3600, 8 * 3600, 12 * 3600, DAY, 2 * DAY, 3 * DAY, 7 * DAY,
@@ -105,7 +118,7 @@ T = {
     "en": dict(
         rng="{n}D", rng1="last day", rngn="last {n} days", period="Period", view="View",
         table="Show the numbers as a table", time="Time (UTC)", date="Date", month="Month",
-        o="Open", h="High", l="Low", c="Close", price="Price", volume="Volume", band="Range", value="Value",
+        o="Open", h="High", l="Low", c="Close", price="Price", volume="Volume", band="Range", value="Value", event="Event",
         up="closed higher", dn="closed lower", cap="{d0} → {d1}{utc} · {v0} → {v1}",
         call="First influencer calls", buy="Tracked wallet buys", sell="Tracked wallet sells",
         kb="Chart. The left and right arrow keys read it point by point.", more="+{n}",
@@ -114,7 +127,7 @@ T = {
         rng="{n} d", rng1="zadnji dan", rngn="zadnjih {n} dana", period="Razdoblje", view="Prikaz",
         table="Prikaži brojke kao tablicu", time="Vrijeme (UTC)", date="Datum", month="Mjesec",
         o="Otvaranje", h="Vrh", l="Dno", c="Zatvaranje", price="Cijena", volume="Promet", band="Raspon",
-        value="Vrijednost", up="zatvorila više", dn="zatvorila niže", cap="{d0} → {d1}{utc} · {v0} → {v1}",
+        value="Vrijednost", event="Događaj", up="zatvorila više", dn="zatvorila niže", cap="{d0} → {d1}{utc} · {v0} → {v1}",
         call="Prvi pozivi influencera", buy="Kupnje praćenih novčanika", sell="Prodaje praćenih novčanika",
         kb="Graf. Strelicama lijevo i desno čitaš točku po točku.", more="+{n}",
     ),
@@ -188,6 +201,9 @@ def fmt(v, kind="num", lang="en", step=None):
     v = _f(v)
     if v is None:
         return ""
+    if kind == "cijena":
+        s = fmt(v, "price", lang, step)
+        return s.replace("$", "") + "\u00a0$" if lang == "hr" else s
     a, g = abs(v), "-" if v < 0 else ""
     if kind == "price":
         if step:
@@ -345,7 +361,7 @@ class _Kind:
     def __init__(self, s, lang, slot, cache=None):
         self.s, self.lang, self.t = s, lang, T[lang]
         self.name = clean(s.get("name"), LABEL_MAX) or self.t[self.default_name]
-        self.fmt = s.get("fmt") if s.get("fmt") in ("price", "usd", "pct", "spct", "int", "num") else self.default_fmt
+        self.fmt = s.get("fmt") if s.get("fmt") in ("price", "cijena", "usd", "pct", "spct", "int", "num") else self.default_fmt
         self.panel = "sub" if s.get("panel") == "sub" else "main"
         self.cls = "gf-c%d" % (slot if 0 < slot <= SLOTS else 0)
         self.rows = []
@@ -381,6 +397,10 @@ class _Kind:
 
     def svg(self, G, Y):
         return ""
+
+    def lanes(self, G):
+        """HTML rows above the plot."""
+        return []
 
     def columns(self, G):
         """[(header text, key html, {ts: cell text})], optionally a 4th value: "h" = half a tooltip row,
@@ -732,7 +752,58 @@ class Markers(_Kind):
         return [(c[1], c[0]) for c in self.columns(G)]
 
 
-KINDS = {"candles": Candles, "line": Line, "bars": Bars, "band": Band, "markers": Markers}
+class Events(_Kind):
+    """What happened on a day, as a number (28.12., the pages of the projects)."""
+    point = False
+    takes_slot = False
+    default_name = "event"
+    line = None          # the series they sit on, given by the view
+
+    def load(self, data):
+        for r in data or ():
+            try:
+                ts, n = _t(r[0]), int(r[1])
+            except (TypeError, IndexError, ValueError, KeyError):
+                continue
+            if ts is not None:
+                self.rows.append([ts, n, clean(r[2] if len(r) > 2 else "", EVENT_LABEL)])
+        self.rows.sort()
+
+    def placed(self, G):
+        """[(ts of the point, number, label)]: at the last point up to that day; what is outside the view is left out."""
+        out = []
+        for ts, n, label in self.rows:
+            i = bisect.bisect_right(G.slots, ts) - 1
+            if i >= 0 and ts < G.slots[-1] + G.step:
+                out.append((G.slots[i], n, label))
+        return out
+
+    def lanes(self, G):
+        rows = []        # [[x of its last number, HTML]]: a number goes into the first row that has room for it
+        for ts, n, _label in self.placed(G):
+            x = G.X(ts)
+            row = next((r for r in rows if x - r[0] >= EVENT_GAP), None)
+            if row is None:
+                row = [x, ""]
+                rows.append(row)
+            row[0], row[1] = x, row[1] + '<b class="gf-ev" style="left:%s%%">%d</b>' % (_x(x), n)
+        return ['<div class="gf-el" style="--n:%d" aria-hidden="true">%s</div>' % (len(rows) - 1 - i, h) for i, (_last, h) in enumerate(rows)]
+
+    def svg(self, G, Y):
+        pts = [(G.X(ts), Y(v)) for ts, v in ((e[0], self.line.value(e[0])) for e in self.placed(G)) if v is not None]
+        if not pts:
+            return ""
+        return ('<path class="gf-eg" d="%s"/><path class="gf-pr" d="%s"/><path class="gf-p %s" d="%s"/>'
+                % ("".join("M%s 0.0V%s" % (_x(x), _y(y)) for x, y in pts), _dots(pts), self.line.cls, _dots(pts)))
+
+    def columns(self, G):
+        cells = {}
+        for ts, n, label in self.placed(G):
+            cells.setdefault(ts, []).append(" · ".join(x for x in (str(n), label) if x))
+        return [(self.name, "", {ts: "; ".join(x) for ts, x in cells.items()})] if cells else []
+
+
+KINDS = {"candles": Candles, "line": Line, "bars": Bars, "band": Band, "markers": Markers, "events": Events}
 
 
 # ---------- one view (one tab) ----------------------------------------------------------------------------------------
@@ -752,7 +823,7 @@ class _Geo:
 
 
 class _View:
-    def __init__(self, series, lang, days=None, now=None, ymin=None, ymax=None, cache=None, from_close=False):
+    def __init__(self, series, lang, days=None, now=None, ymin=None, ymax=None, cache=None, from_close=False, most=None):
         self.lang, self.t, self.ok = lang, T[lang], False
         cache = {} if cache is None else cache
         todo = [(KINDS[s.get("kind")], s) for s in series or () if isinstance(s, dict) and s.get("kind") in KINDS]
@@ -771,6 +842,7 @@ class _View:
                     kinds.append(Bars(vol, lang, 0, cache))
                     kinds[-1].panel = "sub"
                     break
+        most = most or MAX_SLOTS
         points = [k for k in kinds if k.point]
         newest = max((k.rows[-1][0] for k in points if k.rows), default=None)
         if newest is None:
@@ -784,8 +856,8 @@ class _View:
                 k.window(t_from)
         self.n_raw = max((len(k.rows) for k in points), default=0)
         ts = sorted({t for k in points for t in k.times()})
-        if len(ts) > MAX_SLOTS:
-            width = next((w for w in _NICE if (ts[-1] - ts[0]) / w < MAX_SLOTS), _NICE[-1])
+        if len(ts) > most:
+            width = next((w for w in _NICE if (ts[-1] - ts[0]) / w < most), _NICE[-1])
             for k in points:
                 k.bucket(width)
         kinds = [k for k in kinds if k.rows]
@@ -802,7 +874,9 @@ class _View:
         self.kinds, self.ymin, self.ymax = kinds, _f(ymin), _f(ymax)
         for k in kinds:
             if isinstance(k, Candles):
-                k.plain = any(isinstance(b, Band) for b in kinds)
+                k.plain = any(isinstance(b, Band) for b in kinds) or k.s.get("area") is False
+            elif isinstance(k, Events):
+                k.line = self.primary
         self.ok = True
 
     def _scale(self, panel):
@@ -836,15 +910,15 @@ class _View:
         gran = "day" if self.gran == "min" and b[0] - a[0] >= 2 * DAY else self.gran
         s = self.t["cap"].format(d0=_when(a[0], gran, self.lang), d1=_when(b[0], gran, self.lang), v0=p.v(v0), v1=p.v(v1),
                                  utc=" UTC" if gran == "min" else "")      # hours are UTC: say so where they are read
-        if p.fmt in ("price", "usd") and v0 > 0 and v1 >= 0:      # a change in percent only for money
+        if p.fmt in ("price", "cijena", "usd") and v0 > 0 and v1 >= 0:      # a change in percent only for money
             c = v1 / v0 - 1
             cls = "gf-pos" if c > 0 else "gf-neg" if c < 0 else ""
             pc = fmt(c, "spct", self.lang)
             return "%s (%s)" % (s, pc), '%s <span class="%s">(%s)</span>' % (_e(s), cls, _e(pc))
         return s, _e(s)
 
-    def html(self, title, note):
-        G, t, lang = self.G, self.t, self.lang
+    def html(self, title, note, o=None):
+        G, t, lang, o = self.G, self.t, self.lang, o or {}
         Y, lo, hi = self._scale("main")
         parts = {"main": [], "sub": []}
         step, vals = ticks(lo, hi)
@@ -872,7 +946,7 @@ class _View:
             subh = ('<div class="gf-s"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">%s</svg>'
                     '<span class="gf-pn">%s</span><span class="gf-y gf-yt">%s</span></div>'
                     % ("".join(parts["sub"]), _e(first.name), _e(top)))
-        lanes = "".join(x for k in self.kinds if isinstance(k, Markers) for x in k.lanes(G))
+        lanes = "".join(x for k in self.kinds for x in k.lanes(G))
         tstep, tt = time_ticks(G.a, G.b)
         tt = [x for x in tt if 5 <= G.X(x) <= 95]
         xs = [(G.X(x), _tick_text(x, tstep, lang, year=not i)) for i, x in enumerate(tt)]
@@ -894,16 +968,18 @@ class _View:
                                                     "".join("<td>" + _e(c[2].get(ts, "")) for c in cols[1:])))
         # nocols / nomob: the pages' own table scripts (the column chooser of the app, the phone cards of ui/html.TABLE_JS)
         # leave this table alone; it scrolls inside its box and its first column stays in view
-        table = ('<details class="gf-tb"><summary>%s</summary><div class="gf-tw"><table class="nocols nomob"><thead>'
-                 '<tr>%s</tr></thead><tbody>%s</tbody></table></div></details>' % (_e(t["table"]), head, "".join(body)))
+        opens, above, *shown = o.get("table") or (t["table"], "")
+        table = ('<details class="gf-tb"><summary>%s</summary>%s<div class="gf-tw%s><table class="nocols nomob"><thead>'
+                 '<tr>%s</tr></thead><tbody>%s</tbody></table></div></details>'
+                 % (_e(opens), above, ' nopage" hidden' if shown == [False] else '"', head, "".join(body)))
         keys = [x for k in self.kinds for x in k.legend(G)]
         legend = ('<div class="gf-lg">%s</div>' % "".join("<span>%s%s</span>" % (key, _e(txt)) for key, txt in keys)
-                  if len(self.kinds) > 1 and keys else "")
+                  if sum(not isinstance(k, Events) for k in self.kinds) > 1 and keys else "")
         return ('%s%s<div class="gf-pl" style="padding-right:calc(%dch + 10px)"><div class="gf-pa" data-kb="%s">%s%s%s'
                 '<i class="gf-ch" hidden></i><div class="gf-tip" role="status" hidden></div></div>'
-                '<div class="gf-x" aria-hidden="true">%s</div></div>%s%s'
-                % ('<p class="gf-cap">%s</p>' % cap if cap else "", '<p class="gf-note">%s</p>' % _e(note) if note else "",
-                   gutter, _e(t["kb"]), lanes, main, subh, axis, legend, table))
+                '<div class="gf-x" aria-hidden="true">%s</div></div>%s%s%s'
+                % ('<p class="gf-cap">%s</p>' % cap if cap and o.get("caption", True) else "", '<p class="gf-note">%s</p>' % _e(note) if note else "",
+                   gutter, _e(t["kb"]), lanes, main, subh, axis, legend, o.get("under") or "", table))
 
 
 # ---------- the figure ------------------------------------------------------------------------------------------------
@@ -944,8 +1020,8 @@ def html(cid, series, opts=None, lang="en"):
     for key, label, long_, ser, days, tnote, ymin, ymax, auto in _tabs(series, o, t):
         try:
             v = _View(ser, lang, days=days, now=_t(o.get("now")), ymin=ymin, ymax=ymax, cache=cache,
-                      from_close=bool(o.get("from_close")))
-            body = v.html(title, tnote) if v.ok and not (auto and v.n_raw < MIN_RANGE_POINTS) else ""
+                      from_close=bool(o.get("from_close")), most=o.get("points"))
+            body = v.html(title, tnote, o) if v.ok and not (auto and v.n_raw < MIN_RANGE_POINTS) else ""
         except Exception:  # noqa: BLE001 - a tab that cannot be drawn is left out; the page never shows an error
             body = ""
         if body:
@@ -1113,9 +1189,23 @@ window.gfInit=()=>D.querySelectorAll('.gf-pa:not([tabindex])').forEach(p=>{p.tab
 if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',window.gfInit);else window.gfInit()})()"""
 
 
-def assets():
-    """The one style + script block (append once per page that has a chart; a second copy does no harm)."""
-    return "<style>%s</style><script>%s</script>" % (CSS, JS)
+# not part of CSS: a page whose charts have no events gets the same bytes as before
+EVENTS_CSS = """
+.gf-el{position:relative;height:23px}.gf-ev{position:absolute;top:0;width:21px;height:21px;margin-left:-10.5px;box-sizing:border-box;
+border:1.5px solid var(--gf-mut);border-radius:50%;background:var(--gf-sur);font-size:12px;line-height:18px;font-weight:600;text-align:center}
+.gf-ev:after{content:"";position:absolute;left:calc(50% - .5px);top:100%;height:calc(var(--n)*23px + 3px);border-left:1px solid var(--gf-axis)}
+.gf svg .gf-eg{stroke:var(--gf-axis);stroke-width:1}
+""".strip()
+# a finger on the number of an event means that event, not the day under the finger: the nearest number of its row within 22 px
+EVENTS_X = ("(l=>{let x=e.clientX,d=22;if(l)for(const v of l.children){const r=v.getBoundingClientRect(),m=r.left+r.width/2,"
+            "q=Math.abs(m-e.clientX);if(q<d){d=q;x=m}}return x})(e.target.closest('.gf-el'))")
+
+
+def assets(events=False):
+    """The one style + script block (append once per page that has a chart; a second copy does no harm). events: with what
+    the numbered events need."""
+    css, js = (CSS + EVENTS_CSS, JS.replace("e.clientX", EVENTS_X)) if events else (CSS, JS)
+    return "<style>%s</style><script>%s</script>" % (css, js)
 
 
 # ---------- demo: every series kind on one page (python3 -m ui.graf [hr] [dark]) ---------------------------------------

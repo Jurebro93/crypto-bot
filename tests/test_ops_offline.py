@@ -302,7 +302,7 @@ class UiChildRenderTest(unittest.TestCase):
         # 25.12. (brzina): the token lists read a few hundred rows now, so with no copy at all they are built for the
         # visitor; behind a copy every main view is still built by a child
         self.assertEqual(run_ui.HEAVY, ("/pregled", "/ekipe", "/kol", "/kol/analize"))
-        for v in ("/pregled", "/tokens", "/tokens?t=novi", "/wallets", "/trziste", "/kol"):
+        for v in ("/pregled", "/tokens", "/tokens?t=skok", "/wallets", "/trziste", "/kol"):
             self.assertIn(v, run_ui.WARM)
         self.assertTrue(set(run_ui.SNAPSHOT_ONLY) <= set(run_ui.HEAVY))
         self.assertIn("pagecache.get_bg(key, lambda: build_in_child(view), lambda: _building_html(path))", src)

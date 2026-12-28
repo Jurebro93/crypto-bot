@@ -175,23 +175,43 @@ def _svi_omjer(mcon, tid, pooli, svi):
     return round(svi[0] / median(razina), 2) if razina else None
 
 
+class _Baze:
+    """The open databases of the readings: the collector's, and that of the few tokens only the app follows (28.12., veliki/dodatni.py)."""
+
+    def __init__(self):
+        from veliki import dodatni, midcap
+        self.glavna = _ro(midcap.db_path())
+        self.nasi = dodatni.svi() if self.glavna is not None else ()
+        self.druga = _ro(dodatni.db_path()) if self.nasi else None
+
+    def za(self, mint):
+        return self.druga if self.druga is not None and mint in self.nasi else self.glavna
+
+    def close(self):
+        for c in (self.glavna, self.druga):
+            if c is not None:
+                c.close()
+
+
 def nepraceni(mints, now):
     """The tokens of `mints` whose falls we do not report because the pool we read is a small one of several."""
-    from veliki import midcap
     svi = _zapisi(mints, now)
-    mcon = _ro(midcap.db_path()) if svi else None
-    if mcon is None:
+    if not svi:
+        return set()
+    baze = _Baze()
+    if baze.glavna is None:
         return set()
     out = set()
     try:
         for m in svi:
+            mcon = baze.za(m)
             t = mcon.execute("SELECT id FROM tokens WHERE mint=?", (m,)).fetchone()
             if t and (_svi_omjer(mcon, t[0], _pooli(mcon, t[0]), svi[m]) or 0) >= MANJI:
                 out.add(m)
     except sqlite3.Error:                               # no snap_pool yet, or the file is busy
         pass
     finally:
-        mcon.close()
+        baze.close()
     return out
 
 
@@ -243,27 +263,27 @@ def _ocijeni_token(mcon, tid, pooli, now, odkad, bilo):
 def pripremi(con, now, rok=None, log=print):
     """(the alerts to write, as rows for upisi(); True when every token was looked at). Reads only; league.db is not
     locked meanwhile."""
-    from veliki import midcap
     prati = {}
     for m, od in con.execute("SELECT DISTINCT mint, ts FROM upoz_prati WHERE active=1"):
         prati.setdefault(m, []).append(od or 0)
     if not prati:
         return [], True
-    mcon = _ro(midcap.db_path())
-    if mcon is None:
+    baze = _Baze()
+    if baze.glavna is None:
         return [], True
     red = sorted(prati)
     red = [m for m in red if m > _OD["mint"]] + [m for m in red if m <= _OD["mint"]]
     stani = None if rok is None else rok - REZERVA_S
     out, manji, cijelo = [], 0, True
     try:
-        if not store.has(mcon, "snap_pool"):            # the collector has not run since the update
+        if not store.has(baze.glavna, "snap_pool"):      # the collector has not run since the update
             return [], True
         svi = _zapisi(red, now)
         for mint in red:
             if stani is not None and time.monotonic() > stani:
                 cijelo = False
                 break
+            mcon = baze.za(mint)
             t = mcon.execute("SELECT id, symbol FROM tokens WHERE mint=?", (mint,)).fetchone()
             if t is not None:
                 pooli = _pooli(mcon, t[0])
@@ -278,7 +298,7 @@ def pripremi(con, now, rok=None, log=print):
                                     d["liq_sada"], d["cijena_prije"], d["cijena_sada"], d["ostalo"], razlog, n, omjer))
             _OD["mint"] = mint
     finally:
-        mcon.close()
+        baze.close()
     if cijelo and manji != _LOG["manji"]:
         _LOG["manji"] = manji
         log(f"upozorenja: likvidnost: {manji} od {len(prati)} praćenih tokena preskačemo, čitamo samo manji pool",
@@ -295,8 +315,8 @@ def upisi(con, redovi, log=print):
 
 def pool_sada(mint):
     """The pool the token is read from now, or None when we do not know."""
-    from veliki import midcap
-    mcon = _ro(midcap.db_path())
+    from veliki import dodatni
+    mcon = _ro(dodatni.put(mint))
     if mcon is None:
         return None
     try:

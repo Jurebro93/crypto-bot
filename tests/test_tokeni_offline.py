@@ -119,19 +119,17 @@ class ListPage(unittest.TestCase):
         self.assertIn('href="/token/M1"', html)
 
     def test_the_views_are_the_row_of_the_page(self):
-        # 25.12.: the chips are the row under the top bar (ui/html.red), one pattern for every item of the menu; "Skočili"
-        # is a view of it again, BNB is the BNB Chain list's own address
+        # 25.12.: the row under the top bar (ui/html.red), one pattern for every item of the menu. 28.12.: the 20 first; "Novi" and
+        # "BNB" left it
         from ui import html as H
-        H.otvori("/tokens?t=novi")
+        H.otvori("/tokens?t=raspon")
         html = H.red("/tokens")
         self.assertEqual(re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)</a>', html),
-                         [("/tokens?t=raspon", "U rasponu"), ("/tokens?t=najveci", "Najveći"), ("/tokens?t=skok", "Skočili"),
-                          ("/tokens?t=novi", "Novi"), ("/bnb/tokeni", "BNB")])
-        self.assertIn('href="/tokens?t=novi" class="on"', html)
+                         [("/tokens?t=najveci", "Top 20"), ("/tokens?t=raspon", "U rasponu"), ("/tokens?t=skok", "Skočili")])
+        self.assertIn('href="/tokens?t=raspon" class="on"', html)
         self.assertEqual(html.count('class="on"'), 1)
         H.otvori("/tokens?t=skok")
         self.assertIn('href="/tokens?t=skok" class="on"', H.red("/tokens"))
-        self.assertIn('href="/bnb/tokeni" class="on"', H.red("/bnb/tokeni"))
         self.assertNotIn("Jaki", html)
 
 

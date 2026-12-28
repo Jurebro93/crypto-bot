@@ -334,6 +334,9 @@ class TestSources(Base):
     def test_all_sources_parse(self):
         res = self.collect()
         for src in C.SOURCES:
+            if C.off(src):
+                self.assertNotIn(src, res)           # 28.12.: the map of estimated liquidations is not collected any more
+                continue
             self.assertEqual(res.get(src), "ok", (src, res))
         self.assertNotIn("cg_deriv", res)            # Binance and Bybit worked: no CoinGecko fallback call
         self.assertEqual(self.cg_calls, ["/global", TOP30_CG] + [f"/exchanges/{x}/volume_chart?days=90" for x in C.CG_EXCHANGES]
@@ -721,9 +724,9 @@ class TestSources(Base):
         r = self.collect(Net(liq_pages=pages), now=NOW + 60, only=["okx_liq"])   # the same events again: not counted
         con = C.connect(self.db)
         self.assertEqual(con.execute("SELECT SUM(n) FROM liq_h").fetchone()[0], 60)
-        s = C.liq_sums(con, NOW)
-        self.assertAlmostEqual(s["h24"]["long"], 60 * 10 * 0.01 * 50000)
-        self.assertEqual(s["h24"]["short"], 0.0)
+        lo, sh = con.execute("SELECT SUM(long_usd), SUM(short_usd) FROM liq_h").fetchone()
+        self.assertAlmostEqual(lo, 60 * 10 * 0.01 * 50000)
+        self.assertEqual(sh, 0.0)
         con.close()
 
     def test_schedule(self):
@@ -805,11 +808,6 @@ class TestInterpretation(unittest.TestCase):
         c = T.card_fred(self.M(fred={"DFF": [(NOW - D, 3.9)]}), "en", "ff")
         self.assertIsNotNone(c)                     # one reading is enough for a card
         self.assertIn("3.90%", c["line"])
-        c = T.card_liq(self.M(liq={"h24": {"long": 3e6, "short": 1e6, "hours": 1}, "days": [], "since": NOW - H}),
-                       "en")
-        self.assertIn("rise", c["line"])
-        self.assertIn("the last hour only", c["note"])
-        self.assertEqual(c["charts"][0]["t"], "stack")
         # with enough history the comparison appears and the note goes
         c = T.card_ls(self.M(ls=self.hist([1.0 + (i % 7) / 10 for i in range(30)] + [3.0])), "hr")
         self.assertIn("većinu dana", c["now"])
@@ -889,6 +887,15 @@ class TestInterpretation(unittest.TestCase):
         fear = self.M(funding={"BTC": {"okx": -0.0001}}, funding_hist={"BTC": hist},
                       fng=[(NOW // D * D, 10, "Extreme Fear")], ls=self.hist([1.5] * 31))
         self.assertEqual(T.summary(fear, "en")["state"], "washed")
+        # 28.12.: "leverage washed out" needs a low open interest; a low fear index alone is only fear, also when more is bet than usual
+        def karta(lv):
+            return {"level": lv, "line": "x"}
+        for oi, hr, en in (("low", "Strah, poluga očišćena", "Fear, leverage washed out"), ("normal", "Strah na tržištu", "Fear in the market"), ("high", "Strah na tržištu", "Fear in the market")):
+            cs = {"fng": karta("low"), "funding": karta("normal"), "oi": karta(oi), "ls": karta("normal")}
+            for lang, w in (("hr", hr), ("en", en)):
+                s = T.summary({"btc": {}}, lang, cs)
+                self.assertEqual((s["state"], s["label"]), ("washed", w))
+                self.assertEqual("posuđenim novcem" in s["text"] or "borrowed money" in s["text"], oi == "low")
         from ui import makrosit
         for w in ("forced selling is mostly done", "wait for buyers", "prisilne prodaje su uglavnom", "da se kupci vrate"):
             self.assertNotIn(w, json.dumps([makrosit.T, makrosit.EDU], ensure_ascii=False))    # the same claim, lower on the page
@@ -953,7 +960,7 @@ class TestPage(Base):
             for href, _n in U.LINKS[lang]:
                 self.assertIn(f"href={href}>", html)
             self.assertIn(esc_(sm["label"]), html)
-            for k in ("funding", "fcoins", "memes", "oi", "ls", "liq", "cbp", "dvol", "stable", "fng", "dom", "dxy",
+            for k in ("funding", "fcoins", "memes", "oi", "ls", "cbp", "dvol", "stable", "fng", "dom", "dxy",
                       "us10y", "spx", "ff"):
                 self.assertIn(f"id={k}>", html, k)
             # 8.12. (audit 7.12., proposal 11): the static line / column charts are no longer drawn; each is one line
@@ -961,16 +968,17 @@ class TestPage(Base):
             self.assertEqual(html.count("class=lc>"), 0)
             self.assertGreaterEqual(html.count("<p class=mfact>"), 10)
             self.assertIn("class=ms-dr", html)                     # diverging bars (funding per coin)
-            self.assertIn("class=sb>", html)                       # long / short stacked bar
+            self.assertNotIn("id=liq>", html)                     # 28.12.: the sums per exchange are gone
             self.assertIn("class=sc>", html)                       # the Fear & Greed scale
             self.assertIn(U.T[lang]["explain"], html)               # the clearly marked expander
-            # + the "What moves together" section and (17.12.) the liquidation heat map
-            # + the correlations, the map, the bounces, 25.12. the signs and "who pushes the price"
-            self.assertEqual(html.count("<details class=mx>"), len(cs) + 5)
+            # + the correlations, the bounces, 25.12. the signs and "who pushes the price"
+            self.assertEqual(html.count("<details class=mx>"), len(cs) + 4)
             self.assertIn("id=g-znak", html)
             self.assertIn("id=g-gura", html)
             self.assertIn("id=g-odb", html)
-            self.assertIn("id=lkv-c", html)
+            self.assertEqual(html.count("id=g-likv>"), 1)           # 28.12.: what accounts publish, in place of the map
+            self.assertEqual(html.count("<section class='msc lq'>"), 2)
+            self.assertNotIn("lkv", html)
             self.assertEqual(html.count("<details class=edu>"), 7)  # "How the market really works"
             self.assertIn(U.T[lang]["g_edu"], html)
             self.assertIn(U.T[lang]["today"], html)
@@ -992,14 +1000,13 @@ class TestPage(Base):
         M = T.snapshot(NOW + 60, self.db, self.mdb)
         for lang in ("en", "hr"):
             cs = T.cards(M, lang)
-            self.assertEqual(set(cs), {"funding", "fcoins", "memes", "oi", "ls", "liq", "cbp", "dvol", "stable",
+            self.assertEqual(set(cs), {"funding", "fcoins", "memes", "oi", "ls", "cbp", "dvol", "stable",
                                        "fng", "dom", "dxy", "us10y", "spx", "ff", "kitovi", "zidovi"})
             for k, c in cs.items():
                 self.assertTrue(c["line"] and c["what"] and c["now"] and c["means"], k)
             for k in ("funding", "oi", "ls", "cbp", "dvol", "stable", "dxy", "spx"):
                 self.assertTrue(any(x["t"] in ("line", "cols") and len(x["pts"]) >= 20 for x in cs[k]["charts"]), k)
             self.assertTrue(cs["dom"]["note"])        # one reading of dominance: history still being collected
-            self.assertTrue(cs["liq"]["note"])
             self.assertIsNotNone(T.summary(M, lang, cs))
         html = U.page("hr", {"M": M, "hr": (T.cards(M, "hr"), T.summary(M, "hr"))})
         self.assertIn("Povijest se tek skuplja (od 4.12.)", html)
@@ -1060,7 +1067,7 @@ class TestPage(Base):
         later = NOW + 3 * H   # hourly sources older than 2 x their refresh: stale
         M = T.snapshot(later, self.db, self.mdb)
         cs = T.cards(M, "en")
-        for k in ("funding", "memes", "oi", "ls", "cbp", "liq"):
+        for k in ("funding", "memes", "oi", "ls", "cbp"):
             self.assertNotIn(k, cs)
         self.assertIn("stable", cs)      # daily: still fresh
         html = U.page("en", {"M": M, "en": (cs, T.summary(M, "en", cs))})
@@ -1353,28 +1360,6 @@ class TestWebsocket(unittest.TestCase):
         self.assertEqual([b.next() for _ in range(11)][-3:], [256.0, 300.0, 300.0])
         b.reset()
         self.assertEqual(b.next(), 1.0)
-
-    def test_liq_multi_reader(self):
-        from makrosit import wsliq as W
-        tmp = tempfile.mkdtemp()
-        try:
-            con = C.connect(os.path.join(tmp, "m.db"))
-            today = NOW // D * D
-            for d in (2, 1):
-                for hh in range(24):
-                    W.flush(con, "binance", {(today - d * D + hh * H, "BTC"): [100.0, 50.0, 2, 80.0, "long"]},
-                            {today - d * D + hh * H: 3600.0})
-            W.flush(con, "bybit", {(today + H, "WIF"): [30.0, 0.0, 1, 30.0, "long"]}, {today + H: 1800.0})
-            W.flush(con, "binance", {(today + 2 * H, "BTC"): [1000.0, 0.0, 1, 999.0, "long"]}, {today + 2 * H: 3600.0})
-            lx = C.liq_multi(con, NOW)
-            self.assertEqual(lx["largest"], {"ex": "binance", "coin": "BTC", "side": "long", "usd": 999.0})
-            self.assertEqual(lx["today"]["bybit"]["long"], 30.0)
-            self.assertEqual([d for d, _v in lx["days"]], [today - 2 * D, today - D])     # full days only
-            self.assertAlmostEqual(lx["days"][0][1]["binance"], 24 * 150.0)
-            self.assertLess(lx["cov"]["bybit"], 0.2)
-            con.close()
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class TestZidovi(unittest.TestCase):

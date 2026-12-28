@@ -15,8 +15,9 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "nastaju": true,
+ "rast_sporan": true,
  "od": 2017,
- "provjereno": "2026-12-27",
+ "provjereno": "2026-12-28",
  "sljedeca": "2027-03-31",
  "sto_radi": {
   "hr": "Render spaja umjetnike i tvrtke kojima treba jaka grafička kartica s ljudima koji svoju iznajmljuju.",
@@ -104,6 +105,28 @@
     "Bill Lee"
    ],
    "izvor": "https://www.theblock.co/post/128266/metaverse-infrastructure-startup-render-network-raises-30-million-in-token-round"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-04",
+   "do": "2027-04-20",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Početkom drugog tromjesečja mreža Salad trebala bi sve naplate prebaciti na RENDER: novcem kupaca otkupljuje se i uništava RENDER, a dio se ponovno izdaje za nagrade. Proba traje od studenoga 2026.",
+   "en": "Early in the second quarter the Salad network should move all its payments to RENDER: customers' money buys RENDER, which is destroyed, and part is issued again as rewards. A test has been running since November 2026.",
+   "kratko": {
+    "hr": "Mreža Salad trebala bi naplate prebaciti na RENDER",
+    "en": "The Salad network should move its payments to RENDER"
+   },
+   "izvor": "https://raw.githubusercontent.com/rendernetwork/RNPs/main/RNP-025.md",
+   "izdavac": "Render",
+   "jos_izvori": [
+    {
+     "izvor": "https://blog.salad.com/daily-render-burns-have-started-testing-for-milestone-3",
+     "izdavac": "Salad"
+    }
+   ]
   }
  ],
  "izvori": [

@@ -14,7 +14,7 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2014,
- "provjereno": "2026-12-27",
+ "provjereno": "2026-12-28",
  "sljedeca": "2027-03-31",
  "sto_radi": {
   "hr": "Chainlink blockchainima donosi podatke izvana, na primjer cijene, i prenosi podatke i novac između različitih blockchaina.",
@@ -100,6 +100,10 @@
     "hr": "Američki regulatori SEC i CFTC objavili su tumačenje u kojem je LINK naveden kao primjer digitalne robe, a ne vrijednosnog papira.",
     "en": "US regulators SEC and CFTC published an interpretation that names LINK as an example of a digital commodity, not a security."
    },
+   "kratko": {
+    "hr": "Tumačenje u SAD-u: LINK je roba, a ne vrijednosni papir",
+    "en": "US guidance: LINK is a commodity, not a security"
+   },
    "otvoreno": false,
    "stanje": {
     "hr": "vrijedi od 23. 3. 2026.; tumačenje, ne zakon",
@@ -122,6 +126,34 @@
    "izvor": "https://whatislink.com/"
   }
  ],
+ "dogadaji": [
+  {
+   "datum": "2027-03",
+   "tocno": false,
+   "vrsta": "otkljucavanje",
+   "hr": "Očekuje se novo puštanje oko 19 milijuna LINK-a, oko 2,4 % količine na tržištu. Dan bira projekt i ne najavljuje ga: 2025. je to bilo sredinom ožujka, a 2026. početkom travnja.",
+   "en": "A new release of about 19 million LINK is expected, about 2.4% of the amount on the market. The project picks the day and does not announce it: in 2025 it was in mid-March and in 2026 in early April.",
+   "kratko": {
+    "hr": "Očekuje se puštanje oko 19 milijuna LINK-a",
+    "en": "A release of about 19 million LINK is expected"
+   },
+   "izvor": "https://mrnasdog.com/research/link/inflation",
+   "izdavac": "MrNasdog",
+   "jos_izvori": [
+    {
+     "izvor": "https://chain.link/circulating-supply",
+     "izdavac": "Chainlink"
+    }
+   ]
+  }
+ ],
+ "redovito": {
+  "hr": "Nekoliko puta godišnje iz pričuve se pušta oko 19 milijuna LINK-a. To je oko 2,4 % količine koja je krajem prosinca 2026. bila na tržištu. Dan se ne najavljuje.",
+  "en": "Several times a year about 19 million LINK are released from the reserve. That is about 2.4% of the amount on the market in late December 2026. The day is not announced.",
+  "do": "2027-06-30",
+  "izvor": "https://mrnasdog.com/research/link/inflation",
+  "izdavac": "MrNasdog"
+ },
  "izvori": [
   {
    "tvrdnja": "Rezerva: kako se puni i da se povlačenja ne očekuju više godina",

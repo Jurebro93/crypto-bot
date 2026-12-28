@@ -10,15 +10,26 @@ its last day: after it the text is gone by itself (vrijedi), null never runs out
     ponuda, zakljucano            what "all tokens" means: "ukupno", "najvise", "raste" (no upper limit); holders locked about half
     nastaju?, malo_novih?         new tokens are still made although a total is known; no upper limit, but few new ones
     ponuda_sporna?, na_trzistu?   two sources disagree on the circulating amount: no share is computed, this text stands instead
+    rast_sporan?                  that amount grew in the last year far more than the project's own schedule allows: the growth is not said
     sto_radi {hr,en}; zaraduje, tko_stoji_iza, vlasnicima, novi_tokeni {hr,en,do}; rizici [{hr,en,do}]
+    drzi? {hr,en,do}              the largest holder we know of that is neither a listed company nor a fund: the first sentence of "who holds it"
     zakljucak {za, rizik}         [{hr,en,do}] parts of the conclusion (projekti/zakljucak.py), the most important first;
                                   zamjena: true = used only when nothing before it holds any more (it says nearly the same)
-    hakovi [{datum, iznos_usd|null, vrsta (HAK), opis {hr,en}, vraceno (POVRAT), napomena {hr,en}|null, izvor, izdavac, izvor2?,
-                                  jos_izvori? [{izvor, izdavac}] linked beside the first}]
-    sud [{datum, opis {hr,en}, otvoreno, stanje {hr,en}, stanje_na: the day that state was reported, izvor, izdavac}]
+    hakovi [{datum, iznos_usd|null, vrsta (HAK), opis {hr,en}, kratko? {hr,en}, vraceno (POVRAT), napomena {hr,en}|null, izvor, izdavac,
+                                  izvor2?, jos_izvori? [{izvor, izdavac}] linked beside the first}]
+    sud [{datum, opis {hr,en}, kratko? {hr,en}, otvoreno, stanje {hr,en}, stanje_na: the day that state was reported, izvor, izdavac, jos_izvori?}]
+                                  kratko: one line of at most KRATKO characters for the chart of the price; all of the last year have it
     ulaganja [{datum, iznos_usd|null, krug {hr,en}|null, ulagaci, ulagaci_en?, izvor}]
-    provjereno, sljedeca          when a person last checked the card and when he should again
+    dogadaji [{datum: the day, or the month when only that is known ("2027-01"), do?: the last day a month can still be ahead, when its text says "early" or
+               "in the middle" (else its end), tocno: the project or an authority set it, vrsta (DOGADAJ),
+               hr, en, kratko {hr,en}: one line for the calendar of all projects, graf?: true = a big unlock the chart marks once its day has
+               passed (only one that comes without anybody's decision), izvor, izdavac, jos_izvori?}]
+                                  dates ahead, at most five; what has passed stays here and is no longer coming (dogadaji())
+    redovito? {hr,en,do,izvor,izdavac}   a release that repeats (every month, every 90 days): said while no single one of them is among the dates ahead
+    provjereno, sljedeca          when a person last checked the card and when he should again: at the latest the day after its next date
     izvori, nesigurno             for the admin only
+
+fondovi.json is written the same way: products on a stock exchange that follow the price of a coin (fondovi()).
 
 projekti.db (posao.py): a stored day is "ok", "odbijeno" (with the reason, never shown) or "ne prati" (the source does not
 follow this coin: we know nothing, which is not "no company holds it"). Unknown is None, never 0.
@@ -32,6 +43,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KARTONI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kartoni")
+FONDOVI = os.path.join(os.path.dirname(KARTONI), "fondovi.json")
 D = 86400
 STARO_D, KRAJ_D = 2, 7         # an older reading says its day; an even older one is not shown
 KIT_KV = "hl_projekti"         # makrosit/kitovi.py writes it into makro_sit.db
@@ -45,13 +57,18 @@ VRSTE = {   # hr, en
     "imovina": ("Obveznice i dionice kao tokeni", "Bonds and stocks as tokens"), "lanac": ("Mreža", "Network"),
 }
 # kupovao: bought it at times in the past, no running buyback; holders get nothing of the income, as with nista
-NACINI = ("otkup_unistenje", "unistenje", "otkup_drzi", "kupovao", "zakljucani", "nista", "mreza")
+# prijavljeni: as zakljucani, but nothing is locked; staking: the reward is new tokens, hardly any income; mreza_sve: as mreza, but all fees are destroyed
+NACINI = ("otkup_unistenje", "unistenje", "otkup_drzi", "kupovao", "zakljucani", "prijavljeni", "staking", "nista", "mreza", "mreza_sve")
 BEZ_DIJELA = ("nista", "kupovao")
 # hacked itself; its own mistake that cost people money, no break-in; somebody else's around it; a stolen account; a pushed price
 HAK = ("projekt", "greska", "tudi", "racun", "namjestanje")
 POVRAT = ("sve", "dio", "korisnicima", "nepoznato", "nije_krada")
+DOGADAJ = ("otkljucavanje", "nadogradnja", "glasanje", "sud", "ostalo")
+KRATKO = 64
+DOGADAJI_DO = "2027-06-30"      # dates were looked for up to this day, in every card; a person moves it once he has gone through all of them again
 TEKST = ("zaraduje", "tko_stoji_iza", "vlasnicima", "novi_tokeni")
-OBAVEZNO = ("id", "simbol", "ime", "cg", "vrsta", "nacin", "ponuda", "sto_radi", *TEKST, "rizici", "zakljucak", "hakovi", "sud", "ulaganja", "provjereno")
+OBAVEZNO = ("id", "simbol", "ime", "cg", "vrsta", "nacin", "ponuda", "sto_radi", *TEKST, "rizici", "zakljucak", "hakovi", "sud", "ulaganja", "dogadaji",
+            "provjereno")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tvrtke (id TEXT, dan TEXT, ts INTEGER, stanje TEXT, razlog TEXT, ukupno REAL, n INTEGER, popis TEXT, PRIMARY KEY (id, dan));
@@ -59,7 +76,7 @@ CREATE TABLE IF NOT EXISTS cijene (id TEXT, dan TEXT, ts INTEGER, stanje TEXT, r
   PRIMARY KEY (id, dan));
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 """
-_K = {"v": None}
+_K = {"v": None, "f": None}
 
 
 def db_path():
@@ -122,9 +139,59 @@ def prvi(k, sto, dan=None):
 
 def isteklo(k, dan=None):
     """What of the card has run out, for the admin: ["novi_tokeni", "rizici 2", "za 1", ...]."""
-    out = [f for f in TEKST if not vrijedi(k[f], dan)]
+    out = [f for f in (*TEKST, "drzi", "redovito") if f in k and not vrijedi(k[f], dan)]
     out += [f"rizici {i}" for i, r in enumerate(k["rizici"], 1) if not vrijedi(r, dan)]
     return out + [f"{s} {i}" for s in ("za", "rizik") for i, r in enumerate(k["zakljucak"][s], 1) if not vrijedi(r, dan)]
+
+
+def _red(e):
+    return e.get("do") or (e["datum"] + "-31")[:10], -len(e["datum"])     # only a month: until its end or its own last day, behind the days before that
+
+
+def dogadaji(k, dan=None):
+    """What is still coming for one project, the nearest first."""
+    dan = dan or dan_zg()
+    return sorted((e for e in k["dogadaji"] if _red(e)[0] >= dan), key=_red)
+
+
+def kalendar(dan=None):
+    """[(card, event)] of what is still coming for all projects, the nearest first."""
+    return sorted(((k, e) for k in kartoni() for e in dogadaji(k, dan)), key=lambda x: _red(x[1]))
+
+
+def fondovi(id=None):
+    """{"sad": [...], "eu": [...]} of one project: products on the US exchanges and in Frankfurt that follow its price, the oldest first; an empty list:
+    none there; None: we do not know. Each {"oznaka", "ime", "od": first day or None, "izvor", "isin" (Frankfurt), "ugovori"?: True = it holds contracts on the
+    price, not the coin}. Without an id the whole file, with "provjereno" and "sljedeca". A check goes through the lists of the exchanges themselves (the file
+    of all tradable instruments of Frankfurt, by ISIN; the two symbol files of the US) and looks for every product of our coins here, not the other way
+    round: the first version compared only its own rows and missed 31 of 69 in Frankfurt."""
+    if _K["f"] is None:
+        try:
+            with open(FONDOVI, encoding="utf-8") as f:
+                _K["f"] = json.load(f)
+        except (OSError, ValueError) as e:
+            print(f"projekti: fondovi: {type(e).__name__}"[:200], flush=True)
+            _K["f"] = {}
+    return (_K["f"].get("projekti") or {}).get(id) if id else _K["f"]
+
+
+def prvi_fond(id):
+    """[(day, "sad" or "eu", items of fondovi that started that day)]: the first funds on the US exchanges that follow the coin itself, and the first
+    products in Frankfurt when they came before those. Only days that are known."""
+    f, out = fondovi(id) or {}, []
+    for gdje in ("sad", "eu"):
+        x = [x for x in f.get(gdje, ()) if x["od"] and not x.get("ugovori")]
+        if x and not (out and out[0][0] <= x[0]["od"]):
+            out.append((x[0]["od"], gdje, [y for y in x if y["od"] == x[0]["od"]]))
+    return out
+
+
+def oznake(k, od, do):
+    """[(day, "hak" | "sud" | "otkljucavanje" | "fond", entry)]: what happened between two days, for the chart of the price, the oldest first. Only what
+    has its exact day; the entry of a fund is ("sad" or "eu", items)."""
+    x = [(h["datum"], "hak", h) for h in k["hakovi"]] + [(s["datum"], "sud", s) for s in k["sud"]]
+    x += [(e["datum"], "otkljucavanje", e) for e in k["dogadaji"] if e.get("graf")] + [(d, "fond", (gdje, f)) for d, gdje, f in prvi_fond(k["id"])]
+    return sorted((o for o in x if len(o[0]) == 10 and od <= o[0] <= do), key=lambda o: o[0])
 
 
 # ---------- measured ---------------------------------------------------------------------------------------------------
@@ -156,11 +223,22 @@ def _dijeli(a, b):
     return a / b if a is not None and b else None
 
 
+def _iz_serije(now, path):
+    """The last whole day of the daily prices (serija.py) in the form of a row of `cijene`, without the amounts."""
+    od = dt.datetime.fromtimestamp(now - KRAJ_D * D, dt.timezone.utc).date().isoformat()
+    q = _redci("SELECT id, MAX(dan) dan, px, mc FROM serija WHERE dan>=? AND mc>0 GROUP BY id", (od,), path)
+    return {r["id"]: {**r, "ts": int(dt.datetime.fromisoformat(r["dan"] + "T00:00:00+00:00").timestamp()) + D, "u_optjecaju": None, "ukupno": None, "najvise": None}
+            for r in q}
+
+
 def trziste(now=None, path=None):
     """{id: {"mc": $ of all tokens on the market, "px", "u_optjecaju", "ponuda": part of all tokens on the market 0..1 or None,
-    "ponuda_raste", "zakljucano", "dan", "ts", "staro"}}. ponuda is None for a card with ponuda_sporna."""
+    "ponuda_raste", "zakljucano", "dan", "ts", "staro"}}. ponuda is None for a card with ponuda_sporna. A card without a reading (just
+    added, or a week of failures) has the value of the last day in serija, its amounts are None."""
     now = now or time.time()
     z, out = _zadnji("cijene", now, path), {}
+    if any(k["id"] not in z for k in kartoni()):
+        z = {**_iz_serije(now, path), **z}
     for k in kartoni():
         r = z.get(k["id"])
         if not r:

@@ -20,8 +20,8 @@
   "en": "Between a quarter and a third of the tokens are on the market; the rest can still come."
  },
  "od": 2022,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-06",
  "sto_radi": {
   "hr": "Burza na vlastitom blockchainu na kojoj ljudi trguju kriptovalutama i ugovorima na njihovu cijenu (perpetuali), bez banke ili posrednika.",
   "en": "An exchange on its own blockchain where people trade crypto and contracts on its price (perpetuals), without a bank or middleman."
@@ -124,6 +124,10 @@
     "hr": "Odbor za nadzor američkog Zastupničkog doma zatražio je od Jeffa Yana dokumente o provjeri identiteta korisnika, s rokom 13. listopada 2026. Ispituje trguju li ljudi na takvim platformama na temelju tajnih državnih informacija; u pismu spominje i veliku okladu na pad cijene neposredno prije objave carina u listopadu 2025.",
     "en": "The US House Oversight Committee asked Jeff Yan for documents on user identity checks, due 13 October 2026. It is examining whether people trade on such platforms using secret government information; the letter also mentions a large bet on falling prices just before a tariff announcement in October 2025."
    },
+   "kratko": {
+    "hr": "Odbor američkog Kongresa traži dokumente o provjeri korisnika",
+    "en": "A committee of the US Congress asks for papers on user checks"
+   },
    "otvoreno": true,
    "stanje": {
     "hr": "upit, nije optužba",
@@ -139,6 +143,10 @@
     "hr": "Velike burze CME i ICE tražile su od američkih vlasti da ispitaju Hyperliquid zbog mogućeg namještanja cijena i zaobilaženja sankcija.",
     "en": "The large exchanges CME and ICE asked US authorities to look into Hyperliquid over possible manipulation and sanctions evasion."
    },
+   "kratko": {
+    "hr": "Burze CME i ICE traže da vlasti ispitaju Hyperliquid",
+    "en": "The exchanges CME and ICE ask for a look into Hyperliquid"
+   },
    "otvoreno": true,
    "stanje": {
     "hr": "zahtjev suparnika, nije tužba",
@@ -150,6 +158,38 @@
   }
  ],
  "ulaganja": [],
+ "dogadaji": [
+  {
+   "datum": "2027-01-06",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Tim dobiva svoj mjesečni dio tokena: pripremljeno je 226.376 HYPE, oko 0,1 % količine na tržištu. Moguće je i do 9,9 milijuna (oko 4 %), ali tim je dosad isplaćivao puno manje. Nove isplate, ako ih bude, dolaze 6. u mjesecu.",
+   "en": "The team receives its monthly share of tokens: 226,376 HYPE have been prepared, about 0.1% of the amount on the market. Up to 9.9 million (about 4%) is possible, but so far the team has paid out far less. New payouts, if any, come on the 6th of the month.",
+   "kratko": {
+    "hr": "Tim dobiva mjesečni dio: 226.376 HYPE",
+    "en": "The team receives its monthly share: 226,376 HYPE"
+   },
+   "izvor": "https://phemex.com/news/article/hyperliquid-labs-unstakes-157m-in-hype-for-team-distribution-107542",
+   "izdavac": "Phemex",
+   "jos_izvori": [
+    {
+     "izvor": "https://infopovod.org/crypto/en/token-unlocks-december-2026/",
+     "izdavac": "Infopovod"
+    },
+    {
+     "izvor": "https://www.theblock.co/news/defi/2025-12-29-hype-tokens-unstaked-for-hyperliquid-labs-first-allocation-383880",
+     "izdavac": "The Block"
+    }
+   ]
+  }
+ ],
+ "redovito": {
+  "hr": "Nove isplate timu, ako ih bude, dolaze 6. u mjesecu. Broj tokena ne zna se unaprijed.",
+  "en": "New payouts to the team, if any, come on the 6th of the month. The number of tokens is not known in advance.",
+  "do": "2027-06-30",
+  "izvor": "https://phemex.com/news/article/hyperliquid-labs-unstakes-157m-in-hype-for-team-distribution-107542",
+  "izdavac": "Phemex"
+ },
  "izvori": [
   {
    "tvrdnja": "Osnivači, samofinanciranje bez vanjskog kapitala, DeFi od ljeta 2022.",

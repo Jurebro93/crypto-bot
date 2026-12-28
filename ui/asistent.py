@@ -43,6 +43,7 @@ GET_OK = tuple(re.compile(p) for p in (
     rf"/token/{_ADDR}", rf"/wallet/{_ADDR}",
     r"/kol/[A-Za-z0-9_.\-]{1,64}", r"/kol-makro(/[A-Za-z0-9_]{1,64})?",
     r"/(ekipe|strategije|provjera-ruga|dugorocno|ocjena-kvalitete|osobe)", r"/osobe/[A-Za-z0-9_\-]{1,80}",
+    r"/projekti(/[A-Za-z0-9]{1,20})?",   # 28.12.: what every signed-in role reads
     r"/bnb(/tokeni|/token/0x[0-9a-fA-F]{40})?",
     r"/(usage|analitika|criteria|learn|korelacije|izlazi|izlazi/izvori|paper|kol-test|vise/sustav)",
     r"/outputs(/[A-Za-z0-9_\-./]{1,200}\.md)?",

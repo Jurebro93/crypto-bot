@@ -42,7 +42,7 @@ from tests import test_marketpub_offline as TP  # noqa: E402
 from ui import makrosit as U  # noqa: E402
 from ui import market as APPMARKET  # noqa: E402
 from ui import marketcalls, marketnotes, public  # noqa: E402
-from ui import makro_signali  # noqa: E402
+from ui import likvidacije, makro_signali  # noqa: E402
 from ui import marketpub as M  # noqa: E402
 
 D = 86400
@@ -72,9 +72,14 @@ GOLD_MARKET = {
 # new words, and green and orange text the readable shade (tests/test_boje_teksta_offline.py); nothing else moved.
 # The same day again (review of that change): one line fewer under "How to use this for meme coins", and the words of the
 # state badge and of "Shorts pay" in a readable shade.
+# 28.12. (vlasnik: "da, stavi oba grafa u aplikaciju i na javnu stranicu"): recorded again. Compared piece by piece with the page
+# before it: gone are the map of estimated liquidations and the card with the sums per exchange; changed are the source line, one
+# answer of the questions and one sentence on how the correlations are measured. The new section is left out of the digest.
+# The same day, after the review of that change: in the source line and in that answer the accounts are no longer "big", the answer speaks of
+# its own section, and "leverage washed out" is said only with a low open interest (here it is only fear). Nothing else moved.
 GOLD_MAKRO = {
-    "en": "ed183ab6db2e86463e7c569a9e2b8ad8c5b469a91c65d195c2e205b113ff089d",
-    "hr": "f42d8f72dd1fc727b707d515950e0c0ecd6a292edf9f262ff7e75daacb27ded1",
+    "en": "5b67fa7e7dae8d4084fb379d33b0f0bf09f2b4749947116f6c008633b5247a49",
+    "hr": "24d7d44b3cfcd17618039574d8f5b43de2ca02072606ae70efc7044f4d7efcd1",
 }
 # 26.12. (vlasnik: "Ne treba niko znati izvor"): recorded again, only the supplier's name left the third reason and two column tips
 GOLD_APP_MARKET = "26f1a0cf24dba39db346b832e42cc7c981bb15812d8df8e233492ce9b7cacf96"
@@ -187,7 +192,8 @@ class Golden(Frozen, MakroData):
             html = U.body_html(lang, Mk, cs, sm, self.mkt, TT.LT2)
             # 25.12.: the page gained the card with the signs and "Who pushes the price" (ui/makro_signali.py, its own
             # tests). Exactly these two pieces are new: without them the page is byte for byte what it was
-            for new in (makro_signali.card_html(lang, Mk, sm), makro_signali.flow_html(lang, Mk)):
+            # 28.12.: and the two charts of liquidations (ui/likvidacije.py), in place of the estimated map
+            for new in (makro_signali.card_html(lang, Mk, sm), makro_signali.flow_html(lang, Mk), likvidacije.html(lang, likvidacije.podaci_za(Mk))):
                 self.assertGreater(len(new), 3000)
                 self.assertEqual(html.count(new), 1)
                 html = html.replace(new, "")

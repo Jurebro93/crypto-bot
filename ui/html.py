@@ -42,7 +42,7 @@ CETIRI = [
     _p("/provjera-ruga", "🛡", "Provjera ruga", "Provjera ruga s izmjerenom točnošću.",
        "rug provjera ruga sigurnost scam prevara točnost"),
     _p("/market", "🚀", "Launchpadi", "Launchpadi u brojkama: promet pump.funa i ostalih launchpada.",
-       "launchpad launchpadi pump.fun pumpfun bonk letsbonk meteora trenchevi volumen promet market tržište"),
+       "launchpad launchpadi pump.fun pumpfun bonk letsbonk meteora trenchevi volumen promet market tržište meme memecoin"),
 ]
 
 # 8.12. (revizija, prijedlog 7, paket IZBORNIK; vlasnik: "Odobravam sve prijedloge"): the app menu is FIVE items and
@@ -59,13 +59,11 @@ REDOM_NASLOVNICE = True
 # every page of the menu by its address; name and description are the ones the page had in the old menu
 _STR = {p["href"]: p for p in [
     _p("/pregled", "🏠", "Pregled", "Što alat sada radi: novčanici koji kupuju prije pumpe" + ("" if AP_OFF else ", Autopilot")
-       + " i midcapovi koji su skočili.",
+       + " i tokeni s popisa Top 20 koji su skočili.",
        "overview home početna pregled start nadzorna ploča dashboard sažetak"),
     *CETIRI,
-    _p("/tokens", "🪙", "Tokeni", "Midcap tokeni koje pratimo (od 2 M $) i oni koji su nedavno skočili.",
-       "midcap tokeni lista coin skok pumpa popis"),
-    _p("/dugorocno", "🌱", "Dugoročni", "Sigurniji stariji tokeni koji se oporavljaju i rastu.",
-       "dugorocno long term preživjeli veliki holderi burze"),
+    _p("/tokens", "🪙", "Tokeni", "20 Solana meme coina s najviše stvarnog prometa i vrijednosti.",
+       "top 20 tokeni meme lista coin skok pumpa popis najveći raspon"),
     # 27.11. (vlasnik: novčanici grupirani u osobe s izmišljenim imenima; osobe/, ui/osobe.py): behind the login
     _p("/osobe", "🕵", "Osobe iza novčanika", "Novčanici grupirani u osobe: profil, pumpe, snopovi i grupni pozivi.",
        "osobe profil grupe novčanika bundle snop povezani walleti tko stoji iza"),
@@ -78,10 +76,8 @@ _STR = {p["href"]: p for p in [
        "kamata inflacija cpi datumi kalendar eth ethereum sol solana xrp valute"),
     # 27.12. (vlasnik: "Stranica za svaki projekt, kao osobna iskaznica firme"; ui/projektistr.py, projekti/)
     _p("/projekti", "🏢", "Projekti", "Tko je tko: čime se bave, što dobivaju vlasnici tokena i koji je rizik.",
-       "projekti projekt ozbiljni iskaznica firma tvrtka hakiran hak tužba sud rizik ulagači aave uniswap hyperliquid solana ethereum bnb"),
-    # 24.11. (vlasnik: "želim to sve prikazano u frontendu, raspoređeno po tabovima"): the BNB Smart Chain job (bnb/)
-    _p("/bnb", "🟡", "BNB Chain", "Pumpe na BNB Smart Chainu, novčanici koji kupuju prije njih i mjerenje praćenja.",
-       "bnb bsc binance smart chain pumpe novčanici prije pumpe pancakeswap"),
+       "projekti projekt 30 projekata ozbiljni iskaznica firma tvrtka hakiran hak tužba sud rizik ulagači fond fondovi etf otključavanje aave uniswap hyperliquid "
+       "solana ethereum bnb"),
     # 8.12. (IZBORNIK): the two new pages (ui/racun.py, ui/vodic.py)
     _p("/racun", "👤", "Račun", "Postavke, vodič, novosti i pretplata.",
        "račun racun profil postavke pretplata odjava više izbornik"),
@@ -111,7 +107,8 @@ _TIHO = {p["href"]: p for p in [
 ]}
 # the pages under each possible item, in the order of its row of links (a page is listed once)
 POD = {
-    "/tokens": ("/provjera-ruga", "/dugorocno", "/bnb", "/strategije"),
+    # 28.12. (vlasnik: "da ostane top 20 meme coinova"): Dugoročni and the BNB pages have no place in the app any more; the pages, their jobs and data go on
+    "/tokens": ("/provjera-ruga", "/strategije"),
     "/kol": (),
     "/wallets": ("/osobe",),
     "/trziste": ("/market", "/projekti"),
@@ -121,13 +118,13 @@ POD = {
 # where a possible item lives while it is not one of the five (its own pages follow it there)
 DOM = {"/wallets": "/tokens", "/vodic": "/racun"}
 # 25.12. (vlasnik: "When I tap Tržište there should be a menu at the top"): one row per main item, its views, the open one dark;
-# at most six, the rest behind "Još" (JOS). It replaced the pills of the pages under an item with the switch Tokeni |
+# at most seven, the rest behind "Još" (JOS). It replaced the pills of the pages under an item with the switch Tokeni |
 # Novčanici of 14.12. (both are in the bottom bar and in the overview), the segments of the views and the section chips.
 RED = {
-    "/trziste": (("/trziste", "Sada"), ("/trziste?v=top30", "Top 30"), *((("/trziste?v=prihodi", "Prihodi"),) if PRIHODI else ()), ("/trziste?v=makro", "Makro"),
-                 ("/trziste?v=vijesti", "Vijesti"), ("/market", "Meme"), ("/trziste?v=analiza", "Analiza")),
-    "/tokens": (("/tokens?t=raspon", "U rasponu"), ("/tokens?t=najveci", "Najveći"), ("/tokens?t=skok", "Skočili"),
-                ("/tokens?t=novi", "Novi"), ("/bnb/tokeni", "BNB")),
+    "/trziste": (("/trziste", "Sada"), ("/projekti", "Projekti"), ("/trziste?v=prognoza", "Prognoza"), ("/trziste?v=top30", "Top 30"),
+                 *((("/trziste?v=prihodi", "Prihodi"),) if PRIHODI else ()), ("/trziste?v=makro", "Makro"), ("/trziste?v=vijesti", "Vijesti"),
+                 ("/trziste?v=analiza", "Analiza")),      # 28.12.: "Meme tržište" (/market) is in the overview, the projects took its place
+    "/tokens": (("/tokens?t=najveci", "Top 20"), ("/tokens?t=raspon", "U rasponu"), ("/tokens?t=skok", "Skočili")),
     "/kol": (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro")),
     "/wallets": (("/wallets", "Rani kupci"), ("/wallets?v=svi", "Svi"), ("/wallets?v=aktivnost", "Aktivnost"), ("/osobe", "Osobe")),
 }
@@ -224,10 +221,10 @@ VLASNIK = [
     _p("/tjedni-pregled", "🗞", "Tjedni pregled", "Tjedni tekst s brojkama za Substack.", "tjedni pregled substack tekst brojke"),
 ]
 # detail pages light up the menu item they belong to
-NAV_PREFIX = {"/bnb/": "/tokens", "/postavke": "/postavke", "/osobe": "/wallets", "/token/": "/tokens", "/tokens/": "/tokens", "/dugorocno": "/tokens", "/ocjena-kvalitete": "/tokens", "/wallet/": "/wallets", "/outputs/": "/outputs", "/kol/": "/kol",
+NAV_PREFIX = {"/bnb": "/tokens", "/postavke": "/postavke", "/osobe": "/wallets", "/token/": "/tokens", "/tokens/": "/tokens", "/dugorocno": "/tokens", "/ocjena-kvalitete": "/tokens", "/wallet/": "/wallets", "/outputs/": "/outputs", "/kol/": "/kol",
               "/prijava": "/", "/nas-token/": "/nas-token", "/registracija": "/pregled"}
 # pages outside the menu list that still belong to one of the five (which item is lit while they are open)
-POD_PREFIX = (("/kol-makro", "/kol"), ("/ekipe", "/kol"), ("/vise/", "/racun"), ("/api", "/racun"), ("/projekti", "/trziste"))
+POD_PREFIX = (("/kol-makro", "/kol"), ("/ekipe", "/kol"), ("/vise/", "/racun"), ("/api", "/racun"), ("/projekti", "/trziste"), ("/market", "/trziste"))
 # phone bottom bar and laptop menu: line icons, one colour
 _SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">{}</svg>'
 IKONE = {
@@ -324,7 +321,7 @@ def top_of(path, pet=None):
 # (kalendar -> skener -> slojevi T0-T3 -> Šansa -> demo trading -> učenje). Keyed by route or route prefix.
 INTRO = {
     "/pregled": ("Početna: što alat sada radi", "Novčanici koji kupuju prije pumpe (koliko smo ih našli i potvrdili), "
-                 "novčanici koji rano kupuju i midcapovi koji su nedavno skočili; niže, s datumom, "
+                 "novčanici koji rano kupuju i tokeni s popisa Top 20 koji su nedavno skočili; niže, s datumom, "
                  "influenceri i promet novčanika.", "Prvo što vidiš nakon prijave; odavde ideš na Novčanike i Tokene."),
     "/postavke": ("Tvoj račun, tvoja pravila", "Lozinka, profilna slika, jezik aplikacije (hrvatski ili engleski), "
                   "društvene mreže i e-mail, odjava sa svih uređaja i brisanje računa.",
@@ -347,9 +344,9 @@ INTRO = {
           "njihovi zadnji pozivi, te što praćeni novčanici kupuju. Ispod su veliki pogoci, demo rezultat, kako se baza puni i "
           "tablica tokena koji su prošli više analiza.",
           "Završna točka cjevovoda: ovdje se vidi što je iz svih slojeva izašlo kao kandidat."),
-    "/tokens": ("Tokeni koje alat prati", "Midcap tokeni od 2 M $ naviše (od 15 M $ prvi), njihova vrijednost, promjena "
-                "u 24 h i likvidnost, te tokeni koji su nedavno skočili i koliko je skupina novčanika kupilo prije skoka.",
-                "Popis puni sakupljač midcapova; skokove i rane kupce traži analiza novčanika (insajderi)."),
+    "/tokens": ("20 meme coina koje pratimo", "Solana meme coini s najviše stvarnog prometa i vrijednosti: mjesto, vrijednost, promjena u 24 h i "
+                "promet uobičajenog dana, te oni koji su sada u rasponu ili su nedavno skočili.",
+                "Popis se mijenja polako: token obično ulazi ili izlazi tek kad promjena traje tjedan dana."),
     "/wallets": ("Tko kupuje rano i zarađuje", "Registar walleta iz svih analiza (rani kupci, smart, top traderi, botovi, devovi), "
                  "ocjena profitabilnosti, copy lista.", "Smart walleti među prvim kupcima su signal u hype ocjeni i T1 provjeri; "
                  "rotacijski devovi su upozorenje."),
@@ -492,7 +489,8 @@ def bottom_bar(path, cur=None):
 
 def _red_za(path):
     """(the item whose row the page gets, the address lit in it or None, is it one of the row's own pages), (None, None, False)
-    for a page without a row. A detail page (a token, a wallet, an account) gets its list's row with nothing lit."""
+    for a page without a row. A detail page (a token, a wallet, an account) gets its list's row with nothing lit; only the page of a
+    project lights Projekti, the link of the row it was opened from."""
     for top, links in RED.items():
         hrefs = [h for h, _n in links]
         if path == top or path in hrefs:
@@ -504,7 +502,7 @@ def _red_za(path):
         return "/tokens", JOS_ID, True
     for pre, top in (*NAV_PREFIX.items(), *POD_PREFIX):
         if top in RED and (path == pre or path.startswith(pre.rstrip("/") + "/")):
-            return top, None, False
+            return top, "/projekti" if path.startswith("/projekti/") else None, False
     return None, None, False
 
 
@@ -515,7 +513,7 @@ def red(path):
     if not top:
         return ""
     a = "".join(f'<a href="{h}" class="{(("on" if h == lit else "") + (VIEW_ROLE.get(h) or _role_cls(h.partition("#")[0].partition("?")[0]))).strip()}"'
-                + (' aria-current="page"' if h == lit else "") + f">{esc(n)}</a>" for h, n in RED[top])
+                + (f' aria-current="{"page" if svoja else "true"}"' if h == lit else "") + f">{esc(n)}</a>" for h, n in RED[top])
     if top == "/tokens":
         a += (f'<button type=button data-sve={JOS_ID} aria-haspopup=dialog{" class=on" if lit == JOS_ID else ""}>Još'
               + _SVG.format('<path d="M6 9l6 6 6-6"/>') + "</button>")
@@ -531,23 +529,23 @@ def nazad(path):
 
 # 25.12. (vlasnik: "da u svakom trenutku mogu doći do najvažnijih informacija"): the overview, one tap from every screen:
 # the button "Izbornik" in the top bar opens this list. Static links, no request, no number or time in it, so it cannot
-# go stale. A group holds 3 to 5 links; the page's own rule (league/roles.PAGES) hides a link from a role that cannot
+# go stale. A group holds 3 to 6 links, Tržište nine; the page's own rule (league/roles.PAGES) hides a link from a role that cannot
 # open it. The four main groups come first: they fit the first screen of a small phone.
 PREGLED_SVEGA = (
-    ("Tržište", (("/trziste", "Stanje sada"), ("/trziste?v=top30", "30 najvećih valuta"), ("/projekti", "Prvih 20 projekata"), *((("/trziste?v=prihodi", "Projekti s prihodom"),) if PRIHODI else ()),
-                 ("/trziste?v=makro", "Makro"), ("/trziste?v=vijesti", "Vijesti i datumi"), ("/market", "Meme tržište"))),
-    ("Tokeni koje pratimo", (("/tokens?t=najveci", "Najveći"), ("/tokens?t=raspon", "Blizu dna raspona"),
-                             ("/tokens?t=skok", "Skočili nedavno"), ("/tokens?t=novi", "Novi"), ("/provjera-ruga", "Provjera ruga"))),
+    ("Tržište", (("/trziste", "Stanje sada"), ("/projekti", "30 projekata"), ("/trziste?v=prognoza", "Prognoza"), ("/projekti#datumi", "Datumi projekata"),
+                 ("/trziste?v=top30", "30 najvećih valuta"), *((("/trziste?v=prihodi", "Projekti s prihodom"),) if PRIHODI else ()),
+                 ("/trziste?v=makro", "Makro"), ("/trziste?v=makro#g-likv", "Likvidacije"), ("/trziste?v=vijesti", "Vijesti i datumi"),
+                 ("/market", "Meme tržište"))),
+    ("Tokeni koje pratimo", (("/tokens?t=najveci", "Top 20"), ("/tokens?t=raspon", "Blizu dna raspona"), ("/tokens?t=skok", "Skočili nedavno"),
+                             ("/provjera-ruga", "Provjera ruga"), ("/ocjena-kvalitete", "Ocjena kvalitete"), ("/strategije", "Strategije"))),
     ("Influenceri", (("/kol#ljestvica", "Ljestvica"), ("/kol#pozivi", "Zadnji pozivi"), ("/kol#makro", "Makro influenceri"))),
     ("Novčanici", (("/wallets", "Rani kupci"), ("/wallets?v=aktivnost", "Aktivnost"), ("/wallets?v=svi", "Svi novčanici"),
                    ("/osobe", "Osobe"))),
-    ("Više o tokenima", (("/bnb/tokeni", "BNB tokeni"), ("/dugorocno", "Dugoročni"), ("/bnb", "Pumpe na BNB-u"),
-                         ("/strategije", "Strategije"), ("/ocjena-kvalitete", "Ocjena kvalitete"))),
 )
 JOS_ID = "sve-vise"
-# the pages that light "Još" of the row of Tokeni: the last group, but BNB tokeni is in the row itself; and Provjera ruga, which
-# stands in the second group so that a phone shows it without scrolling (review)
-JOS = ("/provjera-ruga",) + tuple(h for h, _n in PREGLED_SVEGA[-1][1] if h not in dict(RED["/tokens"]))
+# the pages that light "Još" of the row of Tokeni, a button that opens the overview at their group
+_TOK = dict(PREGLED_SVEGA)["Tokeni koje pratimo"]
+JOS = tuple(h for h, _n in _TOK if h not in dict(RED["/tokens"]))
 SVE_GUMB = ("<button type=button class=izb data-sve aria-haspopup=dialog>"
             + _SVG.format("".join(f'<rect x="{x}" y="{y}" width="6.5" height="6.5" rx="1.5"/>' for y in (4, 13.5) for x in (4, 13.5)))
             + "Izbornik</button>")
@@ -558,7 +556,7 @@ def sve_html():
     def link(href, name):
         cls = _role_cls(href.partition("#")[0].partition("?")[0]).strip()
         return f'<li{f" class={cls}" if cls else ""}><a href="{href}">{esc(name)}</a></li>'
-    groups = "".join(f"<section{f' id={JOS_ID} tabindex=-1' if links is PREGLED_SVEGA[-1][1] else ''}><h3>{esc(name)}</h3>"
+    groups = "".join(f"<section{f' id={JOS_ID} tabindex=-1' if links is _TOK else ''}><h3>{esc(name)}</h3>"
                      f"<ul>{''.join(link(*x) for x in links)}</ul></section>" for name, links in PREGLED_SVEGA)
     return ("<dialog class=sve id=sve aria-labelledby=sve-h><div class=sve-g><h2 id=sve-h class=nosec tabindex=-1 autofocus>Izbornik</h2>"
             f"<button type=button data-sve-x>Zatvori</button></div><div class=sve-t>{groups}</div></dialog>")
@@ -587,14 +585,17 @@ dialog.sve::backdrop{background:rgba(11,18,32,.45)}
 @media(max-width:359px){.sve ul{column-gap:12px}.sve a{font-size:15px}}
 @media(min-width:701px){dialog.sve{margin:auto;width:min(960px,calc(100% - 40px));height:fit-content;max-height:86vh;border-radius:22px}
  .sve-g{padding:10px 14px 10px 24px}.sve-t{padding:6px 24px 26px;display:grid;grid-template-columns:1fr 1fr;column-gap:36px}}
-@media(min-width:1001px){.sve-t{grid-template-columns:repeat(3,1fr);column-gap:32px}.sve ul{grid-template-columns:1fr}.sve a:hover{color:var(--acc)}
+@media(min-width:1001px){.sve-t{grid-template-columns:repeat(4,1fr);column-gap:32px}.sve ul{grid-template-columns:1fr}.sve a:hover{color:var(--acc)}
  .izb{flex-direction:row;font-size:14px;gap:8px;padding:0 14px;border:1px solid var(--line);border-radius:12px;height:42px}}
 """
 # a tap on a link closes it too: a link to the page the reader is on (/kol#makro) loads nothing, and "Back" must not bring
-# the open list again. Double quotes only: ui/i18n.js reads single-quoted strings as words
+# the open list again. The link of the page the reader is on is marked: /tokens opens as its first view, and the page of a project belongs to
+# the list of projects. Double quotes only: ui/i18n.js reads single-quoted strings as words
 SVE_JS = ("(function(){var d=document.getElementById(\"sve\");if(!d||!d.showModal)return;"
           "document.querySelectorAll(\"[data-sve]\").forEach(function(b){b.addEventListener(\"click\",function(){"
-          "d.querySelectorAll(\"a\").forEach(function(a){if(a.href===location.href)a.setAttribute(\"aria-current\",\"page\");"
+          "var l=location,p=l.pathname,pr=p.indexOf(\"/projekti/\")===0,"
+          "u=l.origin+(pr?\"/projekti\":p+(p===\"/tokens\"&&!l.search?\"?t=najveci\":l.search)+l.hash);"
+          "d.querySelectorAll(\"a\").forEach(function(a){if(a.href===u)a.setAttribute(\"aria-current\",pr?\"true\":\"page\");"
           "else a.removeAttribute(\"aria-current\")});d.showModal();d.scrollTop=0;"
           "var g=document.getElementById(b.getAttribute(\"data-sve\"));if(g){g.scrollIntoView();g.focus({preventScroll:true})}})});"
           "d.addEventListener(\"click\",function(e){if(e.target===d){var r=d.getBoundingClientRect();"
@@ -953,8 +954,15 @@ def _pages(sections):
 
 
 # 27.12.: a view of a page that has its own card in the search: a reader types its word, not the name of its page
-POGLEDI = (("Tržište", [_p("/trziste?v=prihodi", "💵", "Projekti s prihodom", "Koliko stoji 1 $ prihoda na godinu i koliko ide držateljima.",
-                           "prihodi prihod zarada naknade revenue projekti ozbiljni otkup držatelji rang")]),) if PRIHODI else ()
+POGLEDI = (("Tržište", [
+    _p("/trziste?v=prognoza", "📐", "Prognoza", "Između kojih bi dviju cijena veliki projekti mogli biti za 7 dana.",
+       "prognoza predikcija predviđanje forecast raspon cijena koliko daleko projekti bitcoin"),
+    _p("/projekti#datumi", "📅", "Datumi projekata", "Što dolazi kod velikih projekata: otključavanja, nadogradnje, glasanja, sudovi.",
+       "datumi kalendar događaji otključavanje unlock nadogradnja glasanje sud projekti"),
+    _p("/trziste?v=makro#g-likv", "💥", "Likvidacije", "Koliko je oklada s posuđenim novcem propalo i gdje bi mogle propasti iduće.",
+       "likvidacije likvidacija liquidations poluga leverage oklade posuđeni novac propale karta heatmap"),
+    *([_p("/trziste?v=prihodi", "💵", "Projekti s prihodom", "Koliko stoji 1 $ prihoda na godinu i koliko ide držateljima.",
+          "prihodi prihod zarada naknade revenue projekti ozbiljni otkup držatelji rang")] if PRIHODI else [])]),)
 
 
 def _pages_json():

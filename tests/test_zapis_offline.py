@@ -289,7 +289,8 @@ class NobodyTrades(unittest.TestCase):
     # hook table; it decides no trade and no demo entry.
     # 25.12.: kvaliteta/ocjena.py, the quality score a list shows (tests/test_ocjena_offline.py: nothing that trades reads
     # it), and its test fixture
-    IMPORTS = ["bnb/pogled.py", "holderi/popis.py", "kvaliteta/ocjena.py", "scripts/seed_ocjena.py", "tokenstranice/podaci.py"]
+    # 28.12.: kvaliteta/top20.py chooses the 20 tokens the app shows (display only; nothing that trades reads it)
+    IMPORTS = ["bnb/pogled.py", "holderi/popis.py", "kvaliteta/ocjena.py", "kvaliteta/top20.py", "scripts/seed_ocjena.py", "tokenstranice/podaci.py"]
     # who may mention the record at all: the reader, the display modules that call it, the schedule entry
     # prijedlog 8 (8.12., the token pages' wallet block): wallets/potoken asks podaci.zapis_of for the price that values
     # the net flow; only ui/tokenstranica imports it (display only)

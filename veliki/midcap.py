@@ -751,6 +751,12 @@ def run_pass(now=None, log=print, path=None, force=False):
             out["discovered"] = len(cand)
         out.update(snapshot(con, c, now, cand, log))
         out["gt"] = candles(con, c, now, log)
+        try:   # 28.12.: the few tokens of the app's list of 20 this collector does not take, into a database of their own
+            if not FETCH or "dodatni" in FETCH:
+                from veliki import dodatni
+                out["gt"] += dodatni.prolaz(con, c, now, log)
+        except Exception as e:  # noqa: BLE001 - never the collector's problem
+            log(PREFIX + f"dodatni: {type(e).__name__}: {e}")
         try:   # 23.12.: who trades and who holds the young tokens (kvaliteta/zdravlje.py), before they reach a list
             from veliki import provjera
             if not FETCH or "jup_tokens" in FETCH:   # tests replace the collector's sources: no call of their own

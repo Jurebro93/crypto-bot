@@ -31,7 +31,8 @@ class Trazi(unittest.TestCase):
         search._CACHE.clear()
         d = tempfile.mkdtemp()
         j = lambda n: os.path.join(d, n)  # noqa: E731
-        env = {"PUBLIC_DB": j("public.db"), "DUGO_DB": j("dugo.db"), "KOL_DB": j("kol.db"), "MIDCAP_DB": j("midcap.db")}
+        env = {"PUBLIC_DB": j("public.db"), "DUGO_DB": j("dugo.db"), "KOL_DB": j("kol.db"), "MIDCAP_DB": j("midcap.db"), "TOP20_DB": j("top20.db"),
+               "DODATNI_DB": j("dodatni.db"), "KVALITETA_DB": j("kvaliteta.db")}
         for p in (mock.patch.dict(os.environ, env), mock.patch.object(search.data, "HYPE_DB", j("hype.db")),
                   mock.patch.object(search.data, "PAPER_DB", j("paper.db")), mock.patch("kvaliteta.zdravlje.nezdravi", lambda ms: set()),
                   mock.patch.object(midcaplist, "paths", lambda: {"midcap": j("midcap.db"), "kol": j("kol.db")})):
@@ -121,6 +122,30 @@ class Trazi(unittest.TestCase):
             run_ui.i18n.LANG.reset(tok)
         self.assertIn("largest with that name", en[0]["src"])
         self.assertIn("value not known", en[1]["src"])
+
+    def test_every_token_of_the_20_is_found(self):
+        """28.12.: ACT, number 20 of the 20, was not found even by its whole address: none of the databases read here has to hold it."""
+        from kvaliteta import top20, vrata
+        from veliki import dodatni, midcap
+        for r in top20.popis():
+            for q in (r["mint"], *(() if r["simbol"] in ("WIF", "Bonk", "Fartcoin") else (r["simbol"],))):      # of these setUp has thirty copies
+                self.assertIn(r["mint"], [t["mint"] for t in search.tokens(q)], q)
+        act = next(r["mint"] for r in top20.popis() if r["simbol"] == "ACT")
+        k = vrata.connect()
+        k.execute("INSERT INTO klasa VALUES (?,'ACT','Act I : The AI Prophecy','[\"meme\"]',NULL,1e6,8e6,8e6,1e5,900,?)", (act, NOW - 3600))
+        k.commit()
+        k.close()
+        self.assertEqual([(t["mint"], t["sym"], t["mc"]) for t in search.tokens("act i")][:1], [(act, "ACT", 8e6)])
+        con = midcap.connect(dodatni.db_path())
+        con.execute("INSERT INTO tokens (mint, id, symbol, mcap, first_ts, last_ts, member) VALUES (?,1,'ACT',6.7e6,1,?,1)", (act, NOW - 60))
+        con.commit()
+        con.close()
+        t = search.tokens(act)[0]                                                    # the value its own small database read a minute ago
+        self.assertEqual((t["sym"], t["name"], t["mc"]), ("ACT", "Act I : The AI Prophecy", 6.7e6))
+
+    def test_the_projects_are_found_by_what_their_page_has(self):
+        for q in ("30 projekata", "fond", "ETF", "fondovi", "otkljucavanje"):
+            self.assertIn("/projekti", [p["href"] for p in search.pages(q)], q)
 
     def test_address(self):
         r = search.tokens(WIF)

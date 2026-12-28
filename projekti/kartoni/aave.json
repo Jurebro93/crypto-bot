@@ -14,8 +14,8 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2017,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-20",
  "sto_radi": {
   "hr": "Aave je mjesto na internetu gdje ljudi posuđuju kriptovalute jedni drugima, bez banke.",
   "en": "Aave is a place on the internet where people lend and borrow crypto with each other, without a bank."
@@ -31,8 +31,8 @@
   "do": "2027-06-30"
  },
  "vlasnicima": {
-  "hr": "Trenutačno ne stiže ništa kroz otkup: sav prihod ide u zajedničku blagajnu, a otkup tokena AAVE stoji od 19. travnja 2026. Od travnja 2025. do travnja 2026. blagajna je otkupila 250 tisuća AAVE za 46 milijuna dolara i zadržala ih. Oni koji zaključaju AAVE dobivaju nagradu u AAVE. Novi plan otkupa (Aavenomics) najavljen je za sljedeće tjedne, ali o njemu se još nije glasalo.",
-  "en": "Nothing currently arrives through buybacks: all revenue goes to the shared treasury, and AAVE buybacks have been stopped since 19 April 2026. From April 2025 to April 2026 the treasury bought 250 thousand AAVE for 46 million dollars and kept them. People who lock up AAVE get a reward in AAVE. A new buyback plan (Aavenomics) is announced for the coming weeks but has not been voted on yet.",
+  "hr": "Kroz otkup ne stiže ništa: sav prihod ide u zajedničku blagajnu, a otkup tokena AAVE stoji od 19. travnja 2026. Od travnja 2025. do travnja 2026. blagajna je otkupila 250 tisuća AAVE za 46 milijuna dolara i zadržala ih. Oni koji zaključaju AAVE dobivaju nagradu u AAVE. Novi plan otkupa (Aavenomics) najavljen je 17. prosinca 2026., ali do 28. prosinca o njemu se nije glasalo.",
+  "en": "Nothing arrives through buybacks: all revenue goes to the shared treasury, and AAVE buybacks have been stopped since 19 April 2026. From April 2025 to April 2026 the treasury bought 250 thousand AAVE for 46 million dollars and kept them. People who lock up AAVE get a reward in AAVE. A new buyback plan (Aavenomics) was announced on 17 December 2026, but by 28 December it had not been voted on.",
   "do": "2027-01-31"
  },
  "novi_tokeni": {
@@ -47,8 +47,8 @@
    "do": null
   },
   {
-   "hr": "Za zatvaranje te rupe DAO bi potrošio gotovo sav svoj ETH (ostalo bi najmanje 736 ETH), pa blagajna ima manju rezervu.",
-   "en": "Closing that hole would use nearly all of the DAO's ETH (at least 736 ETH would remain), so the treasury has a thinner reserve.",
+   "hr": "Za zatvaranje te rupe vlasnici su 26. prosinca 2026. odobrili do 39.639 ETH, gotovo sav ETH iz zajedničke blagajne, pa joj ostaje manja pričuva. Krajem prosinca rupa od oko 53.000 ETH na glavnom tržištu još nije bila zatvorena.",
+   "en": "To close that hole, holders approved up to 39,639 ETH on 26 December 2026, nearly all the ETH in the shared treasury, so its reserve gets thinner. In late December the hole of about 53,000 ETH on the main market was not closed yet.",
    "do": "2027-01-31"
   },
   {
@@ -93,13 +93,23 @@
     "hr": "Hakiran je most drugog projekta (Kelp DAO), ne sam Aave. Lopov je lažno stvorene tokene rsETH založio na Aaveu i ostavio rupu od 52.964 ETH na glavnom tržištu i 29.835 ETH na mreži Arbitrum.",
     "en": "The bridge of another project (Kelp DAO) was hacked, not Aave itself. The thief pledged unbacked rsETH tokens on Aave and left a hole of 52,964 ETH on the main market and 29,835 ETH on Arbitrum."
    },
+   "kratko": {
+    "hr": "Hakiran projekt Kelp DAO, na Aaveu ostala rupa",
+    "en": "Kelp DAO was hacked, a hole was left on Aave"
+   },
    "vraceno": "dio",
    "napomena": {
-    "hr": "Pokriće tokena rsETH vraćeno je do 26. 5. 2026.; o ostatku rupe raspravljalo se još u prosincu.",
-    "en": "The backing of rsETH was restored by 26 May 2026; the rest of the hole was still being discussed in December."
+    "hr": "Pokriće tokena rsETH vraćeno je do 26. 5. 2026. Vlasnici AAVE-a 26. 12. 2026. odobrili su novac za rupu na glavnom tržištu; rupa na Arbitrumu čeka kraj sudskog postupka.",
+    "en": "The backing of rsETH was restored by 26 May 2026. On 26 Dec 2026 AAVE holders approved money for the hole on the main market; the hole on Arbitrum waits for the end of a court case."
    },
    "izvor": "https://governance.aave.com/t/26798",
-   "izdavac": "Aave"
+   "izdavac": "Aave",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.financialmarkets.com/article/aaves-treasury-will-cover-three-quarters-of-a-loss-it-did-not-cause-token-holder",
+     "izdavac": "FinancialMarkets"
+    }
+   ]
   },
   {
    "datum": "2026-03-10",
@@ -108,6 +118,10 @@
    "opis": {
     "hr": "Krivo podešen izvor cijene pokrenuo je nepravednu prisilnu naplatu 34 zajma, ukupno oko 26 milijuna $. Nitko nije provalio u sustav.",
     "en": "A wrongly configured price source triggered the unfair forced closing of 34 loans, about $26 million in total. Nobody broke into the system."
+   },
+   "kratko": {
+    "hr": "Greška u cijeni: nepravedno naplaćena 34 zajma",
+    "en": "A pricing mistake: 34 loans unfairly closed"
    },
    "vraceno": "korisnicima",
    "napomena": {
@@ -138,6 +152,10 @@
    "opis": {
     "hr": "Sud u New Yorku dopustio je da se 30.766 ETH povezanih s napadačem na Kelp prebaci na adresu pod nadzorom Aavea, ali ljudi koji imaju presude protiv Sjeverne Koreje i dalje traže taj novac.",
     "en": "A New York court allowed 30,766 ETH linked to the Kelp attacker to move to an address controlled by Aave, but people holding judgments against North Korea still claim that money."
+   },
+   "kratko": {
+    "hr": "Sud dopustio prijenos ETH-a povezanog s napadačem",
+    "en": "Court allows ETH linked to the attacker to be moved"
    },
    "otvoreno": true,
    "stanje": {
@@ -203,6 +221,59 @@
     "a fund linked to Payward (owner of the Kraken exchange)"
    ],
    "izvor": "https://www.theblock.co/news/business/2026-11-05-payward-affiliated-fund-clients-buy-aave-token-stake-secondary-market-aave-says-434798"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-01",
+   "tocno": false,
+   "vrsta": "glasanje",
+   "hr": "Očekuje se zadnji korak kojim se briše rupa od oko 53.000 ETH na glavnom tržištu, nastala u travnju 2026. nakon haka drugog projekta. Vlasnici AAVE-a odobrili su novac za to 26. 12. 2026., a 28. 12. rupa još nije bila zatvorena.",
+   "en": "The last step to erase a hole of about 53,000 ETH on the main market, left in April 2026 by the hack of another project, is expected. AAVE holders approved the money on 26 Dec 2026, and on 28 Dec the hole was not closed yet.",
+   "kratko": {
+    "hr": "Zadnji korak za zatvaranje rupe na glavnom tržištu",
+    "en": "Last step to close the hole on the main market"
+   },
+   "izvor": "https://governance.aave.com/t/26798",
+   "izdavac": "Aave",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.financialmarkets.com/article/aaves-treasury-will-cover-three-quarters-of-a-loss-it-did-not-cause-token-holder",
+     "izdavac": "FinancialMarkets"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01",
+   "tocno": false,
+   "vrsta": "glasanje",
+   "hr": "Najavljen je prijedlog novog plana: otkup tokena AAVE i nagrade onima koji ga zaključaju. O njemu glasaju vlasnici. Otkup stoji od 19. 4. 2026., a dan prijedloga nije određen.",
+   "en": "A proposal for a new plan is announced: buying back AAVE and rewards for those who lock it up. Holders vote on it. Buybacks have been stopped since 19 Apr 2026, and the day of the proposal is not set.",
+   "kratko": {
+    "hr": "Prijedlog novog plana otkupa i nagrada",
+    "en": "Proposal for a new buyback and reward plan"
+   },
+   "izvor": "https://governance.aave.com/t/26798",
+   "izdavac": "Aave"
+  },
+  {
+   "datum": "2027-01-19",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Najraniji dan kad bi u SAD-u mogao krenuti Bitwiseov fond koji ulaže u AAVE: prijava stupa na snagu u nedjelju 17. 1., a u ponedjeljak su američke burze zatvorene. Početak je već više puta odgođen, pa se to može ponoviti.",
+   "en": "The earliest day a US fund by Bitwise that invests in AAVE could start: the filing takes effect on Sunday 17 Jan, and US exchanges are closed on the Monday. The start has already been postponed several times, and that can happen again.",
+   "kratko": {
+    "hr": "Najraniji početak Bitwiseova fonda u SAD-u",
+    "en": "Earliest start of Bitwise's US fund"
+   },
+   "izvor": "https://www.sec.gov/Archives/edgar/data/1928561/000121390026130747/ea0315766-01_485bxt.htm",
+   "izdavac": "SEC",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.theblock.co/news/business/2025-12-30-bitwise-crypto-strategy-etfs-384026",
+     "izdavac": "The Block"
+    }
+   ]
   }
  ],
  "izvori": [
@@ -285,11 +356,26 @@
    "tvrdnja": "Napad ili kvar 2024-08-28",
    "url": "https://governance.aave.com/t/periphery-contracts-incident-august-28-2024/18821",
    "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Glasanje završeno 26. 12. 2026.: 383.239 AAVE za, 3.181 protiv (99,2 %); rupa se briše tek posebnim korakom",
+   "url": "https://www.financialmarkets.com/article/aaves-treasury-will-cover-three-quarters-of-a-loss-it-did-not-cause-token-holder",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Do 39.639 ETH odobreno 26. 12. 2026., rupa na Arbitrumu nije obuhvaćena",
+   "url": "https://coinpaprika.com/news/aave-eth-contribution-weth-deficit",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prijedlog: iznosi, najmanje 736 ETH ostaje, najava novog plana otkupa, novac za Arbitrum čeka sud",
+   "url": "https://governance.aave.com/t/26798",
+   "procitano": "2026-12-28"
   }
  ],
  "nesigurno": [
-  "Je li prijedlog od 17. 12. 2026. o zatvaranju rupe izglasan i izvršen.",
-  "Novi plan otkupa: je li izglasan.",
+  "Kad će rupa na glavnom tržištu stvarno biti zatvorena (novac odobren 26. 12. 2026., treba još jedan tehnički korak).",
+  "Novi plan otkupa: kad se predlaže i je li izglasan.",
   "Je li sud odlučio o ETH-u iz travnja 2026."
  ]
 }

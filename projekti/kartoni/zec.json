@@ -1,0 +1,379 @@
+{
+ "id": "zec",
+ "simbol": "ZEC",
+ "ime": "Zcash",
+ "cg": "zcash",
+ "mint": null,
+ "karta": false,
+ "web": "https://z.cash/",
+ "vrsta": "lanac",
+ "traziti": [
+  "zcash",
+  "z cash",
+  "electric coin company",
+  "zodl"
+ ],
+ "nacin": "nista",
+ "ponuda": "najvise",
+ "zakljucano": false,
+ "od": 2016,
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-06",
+ "sto_radi": {
+  "hr": "Zcash je digitalni novac sličan Bitcoinu, ali po želji može sakriti tko kome i koliko šalje.",
+  "en": "Zcash is digital money similar to Bitcoin, but if the user wants it can hide who sends how much to whom."
+ },
+ "zaraduje": {
+  "hr": "Nije tvrtka i nema prihod. Naknade za transakcije dobivaju rudari, računala koja održavaju mrežu: 40 % odmah, a 60 % se od 6. 11. 2026. ostavlja sa strane i isplaćuje im se kasnije, od oko 2031.",
+  "en": "It is not a company and has no income. Transaction fees go to the miners, the computers that keep the network running: 40% at once, while since 6 Nov 2026 the other 60% is set aside and paid to them later, from about 2031.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Nema vlasnika. Pokrenula ga je 2016. tvrtka koju je vodio Zooko Wilcox, poslije nazvana Electric Coin Company. U siječnju 2026. cijeli njezin tim otišao je nakon svađe s upravom i osnovao tvrtku ZODL. Uz nju Zcash razvijaju neprofitna zaklada Zcash Foundation i organizacija Shielded Labs, kojoj je Wilcox suosnivač.",
+  "en": "It has no owner. It was launched in 2016 by a company led by Zooko Wilcox, later called Electric Coin Company. In January 2026 its whole team left after a dispute with the board and founded the company ZODL. Zcash is also developed by the non-profit Zcash Foundation and by Shielded Labs, an organisation co-founded by Wilcox.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Vlasnici ne dobivaju isplatu ni nagradu za zaključavanje. Od novih ZEC-a 80 % dobivaju rudari, a 20 % ide u fondove za razvoj mreže. O trošenju većega (12 %) glasaju vlasnici ZEC-a, a manji (8 %) od 17. 12. 2026. stoji zaključan dok se ne dogovore pravila.",
+  "en": "Holders get no payout and no reward for locking. Of the new ZEC, 80% goes to miners and 20% to funds for developing the network. Holders of ZEC vote on how the larger one (12%) is spent, while the smaller one (8%) has been locked since 17 Dec 2026 until rules for it are agreed.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše može nastati 21 milijun ZEC-a, a do 28. 12. 2026. nastalo ih je oko 17,1 milijun. Svaki dan nastane još oko 1.800. Ta se količina otprilike svake četiri godine prepolovi, sljedeći put krajem 2028.",
+  "en": "At most 21 million ZEC can be made, and about 17.1 million had been made by 28 Dec 2026. About 1,800 more are made every day. That amount halves roughly every four years, next at the end of 2028.",
+  "do": "2027-03-31"
+ },
+ "rizici": [
+  {
+   "hr": "Deset organizacija predložilo je da se 12. 1. 2027. privremeno zaustave isplate iz starijeg privatnog spremišta Sapling, dok ne proradi zaštita od kvantnih računala. Ondje je manje od 1,5 % ZEC-a. Pojave li se ozbiljni napadi, zaklada kaže da bi se moglo zaustaviti i trošenje iz ostalih privatnih spremišta. Iz najstarijeg, Sprouta, od 6. 11. 2026. zasad se ne može izvući ništa; ostalo je oko 12.200 ZEC-a.",
+   "en": "Ten organisations proposed to pause withdrawals from the older private pool Sapling on 12 Jan 2027 until protection against quantum computers works. Less than 1.5% of ZEC is in it. If serious attacks appear, the foundation says spending from the other private pools could be paused too. Since 6 Nov 2026, and for the time being, nothing can be taken out of the oldest one, Sprout; about 12,200 ZEC was left in it.",
+   "do": "2027-01-11"
+  },
+  {
+   "hr": "Od 10. 7. 2027. burze u EU-u ne smiju voditi račune na kojima se transakcije skrivaju pomoću kriptovaluta s ugrađenom anonimnošću. Zcash ima takvu mogućnost, pa bi ga burze u EU-u mogle ukloniti.",
+   "en": "From 10 Jul 2027 exchanges in the EU may not keep accounts where transactions are hidden with the help of cryptocurrencies with built-in anonymity. Zcash has such an option, so exchanges in the EU could remove it.",
+   "do": "2027-07-09"
+  },
+  {
+   "hr": "Od 2022. do lipnja 2026. u kodu je bila greška kojom se ZEC mogao neopaženo krivotvoriti. Programeri koji ga razvijaju misle da je vjerojatno nitko nije iskoristio, ali to se ne može sigurno utvrditi. Slična greška otkrivena je i 2018.",
+   "en": "From 2022 to June 2026 the code had a bug that made it possible to forge ZEC unnoticed. The developers think it is unlikely that anyone used it, but this cannot be established for certain. A similar bug was found in 2018 too.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "po želji skriva tko kome i koliko šalje, a najviše može nastati 21 milijun ZEC-a",
+    "en": "it can hide who sends how much to whom, and at most 21 million ZEC can ever be made",
+    "do": null
+   },
+   {
+    "hr": "američki regulator zatvorio je u siječnju 2026. istragu zaklade bez kazne",
+    "en": "in January 2026 the US regulator closed its investigation of the foundation without a penalty",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "predloženo je da se 12. 1. 2027. privremeno zamrzne ZEC u jednom od starijih privatnih spremišta",
+    "en": "it is proposed to freeze the ZEC in one of the older private pools for a time on 12 Jan 2027",
+    "do": "2027-01-11"
+   },
+   {
+    "hr": "zbog pravila EU-a od srpnja 2027. mogao bi nestati s europskih burzi",
+    "en": "because of EU rules it could disappear from European exchanges from July 2027",
+    "do": "2027-07-09"
+   },
+   {
+    "hr": "do lipnja 2026. ZEC se zbog greške u kodu mogao neopaženo krivotvoriti",
+    "en": "until June 2026 a bug in the code made it possible to forge ZEC unnoticed",
+    "do": null
+   },
+   {
+    "hr": "cijeli tim njegove glavne tvrtke otišao je u siječnju 2026. nakon svađe s upravom",
+    "en": "the whole team of its main company left in January 2026 after a dispute with the board",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [],
+ "sud": [
+  {
+   "datum": "2026-01-14",
+   "opis": {
+    "hr": "Zaklada Zcash Foundation objavila je da je američki regulator SEC završio istragu započetu 2023. i da neće predložiti kaznu ni promjene.",
+    "en": "The Zcash Foundation announced that the US regulator SEC had ended an investigation started in 2023 and would not recommend a penalty or changes."
+   },
+   "kratko": {
+    "hr": "Završena istraga regulatora SEC, bez kazne",
+    "en": "The SEC's investigation ended, no penalty"
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "zatvoreno",
+    "en": "closed"
+   },
+   "stanje_na": "2026-01-14",
+   "izvor": "https://zfnd.org/notice-concluding-sec-investigation/",
+   "izdavac": "Zcash Foundation"
+  },
+  {
+   "datum": "2024-05-31",
+   "opis": {
+    "hr": "Europska unija donijela je pravila protiv pranja novca. Burze i druge kripto tvrtke u EU-u neće smjeti voditi račune na kojima se transakcije skrivaju, ni pomoću kriptovaluta s ugrađenom anonimnošću. Tko novac drži u vlastitom novčaniku, time nije obuhvaćen.",
+    "en": "The European Union adopted rules against money laundering. Exchanges and other crypto companies in the EU will not be allowed to keep accounts where transactions are hidden, including with cryptocurrencies with built-in anonymity. People who keep money in their own wallet are not covered."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "primjenjuje se od 10. 7. 2027.",
+    "en": "applies from 10 Jul 2027"
+   },
+   "stanje_na": "2026-12-28",
+   "izvor": "https://eur-lex.europa.eu/eli/reg/2024/1624/oj/eng",
+   "izdavac": "EUR-Lex"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2016-02-01",
+   "iznos_usd": 1000000,
+   "krug": {
+    "hr": "prvi krug ulaganja u tvrtku koja je pokrenula Zcash",
+    "en": "first round of investment in the company that launched Zcash"
+   },
+   "ulagaci": [],
+   "izvor": "https://electriccoin.co/blog/funding/"
+  },
+  {
+   "datum": "2016-09-23",
+   "iznos_usd": 2000000,
+   "krug": {
+    "hr": "drugi krug ulaganja u istu tvrtku; ulagači su uz udio dobili i pravo na dio novih ZEC-a",
+    "en": "second round of investment in the same company; besides a stake the investors got a right to part of the new ZEC"
+   },
+   "ulagaci": [
+    "Digital Currency Group",
+    "Fenbushi",
+    "ShapeShift",
+    "Maple Ventures",
+    "Roger Ver",
+    "Barry Silbert",
+    "Erik Voorhees",
+    "Fred Ehrsam"
+   ],
+   "izvor": "https://electriccoin.co/blog/continued-funding-and-transparency/"
+  },
+  {
+   "datum": "2026-03-09",
+   "iznos_usd": 25000000,
+   "krug": {
+    "hr": "ulaganje u tvrtku ZODL, ne u token",
+    "en": "investment in the company ZODL, not in the token"
+   },
+   "ulagaci": [
+    "Paradigm",
+    "a16z crypto",
+    "Winklevoss Capital",
+    "Coinbase Ventures",
+    "Cypherpunk Technologies",
+    "Chapter One",
+    "Maelstrom"
+   ],
+   "izvor": "https://www.theblock.co/news/deals/2026-03-09-zcash-open-development-lab-raises-25-million-crypto-investors-paradigm-a16z-others-392878"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-01",
+   "tocno": true,
+   "vrsta": "nadogradnja",
+   "hr": "Cilj je da u siječnju proradi nadogradnja NU9. Ona bi vlasniku privatnog ZEC-a omogućila da dokaže da je njegov i onda kad bi kvantna računala probila današnju zaštitu. Dan još nije određen.",
+   "en": "The aim is to switch on the NU9 upgrade in January. It should let owners of private ZEC prove that it is theirs even if quantum computers broke today's protection. The day is not set yet.",
+   "kratko": {
+    "hr": "Planirana nadogradnja NU9",
+    "en": "The NU9 upgrade is planned"
+   },
+   "izvor": "https://zfnd.org/the-sapling-pause-poll/",
+   "izdavac": "Zcash Foundation"
+  },
+  {
+   "datum": "2027-01-05",
+   "tocno": true,
+   "vrsta": "glasanje",
+   "hr": "Završava glasanje o tome treba li 12. 1. 2027. privremeno zaustaviti isplate iz starijeg privatnog spremišta Sapling. Rezultat nije obvezujući: za pauzu moraju pristati i rudari.",
+   "en": "The vote on whether to pause withdrawals from the older private pool Sapling on 12 Jan 2027 ends. The result is not binding: the miners have to agree to a pause too.",
+   "kratko": {
+    "hr": "Završava glasanje o pauzi spremišta Sapling",
+    "en": "The vote on pausing the Sapling pool ends"
+   },
+   "izvor": "https://zfnd.org/the-sapling-pause-poll/",
+   "izdavac": "Zcash Foundation"
+  },
+  {
+   "datum": "2027-01-12",
+   "tocno": true,
+   "vrsta": "ostalo",
+   "hr": "Predloženi dan pauze za spremište Sapling, u kojem je manje od 1,5 % ZEC-a. Ostali ZEC nije pogođen. Tko ga ondje ostavi, čeka zaštitu od kvantnih računala; bez riječi za oporavak novčanika mogao bi ostati bez pristupa.",
+   "en": "Proposed day of the pause for the Sapling pool, which holds less than 1.5% of ZEC. Other ZEC is not affected. Whoever leaves ZEC there waits for the protection against quantum computers; without the wallet's recovery words access could be lost.",
+   "kratko": {
+    "hr": "Predloženi dan pauze spremišta Sapling",
+    "en": "Proposed day of the pause for the Sapling pool"
+   },
+   "izvor": "https://zfnd.org/the-sapling-pause-poll/",
+   "izdavac": "Zcash Foundation"
+  },
+  {
+   "datum": "2027-01-16",
+   "tocno": true,
+   "vrsta": "ostalo",
+   "hr": "Do tog dana odbor koji dijeli potpore za razvoj mora iz prometa povući 50.000 ZEC-a, oko 0,3 % svih dosad nastalih. Taj ZEC nije uništen: od oko 2031. vraća se kao nagrada rudarima.",
+   "en": "By this day the committee that hands out development grants has to take 50,000 ZEC out of circulation, about 0.3% of all made so far. This ZEC is not destroyed: from about 2031 it returns as a reward for miners.",
+   "kratko": {
+    "hr": "Rok za povlačenje 50.000 ZEC-a iz prometa",
+    "en": "Deadline to take 50,000 ZEC out of circulation"
+   },
+   "izvor": "https://zips.z.cash/zip-1018",
+   "izdavac": "Zcash"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Prijedlog pauze za Sapling 12. 1. 2027., glasanje do 5. 1. 2027., manje od 1,5 % ZEC-a, nadogradnja NU9 u siječnju",
+   "url": "https://zfnd.org/the-sapling-pause-poll/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Neovisni prikaz glasanja o pauzi",
+   "url": "https://forklog.com/hub/en/crypto/zcash-holders-vote-on-whether-to-pause-sapling-withdrawals/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Nadogradnja NU8, 17. 12. 2026.: zaštićene javne adrese, Sapling ne prima nove uplate",
+   "url": "https://zfnd.org/nu8-is-live-post-quantum-signatures-arrive-on-zcash-mainnet/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Upozorenje korisnicima zajedničkih novčanika FROST, moguća pauza svih privatnih spremišta",
+   "url": "https://zfnd.org/frost-on-zcash-stop-new-deployments-and-move-funds-out-of-frost-multisigs/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Nadogradnja NU7, 6. 11. 2026.: Sprout se više ne može potrošiti, najviše 21 milijun ZEC-a, vraćanje naknada od bloka 8.939.664",
+   "url": "https://zips.z.cash/zip-0259",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "60 % naknada izvan prometa, kasnije se ponovno isplaćuje",
+   "url": "https://zips.z.cash/zip-0235",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "U Sproutu ostalo oko 12.224 ZEC-a; ponovna isplata naknada od oko veljače 2031.",
+   "url": "https://cointelegraph.com/news/zcash-nu7-upgrade-15m-sprout-funds-unspendable",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Podjela novih ZEC-a: 8 % i 12 % za razvoj, drugi fond pod glasanjem vlasnika",
+   "url": "https://zips.z.cash/zip-1016",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Od nadogradnje NU8 fond od 8 % ide u zaključano spremište bez pravila za trošenje; 50.000 ZEC-a povlači se iz prometa najkasnije 30 dana poslije; 8 % je 144 ZEC-a na dan, dakle ukupno 1.800",
+   "url": "https://zips.z.cash/zip-1018",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Nadogradnja NU8 uključila je tu promjenu (popis pravila), blok 3.685.000",
+   "url": "https://zips.z.cash/zip-0280",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista promjena fonda i 50.000 ZEC-a, neovisni tisak",
+   "url": "https://cryptoslate.com/zcash-activates-an-opt-in-quantum-defense-for-its-8-billion-public-pool/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ulaganja 2016.: 1 i 2 milijuna $, ukupno 3 milijuna; popis ulagača drugog kruga i njihov dio novih ZEC-a (objava tvrtke od 23. 9. 2016.)",
+   "url": "https://electriccoin.co/blog/continued-funding-and-transparency/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prvi krug od 1 milijun $, objava tvrtke od 1. 2. 2016.",
+   "url": "https://electriccoin.co/blog/funding/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Do 28. 12. 2026. nastalo oko 17,12 milijuna ZEC-a: vlastiti izračun po pravilima mreže (15,75 milijuna do bloka 2.726.400, zatim 1,5625 po bloku, a od bloka 3.543.405 trećina toga)",
+   "url": "https://zips.z.cash/zip-0218",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "U optjecaju 17.032.953 ZEC-a na dan 28. 12. 2026.; manje od nastalog približno za još neisplaćeni fond za razvoj mreže",
+   "url": "https://coinmarketcap.com/currencies/zcash/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Greška iz 2022.: opis, privremeno gašenje i popravak u lipnju 2026.",
+   "url": "https://zips.z.cash/zip-0257",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista greška: neograničeno krivotvorenje, teško utvrditi je li iskorištena",
+   "url": "https://www.theblock.co/news/ecosystems/2026-06-04-zcash-vulnerability-zec-drops-403698",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Novo privatno spremište Ironwood od 28. 7. 2026.; Shielded Labs suosnovao Zooko Wilcox",
+   "url": "https://www.theblock.co/news/ecosystems/2026-07-28-zcash-ironwood-upgrade-launching-new-shielded-pool-after-orchard-vulnerability-409934",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Slična greška nađena 1. 3. 2018., objavljena 5. 2. 2019.",
+   "url": "https://electriccoin.co/blog/zcash-counterfeiting-vulnerability-successfully-remediated/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Pravila EU-a: članak 2. točka 25., članak 79., primjena od 10. 7. 2027. (tekst čitan iz službenog ureda za publikacije EU-a)",
+   "url": "https://eur-lex.europa.eu/eli/reg/2024/1624/oj/eng",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Isti propis, čitani primjerak",
+   "url": "https://publications.europa.eu/resource/celex/32024R1624",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Pravilo EU-a obuhvaća i Zcash, prema tisku",
+   "url": "https://cryptobriefing.com/zcash-price-drops-etf-outflows-eu-rule/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Cijeli tim Electric Coin Company otišao u siječnju 2026.",
+   "url": "https://www.theblock.co/news/ecosystems/2026-01-08-zcash-developers-form-new-company-384737",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ulaganje u ZODL, 25 milijuna $",
+   "url": "https://www.theblock.co/news/deals/2026-03-09-zcash-open-development-lab-raises-25-million-crypto-investors-paradigm-a16z-others-392878",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "SEC završio istragu zaklade",
+   "url": "https://zfnd.org/notice-concluding-sec-investigation/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Pokretanje 28. 10. 2016., osnivač",
+   "url": "https://en.wikipedia.org/wiki/Zcash",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Hoće li 12. 1. 2027. doći do pauze za Sapling: ovisi o glasanju i o rudarima.",
+  "Je li itko iskoristio grešku iz razdoblja od 2022. do lipnja 2026.",
+  "Koje će burze u EU-u i kada ukloniti ZEC; objave burzi nismo vidjeli.",
+  "ZEC nije među primjerima digitalne robe u tumačenju američkih vlasti iz ožujka 2026.; to su samo primjeri.",
+  "Kad će 50.000 ZEC-a biti povučeno: rok je 16. 1. 2027., a do 28. 12. 2026. potvrdu nismo vidjeli.",
+  "Dan nadogradnje NU9: cilj je siječanj, a prema pregledu vijesti jedan od programera kao krajnji rok spominje kraj ožujka 2027."
+ ]
+}

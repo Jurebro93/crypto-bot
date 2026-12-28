@@ -52,6 +52,11 @@ def db_path():
     return os.path.join(ROOT, "raspon.db")
 
 
+def dodatni_path():
+    """28.12.: the file of the few tokens only the app follows (posao.dodatni). The public pages never read it."""
+    return os.environ.get("RASPON_DODATNI_DB") or os.path.join(os.path.dirname(db_path()), "raspon_dodatni.db")
+
+
 def connect(path=None):
     con = sqlite3.connect(path or db_path(), timeout=30)
     try:   # readers (the pages) never wait for the job's pass; a commit per token without a disk sync for each

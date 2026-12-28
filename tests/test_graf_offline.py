@@ -472,6 +472,88 @@ class Markers(unittest.TestCase):
         self.assertEqual(counts, ["2", "4"])           # the first one would run into its neighbour
 
 
+class Events(unittest.TestCase):
+    """28.12.: numbered events of a line (the pages of the projects) and the four options they came with."""
+    def chart(self, events, n=366, opts=None, lang="hr"):
+        return graf.html("e", [{"kind": "candles", "name": "Cijena", "fmt": "cijena", "data": closes(n)}, {"kind": "events", "data": events}],
+                         {"points": 400, "caption": False, **(opts or {})}, lang)
+
+    def dan(self, n):
+        return NOW - n * DAY
+
+    def test_a_number_a_hairline_and_a_dot_on_the_line(self):
+        h = self.chart([(self.dan(100), 1, "Hak"), (self.dan(10) + 7200, 2, "Sud")])
+        x = re.findall(r'<b class="gf-ev" style="left:([\d.]+)%">(\d+)</b>', h)
+        self.assertEqual([n for _x, n in x], ["1", "2"])
+        crte = re.search(r'<path class="gf-eg" d="([^"]*)"', h).group(1)
+        self.assertEqual(re.findall(r"M([\d.]+) 0\.0V[\d.]+", crte), [a for a, _n in x])           # straight under its number
+        red = {r[1]: r[0] for r in re.findall(r"<tr data-x=([\d.]+) data-y=[\d.]+><th>([^<]*)", h)}
+        self.assertEqual([red["30. 8. 2026."], red["28. 11. 2026."]], [a for a, _n in x])           # at its own day, an hour inside it too
+        tocke = re.search(r'<path class="gf-p gf-c1" d="([^"]*)"', h).group(1)
+        self.assertEqual(tocke.count("M"), 2)
+        self.assertIn("<td>1 · Hak", h)
+        self.assertIn("Događaj</th>", h)
+        self.assertNotIn("gf-lg", h)                                                               # one line needs no legend
+
+    def test_neighbours_go_into_rows_and_never_cover_each_other(self):
+        h = self.chart([(self.dan(d), i, "") for i, d in enumerate((200, 199, 160, 158, 157, 20), 1)])
+        redovi = [[(float(x), n) for x, n in re.findall(r'left:([\d.]+)%">(\d+)', r)] for r in re.findall(r'<div class="gf-el"[^>]*>(.*?)</div>', h)]
+        self.assertEqual([[n for _x, n in r] for r in redovi], [["1", "3", "6"], ["2", "4"], ["5"]])
+        for r in redovi:
+            for (a, _), (b, _) in zip(r, r[1:]):
+                self.assertGreaterEqual(b - a, graf.EVENT_GAP)
+        self.assertEqual(re.findall(r"--n:(\d)", h), ["2", "1", "0"])                              # how many rows the hairline crosses
+        for dana, redova in ((25, 2), (31, 1)):                                                    # 18 and 23 px on a small phone, a number takes 21
+            self.assertEqual(self.chart([(self.dan(100), 1, ""), (self.dan(100 - dana), 2, "")]).count('class="gf-el"'), redova, dana)
+
+    def test_events_of_one_day_and_outside_the_chart(self):
+        h = self.chart([(self.dan(5), 1, "Prvi"), (self.dan(5), 2, "Drugi"), (self.dan(500), 3, "Prije"), (NOW + 2 * DAY, 4, "Poslije"), ("x", 5), (self.dan(3), None), None])
+        self.assertEqual(re.findall(r'class="gf-ev"[^>]*>(\d+)', h), ["1", "2"])
+        self.assertIn("<td>1 · Prvi; 2 · Drugi", h)
+        for w in ("Prije", "Poslije"):
+            self.assertNotIn(w, h)
+        prazno = self.chart([])
+        self.assertNotIn("gf-e" + "l", prazno)
+        self.assertNotIn("Događaj", prazno)
+
+    def test_no_address_through_a_label(self):
+        self.assertIsNone(BASE58.search(re.sub(r"<[^>]+>", " ", self.chart([(self.dan(9), 1, "Lopov " + WALLET), (self.dan(3), 2, EVM)]))))
+
+    def test_every_day_stays_when_the_page_asks_for_it(self):
+        self.assertEqual(self.chart([]).count("<tr data-x="), 366)
+        self.assertLessEqual(self.chart([], opts={"points": None}).count("<tr data-x="), graf.MAX_SLOTS)
+
+    def test_the_page_s_own_words_around_the_table(self):
+        h = self.chart([], opts={"under": "<p>ISPOD</p>", "table": ("Prikaži brojke", "<ul><li>IZNAD</ul>")})
+        self.assertNotIn('class="gf-cap"', h)
+        self.assertEqual(sorted((h.index(w), w) for w in ("ISPOD", "<summary>Prikaži brojke</summary>", "IZNAD", "<thead>")),
+                         [(h.index(w), w) for w in ("ISPOD", "<summary>Prikaži brojke</summary>", "IZNAD", "<thead>")])
+        self.assertIn("aria-label=\"8. 12. 2025. → 8. 12. 2026.", h)                               # a screen reader still gets the sentence
+
+    def test_the_price_as_the_page_writes_it(self):
+        for v, hr, en in ((69.22, "69,22 $", "$69.22"), (0.151605, "0,1516 $", "$0.1516"), (1577.64, "1.577,64 $", "$1,577.64")):
+            self.assertEqual((graf.fmt(v, "cijena", "hr").replace("\u00a0", " "), graf.fmt(v, "cijena", "en")), (hr, en))
+        self.assertEqual((graf.fmt(60, "cijena", "hr", 20).replace("\u00a0", " "), graf.fmt(None, "cijena", "hr")), ("60 $", ""))
+
+    def test_a_finger_beside_a_number_still_means_its_event(self):
+        self.assertEqual((graf.JS.count("e.clientX"), graf.assets(events=True).count(graf.EVENTS_X)), (1, 1))
+        if not shutil.which("node"):
+            return
+        kod = ("const red={children:[100,125].map(x=>({getBoundingClientRect:()=>({left:x-10.5,width:21})}))},"
+               "x=(cx,l)=>{const e={clientX:cx,target:{closest:()=>l}};return " + graf.EVENTS_X + "};"
+               "console.log([100,91,110,115,146,147,60].map(c=>x(c,red)).join(),x(110,null))")
+        r = subprocess.run(["node", "-e", kod], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.stdout.split(), ["100,100,100,125,125,147,60", "110"], r.stderr[:300])       # under the plot, or too far: the day itself
+
+    def test_a_page_without_events_gets_the_same_bytes_as_before(self):
+        """The public pages share this chart: the style of the numbers comes only to a page that asks for it."""
+        self.assertNotIn("gf-ev", graf.assets())
+        self.assertEqual(graf.assets(events=True).replace(graf.EVENTS_CSS, "").replace(graf.EVENTS_X, "e.clientX"), graf.assets())
+        import hashlib
+        self.assertEqual(hashlib.sha256((graf.demo("hr") + graf.demo("en", True) + graf.assets()).encode()).hexdigest(),
+                         "18d257d602a0b2b577612246e269dde735994706d894f21c8f2eb38ca009f491")        # recorded on 8359921, before the events
+
+
 class LineFallback(unittest.TestCase):
     def test_candles_when_open_high_low_exist(self):
         h = graf.html("c", [{"kind": "candles", "data": candles(30, vol=False)}], None, "en")

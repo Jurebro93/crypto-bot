@@ -17,6 +17,7 @@ past its cap. Category c may spend share_c * L plus what the categories above it
 UTC day: of a higher category's share, the part it should have used by now (share * L * elapsed fraction of the day)
 and did not use rolls down, so a quiet morning of priority 1 does not let priority 3 take priority 1's whole day; at
 the end of the day all of it has rolled. Nothing rolls up and nothing rolls into the next day.
+MALE (28.12.): small jobs with a fixed amount a day beside the shares, inside the same two limits.
 
 A paid read asks first (room / need with the most the request can cost), then books what it cost (book). Without a
 persistent place (no XBUDZET_DB, USAGE_DB or DATA_DIR: a laptop, the offline tests) nothing is counted and the
@@ -39,6 +40,10 @@ CATS = (("pozivi", 0.50, "pozivi influencera na naše tokene (midcapovi 2M+, tok
         ("ostatak", 0.20, "makro influenceri i opći X sken (ostatak)"))
 KEYS = tuple(c[0] for c in CATS)
 DEFAULT_CAT = "ostatak"   # a read nobody named a category for gets the leftover share
+# 28.12.: a small job with a fixed amount a day of its own instead of a share (key, USD, what). It takes nothing from the shares of the others and stays
+# under the same day and month limits: when those are used up, it does not run either
+MALE = (("likvidacije", 0.15, "što računi na X-u pišu o likvidacijama (likvidacije/): najviše dva prolaza po oko 0,07 $"),)
+MALE_USD = {k: usd for k, usd, _w in MALE}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS xb_spend (day TEXT, cat TEXT, job TEXT, usd REAL, calls INTEGER,
   PRIMARY KEY (day, cat, job));
@@ -49,7 +54,8 @@ APIFY_X = {"kol_monitor": "pozivi", "kol_backfill": "pozivi", "kol_search": "otk
            "kol_timeline": "otkrivanje", "kol_stars": "otkrivanje", "x_buzz": "ostatak", "x_trends": "ostatak",
            # 25.12.: kol/xizvor (shipped off) and its trial (kol/xproba)
            "x_influenceri": "otkrivanje", "x_makro": "ostatak", "x_otkrivanje": "otkrivanje", "x_pozivi": "pozivi",
-           "x_proba": "otkrivanje"}
+           "x_proba": "otkrivanje",
+           "likvidacije": "likvidacije"}
 
 
 class Cap(Exception):
@@ -92,7 +98,7 @@ def path():
 
 
 def cat_of(cat):
-    return cat if cat in KEYS else DEFAULT_CAT
+    return cat if cat in KEYS or cat in MALE_USD else DEFAULT_CAT
 
 
 def _day(now):
@@ -123,7 +129,7 @@ def limit_of(month_before, dcap=None, mcap=None):
 def allowance(spent, L, frac):
     """{cat: {"base", "carry", "avail", "spent", "left"}} for the day's limit L, today's spend per category and the
     elapsed fraction of the day. carry = what the categories above left unused so far (see the module text)."""
-    out, carry, total = {}, 0.0, sum(max(0.0, float(spent.get(k, 0.0))) for k in KEYS)
+    out, carry, total = {}, 0.0, sum(max(0.0, float(spent.get(k, 0.0))) for k in (*KEYS, *MALE_USD))
     for k, share, _w in CATS:
         s = max(0.0, float(spent.get(k, 0.0)))
         base = share * L
@@ -133,6 +139,15 @@ def allowance(spent, L, frac):
                   "left": round(left, 6)}
         released = base * max(0.0, min(1.0, frac)) + carry
         carry = max(0.0, released - s)
+    return out
+
+
+def male(spent, L):
+    """allowance() of the small jobs: a fixed amount a day, under what is left of the day's limit."""
+    total, out = sum(max(0.0, float(v)) for v in spent.values()), {}
+    for k, usd in MALE_USD.items():
+        s, avail = max(0.0, float(spent.get(k, 0.0))), min(usd, L)
+        out[k] = {"base": round(avail, 6), "carry": 0.0, "avail": round(avail, 6), "spent": round(s, 6), "left": round(max(0.0, min(avail - s, L - total)), 6)}
     return out
 
 
@@ -160,7 +175,7 @@ def state(now=None, con=None):
     if own:
         p = path()
         if not p:
-            out.update(L=out["day_cap"], month=0.0, today=0.0, cats=allowance({}, out["day_cap"], _frac(now)))
+            out.update(L=out["day_cap"], month=0.0, today=0.0, cats={**allowance({}, out["day_cap"], _frac(now)), **male({}, out["day_cap"])})
             return out
         con = connect(p)
     try:
@@ -172,7 +187,7 @@ def state(now=None, con=None):
         out["stat"] = {k: int(n or 0) for k, n in con.execute("SELECT key, n FROM xb_stat WHERE day = ?", (d,))}
         today = sum(spent.values())
         out.update(persist=True, L=L, month_before=round(mb, 4), today=round(today, 4), month=round(mb + today, 4),
-                   cats=allowance(spent, L, _frac(now)))
+                   cats={**allowance(spent, L, _frac(now)), **male(spent, L)})
         return out
     finally:
         if own:
@@ -285,7 +300,7 @@ def line(now=None, st=None):
         return (f"X budžet {st['day']}: nema trajnog stanja (ne broji se); strop {_usd(st['day_cap'])} $ dnevno, "
                 f"{_usd(st['month_cap'])} $ mjesečno")
     parts = []
-    for k, _s, _w in CATS:
+    for k in (*KEYS, *(m for m in MALE_USD if st["cats"].get(m, {}).get("spent"))):
         a = st["cats"][k]
         jobs = st["jobs"].get(k) or {}
         js = ", ".join(f"{j} {_usd(u)}" for j, u in sorted(jobs.items(), key=lambda kv: -kv[1]) if u)

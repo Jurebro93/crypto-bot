@@ -14,8 +14,8 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2021,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-31",
  "sto_radi": {
   "hr": "Aplikacija na Solani koja za zamjenu tokena traži najbolju cijenu na više burzi; nudi i trgovanje perpetualima te posudbe.",
   "en": "An app on Solana that looks for the best price across exchanges when you swap tokens; it also offers perpetuals trading and lending."
@@ -31,13 +31,13 @@
   "do": "2027-06-30"
  },
  "vlasnicima": {
-  "hr": "Polovica prihoda s blockchaina ide fondu Litterbox koji kupuje JUP na tržištu. Tokene uglavnom drži kao pričuvu; dosad je uništio oko 134 milijuna. Vlasnici ne dobivaju izravan dio naknada, a tko je zaključao JUP, u 2026. dobivao je nagrade u JUP-u. O nagradama za 2027. glasalo se krajem prosinca.",
-  "en": "Half of on-chain revenue goes to the Litterbox trust, which buys JUP on the market. It mostly keeps the tokens as a reserve; about 134 million have been destroyed so far. Holders get no direct share of fees; in 2026 those who locked JUP got rewards in JUP. A vote on rewards for 2027 was held in late December.",
-  "do": "2027-01-31"
+  "hr": "Polovica prihoda s blockchaina ide fondu Litterbox koji kupuje JUP na tržištu. Tokene uglavnom drži kao pričuvu; dosad je uništio oko 134 milijuna. Vlasnici ne dobivaju izravan dio naknada. Tko zaključa JUP, dobiva nagradu u JUP-u: u 2026. dijelilo se 50 milijuna svaka tri mjeseca, a za 2027. vlasnici su 27. prosinca 2026. izglasali 25 milijuna.",
+  "en": "Half of on-chain revenue goes to the Litterbox trust, which buys JUP on the market. It mostly keeps the tokens as a reserve; about 134 million have been destroyed so far. Holders get no direct share of fees. Those who lock JUP get a reward in JUP: 50 million were shared every three months in 2026, and for 2027 holders voted on 27 December 2026 for 25 million.",
+  "do": "2027-03-31"
  },
  "novi_tokeni": {
-  "hr": "Krajem prosinca 2026. postojalo je oko 6,86 milijardi JUP, a u optjecaju je bila oko polovica. U veljači 2026. zajednica je glasala da se isplate timu i velika podjela tokena odgode do daljnjega. Tko zaključa JUP, dobivao je u 2026. dio od 50 milijuna JUP svaka tri mjeseca.",
-  "en": "In late December 2026 about 6.86 billion JUP existed and about half of them circulated. In February 2026 the community voted to postpone team payouts and the big token giveaway until further notice. In 2026 those who lock JUP shared 50 million JUP every three months.",
+  "hr": "Krajem prosinca 2026. postojalo je oko 6,86 milijardi JUP, a u optjecaju je bila oko polovica. U veljači 2026. zajednica je glasala da se isplate timu i velika podjela tokena odgode do daljnjega. Nagrade za zaključani JUP dolaze iz tokena koji su već u optjecaju: 50 milijuna svaka tri mjeseca u 2026., a 25 milijuna u 2027.",
+  "en": "In late December 2026 about 6.86 billion JUP existed and about half of them circulated. In February 2026 the community voted to postpone team payouts and the big token giveaway until further notice. Rewards for locked JUP come from tokens already in circulation: 50 million every three months in 2026 and 25 million in 2027.",
   "do": "2027-06-30"
  },
  "rizici": [
@@ -108,6 +108,59 @@
    "izvor": "https://cointelegraph.com/news/parafi-capital-35m-investment-jupiter"
   }
  ],
+ "dogadaji": [
+  {
+   "datum": "2027-01",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Tko je u zadnja tri mjeseca 2026. držao zaključan JUP, može zatražiti svoj dio od 50 milijuna JUP, oko 1,5 % količine na tržištu. Nagrada ne stiže sama, a rok je ograničen. Dan početka nije objavljen.",
+   "en": "Those who kept JUP locked in the last three months of 2026 can claim their share of 50 million JUP, about 1.5% of the amount on the market. The reward does not arrive by itself and the time to claim is limited. The first day is not published.",
+   "kratko": {
+    "hr": "Nagrada za zaključani JUP: ukupno 50 milijuna JUP",
+    "en": "Reward for locked JUP: 50 million JUP in total"
+   },
+   "izvor": "https://docs.jup.ag/user-docs/more/dao/asr",
+   "izdavac": "Jupiter",
+   "jos_izvori": [
+    {
+     "izvor": "https://discuss.jup.ag/t/40242",
+     "izdavac": "Jupiter"
+    }
+   ]
+  },
+  {
+   "datum": "2027-03",
+   "tocno": false,
+   "vrsta": "glasanje",
+   "hr": "Do kraja ožujka vlasnici bi trebali glasati hoće li se uništiti JUP koji je kupio fond Litterbox. Dan nije određen.",
+   "en": "By the end of March holders should vote on whether to destroy the JUP bought by the Litterbox trust. The day is not set.",
+   "kratko": {
+    "hr": "Očekuje se glasanje o uništavanju kupljenog JUP-a",
+    "en": "Expected vote on destroying the JUP that was bought"
+   },
+   "izvor": "https://discuss.jup.ag/t/40242",
+   "izdavac": "Jupiter"
+  },
+  {
+   "datum": "2027-04",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Stiže prva manja nagrada za zaključani JUP: 25 milijuna za prva tri mjeseca 2027., pola dosadašnje. Tako su vlasnici odlučili 27. 12. 2026., s 83 % glasova za.",
+   "en": "The first smaller reward for locked JUP arrives: 25 million for the first three months of 2027, half of the previous one. Holders decided this on 27 Dec 2026, with 83% in favour.",
+   "kratko": {
+    "hr": "Stiže prva manja nagrada: 25 milijuna JUP",
+    "en": "The first smaller reward arrives: 25 million JUP"
+   },
+   "izvor": "https://kucoin.com/news/flash/jupiter-dao-approves-asr-extension-to-2027-quarterly-jup-rewards-cut-by-50",
+   "izdavac": "KuCoin",
+   "jos_izvori": [
+    {
+     "izvor": "https://discuss.jup.ag/t/40242",
+     "izdavac": "Jupiter"
+    }
+   ]
+  }
+ ],
  "izvori": [
   {
    "tvrdnja": "Prihodi, 50 % u Litterbox, bez izravnog dijela naknada, struktura",
@@ -163,10 +216,19 @@
    "tvrdnja": "Glasanje o nagradama otvoreno 22. 12. 2026., traje pet dana",
    "url": "https://crypto.news/jupiter-dao-jup-staking-rewards-vote/",
    "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Produljenje nagrada za zaključani JUP izglasano 27. 12. 2026.: 83 % za, 25 milijuna JUP po tromjesečju",
+   "url": "https://kucoin.com/news/flash/jupiter-dao-approves-asr-extension-to-2027-quarterly-jup-rewards-cut-by-50",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Tekst prijedloga: 25 milijuna po tromjesečju iz tokena koji su već u optjecaju; glasanje o fondu Litterbox u prvom tromjesečju",
+   "url": "https://discuss.jup.ag/t/40242",
+   "procitano": "2026-12-28"
   }
  ],
  "nesigurno": [
-  "Ishod glasanja o nagradama za 2027. (počelo 22. 12. 2026., pet dana).",
-  "Glasanje o fondu Litterbox najavljeno za prvo tromjesečje 2027."
+  "Dan glasanja o fondu Litterbox, najavljenog za prvo tromjesečje 2027."
  ]
 }

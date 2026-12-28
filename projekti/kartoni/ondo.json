@@ -16,8 +16,8 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2021,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-18",
  "sto_radi": {
   "hr": "Ondo pretvara američke državne obveznice, dionice i fondove u tokene koje ljudi mogu držati na blockchainu.",
   "en": "Ondo turns US government bonds, stocks and funds into tokens that people can hold on a blockchain."
@@ -88,6 +88,10 @@
     "hr": "Sud u Delawareu presudio je da je osnivačeva majka Kathleen Allman valjano imenovana za direktoricu tvrtke, a ne Ian De Bode.",
     "en": "A Delaware court ruled that the founder's mother, Kathleen Allman, was validly appointed CEO, not Ian De Bode."
    },
+   "kratko": {
+    "hr": "Presuda u sporu o vodstvu tvrtke",
+    "en": "Ruling in the dispute over who leads the company"
+   },
    "otvoreno": true,
    "stanje": {
     "hr": "spor traje, a dotad tvrtku po ranijoj odluci suda vodi De Bode; suđenje o ostalim zahtjevima obiju strana (građanski spor) krajem siječnja 2027.",
@@ -153,6 +157,71 @@
    },
    "ulagaci": [],
    "izvor": "https://www.theblock.co/amp/post/156116/ondo-finance-raises-10-million-in-public-token-sale"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2026-01-18",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Otključana je oko 1,94 milijarde ONDO, 19 na svakih 100 koji postoje: za osnivače, tim, zajednicu i ulagače.",
+   "en": "About 1.94 billion ONDO were unlocked, 19 of every 100 that exist: for the founders, the team, the community and investors.",
+   "kratko": {
+    "hr": "Otključana oko 1,94 milijarde ONDO",
+    "en": "About 1.94 billion ONDO were unlocked"
+   },
+   "graf": true,
+   "izvor": "https://bitcoinist.com/ondos-silent-accumulation-whales-absorb-194b-unlock/",
+   "izdavac": "Bitcoinist",
+   "jos_izvori": [
+    {
+     "izvor": "https://cointelegraph.com/news/january-crypto-token-unlocks-ondo-bgb-hype-trump",
+     "izdavac": "Cointelegraph"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01",
+   "tocno": true,
+   "vrsta": "sud",
+   "hr": "Krajem siječnja počinje suđenje u Delawareu o preostalim zahtjevima obiju strana u sporu oko vodstva tvrtke Ondo Finance. Točan dan nije objavljen.",
+   "en": "In late January a trial starts in Delaware on both sides' remaining claims in the dispute over who leads the company Ondo Finance. The exact day is not published.",
+   "kratko": {
+    "hr": "Počinje suđenje u sporu o vodstvu tvrtke",
+    "en": "The trial over who leads the company starts"
+   },
+   "izvor": "https://www.theblock.co/news/ecosystems/2026-12-20-late-ondo-founders-mother-wins-delaware-ruling-in-fight-for-control-of-tokenization-firm-wsj-456249",
+   "izdavac": "The Block",
+   "jos_izvori": [
+    {
+     "izvor": "https://coinedition.com/who-controls-ondo-what-ondo-holders-should-watch-next/",
+     "izdavac": "Coin Edition"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01-18",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Otključava se oko 1,94 milijarde ONDO, oko 40 na svakih 100 koji su krajem prosinca 2026. bili na tržištu: za tim i razvoj 0,83, za rast 0,79 i ulagačima 0,32 milijarde.",
+   "en": "About 1.94 billion ONDO unlock, about 40 for every 100 that were on the market in late December 2026: 0.83 billion for the team and development, 0.79 for growth and 0.32 for investors.",
+   "kratko": {
+    "hr": "Otključava se oko 1,94 milijarde ONDO",
+    "en": "About 1.94 billion ONDO unlock"
+   },
+   "graf": true,
+   "izvor": "https://forum.fluxfinance.com/t/563",
+   "izdavac": "Ondo Foundation",
+   "jos_izvori": [
+    {
+     "izvor": "https://phemex.com/blogs/january-2027-crypto-token-unlock-calendar",
+     "izdavac": "Phemex"
+    },
+    {
+     "izvor": "https://app.tokenomics.com/tokenomics/ondo/unlocks",
+     "izdavac": "Tokenomics.com"
+    }
+   ]
   }
  ],
  "izvori": [
@@ -250,10 +319,24 @@
    "tvrdnja": "Naknada 0,05 % pri povratu, razlika u cijeni",
    "url": "https://docs.ondo.finance/ondo-stocks/fees-and-taxes",
    "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Službeni raspored: otključavanje 12, 24, 36, 48 i 60 mjeseci nakon 18. 1. 2024.; 1,94 milijarde u siječnju 2027.",
+   "url": "https://forum.fluxfinance.com/t/563",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Otključavanje 1,94 milijarde 18. 1. 2026.",
+   "url": "https://bitcoinist.com/ondos-silent-accumulation-whales-absorb-194b-unlock/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kome je išlo otključavanje u siječnju 2026.",
+   "url": "https://cointelegraph.com/news/january-crypto-token-unlocks-ondo-bgb-hype-trump",
+   "procitano": "2026-12-28"
   }
  ],
  "nesigurno": [
-  "Veličina otključavanja u siječnju 2027.: 1,94 ili 1,71 milijarde.",
-  "Je li podnesena žalba na odluku suda od 18. 12. 2026."
+  "Je li podnesena žalba na odluku suda od 18. 12. 2026.; protivna strana najavila je da će je tražiti."
  ]
 }

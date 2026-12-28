@@ -552,14 +552,16 @@ def stats_html(d, lang, frozen_ts=None):
 
 
 def interpret_html(d, lang, private=False):
+    """The computed sentences. private: in the app, whose page carries them in both languages and shows the reader's own."""
     from tokenstranice import podaci, tumac
-    t = L[lang]
-    x = tumac.explain(podaci.bez_starog_raspona(d), lang)   # 8.12.: no second range, no bounces without breaks
-    tn = " translate=no" if private else ""
-    lines = "".join(f"<li>{esc(s)}</li>" for s in x["lines"])
-    risks = "".join(f"<li>{esc(s)}</li>" for s in x["risks"])
-    return (f"<h2 class=s>{t['int_h']}</h2><p class=mut>{t['int_note']}</p><ul class=tpi{tn}>{lines}</ul>"
-            f"<h3 style='margin:14px 0 6px'>{t['risks_h']}</h3><ul class=tpi{tn}>{risks}</ul>")
+    t, d = L[lang], podaci.bez_starog_raspona(d)   # 8.12.: no second range, no bounces without breaks
+    x = {j: tumac.explain(d, j) for j in (("hr", "en") if private else (lang,))}
+
+    def popis(k):
+        return "".join((f'<ul class="tpi zk-{j}" lang={j} translate=no>' if private else "<ul class=tpi>") + "".join(f"<li>{esc(s)}</li>" for s in y[k]) + "</ul>"
+                       for j, y in x.items())
+    return (f"<h2 class=s>{t['int_h']}</h2><p class=mut>{t['int_note']}</p>{popis('lines')}"
+            f"<h3 style='margin:14px 0 6px'>{t['risks_h']}</h3>{popis('risks')}")
 
 
 def opinion_html(op, d, lang, private=False):
@@ -1552,7 +1554,9 @@ def raspon_html(mint, lang="en", app=False, now=None, path=None):
                     f"<div class=rsp-en lang=en translate=no>{staro('en')}</div></section>")
         pov = podaci.povijest_of(mint, path)
         if app:
-            hr, en = _raspon_body(r, pov, "hr"), _raspon_body(r, pov, "en")
+            # 28.12.: "the tokens we follow" are the 20 now; this record is that of the wide set, in the app called the tokens we measure
+            hr = _raspon_body(r, pov, "hr").replace("svih praćenih tokena", "svih tokena koje mjerimo")
+            en = _raspon_body(r, pov, "en").replace("across all tracked tokens", "across all the tokens we measure")
             if not hr:
                 return ""
             return (f"<style>{RASPON_CSS}</style><section class='rsp rsp-app' id=raspon>"
@@ -2013,17 +2017,21 @@ def _fb_initial(mint):
 
 def private_data(mint):
     """(page row, opinion, fresh sections) of a token with a page, or None (no page, not an address, any failure).
-    Never raises."""
+    28.12.: also of the few tokens only the app reads (veliki/dodatni.py), from their own database; one of them may have no public page (an
+    empty row). Never raises."""
     from tokenstranice import podaci, povratne
+    from veliki import dodatni
     if not povratne.MINT.fullmatch(mint or ""):
         return None
     p, op = _read(mint=mint)
-    if not p:   # only tokens with a page (midcap universe + top 100): nothing is read for microcaps (owner, 15.11.)
+    nas = dodatni.ima(mint)
+    if not p and not nas:   # only tokens with a page (midcap universe + top 100): nothing is read for microcaps (owner, 15.11.)
         return None
+    p = p or {}
     try:
-        ctx = podaci.Ctx()
+        ctx = podaci.Ctx(paths={**podaci.default_paths(), "midcap": dodatni.db_path()} if nas else None)
         try:
-            base = {"symbol": (p or {}).get("symbol"), "name": (p or {}).get("name"), "src": (p or {}).get("src")}
+            base = {"symbol": p.get("symbol"), "name": p.get("name"), "src": p.get("src")}
             d = podaci.sections(mint, ctx, 0, base=base)
         finally:
             ctx.close()
@@ -2089,10 +2097,12 @@ def app_view(mint, pair=None):
 
 
 # 26.12. (vlasnik: „Ne treba niko znati izvor”): the sections are shared with the public coin page, which keeps every word;
-# in the application the same Croatian texts lose the name of the service: {text there: text here}
+# in the application the same Croatian texts lose the name of the service: {text there: text here}. 28.12.: its panel on top gives the volume of all exchanges
+# together, so these smaller ones say what they count
 BEZ_IZVORA = {**{L["hr"]["hold_kind"][k]: "Holderi" for k in ("jup", "rc")}, " (podatak Jupitera)": "",
               "Top 10 novčanika (RugCheck)": "Top 10 novčanika", L["hr"]["lst_note"]: "Osvježava se svaki dan.",
-              "CoinGecko ga vodi na ": "Listan je na "}
+              "CoinGecko ga vodi na ": "Listan je na ", L["hr"]["stats"][7]: "Prosječan dnevni promet u jednom poolu na Solani (30 d)",
+              "U 24 sata trgovano ": "Na Solani u 24 sata trgovano ", " traded in 24 hours, ": " traded on Solana in 24 hours, "}
 
 
 def bez_izvora(html):
@@ -2117,11 +2127,12 @@ def private_html(mint, qs=None, view=None, bondanje=True, oprez=False):
     from ui import skoktoken, urls   # 25.12.: which wallets, not only how many (app only: it prints addresses)
     head = ["<div class=tps id=stranica-tokena>", PRIV_CSS, "<h2>Stranica tokena</h2>"]
     site = urls.site()
-    head.append(f"<p>Javna stranica: <a href=\"{site}/hr/coin/{esc(p['slug'])}\" target=_blank rel=noopener>"
-                f"/hr/coin/{esc(p['slug'])}</a> · <a href=\"{site}/coin/{esc(p['slug'])}\" target=_blank rel=noopener>"
-                f"engleski</a>" + ("" if p.get("active") else " <span class=mut>(zamrznuta: više ne pratimo)</span>")
-                + ("" if p.get("enough") else " <span class=mut>(premalo podataka, noindex)</span>") + "</p>")
-    head.append("<p class=mut>Ovdje svježe, bez odgode od 24 h koju ima javna stranica.</p>")
+    if p.get("slug"):
+        head.append(f"<p>Javna stranica: <a href=\"{site}/hr/coin/{esc(p['slug'])}\" target=_blank rel=noopener>"
+                    f"/hr/coin/{esc(p['slug'])}</a> · <a href=\"{site}/coin/{esc(p['slug'])}\" target=_blank rel=noopener>"
+                    f"engleski</a>" + ("" if p.get("active") else " <span class=mut>(zamrznuta: više ne pratimo)</span>")
+                    + ("" if p.get("enough") else " <span class=mut>(premalo podataka, noindex)</span>") + "</p>"
+                    "<p class=mut>Ovdje svježe, bez odgode od 24 h koju ima javna stranica.</p>")
     if view and view.get("nw"):   # 8.12. (zapis/): a number of this block that is the older reading says from when
         txt = pad_note(view["nw"], None, "hr", text=True, only=("price", "mcap", "vol24"))
         head.append(f"<p class=mut>{txt}</p>" if txt else "")
@@ -2136,7 +2147,7 @@ def private_html(mint, qs=None, view=None, bondanje=True, oprez=False):
             + ("" if oprez else _ours_html(d)))
     err = (qs or {}).get("e")
     note = f"<p class=bad role=alert>{esc(povratne.ERR[err])}</p>" if err in povratne.ERR else ""
-    fb = (f"<h2 id=povratne>Povratne informacije</h2><div id=tp-fb class=tpfbx data-src=\"{FB_PATH}?m={esc(mint)}\">"
+    fb = "" if not p.get("slug") else (f"<h2 id=povratne>Povratne informacije</h2><div id=tp-fb class=tpfbx data-src=\"{FB_PATH}?m={esc(mint)}\">"
           f"{note}{_fb_initial(mint)}</div>{PRIV_JS}")
     return "".join(head) + bez_izvora(body) + fb + "</div>"
 

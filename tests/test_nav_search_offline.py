@@ -62,7 +62,9 @@ class SearchTest(unittest.TestCase):
         search.data.HYPE_DB = self.old
 
     def test_pages_without_diacritics(self):
-        self.assertEqual(search.pages("dugorocni")[0]["href"], "/dugorocno")
+        self.assertEqual(search.pages("najveci")[0]["href"], "/tokens")
+        for q in ("dugorocni", "bnb"):                                       # 28.12.: no way to a list of small tokens
+            self.assertFalse([p for p in search.pages(q) if p["href"] in ("/dugorocno", "/bnb", "/bnb/tokeni")], q)
         self.assertEqual(search.pages("novcanici")[0]["href"], "/wallets")   # 19.11.: Natjecanje is gone
         # 9.12.: the shared search results leave out the admin groups (Potrošnja is under Sustav)
         self.assertNotIn("/usage", [p["href"] for p in search.pages("potrosnja")])

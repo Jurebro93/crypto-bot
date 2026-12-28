@@ -1,0 +1,338 @@
+{
+ "id": "sui",
+ "simbol": "SUI",
+ "ime": "Sui",
+ "cg": "sui",
+ "mint": null,
+ "karta": false,
+ "web": "https://www.sui.io/",
+ "vrsta": "lanac",
+ "traziti": [
+  "sui network",
+  "mysten labs",
+  "mysten"
+ ],
+ "nacin": "staking",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2023,
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-02-01",
+ "sto_radi": {
+  "hr": "Sui je brz blockchain na kojem rade tuđe aplikacije: plaćanja, burze, zajmovi i igre.",
+  "en": "Sui is a fast blockchain that other apps run on: payments, exchanges, lending and games."
+ },
+ "zaraduje": {
+  "hr": "Nije tvrtka. Za transakcije se plaća mala naknada u SUI-ju, a prijenosi nekih digitalnih dolara od svibnja 2026. ne koštaju ništa. Zaklada zarađuje i na kamatama od digitalnih dolara na mreži.",
+  "en": "It is not a company. Transactions cost a small fee in SUI, and transfers of some digital dollars have cost nothing since May 2026. The foundation also earns interest on the digital dollars on the network.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Mrežu je izradila tvrtka Mysten Labs, koju je 2021. osnovalo petero bivših zaposlenika tvrtke Meta. Od listopada 2026. vodi je Kevin Boon; suosnivač Evan Cheng prešao je na tehnologiju i umjetnu inteligenciju. Suosnivač Sam Blackshear otišao je u kolovozu 2026. Razvoj mreže potiče zaklada Sui Foundation.",
+  "en": "The network was built by the company Mysten Labs, founded in 2021 by five former employees of Meta. Kevin Boon has led it since October 2026; co-founder Evan Cheng moved to technology and artificial intelligence. Co-founder Sam Blackshear left in August 2026. The Sui Foundation supports the network's growth.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Tko zaključa SUI (staking), dobiva nagradu. Krajem prosinca 2026. ona je gotovo cijela dolazila iz unaprijed odvojenih tokena, oko 254.000 SUI-ja na dan, a samo 1 do 3 % iz naknada. Zaklada dijelom zarade od digitalnih dolara kupuje SUI na tržištu: od 22. 6. do 27. 12. 2026. oko 1,6 milijuna, u prosincu oko 11.000 na dan. Te tokene ne uništava, nego ih dijeli sudionicima mreže. Tko SUI samo drži, ne prima ništa.",
+  "en": "People who lock SUI (staking) receive a reward. In late December 2026 almost all of it came from tokens set aside in advance, about 254,000 SUI a day, and only 1 to 3% from fees. The foundation uses part of what it earns on digital dollars to buy SUI on the market: about 1.6 million from 22 June to 27 December 2026, about 11,000 a day in December. It does not destroy those tokens but hands them to participants in the network. Those who only hold SUI receive nothing.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše može postojati 10 milijardi SUI-ja. Krajem prosinca 2026. na tržištu ih je bilo oko 4,16 milijardi. Prema službenom rasporedu u prvoj polovici 2027. svaki mjesec dolazi još oko 17 do 21 milijun, a do svibnja 2030. bilo bi ih oko 4,78 milijardi. Za preostalih više od 5 milijardi datum nije objavljen.",
+  "en": "There can be at most 10 billion SUI. In late December 2026 about 4.16 billion were on the market. According to the official schedule about 17 to 21 million more arrive every month in the first half of 2027, and by May 2030 there would be about 4.78 billion. For the other more than 5 billion no date has been published.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Mreža je u 2026. stala četiri puta: 14. siječnja na oko šest sati, a 28. i 29. svibnja triput u dva dana. Novac korisnika prema zakladi nije bio ugrožen, ali se za to vrijeme nije mogao poslati.",
+   "en": "The network stopped four times in 2026: on 14 January for about six hours, and on 28 and 29 May three times in two days. According to the foundation users' money was not at risk, but it could not be sent during that time.",
+   "do": null
+  },
+  {
+   "hr": "Više od polovice svih tokena još nije na tržištu, a za većinu njih nije objavljeno kada dolaze. O tome najviše odlučuje zaklada.",
+   "en": "More than half of all tokens are not on the market yet, and for most of them it has not been published when they will come. The foundation has the biggest say in that.",
+   "do": "2027-12-31"
+  },
+  {
+   "hr": "Krajem 2026. više poznatih aplikacija na Suiju gasi se ili smanjuje ponudu: burza Turbos gasi se od 28. prosinca, Bluefin je 4. prosinca zatvorio trgovanje s polugom, a novčanik Phantom od rujna ne podržava mrežu.",
+   "en": "In late 2026 several well-known apps on Sui are closing or cutting back: the Turbos exchange has been closing since 28 December, Bluefin shut its leveraged trading on 4 December, and the Phantom wallet has not supported the network since September.",
+   "do": "2027-06-30"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "zaklada je u 2026. dijelom zarade od digitalnih dolara redovito kupovala manje količine tokena na tržištu",
+    "en": "in 2026 the foundation regularly bought small amounts of the token on the market with part of what it earns on digital dollars",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "broj tokena ima gornju granicu od 10 milijardi",
+    "en": "the number of tokens has an upper limit of 10 billion",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "mreža je u 2026. stala četiri puta",
+    "en": "the network stopped four times in 2026",
+    "do": null
+   },
+   {
+    "hr": "krajem 2026. više poznatih aplikacija na mreži gasi se ili smanjuje ponudu",
+    "en": "in late 2026 several well-known apps on the network are closing or cutting back",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "za većinu tokena koji još nisu na tržištu nije objavljeno kada dolaze",
+    "en": "for most tokens not yet on the market it has not been published when they will come",
+    "do": "2027-12-31"
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-12-20",
+   "iznos_usd": 448000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Iz aplikacije za zajmove Kai Finance, koja radi na Suiju, ukradeno je oko 448.000 $. Greška je bila u aplikaciji, ne u mreži Sui.",
+    "en": "About $448,000 was stolen from Kai Finance, a lending app that runs on Sui. The flaw was in the app, not in the Sui network."
+   },
+   "kratko": {
+    "hr": "Iz aplikacije Kai Finance ukradeno oko 448.000 $",
+    "en": "About $448,000 stolen from the app Kai Finance"
+   },
+   "vraceno": "nepoznato",
+   "napomena": {
+    "hr": "Aplikacija je zaustavljena. Tim je najavio popravak i plan povrata, ali do 21. 12. 2026. bez datuma.",
+    "en": "The app was paused. The team said it was preparing a fix and a recovery plan, but had given no date by 21 December 2026."
+   },
+   "izvor": "https://www.gncrypto.news/news/kai-finance-halts-after-448000-sui-vault-exploit/",
+   "izdavac": "GNcrypto",
+   "jos_izvori": [
+    {
+     "izvor": "https://news.bitcoin.com/security/kai-finance-halts-operations-after-448-000-exploit-hits-five-sui-vaults/",
+     "izdavac": "Bitcoin.com News"
+    }
+   ]
+  },
+  {
+   "datum": "2025-05-22",
+   "iznos_usd": 223000000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "S burze Cetus, koja radi na Suiju, ukradeno je oko 223 milijuna $ zbog greške u njezinu programu.",
+    "en": "About $223 million was stolen from Cetus, an exchange that runs on Sui, because of a flaw in its program."
+   },
+   "vraceno": "dio",
+   "napomena": {
+    "hr": "Oko 162 milijuna $ zamrznuto je i vraćeno glasanjem. Uz zajam zaklade korisnici su dobili natrag 85 do 99 % uloga, a ostatak u tokenu te burze.",
+    "en": "About $162 million was frozen and returned by a vote. With a loan from the foundation users got back 85 to 99% of their deposits, and the rest in that exchange's token."
+   },
+   "izvor": "https://www.theblock.co/news/markets/2025-06-08-sui-dex-cetus-protocol-restarts-platform-after-recovering-from-223-million-exploit-357386",
+   "izdavac": "The Block",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.sui.io/blog/cetus-incident-response-onchain-community-vote",
+     "izdavac": "Sui Foundation"
+    }
+   ]
+  }
+ ],
+ "sud": [],
+ "ulaganja": [
+  {
+   "datum": "2021-12",
+   "iznos_usd": 36000000,
+   "krug": {
+    "hr": "ulaganje u tvrtku Mysten Labs",
+    "en": "investment in the company Mysten Labs"
+   },
+   "ulagaci": [
+    "Andreessen Horowitz (a16z)"
+   ],
+   "izvor": "https://theblock.co/news/ecosystems/2022-09-08-mysten-labs-sui-blockchain-fundraise-ftx-ventures-168532"
+  },
+  {
+   "datum": "2022-09-08",
+   "iznos_usd": 300000000,
+   "krug": {
+    "hr": "ulaganje u tvrtku Mysten Labs; FTX je svoj udio 2023. prodao natrag tvrtki",
+    "en": "investment in the company Mysten Labs; FTX sold its stake back to the company in 2023"
+   },
+   "ulagaci": [
+    "FTX Ventures",
+    "Andreessen Horowitz (a16z)",
+    "Jump Crypto",
+    "Apollo",
+    "Binance Labs",
+    "Franklin Templeton",
+    "Coinbase Ventures",
+    "Circle Ventures",
+    "Lightspeed Venture Partners"
+   ],
+   "izvor": "https://theblock.co/news/ecosystems/2022-09-08-mysten-labs-sui-blockchain-fundraise-ftx-ventures-168532"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-01",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Tijekom siječnja na tržište dolazi oko 20,5 milijuna SUI-ja, oko 0,5 % količine na tržištu: 12,8 milijuna 1. 1., a ostalo su uglavnom nagrade za staking. Slična količina dolazi svaki mjesec.",
+   "en": "During January about 20.5 million SUI reach the market, about 0.5% of the amount on the market: 12.8 million on 1 January, and the rest is mostly staking rewards. A similar amount arrives every month.",
+   "kratko": {
+    "hr": "Na tržište dolazi oko 20,5 milijuna SUI-ja",
+    "en": "About 20.5 million SUI reach the market"
+   },
+   "izvor": "https://sui-circulation.suiexplorer.com/api/sui_circulation",
+   "izdavac": "Sui Foundation"
+  },
+  {
+   "datum": "2027-02-26",
+   "tocno": true,
+   "vrsta": "ostalo",
+   "hr": "Zadnji dan u kojem se preko stranice burze Turbos, koja se gasi, može povući novac uložen na njoj.",
+   "en": "Last day on which money deposited with the Turbos exchange, which is closing, can be withdrawn through its website.",
+   "kratko": {
+    "hr": "Zadnji dan za povlačenje novca s burze Turbos",
+    "en": "Last day to withdraw money from the Turbos exchange"
+   },
+   "izvor": "https://crypto.news/turbos-finance-sui-dex-shutdown",
+   "izdavac": "crypto.news"
+  },
+  {
+   "datum": "2027-06-21",
+   "tocno": true,
+   "vrsta": "ostalo",
+   "hr": "Prvi rok do kojeg cijena dionice tvrtke SUI Group mora opet biti barem 1 $ da dionica ostane na burzi Nasdaq; tvrtka može dobiti još 180 dana. Početkom studenoga 2026. držala je oko 109 milijuna SUI-ja, oko 2,6 % količine na tržištu.",
+   "en": "First deadline by which the share price of the company SUI Group must be back to at least $1 for the share to stay on the Nasdaq exchange; the company may get another 180 days. In early November 2026 it held about 109 million SUI, about 2.6% of the amount on the market.",
+   "kratko": {
+    "hr": "Rok da dionica tvrtke SUI Group opet vrijedi barem 1 $",
+    "en": "Deadline for SUI Group's share to be back to at least $1"
+   },
+   "izvor": "https://cryptonews.com/news/sui-group-nasdaq-minimum-bid-notice/",
+   "izdavac": "Cryptonews"
+  }
+ ],
+ "redovito": {
+  "hr": "Svaki mjesec, do svibnja 2030., na tržište dolazi još oko 17 do 21 milijun SUI-ja. To je oko 0,5 % količine koja je krajem prosinca 2026. bila na tržištu.",
+  "en": "Every month until May 2030 about 17 to 21 million more SUI reach the market. That is about 0.5% of the amount on the market in late December 2026.",
+  "do": "2027-06-30",
+  "izvor": "https://sui-circulation.suiexplorer.com/api/sui_circulation",
+  "izdavac": "Sui Foundation"
+ },
+ "izvori": [
+  {
+   "tvrdnja": "Službeni raspored po mjesecima: prosinac 2026. 4.159,6 milijuna; siječanj 2027. +20,5; veljača +19,5; ožujak +19,4; travanj +19,3; svibanj +17,4; lipanj +17,3; svibanj 2030. 4.782,8 milijuna",
+   "url": "https://sui-circulation.suiexplorer.com/api/sui_circulation",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Najviše 10 milijardi; raspored ovisi o tome kako zaklada raspoređuje svoj dio; mreža pokrenuta 3. 5. 2023.",
+   "url": "https://www.sui.io/token-schedule",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kako se plaća staking i koliko tokena može nastati",
+   "url": "https://docs.sui.io/concepts/tokenomics",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zapis mreže za 23. do 27. 12. 2026.: nagrade 256.700 do 262.200 SUI-ja dnevno, od toga 254.187 iz odvojenih tokena i 2.500 do 8.000 iz naknada",
+   "url": "https://graphql.mainnet.sui.io/graphql",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zaklada kupuje SUI zaradom od digitalnih dolara, ne uništava ga; prijenosi digitalnih dolara bez naknade od svibnja 2026.",
+   "url": "https://www.sui.io/buybacks",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Dnevne kupnje zaklade, podaci iza stranice sui.io/buybacks: 22. 6. do 27. 12. 2026. ukupno 1,583 milijuna SUI-ja za oko 1,2 milijuna $ (186 dana); u studenome 274.100, u prosincu 294.100",
+   "url": "https://storage.googleapis.com/sui-public-data/bot-sui-purchases.json",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zastoj 14. 1. 2026., oko 6 sati",
+   "url": "https://www.sui.io/blog/sui-mainnet-network-stall-resolution",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Tri zastoja 28. i 29. 5. 2026.",
+   "url": "https://www.sui.io/blog/sui-mainnet-halts-resolved-after-major-upgrade",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Popis smetnji: nakon svibnja 2026. nijedan zastoj mreže",
+   "url": "https://status.sui.io/history",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kevin Boon novi direktor, Evan Cheng vodi tehnologiju i odjel za umjetnu inteligenciju (16. 10. 2026.)",
+   "url": "https://finance.yahoo.com/technology/ai/articles/sui-developer-mysten-labs-ceo-130349076.html",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Sam Blackshear odlazi u kolovozu 2026.; tvrtku su 2021. osnovali on i četvero bivših ljudi iz Mete",
+   "url": "https://cointelegraph.com/news/mysten-labs-tech-chief-joins-anthropic-to-work-on-ai-security",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ulaganja 300 milijuna $ (2022.) i 36 milijuna $ (2021.); svih petero osnivača radilo je u Meti",
+   "url": "https://theblock.co/news/ecosystems/2022-09-08-mysten-labs-sui-blockchain-fundraise-ftx-ventures-168532",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "FTX je u travnju 2023. svoj udio u Mysten Labsu prodao natrag tvrtki",
+   "url": "https://www.theblock.co/amp/post/226502/mysten-ftx",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Cetus: 223 milijuna $, zamrznuto 162 milijuna, vraćeno 85 do 99 %",
+   "url": "https://www.theblock.co/news/markets/2025-06-08-sui-dex-cetus-protocol-restarts-platform-after-recovering-from-223-million-exploit-357386",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Glasanje o povratu novca s blokiranih računa, 90,9 % za",
+   "url": "https://www.sui.io/blog/cetus-incident-response-onchain-community-vote",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kai Finance, 20. 12. 2026., oko 448.000 $; aplikacija zaustavljena, plan povrata u izradi",
+   "url": "https://www.gncrypto.news/news/kai-finance-halts-after-448000-sui-vault-exploit/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kai Finance, drugi izvor",
+   "url": "https://news.bitcoin.com/security/kai-finance-halts-operations-after-448-000-exploit-hits-five-sui-vaults/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Turbos se gasi, Bluefin 4. 12. zatvorio trgovanje s polugom (ostala trgovina na Suiju radi dalje), Phantom bez podrške od rujna, novčanik Suiet ugašen u studenome 2026.",
+   "url": "https://tokenpost.com/news/business/82820",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Turbos: objava 28. 12. 2026., isplate preko stranice do 26. 2. 2027.",
+   "url": "https://crypto.news/turbos-finance-sui-dex-shutdown",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Otključavanje 1. 1. 2027.: 12,8 milijuna SUI-ja",
+   "url": "https://tokenomist.ai/sui",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "SUI Group: 109.290.995 SUI-ja (2. 11. 2026.), rok Nasdaqa 21. 6. 2027.",
+   "url": "https://cryptonews.com/news/sui-group-nasdaq-minimum-bid-notice/",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Kada će na tržište doći više od 5 milijardi tokena bez objavljenog datuma.",
+  "SUI nije među primjerima digitalne robe u tumačenju američkih regulatora iz ožujka 2026.; to ne znači da su odlučili suprotno.",
+  "Hoće li Kai Finance nadoknaditi štetu."
+ ]
+}
