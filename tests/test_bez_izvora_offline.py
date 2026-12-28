@@ -53,7 +53,7 @@ IZNIMKE = (
 LJUDI = ("/pregled", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=skok", "/tokens?t=novi", "/trziste", "/trziste?v=top30",
          "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/wallets", "/kol", "/kol/analize", "/kol-makro",
          "/provjera-ruga", "/bnb", "/bnb/tokeni", "/bnb/tokeni?v=pumpe", "/ocjena-kvalitete", "/pojmovnik", "/vodic", "/racun",
-         "/trazi", "/novo", "/osobe", "/api", "/postavke", "/upozorenja", "/obavijesti")
+         "/trazi", "/trazi?q=sol", "/projekti", "/projekti/hype", "/projekti/ena", "/projekti/link", "/novo", "/osobe", "/api", "/postavke", "/upozorenja", "/obavijesti")
 PRIJATELJI = ("/trziste?v=analiza", "/dugorocno", "/strategije", "/ekipe", "/nas-token", "/nas-token/strategija")
 
 
@@ -85,7 +85,8 @@ def gradi(d):
     def mreza(*_a, **_k):
         raise OSError("no network in this test")
     urllib.request.urlopen = mreza
-    from scripts import seed_novcanici as SN, seed_ocjena as SO, seed_pregled as SP, seed_tkotrguje as ST
+    from tests import test_prihodi_stranice_offline as P
+    from scripts import seed_novcanici as SN, seed_ocjena as SO, seed_pregled as SP, seed_projekti as SJ, seed_tkotrguje as ST
     os.environ.update({**SO.okolina(d), **ST.okolina(d), **SP.env(SP.paths_in(d))})      # before any module reads them
     now = int(time.time())
     mints = SO.seed(d)
@@ -95,6 +96,8 @@ def gradi(d):
     ST.jupiter(now, {m: 0.2 for m in list(mints.values())[:5]})
     SN.seed(SN.paths_in(d))
     SP.seed(SP.paths_in(d))
+    SJ.seed(os.path.join(d, "projekti.db"), now)
+    P.seed(os.path.join(d, "prihodi.db"), now)                       # 27.12.: projects with income
     # what the seeds leave out: the accounts behind the calls and the token of a BNB pump
     for baza, sql in (("kol", "INSERT OR REPLACE INTO kols (handle, name, followers, score, stats) SELECT DISTINCT handle, handle, 25000, 61, "
                               "'{}' FROM calls"),

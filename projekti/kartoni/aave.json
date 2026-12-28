@@ -1,0 +1,295 @@
+{
+ "id": "aave",
+ "simbol": "AAVE",
+ "ime": "Aave",
+ "cg": "aave",
+ "mint": "AavE1kKKnesPw4MuRJmJ9jZs9QzEE8CPxQ3ViczUDfc1",
+ "karta": false,
+ "web": "https://aave.com",
+ "vrsta": "posudba",
+ "traziti": [
+  "aave"
+ ],
+ "nacin": "nista",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2017,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Aave je mjesto na internetu gdje ljudi posuđuju kriptovalute jedni drugima, bez banke.",
+  "en": "Aave is a place on the internet where people lend and borrow crypto with each other, without a bank."
+ },
+ "zaraduje": {
+  "hr": "Zarađuje dio kamate koju plaćaju zajmoprimci i naknade kad se nečiji zajam prisilno naplati (likvidacija).",
+  "en": "It earns a share of the interest borrowers pay, plus fees when someone's loan is forcibly closed (liquidation).",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Napravila ga je tvrtka Aave Labs, koju vodi osnivač Stani Kulechov; o pravilima i blagajni glasaju vlasnici tokena AAVE (Aave DAO).",
+  "en": "It was built by the company Aave Labs, led by founder Stani Kulechov; AAVE token holders (the Aave DAO) vote on the rules and the treasury.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Trenutačno ne stiže ništa kroz otkup: sav prihod ide u zajedničku blagajnu, a otkup tokena AAVE stoji od 19. travnja 2026. Od travnja 2025. do travnja 2026. blagajna je otkupila 250 tisuća AAVE za 46 milijuna dolara i zadržala ih. Oni koji zaključaju AAVE dobivaju nagradu u AAVE. Novi plan otkupa (Aavenomics) najavljen je za sljedeće tjedne, ali o njemu se još nije glasalo.",
+  "en": "Nothing currently arrives through buybacks: all revenue goes to the shared treasury, and AAVE buybacks have been stopped since 19 April 2026. From April 2025 to April 2026 the treasury bought 250 thousand AAVE for 46 million dollars and kept them. People who lock up AAVE get a reward in AAVE. A new buyback plan (Aavenomics) is announced for the coming weeks but has not been voted on yet.",
+  "do": "2027-01-31"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše može postojati 16 milijuna AAVE, a oko 15,4 milijuna već je u optjecaju. Tvrtka Aave Labs dobiva 75 tisuća AAVE iz postojeće pričuve kroz 48 mjeseci.",
+  "en": "There can be at most 16 million AAVE and about 15.4 million are already circulating. Aave Labs receives 75 thousand AAVE from an existing reserve over 48 months.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Ako zalog koji Aave prihvati naglo izgubi vrijednost, ostaje rupa koju netko mora platiti; to se dogodilo u travnju 2026.",
+   "en": "If collateral accepted by Aave suddenly loses value, a hole remains that someone must pay for; this happened in April 2026.",
+   "do": null
+  },
+  {
+   "hr": "Za zatvaranje te rupe DAO bi potrošio gotovo sav svoj ETH (ostalo bi najmanje 736 ETH), pa blagajna ima manju rezervu.",
+   "en": "Closing that hole would use nearly all of the DAO's ETH (at least 736 ETH would remain), so the treasury has a thinner reserve.",
+   "do": "2027-01-31"
+  },
+  {
+   "hr": "U 2026. otišli su važni suradnici (BGD Labs i ACI) jer se nisu slagali s time koliki utjecaj ima tvrtka Aave Labs.",
+   "en": "In 2026 key contributors (BGD Labs and ACI) left because they disagreed with how much influence Aave Labs has.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "američki regulator zatvorio je u prosincu 2025. istragu bez kazne",
+    "en": "in December 2025 the US regulator closed its investigation without a penalty",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "u travnju 2026. hak drugog projekta ostavio je na Aaveu manjak od oko 83.000 ETH",
+    "en": "in April 2026 the hack of another project left Aave short of about 83,000 ETH",
+    "do": "2027-01-31"
+   },
+   {
+    "hr": "dio važnih suradnika otišao je 2026. zbog spora o utjecaju tvrtke Aave Labs",
+    "en": "some key contributors left in 2026 in a dispute over the influence of the company Aave Labs",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "ako zalog koji primi naglo izgubi vrijednost, netko mora platiti razliku",
+    "en": "if the collateral it accepts suddenly loses value, someone has to pay the difference",
+    "do": null,
+    "zamjena": true
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-04-18",
+   "iznos_usd": null,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Hakiran je most drugog projekta (Kelp DAO), ne sam Aave. Lopov je lažno stvorene tokene rsETH založio na Aaveu i ostavio rupu od 52.964 ETH na glavnom tržištu i 29.835 ETH na mreži Arbitrum.",
+    "en": "The bridge of another project (Kelp DAO) was hacked, not Aave itself. The thief pledged unbacked rsETH tokens on Aave and left a hole of 52,964 ETH on the main market and 29,835 ETH on Arbitrum."
+   },
+   "vraceno": "dio",
+   "napomena": {
+    "hr": "Pokriće tokena rsETH vraćeno je do 26. 5. 2026.; o ostatku rupe raspravljalo se još u prosincu.",
+    "en": "The backing of rsETH was restored by 26 May 2026; the rest of the hole was still being discussed in December."
+   },
+   "izvor": "https://governance.aave.com/t/26798",
+   "izdavac": "Aave"
+  },
+  {
+   "datum": "2026-03-10",
+   "iznos_usd": null,
+   "vrsta": "greska",
+   "opis": {
+    "hr": "Krivo podešen izvor cijene pokrenuo je nepravednu prisilnu naplatu 34 zajma, ukupno oko 26 milijuna $. Nitko nije provalio u sustav.",
+    "en": "A wrongly configured price source triggered the unfair forced closing of 34 loans, about $26 million in total. Nobody broke into the system."
+   },
+   "vraceno": "korisnicima",
+   "napomena": {
+    "hr": "Zajednička blagajna isplatila je naknadu korisnicima; predložena je u iznosu od 512 ETH.",
+    "en": "The shared treasury paid users compensation; the proposed amount was 512 ETH."
+   },
+   "izvor": "https://www.theblock.co/post/393121/aave-oracle-glitch-wsteth",
+   "izdavac": "The Block",
+   "izvor2": "https://governance.aave.com/t/24275"
+  },
+  {
+   "datum": "2024-08-28",
+   "iznos_usd": 95000,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Napadnuti su pomoćni ugovori za zamjenu tokena; novac korisnika i glavni sustav nisu bili pogođeni.",
+    "en": "Helper contracts for swapping tokens were attacked; user money and the core system were not affected."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://governance.aave.com/t/periphery-contracts-incident-august-28-2024/18821",
+   "izdavac": "Aave"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-05-08",
+   "opis": {
+    "hr": "Sud u New Yorku dopustio je da se 30.766 ETH povezanih s napadačem na Kelp prebaci na adresu pod nadzorom Aavea, ali ljudi koji imaju presude protiv Sjeverne Koreje i dalje traže taj novac.",
+    "en": "A New York court allowed 30,766 ETH linked to the Kelp attacker to move to an address controlled by Aave, but people holding judgments against North Korea still claim that money."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "u tijeku",
+    "en": "ongoing"
+   },
+   "stanje_na": "2026-12-17",
+   "izvor": "https://www.theblock.co/news/ecosystems/2026-05-09-arbitrums-71-million-in-eth-cleared-for-aave-transfer-as-north-korea-terrorism-creditors-retain-legal-claim-400642",
+   "izdavac": "The Block"
+  },
+  {
+   "datum": "2025-12-16",
+   "opis": {
+    "hr": "Aave je objavio da je američki regulator SEC nakon četiri godine završio istragu bez kazne.",
+    "en": "Aave said the US regulator SEC ended its four-year investigation without a penalty."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "zatvoreno bez kazne",
+    "en": "closed without a penalty"
+   },
+   "stanje_na": "2025-12-16",
+   "izvor": "https://www.theblock.co/news/regulation/2025-12-16-defi-will-win-aave-ceo-says-sec-ends-years-long-probe-382857",
+   "izdavac": "The Block"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2017",
+   "iznos_usd": 16000000,
+   "krug": {
+    "hr": "javna prodaja tokena LEND",
+    "en": "public sale of the LEND token"
+   },
+   "ulagaci": [],
+   "izvor": "https://governance.aave.com/posts/62550.json"
+  },
+  {
+   "datum": "2020-10-12",
+   "iznos_usd": 25000000,
+   "krug": {
+    "hr": "strateško ulaganje",
+    "en": "strategic investment"
+   },
+   "ulagaci": [
+    "Blockchain Capital",
+    "Standard Crypto",
+    "Blockchain.com Ventures"
+   ],
+   "izvor": "https://decrypt.co/44653/aave-raises-25-million-to-bring-defi-to-institutions"
+  },
+  {
+   "datum": "2026-11-05",
+   "iznos_usd": null,
+   "krug": {
+    "hr": "kupnja tokena AAVE na tržištu, iznos nije objavljen",
+    "en": "purchase of AAVE on the market, amount not published"
+   },
+   "ulagaci": [
+    "fond povezan s tvrtkom Payward (vlasnik burze Kraken)"
+   ],
+   "ulagaci_en": [
+    "a fund linked to Payward (owner of the Kraken exchange)"
+   ],
+   "izvor": "https://www.theblock.co/news/business/2026-11-05-payward-affiliated-fund-clients-buy-aave-token-stake-secondary-market-aave-says-434798"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Rupa nakon rsETH, prijedlog zatvaranja, otkup 250k AAVE za 46 mil. $, prihod 108,9 mil. $ i troškovi 71,0 mil. $ u 2026. do 14. 12., Aavenomics tek slijedi",
+   "url": "https://governance.aave.com/t/26798",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Otkup pauziran od 19. 4. 2026.",
+   "url": "https://governance.aave.com/t/24686",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prodaja tokena 2017., prihod svih proizvoda ide DAO-u",
+   "url": "https://governance.aave.com/posts/62550.json",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "DAO odobrio 25 mil. $ i 75.000 AAVE za Aave Labs",
+   "url": "https://www.theblock.co/news/ecosystems/2026-04-12-aave-dao-approves-25-million-aave-labs-funding-grant-in-binding-aave-will-win-vote-397138",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Sud i 30.766 ETH",
+   "url": "https://www.theblock.co/news/ecosystems/2026-05-09-arbitrums-71-million-in-eth-cleared-for-aave-transfer-as-north-korea-terrorism-creditors-retain-legal-claim-400642",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "SEC završio istragu",
+   "url": "https://www.theblock.co/news/regulation/2025-12-16-defi-will-win-aave-ceo-says-sec-ends-years-long-probe-382857",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ulaganje 25 mil. $ 2020.",
+   "url": "https://decrypt.co/44653/aave-raises-25-million-to-bring-defi-to-institutions",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Aave Labs i Stani Kulechov",
+   "url": "https://aave.com/about",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Odlazak ACI-ja i BGD Labsa",
+   "url": "https://governance.aave.com/posts/62131.json",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Glasanje o naknadi za ožujak 2026.",
+   "url": "https://governance.aave.com/posts/62430.json",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ponuda tokena i Solana adresa",
+   "url": "https://api.coingecko.com/api/v3/coins/aave",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "BGD Labs: razlozi odlaska, kraj suradnje 31. 3. 2026.",
+   "url": "https://governance.aave.com/t/24122",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Fond povezan s Paywardom kupio AAVE",
+   "url": "https://www.theblock.co/news/business/2026-11-05-payward-affiliated-fund-clients-buy-aave-token-stake-secondary-market-aave-says-434798",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad ili kvar 2026-03-10",
+   "url": "https://www.theblock.co/post/393121/aave-oracle-glitch-wsteth",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad ili kvar 2026-03-10",
+   "url": "https://governance.aave.com/t/24275",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad ili kvar 2024-08-28",
+   "url": "https://governance.aave.com/t/periphery-contracts-incident-august-28-2024/18821",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Je li prijedlog od 17. 12. 2026. o zatvaranju rupe izglasan i izvršen.",
+  "Novi plan otkupa: je li izglasan.",
+  "Je li sud odlučio o ETH-u iz travnja 2026."
+ ]
+}

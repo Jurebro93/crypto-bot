@@ -232,6 +232,7 @@ def citaj(now=None, path=None):
     u = sorted(o["udio"] for m, o in out["red"].items() if popis[m] and o["udio"] is not None)
     if len(u) >= PRAG["min_usporedba"]:
         out["sredina"], out["granice"] = statistics.median(u), tuple(statistics.quantiles(u, n=3))
+        out["udjeli"] = u              # 27.12.: every share of the list, for a place on it
     return out
 
 

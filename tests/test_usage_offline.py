@@ -39,6 +39,9 @@ class Pricing(unittest.TestCase):
         self.assertEqual(meter.helius_cost("https://mainnet.helius-rpc.com/?api-key=k", body, {"data": [0] * 250}),
                          ("getTransactionsForAddress", 30))
         self.assertEqual(meter.helius_cost("https://mainnet.helius-rpc.com/", json.dumps({"method": "getBalance"}))[1], 1)
+        for m, kr in (("getProgramAccounts", 10), ("getProgramAccountsV2", 1)):
+            self.assertEqual(meter.helius_cost("https://mainnet.helius-rpc.com/", json.dumps({"method": m})), (m, kr))
+        self.assertEqual(meter.helius_category("getProgramAccounts"), "rpc")
         self.assertIsNone(meter.helius_cost("https://api.dexscreener.com/x"))
 
     def test_record_and_flush_add_up(self):

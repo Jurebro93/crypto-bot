@@ -117,7 +117,7 @@ class Menu(unittest.TestCase):
         self.assertIn("/kol", H.PET)
         self.assertIn("/wallets", H.PET)
         self.assertEqual(tree["/tokens"][0], "/provjera-ruga")
-        self.assertEqual(tree["/trziste"], ["/market"])
+        self.assertEqual(tree["/trziste"], ["/market", "/projekti"])
         self.assertNotIn("/market", [p["href"] for s, items in H.SECTIONS if s == "Sustav" for p in items])
         self.assertEqual([h for h, _i, _t in H.BOTTOM], list(H.PET))
 

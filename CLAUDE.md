@@ -123,6 +123,13 @@
   se o njima više ne skuplja (ni broj pratitelja) i ne ulaze ni u jedan izračun. Ostaje samo javni popis /telegram-channels
   (noindex, izvan sitemapa) sa zaključkom iz spremljenih poziva zadnjih 30 dana praćenja, izračunatim jednom i zamrznutim
   (ui/telegrampub.py). Podaci se ne brišu. Vlastita Telegram grupa tokena kao znak zajednice i dalje se gleda.
+- Ozbiljni projekti (27.12., vlasnik: „Želim da se aplikacija lagano miče od low-cap meme coinova i prati samo one najbolje,
+  ali da prati ozbiljne projekte i analizira”): aplikacija se postupno pomiče s malih meme tokena na najbolje meme tokene i
+  ozbiljne projekte, uz analizu. Prvi korak: stranice prvih 20 projekata (/projekti, paket projekti/) i mjesta meme tokena
+  među ostalima na njihovim karticama, samo u aplikaciji i bez novog troška. Kartone (projekti/kartoni/) piše Claude Code, a
+  provjerava neovisni pregled: svaka tvrdnja ima svoj izvor, tekst o sadašnjosti ima rok, količine nose datum. Prihodi projekata (paket
+  prihodi/) izrađeni su, ali isključeni u prihodi/config.json dok vlasnik ne odluči; dotad se ne dohvaćaju i nigdje ne
+  prikazuju. Ništa od toga ne odlučuje o trgovanju. Demo, prag 30k $ i javne stranice time se ne mijenjaju.
 - Teški poslovi koji ne smiju biti prekinuti: 01–06 CET. Deploy skuplja više promjena u jedan merge.
 - Za sve što se ne može poništiti (brisanje, plaćanje, slanje van, produkcija) pitaj prije.
 - X objave (Buffer): samo sadržaj iz share/novosti.json, bez env imena, ključeva, adresa, troškova, internih servisa.

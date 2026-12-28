@@ -1,0 +1,195 @@
+{
+ "id": "lit",
+ "simbol": "LIT",
+ "ime": "Lighter",
+ "cg": "lighter",
+ "mint": null,
+ "karta": false,
+ "web": "https://lighter.xyz/",
+ "vrsta": "poluga",
+ "traziti": [
+  "lighter"
+ ],
+ "nacin": "otkup_unistenje",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2022,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Burza povezana s Ethereumom za trgovanje ugovorima na cijenu (perpetualima); radi i unutar novčanika Robinhood Wallet.",
+  "en": "An exchange linked to Ethereum for trading contracts on price (perpetuals); it also runs inside Robinhood Wallet."
+ },
+ "zaraduje": {
+  "hr": "Obični korisnici ne plaćaju naknadu; plaćaju profesionalni trgovci s posebnim računima.",
+  "en": "Ordinary users pay no fee; professional traders with premium accounts do.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Američka tvrtka (C-Corp) koju je 2022. osnovao i vodi Vladimir Novakovski.",
+  "en": "A US company (C-Corp) founded in 2022 and run by Vladimir Novakovski.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Naknadama se svaki dan kupuje LIT. Od srpnja 2026. kupljeni se tokeni uništavaju; prvi put oko 15,6 milijuna. Tko zaključa LIT dobiva nagradu od 6 % godišnje.",
+  "en": "Fees are used to buy LIT every day. Since July 2026 the tokens bought are destroyed; the first time about 15.6 million. Those who lock LIT get a 6% yearly reward.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Stvorena je 1 milijarda LIT, u optjecaju je oko četvrtina. Tim ima 26 %, ulagači 24 %: zaključano godinu dana od 30. prosinca 2025., a zatim se oslobađa kroz tri godine. Još 25 % je za buduće nagrade.",
+  "en": "1 billion LIT were created and about a quarter circulates. The team has 26% and investors 24%: locked for one year from 30 December 2025, then released over three years. Another 25% is for future rewards.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Polovica svih tokena pripada timu i ulagačima, a počinje se oslobađati krajem 2026. i početkom 2027.",
+   "en": "Half of all tokens belong to the team and investors, and release starts at the end of 2026 and early 2027.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Burza je mlada i već je imala prekid: 10. listopada 2025. nije radila oko 4,5 sata i oko 2.000 ljudi izgubilo je više od 1.000 $; najavljena im je naknada.",
+   "en": "The exchange is young and has already had an outage: on 10 October 2025 it was down for about 4.5 hours and about 2,000 people lost more than $1,000; compensation was announced.",
+   "do": null
+  },
+  {
+   "hr": "Burza se oslanja na Robinhood, s kojim prihod iz njegova novčanika dijeli popola; u SAD-u, Ujedinjenom Kraljevstvu i još nekim zemljama ta usluga nije dostupna.",
+   "en": "The exchange leans on Robinhood, with which it splits revenue from its wallet in half; that service is not available in the US, the UK and some other countries.",
+   "do": "2027-06-30"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "naknadama se svaki dan kupuje token, a od srpnja 2026. i uništava",
+    "en": "every day the fees buy the token, and since July 2026 it is also destroyed",
+    "do": "2027-06-30"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "tim i ulagači tek počinju dobivati svoju polovicu tokena",
+    "en": "the team and investors are only starting to receive their half of the tokens",
+    "do": "2027-03-31"
+   },
+   {
+    "hr": "burza je mlada i već je imala prekid od 4,5 sata",
+    "en": "the exchange is young and has already had an outage of 4.5 hours",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-11-16",
+   "iznos_usd": 15500000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Napadač je došao do ključeva jednog trgovca jer je trgovčev vlastiti program radio grešku. Istraživač pod pseudonimom procjenjuje da je s dvaju računa velikih trgovaca uzeto ukupno oko 15,5 milijuna $; Lighter to nije potvrdio i ukupnu štetu nije objavio. Kaže da njegov sustav nije probijen.",
+    "en": "An attacker obtained a trader's keys because the trader's own software made a mistake. A pseudonymous researcher estimates that about $15.5 million in total was taken from two market-maker accounts; Lighter has not confirmed this or published the total. It says its own system was not breached."
+   },
+   "vraceno": "dio",
+   "napomena": {
+    "hr": "Trgovcu je vraćeno oko 5 milijuna $.",
+    "en": "About $5 million was returned to the trader."
+   },
+   "izvor": "https://unchainedcrypto.com/lighter-reopens-withdrawals-hands-5-million-usdc-back-to-drained-trader/",
+   "izdavac": "Unchained"
+  }
+ ],
+ "sud": [],
+ "ulaganja": [
+  {
+   "datum": "2024",
+   "iznos_usd": 21000000,
+   "krug": null,
+   "ulagaci": [
+    "Haun Ventures",
+    "Craft Ventures",
+    "Dragonfly",
+    "Robot Ventures"
+   ],
+   "izvor": "https://fortune.com/2025/11/11/lighter-fundraise-founders-fund-ribbit-capital-haun-ventures-robinhood-vladimir-novakovski/"
+  },
+  {
+   "datum": "2025-11-11",
+   "iznos_usd": 68000000,
+   "krug": {
+    "hr": "udjeli i pravo na tokene, procjena oko 1,5 milijardi $",
+    "en": "shares and a right to tokens, valued at about $1.5 billion"
+   },
+   "ulagaci": [
+    "Founders Fund",
+    "Ribbit Capital",
+    "Haun Ventures",
+    "Robinhood"
+   ],
+   "izvor": "https://fortune.com/2025/11/11/lighter-fundraise-founders-fund-ribbit-capital-haun-ventures-robinhood-vladimir-novakovski/"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Otkup naknadama, nagrada 6 %",
+   "url": "https://docs.lighter.xyz/about-lighter/lit-utility.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Osnivač, 2022., runda 68 M $; runda 21 M $ iz 2024.",
+   "url": "https://fortune.com/2025/11/11/lighter-fundraise-founders-fund-ribbit-capital-haun-ventures-robinhood-vladimir-novakovski/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Raspodjela 50/26/24, godina zaključano, tri godine",
+   "url": "https://www.theblock.co/news/ecosystems/2025-12-30-lighter-native-token-lit-383940",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Tvrtka C-Corp iz SAD-a",
+   "url": "https://finance.yahoo.com/news/lighter-lit-tokenomics-split-defi-215726814.html",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Uništavanje otkupljenih tokena",
+   "url": "https://cryptoadventure.com/lighter-to-burn-15-5-million-lit-in-tokenomics-update/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Izvršeno uništavanje 10. 7. 2026., 15,64 M LIT",
+   "url": "https://coinstats.app/en/news/db070a1c1ce1906a683c457e4cd26c36eda987eb7cc38ed251ff1f69047a73ef_Robinhoods-Lighter-Executes-FirstEver-375M-LIT-Burn-Sparking-Questions-Over-Locked-Supply/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Sljedeća isplata 28. 1. 2027., 13,515 M",
+   "url": "https://app.tokenomics.com/tokenomics/lighter/unlocks",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Vraćeno oko 5 M $; istraživač procjenjuje 15,5 M $ ukupno",
+   "url": "https://unchainedcrypto.com/lighter-reopens-withdrawals-hands-5-million-usdc-back-to-drained-trader/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Robinhood, naknade, nedostupne zemlje",
+   "url": "https://crypto.news/what-is-lighter-robinhood-perps-dex/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prekid rada 10. 10. 2025.",
+   "url": "https://ambcrypto.com/lighter-dex-to-repay-users-in-stablecoins-after-major-outage-details/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "U optjecaju 250,1 M, ukupno 981,9 M",
+   "url": "https://api.coingecko.com/api/v3/coins/lighter",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Procjena: prva isplata 30. 12. 2026., mjesečno do 2029.",
+   "url": "https://tokenradar.ai/tokens/lighter/tokenomics",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Točan dan prvog oslobađanja tokena tima i ulagača.",
+  "Ukupna šteta iz studenoga 2026. nije službeno objavljena."
+ ]
+}

@@ -1,0 +1,165 @@
+{
+ "id": "render",
+ "simbol": "RENDER",
+ "ime": "Render",
+ "cg": "render-token",
+ "mint": "rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof",
+ "karta": false,
+ "web": "https://renderfoundation.com/",
+ "vrsta": "racunala",
+ "traziti": [
+  "rndr",
+  "render network"
+ ],
+ "nacin": "unistenje",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "nastaju": true,
+ "od": 2017,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Render spaja umjetnike i tvrtke kojima treba jaka grafička kartica s ljudima koji svoju iznajmljuju.",
+  "en": "Render connects artists and companies that need a powerful graphics card with people who rent theirs out."
+ },
+ "zaraduje": {
+  "hr": "Kupci plaćaju izradu slika, videa i AI poslove. Mreža uzima 5 % naknade, a ostatkom se kupuje RENDER i uništava.",
+  "en": "Customers pay for images, video and AI jobs. The network takes a 5% fee, and the rest buys RENDER, which is destroyed.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Neprofitna zaklada Render Network Foundation s Kajmanskih otoka i tvrtka OTOY. Osnivač je Jules Urbach.",
+  "en": "The non-profit Render Network Foundation, based in the Cayman Islands, and the company OTOY. The founder is Jules Urbach.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Vlasnici ne primaju isplatu. Kad kupci plate posao, dio tokena se uništi, pa ih ima manje nego što bi ih inače bilo.",
+  "en": "Holders get no payout. Some tokens are destroyed when customers pay for work, so there are fewer than there would otherwise be.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše može postojati oko 644 milijuna RENDER-a. Od 20. 12. 2026. do 19. 12. 2027. izdaje se 4,56 milijuna novih, manje od 5,9 milijuna godinu prije.",
+  "en": "There can be at most about 644 million RENDER. From 20 Dec 2026 to 19 Dec 2027, 4.56 million new ones are issued, down from 5.9 million the year before.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "U prvih deset mjeseci 2026. izdano je više novih tokena nego što ih je uništeno: korištenje mreže vrijedilo je oko 1,8 milijuna eura, a za cijelu tu godinu bilo je predviđeno oko 5,9 milijuna novih tokena, u prosincu 2026. vrijednih oko 1 $ svaki.",
+   "en": "In the first ten months of 2026 more new tokens were issued than destroyed: use of the network was worth about 1.8 million euros, while about 5.9 million new tokens were planned for that whole year, worth about $1 each in December 2026.",
+   "do": "2027-01-31"
+  },
+  {
+   "hr": "Mreža jako ovisi o tvrtki OTOY, čiji program i alate koristi.",
+   "en": "The network depends heavily on the company OTOY, whose software and tools it uses.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "kad kupci plate posao, dio tokena trajno se uništi",
+    "en": "when customers pay for a job, some tokens are destroyed for good",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "u prvih deset mjeseci 2026. izdano je više novih tokena nego što ih je uništeno",
+    "en": "in the first ten months of 2026 more new tokens were issued than destroyed",
+    "do": "2027-01-31"
+   },
+   {
+    "hr": "mreža jako ovisi o jednoj tvrtki, OTOY",
+    "en": "the network depends heavily on one company, OTOY",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [],
+ "sud": [],
+ "ulaganja": [
+  {
+   "datum": "2017-10",
+   "iznos_usd": null,
+   "krug": {
+    "hr": "javna prodaja tokena",
+    "en": "public token sale"
+   },
+   "ulagaci": [],
+   "izvor": "https://whatisrender.com/"
+  },
+  {
+   "datum": "2021-12-21",
+   "iznos_usd": 30000000,
+   "krug": {
+    "hr": "prodaja tokena ulagačima",
+    "en": "token sale to investors"
+   },
+   "ulagaci": [
+    "Multicoin Capital",
+    "Alameda Research",
+    "Solana Foundation",
+    "Sfermion",
+    "Vinny Lingham",
+    "Bill Lee"
+   ],
+   "izvor": "https://www.theblock.co/post/128266/metaverse-infrastructure-startup-render-network-raises-30-million-in-token-round"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Izdavanje 4,56 M u četvrtoj godini, podjela, korištenje 1,78 M prema 1,84 M eura",
+   "url": "https://raw.githubusercontent.com/rendernetwork/RNPs/main/RNP-025.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "RNP-025 odobren",
+   "url": "https://raw.githubusercontent.com/rendernetwork/RNPs/main/README.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Kako radi uništavanje i izdavanje, zaklada s Kajmanskih otoka",
+   "url": "https://know.rendernetwork.com/basics/burn-mint-equilibrium",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Najviše 644.168.762, količina i cijena, Solana adresa",
+   "url": "https://api.coingecko.com/api/v3/coins/render-token",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Osnivač Jules Urbach",
+   "url": "https://renderfoundation.com/faq",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prodaja ulagačima 30 M $, osnovan 2017.",
+   "url": "https://www.theblock.co/post/128266/metaverse-infrastructure-startup-render-network-raises-30-million-in-token-round",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prodaja tokena 2017.",
+   "url": "https://whatisrender.com/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Proba uništavanja mreže Salad od studenoga 2026.",
+   "url": "https://blog.salad.com/daily-render-burns-have-started-testing-for-milestone-3",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Naknada 5 %, ostatkom se kupuje RENDER i uništava",
+   "url": "https://renderfoundation.com/faq",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Naknada 5 % i uništavanje, odluka zajednice",
+   "url": "https://raw.githubusercontent.com/rendernetwork/RNPs/main/RNP-006.md",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Koliko je tokena u optjecaju dok traje zamjena starog tokena.",
+  "Kako na brojke utječe spajanje mreže Salad."
+ ]
+}

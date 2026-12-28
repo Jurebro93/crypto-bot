@@ -1,0 +1,253 @@
+{
+ "id": "near",
+ "simbol": "NEAR",
+ "ime": "NEAR",
+ "cg": "near",
+ "mint": null,
+ "karta": false,
+ "web": "https://near.org/",
+ "vrsta": "lanac",
+ "traziti": [
+  "near protocol",
+  "near intents"
+ ],
+ "nacin": "otkup_drzi",
+ "ponuda": "raste",
+ "zakljucano": false,
+ "od": 2018,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "NEAR je blockchain za aplikacije, a njegov servis NEAR Intents mijenja kriptovalute između različitih blockchaina.",
+  "en": "NEAR is a blockchain for apps, and its NEAR Intents service swaps crypto between different blockchains."
+ },
+ "zaraduje": {
+  "hr": "Zarađuje od naknada za zamjene na servisu NEAR Intents, a za svaku transakciju na mreži plaća se mala naknada.",
+  "en": "It earns from swap fees on its NEAR Intents service, and every transaction on the network costs a small fee.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Neprofitna zaklada NEAR Foundation iz Švicarske. Osnivači su Illia Polosukhin i Alexander Skidanov.",
+  "en": "The non-profit NEAR Foundation in Switzerland. The founders are Illia Polosukhin and Alexander Skidanov.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Zarada NEAR Intentsa koristi se za kupnju NEAR-a na tržištu. Kupljeni tokeni stoje u posebnom novčaniku, 2,83 milijuna na dan 14. 12. 2026. Obične naknade mreže uništavaju se u cijelosti.",
+  "en": "NEAR Intents earnings are used to buy NEAR on the market. The tokens sit in a separate wallet, 2.83 million on 14 Dec 2026. Ordinary network fees are fully destroyed.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Nema gornje granice broja tokena. Krajem prosinca 2026. bilo ih je oko 1,32 milijarde, a godišnje smije nastati do 2,5 % novih. Izglasano je smanjenje na 1,6 % kroz 24 mjeseca, ali prije početka treba nadograditi mrežu. Tokeni ulagača i tima su otključani.",
+  "en": "There is no maximum number of tokens. There were about 1.32 billion in late December 2026, and up to 2.5% new ones may be created each year. A cut to 1.6% over 24 months was voted in, but it needs a network upgrade before it starts. Investor and team tokens are unlocked.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Novih tokena nastaje puno više nego što ih se kupi: u studenome 2026. nastalo je oko 2,69 milijuna, a u novčanik za otkup ušlo je oko 355.500.",
+   "en": "Far more tokens are created than bought: about 2.69 million new ones in November 2026, while about 355,500 went into the buyback wallet.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Novac za kupnju tokena donosi ponajprije jedan servis, NEAR Intents, koji je u listopadu 2026. bio hakiran.",
+   "en": "The money for buying tokens comes mainly from one service, NEAR Intents, which was hacked in October 2026.",
+   "do": null
+  },
+  {
+   "hr": "Pravila o otkupu nisu zajamčena: zajednica ih može promijeniti ili ukinuti.",
+   "en": "The buyback rules are not guaranteed: the community can change or end them.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "zaradom njegova servisa za zamjene kupuje se token",
+    "en": "the income of its swap service buys the token",
+    "do": "2027-06-30"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "novih tokena nastaje puno više nego što ih se kupi",
+    "en": "far more new tokens are made than are bought",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "novac za kupnju tokena donosi ponajprije jedan servis, koji je u listopadu 2026. hakiran (novac je vraćen)",
+    "en": "the money for buying tokens comes mainly from one service, which was hacked in October 2026 (the money was returned)",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-10-01",
+   "iznos_usd": 3800000,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Napadač je iskoristio grešku u ugovoru servisa NEAR Intents i izvukao oko 3,8 milijuna dolara. Izvlačenje je počelo 29. 9. Sam blockchain NEAR nije bio pogođen.",
+    "en": "An attacker used a bug in the NEAR Intents contract to take about 3.8 million dollars. Withdrawals began on 29 Sept. The NEAR blockchain itself was not affected."
+   },
+   "vraceno": "sve",
+   "napomena": {
+    "hr": "Tim navodi da je sav novac vraćen 2. 10. 2026. i da nitko od korisnika nije ostao u gubitku.",
+    "en": "The team says all the money was returned on 2 Oct 2026 and no users were left with a loss."
+   },
+   "izvor": "https://defiprime.com/near-intents-recovers-3-8m-after-contract-exploit",
+   "izdavac": "DeFi Prime"
+  }
+ ],
+ "sud": [],
+ "ulaganja": [
+  {
+   "datum": "2019-07",
+   "iznos_usd": 12100000,
+   "krug": {
+    "hr": "ulaganje",
+    "en": "investment"
+   },
+   "ulagaci": [
+    "Metastable Capital",
+    "Accomplice"
+   ],
+   "izvor": "https://en.wikipedia.org/wiki/NEAR_(blockchain_platform)"
+  },
+  {
+   "datum": "2020-05",
+   "iznos_usd": 21600000,
+   "krug": {
+    "hr": "ulaganje",
+    "en": "investment"
+   },
+   "ulagaci": [
+    "Andreessen Horowitz (a16z)"
+   ],
+   "izvor": "https://en.wikipedia.org/wiki/NEAR_(blockchain_platform)"
+  },
+  {
+   "datum": "2020-08-12",
+   "iznos_usd": 30000000,
+   "krug": {
+    "hr": "javna prodaja tokena (CoinList)",
+    "en": "public token sale (CoinList)"
+   },
+   "ulagaci": [],
+   "izvor": "https://www.theblock.co/post/74872/coinlist-suffers-technical-problems-during-rush-to-invest-in-near-protocols-token-sale"
+  },
+  {
+   "datum": "2022-01-13",
+   "iznos_usd": 150000000,
+   "krug": {
+    "hr": "ulaganje",
+    "en": "investment"
+   },
+   "ulagaci": [
+    "Three Arrows Capital",
+    "Mechanism Capital",
+    "Dragonfly Capital",
+    "Andreessen Horowitz (a16z)",
+    "Jump",
+    "Alameda",
+    "Circle Ventures"
+   ],
+   "izvor": "https://siliconangle.com/2022/01/13/near-foundation-raises-150m-accelerate-web3-mass-adoption/"
+  },
+  {
+   "datum": "2022-04-06",
+   "iznos_usd": 350000000,
+   "krug": {
+    "hr": "ulaganje",
+    "en": "investment"
+   },
+   "ulagaci": [
+    "Tiger Global",
+    "FTX Ventures",
+    "Blockchange Ventures",
+    "Dragonfly Capital"
+   ],
+   "izvor": "https://finance.yahoo.com/news/near-protocol-sitting-500m-latest-140519339.html"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Tokeni potpuno otključani, prekidač naknada, otkup nije zajamčen",
+   "url": "https://www.near.org/blog/evolving-near-tokenomics",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Novčanik za otkup 2,83 M (14. 12.), izdavanje 2,69 M u studenome, uništavanje nepotvrđeno",
+   "url": "https://gazewire.com/economy/fintech-and-crypto/near-buyback-wallet-outpaces-network-burn-by-more-than-12-to-1",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Smanjenje na 1,6 % odobreno, potrebna nadogradnja",
+   "url": "https://www.kucoin.com/news/flash/near-community-approves-hsp-029-proposal-to-cut-max-annual-inflation-rate-to-1-6",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prijedlog smanjenja izdavanja, objašnjenje",
+   "url": "https://gov.near.org/t/near-governance-discussion-reducing-issuance-to-1-6-and-the-path-to-a-fixed-supply/42595",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Naknade mreže uništavaju se 100 % od verzije 87",
+   "url": "https://docs.near.org/protocol/transactions/gas",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Hak NEAR Intentsa i povrat",
+   "url": "https://defiprime.com/near-intents-recovers-3-8m-after-contract-exploit",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Povrat novca, izjava voditelja",
+   "url": "https://thebreachledger.substack.com/p/returned-funds-a-double-counted-bonus",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Količina tokena",
+   "url": "https://api.coingecko.com/api/v3/coins/near",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Osnivači i ulaganja 2019. i 2020.",
+   "url": "https://en.wikipedia.org/wiki/NEAR_(blockchain_platform)",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ulaganje 150 M $ 2022.",
+   "url": "https://altss.com/profile/near-foundation",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ulaganje 350 M $ 2022.",
+   "url": "https://finance.yahoo.com/news/near-protocol-sitting-500m-latest-140519339.html",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Zaklada u Švicarskoj",
+   "url": "https://near.foundation/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prodaja na CoinListu, kolovoz 2020.",
+   "url": "https://www.theblock.co/post/74872/coinlist-suffers-technical-problems-during-rush-to-invest-in-near-protocols-token-sale",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ulaganje 150 M $, 13. 1. 2022., popis ulagača",
+   "url": "https://siliconangle.com/2022/01/13/near-foundation-raises-150m-accelerate-web3-mass-adoption/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Zarada Intentsa ide u kupnju NEAR-a",
+   "url": "https://www.near.org/blog/evolving-near-tokenomics",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Uništavaju li se kupljeni tokeni.",
+  "Je li smanjenje na 1,6 % uključeno u mrežu.",
+  "Ulaganja iz 2019. i svibnja 2020. potvrđena su samo iz enciklopedije."
+ ]
+}

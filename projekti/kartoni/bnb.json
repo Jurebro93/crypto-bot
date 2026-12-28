@@ -1,0 +1,363 @@
+{
+ "id": "bnb",
+ "simbol": "BNB",
+ "ime": "BNB",
+ "cg": "binancecoin",
+ "mint": null,
+ "karta": false,
+ "web": "https://www.bnbchain.org/",
+ "vrsta": "lanac",
+ "traziti": [
+  "binance",
+  "bnb chain",
+  "bsc"
+ ],
+ "nacin": "unistenje",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2017,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "BNB je token blockchaina BNB Chain i burze Binance: njime se plaćaju transakcije i dobiva popust na trgovanje.",
+  "en": "BNB is the token of the BNB Chain blockchain and the Binance exchange: it pays for transactions and gives a discount on trading."
+ },
+ "zaraduje": {
+  "hr": "BNB Chain skuplja naknade za transakcije. Zarada burze Binance je odvojena i nije javna.",
+  "en": "BNB Chain collects transaction fees. The Binance exchange's earnings are separate and not public.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Token je 2017. izdala burza Binance, koju je osnovao Changpeng Zhao (CZ). O uništavanju tokena izvještava zaklada BNB Foundation.",
+  "en": "The token was issued in 2017 by the Binance exchange, founded by Changpeng Zhao (CZ). Token burns are announced by the BNB Foundation.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Vlasnici ne primaju dio zarade Binancea. Svaka tri mjeseca dio BNB-a se uništava po formuli; 19. 10. 2026. uništeno je 1,65 milijuna. Uništava se i dio naknada. Tko zaključa BNB, dobiva dio naknada.",
+  "en": "Holders get no share of Binance's profit. Every three months some BNB is destroyed by a formula; 1.65 million were destroyed on 19 Oct 2026. Part of the fees is destroyed too. People who lock up BNB get part of the fees.",
+  "do": "2027-01-31"
+ },
+ "novi_tokeni": {
+  "hr": "Izdano je 200 milijuna BNB-a. Nakon uništavanja 19. 10. 2026. ostalo ih je oko 131,5 milijuna. Cilj je uništavanjem doći do 100 milijuna.",
+  "en": "200 million BNB were issued. After the burn on 19 Oct 2026 about 131.5 million were left. The goal is to reach 100 million by destroying tokens.",
+  "do": "2027-01-31"
+ },
+ "rizici": [
+  {
+   "hr": "Vrijednost BNB-a jako ovisi o burzi Binance, koja je pod istragom i u listopadu 2026. je pretrpjela rekordnu krađu.",
+   "en": "BNB's value depends heavily on the Binance exchange, which is under investigation and suffered a record theft in October 2026.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Forbes je 2024. procijenio da osnivač drži oko 64 % BNB-a u opticaju.",
+   "en": "Forbes estimated in 2024 that the founder holds about 64% of BNB in circulation.",
+   "do": null
+  },
+  {
+   "hr": "Blokove potvrđuje najviše 45 odabranih sudionika, od kojih 21 radi najveći dio, pa manji broj ljudi odlučuje o mreži.",
+   "en": "Blocks are confirmed by at most 45 selected participants, 21 of whom do most of the work, so a small group decides how the network runs.",
+   "do": "2027-06-30"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "svaka tri mjeseca dio tokena trajno se uništava",
+    "en": "every three months some of the tokens are destroyed for good",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "jako ovisi o burzi Binance, koja je pod istragom i u listopadu 2026. je okradena",
+    "en": "it depends heavily on the Binance exchange, which is under investigation and was robbed in October 2026",
+    "do": "2027-03-31"
+   },
+   {
+    "hr": "jako ovisi o burzi Binance, koja je u listopadu 2026. okradena",
+    "en": "it depends heavily on the Binance exchange, which was robbed in October 2026",
+    "do": null,
+    "zamjena": true
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-10-29",
+   "iznos_usd": 6300000000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "S burze Binance ukradeno je oko 6,3 milijarde dolara, prema američkim vlastima djelo sjevernokorejskih hakera. Pogođena je burza, ne blockchain BNB Chain.",
+    "en": "About 6.3 billion dollars was stolen from the Binance exchange, according to US authorities by North Korean hackers. The exchange was hit, not the BNB Chain blockchain."
+   },
+   "vraceno": "nepoznato",
+   "napomena": {
+    "hr": "Binance kaže da je do 12. 11. 2026. korisnicima nadoknadio svu imovinu. Od ukradenog je do 24. 11. 2026. zamrznuto, zaplijenjeno ili vraćeno više od 2,9 milijardi dolara. Sud u Abu Dhabiju 1. 12. podržao je rok od šest tjedana da tvrtke predaju zamrznuti novac.",
+    "en": "Binance says it had replaced all customers' assets by 12 Nov 2026. Of the stolen money, more than 2.9 billion dollars had been frozen, seized or returned by 24 Nov 2026. On 1 Dec an Abu Dhabi court backed a six-week deadline for companies to hand over the frozen money."
+   },
+   "izvor": "https://aa.com.tr/en/economy/binance-says-it-has-covered-95-of-63b-north-korean-crypto-hack/4109316",
+   "izdavac": "Anadolu",
+   "jos_izvori": [
+    {
+     "izvor": "https://finwire.io/news/crypto-news/binance-works-with-us-authorities-to-recover-stolen-funds-as-doj-seeks-11b-in-crypto",
+     "izdavac": "FinWire"
+    },
+    {
+     "izvor": "https://cointelegraph.com/news/binance-explores-singapore-legal-route-recover-63b-hack",
+     "izdavac": "Cointelegraph"
+    }
+   ]
+  },
+  {
+   "datum": "2022-10-06",
+   "iznos_usd": 568000000,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Napadač je preko mosta na BNB Chainu izvukao 2 milijuna BNB-a. Mreža je privremeno zaustavljena.",
+    "en": "An attacker took 2 million BNB through a BNB Chain bridge. The network was paused for a time."
+   },
+   "vraceno": "dio",
+   "napomena": {
+    "hr": "Većina je ostala zamrznuta na mreži; napadač je na druge mreže uspio prebaciti oko 110 milijuna dolara.",
+    "en": "Most stayed frozen on the network; the attacker managed to move about 110 million dollars to other networks."
+   },
+   "izvor": "https://techcrunch.com/2022/10/07/blockchain-bridge-hack/",
+   "izdavac": "TechCrunch",
+   "izvor2": "https://www.bnbchain.org/en/blog/bnb-chain-ecosystem-update"
+  },
+  {
+   "datum": "2019-05-07",
+   "iznos_usd": 40000000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "S burze Binance ukradeno je više od 7.000 bitcoina.",
+    "en": "More than 7,000 bitcoins were stolen from the Binance exchange."
+   },
+   "vraceno": "nepoznato",
+   "napomena": {
+    "hr": "Binance je najavio da gubitak korisnika pokriva iz svojeg fonda.",
+    "en": "Binance said it would cover users' losses from its own fund."
+   },
+   "izvor": "https://techcrunch.com/2019/05/07/binance-breach/",
+   "izdavac": "TechCrunch"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-12-07",
+   "opis": {
+    "hr": "Regulator iz Abu Dhabija, glavni nadzornik Binancea, ispituje kako burza upravlja sigurnošću nakon krađe.",
+    "en": "Abu Dhabi's regulator, Binance's main supervisor, is reviewing how the exchange manages security after the theft."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "pregled traje",
+    "en": "review ongoing"
+   },
+   "stanje_na": "2026-12-07",
+   "izvor": "https://www.thenews.com.pk/latest/1426771-binance-faces-top-regulator-review-over-governance-after-63b-heist",
+   "izdavac": "The News International"
+  },
+  {
+   "datum": "2026-09-21",
+   "opis": {
+    "hr": "Američki tužitelji istražuju je li Binance svjesno puštao novac povezan s Iranom. Ministarstvo pravosuđa u listopadu je potvrdilo da provjerava poštuje li nagodbu iz 2023.",
+    "en": "US prosecutors are investigating whether Binance knowingly let Iran-linked money through. In October the Justice Department confirmed it is reviewing whether Binance follows its 2023 settlement."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "istraga traje; optužbi nema, Binance poriče krivnju",
+    "en": "investigation ongoing; no charges, Binance denies wrongdoing"
+   },
+   "stanje_na": "2026-10-09",
+   "izvor": "https://247wallst.com/investing/cryptocurrency/2026/09/24/binance-is-under-federal-investigation-over-iran-sanctions-again-what-does-it-mean-for-bnb/",
+   "izdavac": "24/7 Wall St."
+  },
+  {
+   "datum": "2026-06-29",
+   "opis": {
+    "hr": "Britanski ulagači tužili su Binance i osnivača u Londonu jer im je burza navodno bez dozvole prodavala rizične proizvode. U rujnu ih je bilo oko 2.700, a traže oko 250 milijuna funti.",
+    "en": "UK investors sued Binance and its founder in London, saying the exchange sold them risky products without a licence. By September there were about 2,700 of them, claiming about 250 million pounds."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "rana faza; Binance najavljuje obranu",
+    "en": "early stage; Binance says it will defend itself"
+   },
+   "stanje_na": "2026-09",
+   "izvor": "https://www.cityam.com/?p=2461459",
+   "izdavac": "City AM"
+  },
+  {
+   "datum": "2025-05-29",
+   "opis": {
+    "hr": "Američki regulator SEC odustao je od tužbe protiv Binancea i osnivača.",
+    "en": "The US regulator SEC dropped its lawsuit against Binance and its founder."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "zatvoreno",
+    "en": "closed"
+   },
+   "stanje_na": "2025-05-29",
+   "izvor": "https://finance.yahoo.com/news/us-sec-voluntarily-dismisses-lawsuit-211512870.html",
+   "izdavac": "Yahoo Finance"
+  },
+  {
+   "datum": "2023-11-21",
+   "opis": {
+    "hr": "Binance je u SAD-u priznao krivnju za kršenje pravila protiv pranja novca i sankcija te platio oko 4,3 milijarde dolara.",
+    "en": "Binance pleaded guilty in the US to breaking anti-money-laundering and sanctions rules and paid about 4.3 billion dollars."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "riješeno nagodbom; neovisni nadzor trebao bi trajati do svibnja 2027.",
+    "en": "settled; independent monitoring is due to last until May 2027"
+   },
+   "stanje_na": "2023-11-21",
+   "izvor": "https://247wallst.com/investing/cryptocurrency/2026/09/24/binance-is-under-federal-investigation-over-iran-sanctions-again-what-does-it-mean-for-bnb/",
+   "izdavac": "24/7 Wall St."
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2017",
+   "iznos_usd": 15000000,
+   "krug": {
+    "hr": "javna prodaja tokena",
+    "en": "public token sale"
+   },
+   "ulagaci": [],
+   "izvor": "https://forklog.com/en/binances-story-as-told-by-forbes-from-ico-to-a-multi-billion-dollar-business/"
+  },
+  {
+   "datum": "2025-03-12",
+   "iznos_usd": 2000000000,
+   "krug": {
+    "hr": "ulaganje u tvrtku Binance, ne u token",
+    "en": "investment in the company Binance, not in the token"
+   },
+   "ulagaci": [
+    "MGX"
+   ],
+   "izvor": "https://fortune.com/crypto/2025/03/12/binance-2-billion-mgx-abu-dhabi-uae-crypto-investment/"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "37. uništavanje: 1.646.196,44 BNB, ostalo 131.512.085, cilj 100 M",
+   "url": "https://www.bnbchain.org/en/blog/37th-bnb-burn",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prethodno uništavanje, travanj 2026.",
+   "url": "https://www.bnbchain.org/en/blog/35th-bnb-burn",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Uništavanje dijela naknada",
+   "url": "https://raw.githubusercontent.com/bnb-chain/BEPs/master/BEPs/BEP95.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nagrade za zaključavanje dolaze iz naknada; ograničen broj validatora",
+   "url": "https://docs.bnbchain.org/bnb-smart-chain/staking/overview/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Količina tokena",
+   "url": "https://api.coingecko.com/api/v3/coins/binancecoin",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Krađa 6,3 mlrd $, Washington Post preko AA",
+   "url": "https://aa.com.tr/en/economy/binance-says-it-has-covered-95-of-63b-north-korean-crypto-hack/4109316",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Zamrznuto, ovlast za zapljenu 1,2 mlrd $",
+   "url": "https://www.justice.gov/opa/pr/justice-department-announces-actions-disrupt-north-koreas-massive-theft-cryptocurrency",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Imovina korisnika zamijenjena; više od 2,9 mlrd $ zamrznuto, zaplijenjeno ili vraćeno",
+   "url": "https://finwire.io/news/crypto-news/binance-works-with-us-authorities-to-recover-stolen-funds-as-doj-seeks-11b-in-crypto",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Hak mosta 2022., službena objava",
+   "url": "https://www.bnbchain.org/en/blog/bnb-chain-ecosystem-update",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Hak 2019.",
+   "url": "https://techcrunch.com/2019/05/07/binance-breach/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Pregled regulatora iz Abu Dhabija",
+   "url": "https://www.thenews.com.pk/latest/1426771-binance-faces-top-regulator-review-over-governance-after-63b-heist",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Istraga o Iranu, nagodba 4,3 mlrd $, nadzor do svibnja 2027., pomilovanje, popust na naknade",
+   "url": "https://247wallst.com/investing/cryptocurrency/2026/09/24/binance-is-under-federal-investigation-over-iran-sanctions-again-what-does-it-mean-for-bnb/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "SEC odustao od tužbe",
+   "url": "https://finance.yahoo.com/news/us-sec-voluntarily-dismisses-lawsuit-211512870.html",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "MGX uložio 2 mlrd $",
+   "url": "https://fortune.com/crypto/2025/03/12/binance-2-billion-mgx-abu-dhabi-uae-crypto-investment/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prodaja tokena 2017.: 15 M $ prema tvrtki, manje od 5 M $ prema Forbesu",
+   "url": "https://forklog.com/en/binances-story-as-told-by-forbes-from-ico-to-a-multi-billion-dollar-business/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Procjena udjela osnivača 64 %",
+   "url": "https://forklog.com/en/forbes-changpeng-zhao-holds-64-of-circulating-bnb/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Binance osnovan 2017.",
+   "url": "https://en.wikipedia.org/wiki/Binance",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Rok od šest tjedana, 2,86 mlrd $ zamrznuto ili vraćeno",
+   "url": "https://cointelegraph.com/news/binance-explores-singapore-legal-route-recover-63b-hack",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Provjera poštivanja nagodbe iz 2023., 9. 10. 2026.",
+   "url": "https://news.bgov.com/crypto/doj-scrutinizing-binance-compliance-with-2023-settlement-accord",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Britanska tužba, 2.700 tužitelja, 250 M funti",
+   "url": "https://www.cityam.com/?p=2461459",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Britanska tužba, podnesena 29. 6. 2026., odgovor Binancea",
+   "url": "https://www.theblock.co/post/406842/uk-investors-sue-binance-cz",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad ili kvar 2022-10-06",
+   "url": "https://techcrunch.com/2022/10/07/blockchain-bridge-hack/",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Stanje istrage u SAD-u nakon 9. 10. 2026.",
+  "Koliko je ukradenog novca vraćeno do sredine siječnja 2027.",
+  "Iznos prodaje iz 2017.: navodi se 15 milijuna $, a kasnija procjena je manja od 5 milijuna."
+ ]
+}

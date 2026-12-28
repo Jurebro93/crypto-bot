@@ -1,0 +1,259 @@
+{
+ "id": "ondo",
+ "simbol": "ONDO",
+ "ime": "Ondo",
+ "cg": "ondo-finance",
+ "mint": null,
+ "karta": false,
+ "web": "https://ondo.finance/",
+ "vrsta": "imovina",
+ "traziti": [
+  "ondo finance",
+  "ousg",
+  "usdy"
+ ],
+ "nacin": "nista",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2021,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Ondo pretvara američke državne obveznice, dionice i fondove u tokene koje ljudi mogu držati na blockchainu.",
+  "en": "Ondo turns US government bonds, stocks and funds into tokens that people can hold on a blockchain."
+ },
+ "zaraduje": {
+  "hr": "Od 12. 11. 2026. naplaćuje 0,05 % kad netko tokenizirane dionice mijenja natrag u novac, uz razliku između kupovne i prodajne cijene. Naknadu od 0,15 % na fond OUSG ne naplaćuje do 1. 4. 2027.",
+  "en": "Since 12 Nov 2026 it charges 0.05% when someone cashes in tokenised stocks, plus the gap between buy and sell prices. Its 0.15% fee on the OUSG fund is waived until 1 April 2027.",
+  "do": "2027-03-31"
+ },
+ "tko_stoji_iza": {
+  "hr": "Tvrtka Ondo Finance i zaklada Ondo Foundation. Osnivači su Nathan Allman, koji je umro 24. 5. 2026., i Pinku Surana. Tvrtku zasad vodi vršitelj dužnosti direktora Ian De Bode, a odborom predsjeda Allmanova majka Kathleen, koja želi da odbor potraži stalnog direktora.",
+  "en": "The company Ondo Finance and the Ondo Foundation. The founders are Nathan Allman, who died on 24 May 2026, and Pinku Surana. For now acting CEO Ian De Bode runs the company. Allman's mother, Kathleen, chairs the board and wants it to look for a permanent CEO.",
+  "do": "2027-01-31"
+ },
+ "vlasnicima": {
+  "hr": "Ništa. Prihod ide tvrtki, a ONDO daje samo pravo glasa. Otkup, uništavanje ni podjela prihoda nisu uključeni.",
+  "en": "Nothing. Revenue goes to the company, and ONDO only gives a vote. No buyback, burn or revenue share is switched on.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Ukupno postoji 10 milijardi ONDO-a i nove emisije nisu planirane. U opticaju je oko 4,87 milijardi, a 18. 1. 2027. otključava se još oko 1,94 milijarde.",
+  "en": "There are 10 billion ONDO in total and no new issuance is planned. About 4.87 billion are in circulation, and about 1.94 billion more unlock on 18 January 2027.",
+  "do": "2027-01-17"
+ },
+ "rizici": [
+  {
+   "hr": "U siječnju 2027. otključava se količina jednaka oko 40 % tokena koji su krajem prosinca 2026. bili u opticaju.",
+   "en": "In January 2027 an amount equal to about 40% of the tokens in circulation in late December 2026 unlocks.",
+   "do": "2027-01-17"
+  },
+  {
+   "hr": "Nije riješeno tko će trajno voditi tvrtku; o tome se vodi spor na sudu.",
+   "en": "It is not settled who will lead the company for good; there is a court dispute about it.",
+   "do": "2027-01-31"
+  },
+  {
+   "hr": "Posao može rasti, a da vlasnici tokena od toga ne dobiju ništa.",
+   "en": "The business can grow without token holders getting anything from it.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "američki regulator zatvorio je u prosincu 2025. istragu bez optužbi",
+    "en": "in December 2025 the US regulator closed its investigation without charges",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "18. 1. 2027. otključavaju se novi tokeni: na svakih 100 koji su već na tržištu može ih doći još oko 40",
+    "en": "on 18 Jan 2027 more tokens unlock: about 40 for every 100 already on the market",
+    "do": "2027-01-17"
+   },
+   {
+    "hr": "prihod ide tvrtki, a vlasnici tokena od njega ne dobivaju ništa",
+    "en": "the income goes to the company and token holders get nothing of it",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [],
+ "sud": [
+  {
+   "datum": "2026-12-18",
+   "opis": {
+    "hr": "Sud u Delawareu presudio je da je osnivačeva majka Kathleen Allman valjano imenovana za direktoricu tvrtke, a ne Ian De Bode.",
+    "en": "A Delaware court ruled that the founder's mother, Kathleen Allman, was validly appointed CEO, not Ian De Bode."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "spor traje, a dotad tvrtku po ranijoj odluci suda vodi De Bode; suđenje o ostalim zahtjevima obiju strana (građanski spor) krajem siječnja 2027.",
+    "en": "dispute ongoing, and until it ends De Bode runs the company under an earlier court order; civil trial on both sides' other claims in late January 2027"
+   },
+   "stanje_na": "2026-12-22",
+   "izvor": "https://coinedition.com/who-controls-ondo-what-ondo-holders-should-watch-next/",
+   "izdavac": "Coin Edition"
+  },
+  {
+   "datum": "2025-12-08",
+   "opis": {
+    "hr": "Američki regulator SEC zatvorio je višegodišnju istragu o Ondu bez optužbi. Datum je dan objave vijesti.",
+    "en": "The US regulator SEC closed its multi-year investigation of Ondo without charges. The date is the day the news was published."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "zatvoreno bez optužbi",
+    "en": "closed without charges"
+   },
+   "stanje_na": "2025-12-08",
+   "izvor": "https://finance.yahoo.com/news/sec-closes-ondo-finance-probe-162433883.html",
+   "izdavac": "Yahoo Finance"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2021-08",
+   "iznos_usd": 4000000,
+   "krug": {
+    "hr": "početni krug",
+    "en": "first round"
+   },
+   "ulagaci": [
+    "Pantera Capital",
+    "Genesis",
+    "Digital Currency Group",
+    "CMS Holdings",
+    "CoinFund",
+    "Divergence Ventures"
+   ],
+   "izvor": "https://www.theblock.co/post/114786"
+  },
+  {
+   "datum": "2022-04-27",
+   "iznos_usd": 20000000,
+   "krug": {
+    "hr": "prvi veći krug (Series A)",
+    "en": "first larger round (Series A)"
+   },
+   "ulagaci": [
+    "Founders Fund",
+    "Pantera Capital"
+   ],
+   "izvor": "https://www.theblock.co/post/143769/ondo-finance-raises-funding-peter-thiel-founders-fund"
+  },
+  {
+   "datum": "2022-05",
+   "iznos_usd": 10000000,
+   "krug": {
+    "hr": "javna prodaja tokena (CoinList)",
+    "en": "public token sale (CoinList)"
+   },
+   "ulagaci": [],
+   "izvor": "https://www.theblock.co/amp/post/156116/ondo-finance-raises-10-million-in-public-token-sale"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Ukupno 10 milijardi, bez planirane inflacije, raspored ulagača, seed 4 M $ i Series A 20 M $",
+   "url": "https://docs.ondo.foundation/ondo-token",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Presuda 18. 12., privremeni odbor, suđenje u siječnju, otključavanje 1,94 milijarde",
+   "url": "https://coinedition.com/who-controls-ondo-what-ondo-holders-should-watch-next/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Presuda i odnos glasova u tvrtki",
+   "url": "https://en.coin-turk.com/ondo-finance-chair-kathleen-allman-to-seek-new-ceo-after-court-ruling/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Presuda, prenosi WSJ",
+   "url": "https://forklog.com/en/wsj-mother-of-late-ondo-founder-wins-court-battle-for-company-control/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Smrt osnivača 24. 5. 2026.",
+   "url": "https://coincodex.com/article/97394/nate-allman-death-ondo-crypto/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "OUSG naknada 0,15 % ukinuta do 1. 4. 2027.",
+   "url": "https://docs.ondo.finance/qualified-access-products/ousg/fees-and-taxes",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Proizvodi: dionice 1,53 mlrd $, USDY 2,37 mlrd $, OUSG 287,5 M $",
+   "url": "https://ondo.finance/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nema podjele prihoda, otkupa ni uništavanja",
+   "url": "https://8blocks.io/audits/ondo-finance-tokenomics-audit",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Kalendar otključavanja 18. 1. 2027.",
+   "url": "https://phemex.com/blogs/january-2027-crypto-token-unlock-calendar",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Količina u opticaju",
+   "url": "https://api.coingecko.com/api/v3/coins/ondo-finance",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Zatvorena istraga SEC-a",
+   "url": "https://finance.yahoo.com/news/sec-closes-ondo-finance-probe-162433883.html",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Izvor uz ulaganje ili presudu",
+   "url": "https://www.theblock.co/post/114786",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Izvor uz ulaganje ili presudu",
+   "url": "https://www.theblock.co/post/143769/ondo-finance-raises-funding-peter-thiel-founders-fund",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Izvor uz ulaganje ili presudu",
+   "url": "https://www.theblock.co/amp/post/156116/ondo-finance-raises-10-million-in-public-token-sale",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Osnivači Nathan Allman i Pinku Surana",
+   "url": "https://www.theblock.co/post/114786",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Kathleen Allman 22. 12. traži da odbor nađe stalnog direktora",
+   "url": "https://cointelegraph.com/news/ondo-founders-mother-seek-new-ceo-court-win",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Najavljena žalba (prema WSJ-u)",
+   "url": "https://cryptonews.net/news/legal/33926671/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "USDY bez naknade za kupnju i povrat",
+   "url": "https://docs.ondo.finance/general-access-products/usdy/fees",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Naknada 0,05 % pri povratu, razlika u cijeni",
+   "url": "https://docs.ondo.finance/ondo-stocks/fees-and-taxes",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Veličina otključavanja u siječnju 2027.: 1,94 ili 1,71 milijarde.",
+  "Je li podnesena žalba na odluku suda od 18. 12. 2026."
+ ]
+}

@@ -113,27 +113,46 @@ def css_sada():
 
 # ---------- the 30 largest coins ---------------------------------------------------------------------------------------
 
-def top30(now=None):
-    """The table alone: one stored row (makrosit/top30.stored), never the whole macro reading."""
+def _top30_stanje(now):
     from makrosit import collect, top30 as T3
-    from ui import makro_top30, makrosit
-    M = {"now": int(now or time.time())}
 
     def read():
         con = collect.ro()
         try:
-            return T3.stored(con, M["now"]) if con else None
+            return T3.stored(con, now) if con else None
         finally:
             if con:
                 con.close()
-    M["top30"] = _safe("30 najvećih", read, None)
+    return _safe("30 najvećih", read, None)
+
+
+def top30(now=None):
+    """The table alone: one stored row (makrosit/top30.stored), never the whole macro reading."""
+    from ui import makro_top30, makrosit, prihodistr
+    M = {"now": int(now or time.time())}
+    M["top30"] = _top30_stanje(M["now"])
+    dod = _safe("prihodi", lambda: prihodistr.top30_dodatak(M["now"]), {})      # 27.12.: income, only in the app
+    from ui import projektistr
+    proj = _safe("projekti", projektistr.top30_veze, {})                       # 27.12.: the page of the project, only in the app
     out = {}
     for lang in ("hr", "en"):
         t = T[lang]
-        block = _safe("30 najvećih", lambda: H2.sub("", makro_top30.html(lang, M), count=1))
+        block = _safe("30 najvećih", lambda: H2.sub("", makro_top30.html(lang, M, dodatak={k: v[lang] for k, v in dod.items()},
+                                                                          projekti={k: v[lang] for k, v in proj.items()}), count=1))
         out[lang] = ((block or f"<p>{esc(t['top_0'])}</p>")
                      + f'<p class=sd-a><a href="/tokens?t=najveci">{esc(t["top_a"])} →</a></p>')
-    return makrosit.app_frame(out) + f"<style>{CSS}</style>"
+    return makrosit.app_frame(out) + f"<style>{CSS}{prihodistr.CSS}</style><script>{JS}</script>"
+
+
+# ---------- projects with income ---------------------------------------------------------------------------------------
+
+def prihodi(now=None):
+    """27.12. (vlasnik: "tablicu po prihodu"): the table of ui/prihodistr with the styles of the 30 largest coins."""
+    from ui import makro_top30, makrosit, prihodistr
+    now = now or time.time()
+    st = _top30_stanje(int(now)) or {}
+    out = prihodistr.pogled(now, u_top30=[c.get("id") for c in st.get("coins") or [] if "none" not in c])
+    return makrosit.app_frame(out) + f"<style>{makro_top30.CSS}{CSS}{prihodistr.CSS}</style><script>{prihodistr.JS};{JS}</script>"
 
 
 # ---------- Makro: a name, its answer, the block ------------------------------------------------------------------------

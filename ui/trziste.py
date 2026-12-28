@@ -12,7 +12,7 @@ import sqlite3
 
 from market import store, trziste as T
 from ui import redak as R, zakljucci as Z
-from ui.html import esc, lead, otvori, table
+from ui.html import PRIHODI, esc, lead, otvori, table
 
 D = 86400
 RANGES = (30, 90, 180)
@@ -682,7 +682,7 @@ def analiza(qs, now=None):
 # pri-only: run_ui sends a basic user who asks for it back to /trziste and cuts pri-only elements out of the copy he gets
 # (ui/admstrip, before the translation). admstrip drops everything up to the end of the document when an element is
 # unbalanced, so such an element must stay the LAST one of the page body.
-VIEWS = ("", "top30", "makro", "vijesti", "analiza")
+VIEWS = ("", "top30", *(("prihodi",) if PRIHODI else ()), "makro", "vijesti", "analiza")
 ANCHOR = "trziste-tokeni"
 CRTA = "crta"                  # the chart inside the analysis: its range links stay on it
 NASLOV = "Kripto tržište"      # 25.12. (vlasnik): was "Tržište"; the menu item keeps its short name
@@ -748,6 +748,7 @@ def page(qs=None, now=None):
         return "Tržište i tokeni", blok(qs, now) or _empty("")
     title, fn = {"": (NASLOV, lambda: _sada(now)),
                  "top30": ("30 najvećih valuta", lambda: trzisteapp.top30(now)),
+                 "prihodi": ("Projekti s prihodom", lambda: trzisteapp.prihodi(now)),
                  "makro": ("Makro situacija", trzisteapp.makro),
                  "vijesti": ("Vijesti i datumi", lambda: vijestistr.page_html(now))}[v]
     return title, f"<h1>{title}</h1>" + _empty(_part(v or "sada", fn))

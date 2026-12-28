@@ -196,7 +196,7 @@ def state(con, now, lst):
             v["sig"] = [[k, t] for k, t in con.execute("SELECT kind, ts FROM si_s WHERE sym=? AND tf='1d' AND ts>? "
                                                        "ORDER BY ts DESC", (s, now - S.AHEAD["1d"]))]
             v["fund"] = fund.get(s)
-        out.append({"s": s, "name": c["name"], **(v or {"none": 1})})
+        out.append({"s": s, "id": c.get("id"), "name": c["name"], **(v or {"none": 1})})
     return {"ts": now, "at": at, "list": lst["ts"], "coins": out, "out": lst["out"]}
 
 

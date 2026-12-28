@@ -1,0 +1,204 @@
+{
+ "id": "cake",
+ "simbol": "CAKE",
+ "ime": "Pancake (bivši PancakeSwap)",
+ "ime_en": "Pancake (formerly PancakeSwap)",
+ "cg": "pancakeswap-token",
+ "mint": "4qQeZ5LwSz6HuupUu8jCtgXyW1mYQcNbFAW1sWZp89HL",
+ "karta": false,
+ "web": "https://pancake.xyz/",
+ "vrsta": "burza",
+ "traziti": [
+  "pancakeswap",
+  "pancake"
+ ],
+ "nacin": "otkup_unistenje",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "nastaju": true,
+ "od": 2020,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Burza za zamjenu tokena, najpoznatija na mreži BNB Chain, a radi i na desetak drugih mreža.",
+  "en": "A token swap exchange, best known on BNB Chain and also running on about ten other networks."
+ },
+ "zaraduje": {
+  "hr": "Od svake zamjene uzima naknadu; većina ide onima koji su uložili novac u bazene, ostatak projektu i za uništavanje CAKE-a.",
+  "en": "It charges a fee on every swap; most goes to people who put money into the pools, the rest to the project and to destroying CAKE.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Anonimni tim koji se zove „Kuhinja” i „Chefovi”. Binance je uložio u token 2022.; tada je objavljeno da Binance ne vodi burzu.",
+  "en": "An anonymous team calling itself the \"Kitchen\" and the \"Chefs\". Binance invested in the token in 2022; it was reported then that Binance does not run the exchange.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Dijelom naknada kupuje se CAKE i trajno uništava. Zajednica je 24. listopada 2026. izglasala da više naknada (88 %) ide ulagačima u novije bazene, a 12 % blagajni, koja dijelom toga i dalje otkupljuje CAKE; promjena se uvodi mrežu po mrežu. U najstarijim bazenima (v2) sve ostaje isto: 23 % naknada ide na uništavanje CAKE-a.",
+  "en": "Part of the fees buys CAKE and destroys it for good. On 24 October 2026 the community voted to give more of the fees (88%) to people funding the newer pools and 12% to the treasury, which still uses part of it to buy CAKE; the change is being rolled out network by network. In the oldest pools (v2) nothing changes: 23% of fees go to destroying CAKE.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše 400 milijuna CAKE (u siječnju 2026. smanjeno s 450). Svaki dan nastaju novi tokeni: prije promjene 22.500, a prema odluci iz listopada broj pada na 11.000 tijekom uvođenja, a na 7.000 tek oko godinu dana poslije. Uništava se više nego što nastaje: u listopadu 2026. količina se smanjila 38. mjesec zaredom.",
+  "en": "Maximum 400 million CAKE (cut from 450 in January 2026). New tokens are created every day: 22,500 before the change; under the October decision the number falls to 11,000 during the rollout and to 7,000 only about a year later. More are destroyed than created: in October 2026 supply shrank for the 38th month in a row.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Tim je anoniman, pa se ne zna tko odgovara ako nešto pođe po zlu.",
+   "en": "The team is anonymous, so it is unclear who answers if something goes wrong.",
+   "do": null
+  },
+  {
+   "hr": "Nova podjela ostavlja projektu manji dio naknada; ako promet ne naraste, manje novca ostaje za otkup.",
+   "en": "The new split leaves the project a smaller part of fees; if trading does not grow, less money remains for buybacks.",
+   "do": null
+  },
+  {
+   "hr": "Američka senatorica Elizabeth Warren tražila je u prosincu 2025. istragu o pranju novca preko takvih burzi.",
+   "en": "In December 2025 US senator Elizabeth Warren asked for an investigation into money laundering through such exchanges.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "uništava se više tokena nego što ih nastaje",
+    "en": "more tokens are destroyed than are made",
+    "do": "2027-03-31"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "tim je anoniman, pa se ne zna tko odgovara ako nešto pođe po zlu",
+    "en": "the team is anonymous, so nobody knows who answers if something goes wrong",
+    "do": null
+   },
+   {
+    "hr": "nova podjela ostavlja projektu manji dio naknada",
+    "en": "the new split leaves the project a smaller part of the fees",
+    "do": "2027-12-31"
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2025-10-07",
+   "iznos_usd": null,
+   "vrsta": "racun",
+   "opis": {
+    "hr": "Preuzet je kineski račun na X-u, ne burza; reklamiran je lažni token.",
+    "en": "The Chinese X account was taken over, not the exchange; a fake token was advertised."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://decrypt.co/343362/pancakeswaps-chinese-x-account-hacked-push-scam-coin",
+   "izdavac": "Decrypt"
+  },
+  {
+   "datum": "2021-03-15",
+   "iznos_usd": null,
+   "vrsta": "racun",
+   "opis": {
+    "hr": "Napadači su preoteli internetsku adresu stranice i ljude slali na lažnu stranicu koja je tražila tajne riječi novčanika. Tim je isti dan objavio da je adresu vratio.",
+    "en": "Attackers took over the website address and sent people to a fake page asking for wallet secret words. The team said the same day that it had regained the address."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://www.theblock.co/linked/98353/security",
+   "izdavac": "The Block"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2025-12-16",
+   "opis": {
+    "hr": "Američka senatorica Elizabeth Warren tražila je od ministarstava financija i pravosuđa da istraže burze poput PancakeSwapa; navela je da su sjevernokorejski hakeri preko njega prali oko 263 milijuna $.",
+    "en": "US senator Elizabeth Warren asked the Treasury and Justice departments to investigate exchanges like PancakeSwap; she said North Korean hackers used it to launder about $263 million."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "zahtjev političarke, nije tužba",
+    "en": "a politician's request, not a lawsuit"
+   },
+   "stanje_na": "2025-12-16",
+   "izvor": "https://www.banking.senate.gov/newsroom/minority/warren-calls-for-treasury-and-department-of-justice-to-investigate-how-illicit-actors-are-exploiting-decentralized-finance-services-to-threaten-national-security",
+   "izdavac": "US Senate"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2022-06-06",
+   "iznos_usd": null,
+   "krug": {
+    "hr": "strateško ulaganje u CAKE",
+    "en": "strategic investment in CAKE"
+   },
+   "ulagaci": [
+    "Binance Labs"
+   ],
+   "izvor": "https://decrypt.co/102117/binance-labs-makes-undisclosed-strategic-investment-pancakeswap"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Granica 400 M, otkup i uništavanje, cilj −20 % do 2030.",
+   "url": "https://docs.pancake.xyz/protocol/cake-tokenomics.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prijedlog The Flip: 88/12, 22.500 → 11.000 → 7.000, zaključen 24. 10. 2026.; 3,04 M za, 1,25 M protiv (pročitano preko Snapshot sučelja)",
+   "url": "https://hub.snapshot.org/graphql",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Rezultat i početak uvođenja u studenome 2026., 38. mjesec smanjenja",
+   "url": "https://coinranking.com/news/pancakeswap-rolls-out-flip-88-lp-fee-share-69",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Listopad 2026.: uništeno 1,79 M CAKE",
+   "url": "https://coinfomania.com/pancakeswap-reports-1-79m-cake-burned-for-october-2026/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Binance Labs, anonimni tim, početak rujan 2020.",
+   "url": "https://decrypt.co/102117/binance-labs-makes-undisclosed-strategic-investment-pancakeswap",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Novo ime Pancake, 18. 11. 2026.",
+   "url": "https://decrypt.co/383521/more-than-a-swap-pancakeswap-rebrands-as-pancake-ahead-of-mobile-app-launch",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Račun na X-u 2025.",
+   "url": "https://decrypt.co/343362/pancakeswaps-chinese-x-account-hacked-push-scam-coin",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Pismo senatorice",
+   "url": "https://www.banking.senate.gov/newsroom/minority/warren-calls-for-treasury-and-department-of-justice-to-investigate-how-illicit-actors-are-exploiting-decentralized-finance-services-to-threaten-national-security",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Adrese tokena",
+   "url": "https://api.coingecko.com/api/v3/coins/pancakeswap-token",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Tjedni otkup i uništavanje odgođeni 9. 11. zbog sigurnosne provjere, izvršeni 16. 11. 2026.",
+   "url": "https://coinranking.com/news/pancakeswap-moves-weekly-cake-buyback-burn-november-16",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Preoteta internetska adresa 15. 3. 2021., vraćena isti dan",
+   "url": "https://www.theblock.co/linked/98353/security",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Koliko je mreža prešlo na novu podjelu naknada.",
+  "Količina: projekt i tržišni podaci se razlikuju (330 i 360 milijuna)."
+ ]
+}

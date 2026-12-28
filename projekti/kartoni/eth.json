@@ -1,0 +1,229 @@
+{
+ "id": "eth",
+ "simbol": "ETH",
+ "ime": "Ethereum",
+ "cg": "ethereum",
+ "mint": null,
+ "karta": false,
+ "web": "https://ethereum.org/",
+ "vrsta": "lanac",
+ "traziti": [
+  "ether",
+  "ethereum"
+ ],
+ "nacin": "mreza",
+ "ponuda": "raste",
+ "zakljucano": false,
+ "od": 2015,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Ethereum je blockchain na kojem rade mnoge aplikacije, od posudbe novca do digitalnih dolara.",
+  "en": "Ethereum is a blockchain that runs many apps, from lending to digital dollars."
+ },
+ "zaraduje": {
+  "hr": "Nije tvrtka, ali korisnici za svaku transakciju plaćaju naknadu u ETH-u.",
+  "en": "It is not a company, but users pay a fee in ETH for every transaction.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Nema vlasnika ni direktora. Zamislio ga je Vitalik Buterin s još sedam suosnivača, a razvoj pomaže neprofitna Ethereum Foundation.",
+  "en": "It has no owner or CEO. Vitalik Buterin conceived it, with seven other co-founders, and the non-profit Ethereum Foundation supports its development.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Osnovni dio svake naknade se uništava, pa ETH-a ima manje nego što bi ga inače bilo. Tko zaključa ETH i pomaže čuvati mrežu, prima nagradu, u kolovozu 2026. oko 2,5 % godišnje.",
+  "en": "The base part of every fee is destroyed, so there is less ETH than there would otherwise be. People who lock up ETH to help secure the network receive a reward, about 2.5% a year in August 2026.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Nema gornje granice broja ETH-a. Krajem prosinca 2026. bilo ih je oko 122,34 milijuna, oko 1,8 milijuna više nego u rujnu 2022.",
+  "en": "There is no maximum number of ETH. In late December 2026 there were about 122.34 million, about 1.8 million more than in September 2022.",
+  "do": "2027-01-31"
+ },
+ "rizici": [
+  {
+   "hr": "Zaklada je 8. 12. 2026. zaštitu od kvantnih računala i napada uz pomoć AI-ja proglasila najvažnijim poslom. Do nadogradnje, koju želi u prva tri mjeseca 2027., ta zaštita nije ugrađena u samu mrežu.",
+   "en": "On 8 Dec 2026 the foundation made protection against quantum computers and AI-aided attacks its top priority. Until an upgrade it wants in the first quarter of 2027, that protection is not built into the network itself.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Velika nadogradnja Glamsterdam dogovorena je za 26. 1. 2027., ali datum se još može pomaknuti; takve promjene mogu donijeti greške ili kašnjenje.",
+   "en": "A big upgrade, Glamsterdam, is set for 26 January 2027, but the date may still move; changes like this can bring bugs or delays.",
+   "do": "2027-01-25"
+  },
+  {
+   "hr": "Jedna tvrtka, Bitmine, drži 5 % svih ETH-a (20. 12. 2026.), pa bi njezina prodaja mogla jako utjecati na cijenu.",
+   "en": "One company, Bitmine, holds 5% of all ETH (20 Dec 2026), so selling by it could move the price a lot.",
+   "do": "2027-03-31"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "na njemu rade mnoge aplikacije, a dio svake naknade trajno se uništava",
+    "en": "many apps run on it, and part of every fee is destroyed for good",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "velika nadogradnja najavljena je za kraj siječnja 2027., a takve promjene mogu donijeti greške",
+    "en": "a big upgrade is announced for late January 2027, and such changes can bring errors",
+    "do": "2027-01-25"
+   },
+   {
+    "hr": "jedna tvrtka drži oko 5 % svih tokena",
+    "en": "one company holds about 5% of all tokens",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "nema gornje granice broja tokena, pa novi stalno nastaju",
+    "en": "there is no upper limit on the number of tokens, so new ones keep being made",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2016-06-17",
+   "iznos_usd": null,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Iz aplikacije The DAO, izgrađene na Ethereumu, izvučeno je više od 3,6 milijuna ETH-a. Greška je bila u aplikaciji, ne u samom Ethereumu.",
+    "en": "More than 3.6 million ETH was drained from The DAO, an app built on Ethereum. The bug was in the app, not in Ethereum itself."
+   },
+   "vraceno": "sve",
+   "napomena": {
+    "hr": "Novac je premješten u novi ugovor promjenom mreže 20. 7. 2016. Dio zajednice to nije prihvatio, pa je nastao Ethereum Classic.",
+    "en": "The money was moved to a new contract by changing the network on 20 July 2016. Part of the community disagreed, which created Ethereum Classic."
+   },
+   "izvor": "https://ethereum.org/ethereum-forks/",
+   "izdavac": "ethereum.org"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-03-17",
+   "opis": {
+    "hr": "Američki regulatori SEC i CFTC objavili su tumačenje po kojem je ETH digitalna roba, a ne vrijednosni papir.",
+    "en": "US regulators SEC and CFTC published an interpretation under which ETH is a digital commodity, not a security."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "vrijedi od 23. 3. 2026.; tumačenje, ne zakon",
+    "en": "in force since 23 Mar 2026; guidance, not a law"
+   },
+   "stanje_na": "2026-03-17",
+   "izvor": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "izdavac": "Federal Register"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2014-09-02",
+   "iznos_usd": 18300000,
+   "krug": {
+    "hr": "javna prodaja tokena",
+    "en": "public token sale"
+   },
+   "ulagaci": [],
+   "izvor": "https://coincodex.com/ico/ethereum"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Osnivači, bez direktora i vlasnika, početak 30. 7. 2015.",
+   "url": "https://ethereum.org/ethereum-history-founder-and-ownership/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Uloga zaklade",
+   "url": "https://ethereum.org/foundation/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Uništavanje naknada od 5. 8. 2021.; napad na The DAO i promjena mreže",
+   "url": "https://ethereum.org/ethereum-forks/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Greška je bila u The DAO, ne u Ethereumu",
+   "url": "https://blog.ethereum.org/2016/06/17/critical-update-re-dao-vulnerability",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Količina ETH-a sada, prije 30 dana i u rujnu 2022.",
+   "url": "https://ultrasound.money/api/v2/fees/supply-over-time",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Kako nastaje i nestaje ETH",
+   "url": "https://ethereum.org/what-is-ether/supply/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nagrada 2,5 %, zaključano 44,2 M ETH-a (35 %), kolovoz 2026.",
+   "url": "https://ethereum.org/staking/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prodaja 2014., 18,3 M $",
+   "url": "https://coincodex.com/ico/ethereum",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Početak prodaje 2014.",
+   "url": "https://blog.ethereum.org/2014/07/22/launching-the-ether-sale",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "60 M prodano, 12 M dodijeljeno unaprijed",
+   "url": "https://www.theblock.co/2018/12/18/the-ethereum-ico-where-did-all-the-tokens-go",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Glamsterdam 26. 1. 2027.",
+   "url": "https://www.rocklogic.at/blog/glamsterdam-mainnet-date",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Glamsterdam 26. 1. 2027., probna mreža",
+   "url": "https://ethpandaops.io/posts/hoodi-glamsterdam/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "ETH kao digitalna roba",
+   "url": "https://www.pymnts.com/cpi-posts/sec-and-cftc-release-first-ever-crypto-classification-framework/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Tumačenje SEC-a i CFTC-a 17. 3. 2026.",
+   "url": "https://bakerdonelson.com/a-potential-turning-point-in-crypto-regulation-seccftc-joint-interpretation-caps-a-decade-of-shifting-sec-policy",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Bitmine 6.115.953 ETH-a, 5 % (20. 12. 2026.)",
+   "url": "https://chainwire.org/2026/12/21/bitmine-immersion-technologies-bmnr-announces-eth-holdings-reach-6-116-million-tokens-and-total-crypto-and-total-cash-marketable-securities-holdings-of-9-8-billion",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Zaštita od kvantnih računala i AI-ja kao prvi prioritet; nadogradnja Hegotá u prvom tromjesečju 2027.",
+   "url": "https://blog.ethereum.org/2026/12/08/pqai-2",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Upozorenje o krivulji BN254; mreža i obični novčanici nisu pogođeni",
+   "url": "https://blog.ethereum.org/2026/12/06/bn254-security-warning",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Tumačenje SEC-a i CFTC-a, službeni tekst (Ether naveden kao digitalna roba)",
+   "url": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Datum velike nadogradnje (26. 1. 2027.) može se pomaknuti."
+ ]
+}

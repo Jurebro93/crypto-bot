@@ -1,0 +1,217 @@
+{
+ "id": "pump",
+ "simbol": "PUMP",
+ "ime": "Pump.fun",
+ "cg": "pump-fun",
+ "mint": "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn",
+ "karta": true,
+ "web": "https://pump.fun/",
+ "vrsta": "launchpad",
+ "traziti": [
+  "pump.fun",
+  "pumpfun"
+ ],
+ "nacin": "otkup_unistenje",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2024,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Stranica na kojoj svatko u par klikova napravi svoj token, najčešće meme coin, i trguje njime.",
+  "en": "A site where anyone can create a token in a few clicks, mostly meme coins, and trade it."
+ },
+ "zaraduje": {
+  "hr": "Uzima postotak od svake kupnje i prodaje tokena te malu naknadu kad token preraste početnu fazu.",
+  "en": "It takes a percentage of every token buy and sell, plus a small fee when a token outgrows the starting phase.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Engleska tvrtka Baton Corporation Ltd; suosnivači su Alon Cohen, Noah Tweedale i Dylan Kerler.",
+  "en": "The English company Baton Corporation Ltd; co-founders are Alon Cohen, Noah Tweedale and Dylan Kerler.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Polovica neto prihoda automatski kupuje PUMP i trajno ga uništava. Program otkupa je objavljen 28. travnja 2026. i vrijedi godinu dana. Dotad je za otkup išao sav prihod, a otkupljeni tokeni vrijedni oko 370 milijuna $ tada su uništeni. Od 4. prosinca 2026. u otkup ide i pola nove naknade (1 %) na kupnje i prodaje u istom trenutku kad token nastane.",
+  "en": "Half of net revenue automatically buys PUMP and destroys it for good. The programme was announced on 28 April 2026 and runs for one year. Before that all revenue went to buybacks, and the tokens bought, worth about $370 million, were then destroyed. Since 4 December 2026 half of a new 1% fee on trades made in the same instant a token is created also goes to buybacks.",
+  "do": "2027-04-27"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše je stvoreno 1 bilijun (1.000 milijardi) PUMP; nakon uništavanja krajem prosinca 2026. bilo ih je oko 815 milijardi. Tim ima 20 %, raniji ulagači 13 %. Bili su zaključani godinu dana, a od srpnja 2026. oslobađaju se tri godine; prvih 57,3 milijarde razdijeljeno je 15. srpnja 2026.",
+  "en": "At most 1 trillion PUMP were created; after burns there were about 815 billion in late December 2026. The team has 20%, earlier investors 13%. They were locked for one year and since July 2026 are released over three years; the first 57.3 billion were distributed on 15 July 2026.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Tužba u SAD-u ide dalje; loš ishod mogao bi pogoditi prihod iz kojeg se otkupljuje token.",
+   "en": "The US lawsuit goes on; a bad outcome could hit the revenue that funds the buyback.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Obećanje da pola prihoda ide na otkup vrijedi samo godinu dana, do kraja travnja 2027.",
+   "en": "The promise that half of revenue goes to buybacks lasts only one year, to the end of April 2027.",
+   "do": "2027-04-27"
+  },
+  {
+   "hr": "Timu i ranim ulagačima tokeni se oslobađaju do sredine 2029., pa ih može biti više na prodaju.",
+   "en": "Team and early investor tokens are released until mid-2029, so more may come up for sale.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "polovicom prihoda, prema objavljenom pravilu, kupuje se i uništava token",
+    "en": "under a published rule, half of the income buys the token and destroys it",
+    "do": "2027-04-27"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "u SAD-u traje tužba kupaca tokena",
+    "en": "a lawsuit by token buyers is going on in the US",
+    "do": "2027-03-31"
+   },
+   {
+    "hr": "timu i ranim ulagačima tokeni se oslobađaju do sredine 2029.",
+    "en": "tokens are released to the team and early investors until mid-2029",
+    "do": "2029-06-30"
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2024-05-16",
+   "iznos_usd": 2000000,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Bivši zaposlenik iskoristio je pristup koji je imao i odnio oko 2 milijuna $. U prosincu 2025. u Londonu je osuđen na šest godina zatvora.",
+    "en": "A former employee used access he had and took about $2 million. In December 2025 he was sentenced in London to six years in prison."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://decrypt.co/352876/former-pump-fun-dev-sentenced-six-years-prison-2-million-solana-fraud",
+   "izdavac": "Decrypt"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-08-31",
+   "opis": {
+    "hr": "Skupna tužba kupaca u New Yorku (Aguilar protiv Baton Corp.): sutkinja je odbacila dio o vrijednosnim papirima, ali zahtjevi dvojice tužitelja po zakonu protiv organiziranog kriminala (RICO) idu dalje protiv tvrtke i trojice osnivača.",
+    "en": "Class action by buyers in New York (Aguilar v. Baton Corp.): the judge dismissed the securities part, but two plaintiffs' claims under the racketeering law (RICO) go on against the company and its three founders."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "u tijeku; tvrdnje nisu dokazane",
+    "en": "ongoing; the claims are not proven"
+   },
+   "stanje_na": "2026-08-31",
+   "izvor": "https://storage.courtlistener.com/recap/gov.uscourts.nysd.635992/gov.uscourts.nysd.635992.184.0.pdf",
+   "izdavac": "CourtListener"
+  },
+  {
+   "datum": "2024-12-03",
+   "opis": {
+    "hr": "Britanski regulator FCA upozorio je da pump.fun možda nudi financijske usluge bez njegova dopuštenja i savjetovao ljudima da ga izbjegavaju.",
+    "en": "The UK regulator FCA warned that pump.fun may be offering financial services without its permission and advised people to avoid it."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "upozorenje i dalje vrijedi",
+    "en": "the warning still stands"
+   },
+   "stanje_na": "2026-12-27",
+   "izvor": "https://www.fca.org.uk/news/warnings/pumpfun",
+   "izdavac": "FCA"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2025-07",
+   "iznos_usd": 720000000,
+   "krug": {
+    "hr": "privatna prodaja tokena (18 % količine po 0,004 $)",
+    "en": "private token sale (18% of the supply at $0.004)"
+   },
+   "ulagaci": [],
+   "izvor": "https://unchainedcrypto.com/?p=34866"
+  },
+  {
+   "datum": "2025-07-12",
+   "iznos_usd": 600000000,
+   "krug": {
+    "hr": "javna prodaja tokena (15 % količine po 0,004 $)",
+    "en": "public token sale (15% of the supply at $0.004)"
+   },
+   "ulagaci": [],
+   "izvor": "https://www.theblock.co/news/ecosystems/2025-07-12-pump-fun-raises-500-million-in-12-minutes-as-pump-tokens-fully-sell-out-362320"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Tvrtka, osnivači, početak rada siječanj 2024., odluka suda od 31. 8. 2026.",
+   "url": "https://storage.courtlistener.com/recap/gov.uscourts.nysd.635992/gov.uscourts.nysd.635992.184.0.pdf",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Naknade, zadnja izmjena 7. 12. 2026.",
+   "url": "https://pump.fun/docs/fees",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Uništeno 370 M $, 50 % neto prihoda godinu dana",
+   "url": "https://www.theblock.co/post/399288/pump-fun-burns-370-million-pump",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Javna prodaja 600 M $, udio 18 % privatno",
+   "url": "https://www.theblock.co/news/ecosystems/2025-07-12-pump-fun-raises-500-million-in-12-minutes-as-pump-tokens-fully-sell-out-362320",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Privatna prodaja 180 milijardi tokena; ukupno 1,32 milijarde $",
+   "url": "https://unchainedcrypto.com/?p=34866",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Raspodjela: tim 20 %, raniji ulagači 13 %",
+   "url": "https://protos.com/pump-fun-ico-finished-evasion",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prva isplata timu i ulagačima, tri godine",
+   "url": "https://crypto.news/pump-fun-unlocks-86m-in-pump-as-three-year-vesting-begins/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nova naknada od 4. 12. 2026.",
+   "url": "https://coinranking.com/news/pump-fun-sends-half-new-block0-fee-pump-buybacks-burns",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Današnja količina na lancu 814,92 milijarde",
+   "url": "https://api.mainnet-beta.solana.com",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Presuda bivšem zaposleniku",
+   "url": "https://decrypt.co/352876/former-pump-fun-dev-sentenced-six-years-prison-2-million-solana-fraud",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "FCA",
+   "url": "https://www.fca.org.uk/news/warnings/pumpfun",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nova naknada na snazi od 4. 12. 2026., 1 %, pola u otkup",
+   "url": "https://coinranking.com/news/pump-funs-1-block0-fee-live-half-going-pump-burns",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Tijek tužbe nakon 31. 8. 2026.",
+  "Visina nove naknade može se promijeniti bez najave."
+ ]
+}

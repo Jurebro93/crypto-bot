@@ -1,5 +1,26 @@
 [
  {
+  "datum": "2026-12-28",
+  "naslov": "Stranice prvih 20 projekata",
+  "tekst": "Dvadeset poznatih kripto projekata, na primjer Ethereum, Solana, Hyperliquid, Aave i Pump.fun, sada ima svoju stranicu. Na vrhu su dvije rečenice: što govori za projekt i koji je rizik. Ispod piše čime se bavi, tko stoji iza njega, što dobivaju vlasnici tokena, dolaze li novi tokeni, koje ga tvrtke s burze drže, je li bio hakiran i ima li otvorenih sudskih slučajeva. Popis je u izborniku pod Tržište, a projekt nađeš i u tražilici. Ovo su činjenice, nije financijski savjet.",
+  "naslov_en": "Pages of the first 20 projects",
+  "tekst_en": "Twenty well-known crypto projects, for example Ethereum, Solana, Hyperliquid, Aave and Pump.fun, now have a page of their own. On top are two sentences: what speaks for the project and what the risk is. Below it says what the project does, who is behind it, what token holders get, whether new tokens are coming, which listed companies hold it, whether it was hacked and whether there are open court cases. The list is in the menu under Market, and search finds the projects too. These are facts, not financial advice."
+ },
+ {
+  "datum": "2026-12-27",
+  "naslov": "Mjesto meme tokena među ostalima",
+  "tekst": "Meme tokeni koje pratimo sada na svojoj stranici imaju mjesto među ostalima: po rastu broja holdera, udjelu običnih ljudi u trgovanju, tome koliko drži 10 najvećih i koliko dugo postoje. Mjesto piše samo kad za usporedbu ima dovoljno tokena s istim podatkom. Tokeni kod kojih trgovanje izgleda namješteno nemaju mjesto. Nije financijski savjet.",
+  "naslov_en": "A memecoin's place among the others",
+  "tekst_en": "Memecoins we follow now show their place among the others on their page: by growth in holders, the share of trading by ordinary people, how much the 10 largest hold and how long they have existed. A place is shown only when enough tokens have the same fact to compare with. Tokens whose trading looks staged get no place. Not financial advice."
+ },
+ {
+  "datum": "2026-12-27",
+  "naslov": "PUMP: što radi projekt i što rade najveći vlasnici",
+  "tekst": "Na stranici tokena PUMP u aplikaciji sada piše kupuje li projekt svoj token i koliko je potrošio, šalju li računi povezani s projektom tokene na burze, što rade najveći vlasnici i drže li ga novčanici koje pratimo. Uz svaki odgovor piše je li dokazan ili samo vjerojatan. Dok nema 7 dana podataka, piše koliko smo dana vidjeli. Ovo je proba na jednom tokenu.",
+  "naslov_en": "PUMP: what the project and the largest holders do",
+  "tekst_en": "The PUMP token page in the app now says whether the project buys its own token and how much it spent, whether accounts linked to the project send tokens to exchanges, what the largest holders do and whether wallets we follow hold it. Each answer says if it is proven or only probable. Until there are 7 days of data, it says how many days we have seen. This is a trial on one token."
+ },
+ {
   "datum": "2026-12-26",
   "naslov": "Jutarnji izvještaj je ugašen",
   "tekst": "Jutarnji izvještaj više se ne šalje e-poštom, a stranica s njim maknuta je iz aplikacije. Najvažnije od danas i dalje je na Početnoj, a novosti o aplikaciji na stranici Što je novo.",

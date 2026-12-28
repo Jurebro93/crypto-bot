@@ -1,0 +1,242 @@
+{
+ "id": "ldo",
+ "simbol": "LDO",
+ "ime": "Lido",
+ "cg": "lido-dao",
+ "mint": null,
+ "karta": false,
+ "web": "https://lido.fi",
+ "vrsta": "staking",
+ "traziti": [
+  "lido",
+  "steth"
+ ],
+ "nacin": "kupovao",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2020,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Lido uzima ETH od ljudi, daje ga na čuvanje mreže Ethereum umjesto njih i dijeli im nagradu, a oni zauzvrat dobiju token stETH koji mogu koristiti.",
+  "en": "Lido takes ETH from people, puts it to work securing Ethereum for them and shares the reward, and in return they get the stETH token they can use."
+ },
+ "zaraduje": {
+  "hr": "Zadržava mali dio nagrade koju Ethereum isplaćuje; to je oko 98 % svih prihoda u 2026.",
+  "en": "It keeps a small part of the reward Ethereum pays; that is about 98% of all income in 2026.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "O svemu glasaju vlasnici tokena LDO (Lido DAO), a posao rade tri zaklade: Lido Labs, Lido Ecosystem i Lido Alliance. Među osnivačima su Konstantin Lomashuk i Vasiliy Shapovalov.",
+  "en": "LDO token holders (the Lido DAO) vote on everything, and three foundations do the work: Lido Labs, Lido Ecosystem and Lido Alliance. Founders include Konstantin Lomashuk and Vasiliy Shapovalov.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Vlasnici ne dobivaju isplatu: sav prihod ide u zajedničku blagajnu. Blagajna je do kraja listopada 2026. ručno kupila oko 21,6 milijuna LDO za oko 8,5 milijuna dolara; ti tokeni ostaju u njoj, ne uništavaju se. Od kolovoza 2026. postoji i automatski otkup (NEST), ali do početka prosinca nije kupio ništa jer je prihod bio premalen. Za 2027. izglasan je niži prag.",
+  "en": "Holders get no payout: all revenue goes to the shared treasury. By the end of October 2026 the treasury had bought about 21.6 million LDO by hand for about 8.5 million dollars; those tokens stay there and are not destroyed. Since August 2026 there is also an automatic buyback (NEST), but by early December it had bought nothing because revenue was too low. A lower threshold was approved for 2027.",
+  "do": "2027-01-31"
+ },
+ "novi_tokeni": {
+  "hr": "Postoji 1 milijarda LDO, a u optjecaju je oko 823 milijuna. Rani udjeli su otključani; zaključavanje zadnjih 48,9 milijuna LDO traje do 1. siječnja 2027.",
+  "en": "There are 1 billion LDO and about 823 million circulate. The early allocations are released; the lock on the last 48.9 million LDO runs until 1 January 2027.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Lido troši više nego što zaradi: za 2026. očekuje 31,7 milijuna dolara prihoda i 35,7 milijuna redovnih troškova, uz još 6,1 milijun jednokratnog troška zbog hakiranja projekta Kelp.",
+   "en": "Lido spends more than it earns: for 2026 it expects 31.7 million dollars of revenue and 35.7 million of regular costs, plus a one-off 6.1 million cost from the Kelp hack.",
+   "do": "2027-01-31"
+  },
+  {
+   "hr": "Prihod prati cijenu ETH-a; kad ETH padne, padne i zarada, a s njom i novac za kupnju tokena.",
+   "en": "Revenue follows the ETH price; when ETH falls, so does income, and with it the money for buying the token.",
+   "do": null
+  },
+  {
+   "hr": "Računala koja rade za Lido vode vanjske tvrtke; one ne mogu uzeti uloženi ETH, ali njihov kvar ili napad na njih (kao u prosincu 2026.) smanjuje nagrade.",
+   "en": "Outside companies run the computers that work for Lido; they cannot take the staked ETH, but a failure or attack there (as in December 2026) lowers rewards.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "zajednička blagajna u 2026. kupovala je token",
+    "en": "in 2026 the shared treasury bought the token",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "projekt za 2026. očekuje veće troškove od prihoda",
+    "en": "for 2026 the project expects higher costs than income",
+    "do": "2027-01-31"
+   },
+   {
+    "hr": "zarada prati cijenu ETH-a: kad ETH padne, padne i ona",
+    "en": "its earnings follow the price of ETH: when ETH falls, so do they",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-12-23",
+   "iznos_usd": null,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Napadnut je sustav tvrtke Launchnodes, jednog od operatera koji rade za Lido. Njezini su uređaji ugašeni iz opreza i više neće raditi za Lido; Lido kaže da nema znakova da su ključevi ukradeni i da vlasnici stETH-a ne moraju ništa raditi.",
+    "en": "The systems of Launchnodes, one of the operators working for Lido, were breached. Its machines were switched off as a precaution and will stop working for Lido; Lido says there is no sign that keys were stolen and stETH holders need to do nothing."
+   },
+   "vraceno": "nije_krada",
+   "napomena": {
+    "hr": "Lido procjenjuje oko 421 ETH izgubljenih nagrada i kazni.",
+    "en": "Lido estimates about 421 ETH of lost rewards and penalties."
+   },
+   "izvor": "https://research.lido.fi/t/12340",
+   "izdavac": "Lido"
+  },
+  {
+   "datum": "2025-05-10",
+   "iznos_usd": 3800,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Ukraden je sitan iznos (1,46 ETH) s novčanika tvrtke Chorus One koja Lidu javlja podatke; novac korisnika nije diran.",
+    "en": "A tiny amount (1.46 ETH) was stolen from the wallet of Chorus One, which reports data to Lido; user money was not touched."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://www.theblock.co/news/ecosystems/2025-05-11-lido-secure-after-oracle-compromise-sparks-emergency-dao-vote-353888",
+   "izdavac": "The Block"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2024-11-18",
+   "opis": {
+    "hr": "Kupac LDO-a tužio je Lido tvrdeći da je token prodan kao neprijavljeni vrijednosni papir. Američki sud pustio je tužbu dalje: Lido DAO može se tretirati kao obično partnerstvo, pa bi veliki vlasnici koji odlučuju mogli odgovarati. To još nije konačna presuda.",
+    "en": "An LDO buyer sued Lido, claiming the token was sold as an unregistered security. A US court let the case go ahead: the Lido DAO can be treated as a general partnership, so large holders who take part in decisions could be liable. This is not a final judgment."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "tužba je puštena dalje; konačna odluka nije poznata",
+    "en": "the lawsuit was allowed to go on; no final decision known"
+   },
+   "stanje_na": "2024-11-18",
+   "izvor": "https://decrypt.co/292275/california-court-rules-lido-dao-members-can-be-held-liable-under-partnership-laws",
+   "izdavac": "Decrypt"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2021-05-05",
+   "iznos_usd": 73000000,
+   "krug": {
+    "hr": "prodaja tokena LDO",
+    "en": "sale of LDO tokens"
+   },
+   "ulagaci": [
+    "Paradigm",
+    "Coinbase Ventures",
+    "Three Arrows Capital",
+    "Jump Trading",
+    "Alameda Research",
+    "Digital Currency Group"
+   ],
+   "izvor": "https://www.theblock.co/news/ecosystems/2021-05-05-eth2-staking-protocol-lido-raises-73-million-paradigm-103874"
+  },
+  {
+   "datum": "2022-03-03",
+   "iznos_usd": 70000000,
+   "krug": {
+    "hr": "ulaganje",
+    "en": "investment"
+   },
+   "ulagaci": [
+    "Andreessen Horowitz"
+   ],
+   "izvor": "https://cointelegraph.com/news/andreessen-horowitz-invests-70m-in-ethereum-staking-protocol-lido"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "NEST: prag 40 mil. $, 50 % viška, najviše 10 mil. $ godišnje",
+   "url": "https://blog.lido.fi/ldo-automated-buybacks-overview/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prihod 27,2 mil. $ siječanj–listopad, procjena godine, kupnje LDO-a",
+   "url": "https://lido.fi/ldo-hub/reports/jan-oct-2026",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "48,9 mil. LDO zaključano do 1. 1. 2027.",
+   "url": "https://lido.fi/ldo-hub",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Tri zaklade, prihod ide blagajni",
+   "url": "https://lido.fi/ldo-hub/lido-dao",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prag oko 2.227 $ i prijedlog nižeg praga",
+   "url": "https://research.lido.fi/t/12237",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Proračun 2027. prošao 21. 12. 2026.",
+   "url": "https://research.lido.fi/posts/27822.json",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Launchnodes",
+   "url": "https://research.lido.fi/t/12340",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Chorus One",
+   "url": "https://www.theblock.co/news/ecosystems/2025-05-11-lido-secure-after-oracle-compromise-sparks-emergency-dao-vote-353888",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Presuda 2024.",
+   "url": "https://decrypt.co/292275/california-court-rules-lido-dao-members-can-be-held-liable-under-partnership-laws",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Tužba 23-cv-6492",
+   "url": "https://research.lido.fi/t/7769",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ulaganje 2021.",
+   "url": "https://www.theblock.co/news/ecosystems/2021-05-05-eth2-staking-protocol-lido-raises-73-million-paradigm-103874",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Osnivači",
+   "url": "https://forklog.com/en/paradigm-hedge-fund-and-partners-to-buy-10-of-lido-tokens/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ponuda tokena",
+   "url": "https://api.coingecko.com/api/v3/coins/lido-dao",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ulaganje 2022.",
+   "url": "https://cointelegraph.com/news/andreessen-horowitz-invests-70m-in-ethereum-staking-protocol-lido",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Launchnodes gasi rad za Lido",
+   "url": "https://cointelegraph.com/news/lido-operator-launchnodes-exit-ethereum-validators-security-breach",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Tijek tužbe nakon studenoga 2024.",
+  "Kad počinje vrijediti niži prag automatskog otkupa (najavljeno za siječanj 2027.) i nastavlja li se ručna kupnja."
+ ]
+}

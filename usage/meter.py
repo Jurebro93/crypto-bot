@@ -77,6 +77,7 @@ atexit.register(flush)
 
 DAS_METHODS = {"getTokenAccounts", "getAsset", "getAssetBatch", "getAssetsByOwner", "searchAssets", "getAssetProof",
                "getAssetsByGroup", "getAssetsByCreator", "getAssetsByAuthority", "getSignaturesForAsset"}
+RPC_10 = {"getProgramAccounts"}      # 28.12.: a plain RPC method that costs 10 (getProgramAccountsV2 costs 1)
 
 
 def helius_cost(url, body=None, result=None):
@@ -102,7 +103,7 @@ def helius_cost(url, body=None, result=None):
         except Exception:
             pass
         return method, max(10, -(-n // 100) * 10)
-    if method in DAS_METHODS:
+    if method in DAS_METHODS or method in RPC_10:
         return method, 10
     return method, 1
 

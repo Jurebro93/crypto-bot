@@ -1,0 +1,176 @@
+{
+ "id": "ray",
+ "simbol": "RAY",
+ "ime": "Raydium",
+ "cg": "raydium",
+ "mint": "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+ "karta": true,
+ "web": "https://raydium.io/",
+ "vrsta": "burza",
+ "traziti": [
+  "raydium"
+ ],
+ "nacin": "otkup_drzi",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2021,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Burza na Solani gdje se tokeni mijenjaju iz zajedničkih „bazena” novca i gdje se mogu pokrenuti novi tokeni.",
+  "en": "An exchange on Solana where tokens are swapped from shared \"pools\" of money and new tokens can be launched."
+ },
+ "zaraduje": {
+  "hr": "Od svake zamjene uzima naknadu; većina ide onima koji su uložili novac u bazen, a manji dio projektu.",
+  "en": "It charges a fee on every swap; most goes to people who put money into the pool, a smaller part to the project.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Raydium Foundation, zaklada s Kajmanskih otoka registrirana 10. prosinca 2024.; direktori su Marc Piano i Bryce Howarth.",
+  "en": "Raydium Foundation, a Cayman Islands foundation registered on 10 December 2024; its directors are Marc Piano and Bryce Howarth.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "12 % naknada od zamjena ide na kupnju RAY-a. Kupljeni tokeni se ne uništavaju, nego stoje na javnoj adresi projekta: krajem prosinca 2026. bilo ih je oko 90 milijuna, što je otprilike trećina količine u optjecaju.",
+  "en": "12% of swap fees go to buying RAY. The tokens bought are not destroyed but sit at a public project address: about 90 million RAY in late December 2026, roughly a third of the circulating amount.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše 555 milijuna RAY; u optjecaju ih je oko 270 milijuna. Ostatak je najviše pričuva za nagrade i partnerstva, bez čvrstog rasporeda; projekt kaže da trenutačno ne planira veća puštanja. Zaključavanje tokena za tim je završilo.",
+  "en": "Maximum 555 million RAY; about 270 million circulate. The rest is mostly a reserve for rewards and partnerships with no fixed timetable; the project says it currently has no plans for larger releases. The lock-up of the team's tokens has ended.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Promet ovisi o novim meme tokenima i jednom velikom partneru: StonkFun je u rujnu 2026. donio 28 % prometa.",
+   "en": "Trading depends on new meme tokens and one large partner: StonkFun brought 28% of volume in September 2026.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Novac za kupnju tokena jako skače: u srpnju 2026. bilo je oko 0,4 milijuna $, a u rujnu oko 4 milijuna.",
+   "en": "The money for buying the token swings a lot: about $0.4 million in July 2026 and about $4 million in September.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Provaljeno je dvaput, 2022. i 2026.",
+   "en": "It was hacked twice, in 2022 and 2026.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "12 % naknada od zamjena ide na kupnju tokena",
+    "en": "12% of the swap fees goes to buying the token",
+    "do": "2027-06-30"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "hakeri su iz njega dvaput odnijeli novac, 2022. i 2026. godine",
+    "en": "hackers took money from it twice, in 2022 and in 2026",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-06-10",
+   "iznos_usd": 1340000,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Iskorištena je greška u starom programu ugašenom 2021.; iz neaktivnih bazena odneseno je oko 1,34 milijuna $. Raydium je rekao da će gubitke pokriti iz blagajne i da sadašnji korisnici nisu pogođeni.",
+    "en": "A flaw in an old programme retired in 2021 was used; about $1.34 million was taken from inactive pools. Raydium said its treasury would cover the losses and that current users were not affected."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://www.theblock.co/news/ecosystems/2026-06-10-raydium-dex-1-34-million-exploit-retired-amm-program-treasury-cover-losses-404304",
+   "izdavac": "The Block"
+  },
+  {
+   "datum": "2022-12-16",
+   "iznos_usd": 4400000,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Napadač je zlonamjernim programom došao do administratorskog ključa i iz bazena odnio oko 4,4 milijuna $. Tim je predložio naknadu žrtvama iz svojih tokena i zajedničke blagajne.",
+    "en": "An attacker used malware to obtain an administrator key and took about $4.4 million from the pools. The team proposed compensating victims from its own tokens and the shared treasury."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://www.theblock.co/news/ecosystems/2022-12-16-solana-based-exchange-raydium-suffers-2-million-exploit-195712",
+   "izdavac": "The Block"
+  }
+ ],
+ "sud": [],
+ "ulaganja": [],
+ "izvori": [
+  {
+   "tvrdnja": "Zaklada, direktori, raspodjela, najveća količina, pokretanje 2021.",
+   "url": "https://docs.raydium.io/ray/ray-token-white-paper.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "12 % naknada za otkup, adresa",
+   "url": "https://docs.raydium.io/ray/ray-buybacks.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Otkup ukupno 204,32 M $ do kraja rujna 2026.; oko 32 % količine u optjecaju u otkupnom novčaniku; nema rasporeda za preostale tokene",
+   "url": "https://blockworks.com/api/investor-report/raydium-token-holder-report-q3-2026/pdf",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Stanje otkupne adrese, oko 89,95 M RAY",
+   "url": "https://api.mainnet-beta.solana.com",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "U optjecaju 270,1 M",
+   "url": "https://api.coingecko.com/api/v3/coins/raydium",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Provala 2022.",
+   "url": "https://www.theblock.co/news/ecosystems/2022-12-16-solana-based-exchange-raydium-suffers-2-million-exploit-195712",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prijedlog naknade 2022.",
+   "url": "https://cointelegraph.com/news/raydium-announces-details-of-hack-proposes-compensation-for-victims",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Uzrok: zlonamjerni program",
+   "url": "https://www.certik.com/blog/raydium-protocol-exploit-incident-analysis",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Provala 2026.",
+   "url": "https://www.theblock.co/news/ecosystems/2026-06-10-raydium-dex-1-34-million-exploit-retired-amm-program-treasury-cover-losses-404304",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "StonkFun 28 % prometa",
+   "url": "https://www.kucoin.com/news/flash/raydium-q3-fee-surges-3x-q4-growth-uncertain-amid-stonkfun-dependency",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Obećana puna naknada gubitaka iz lipnja 2026.",
+   "url": "https://crypto.news/raydium-promises-full-refund-after-1-3m-solana-pool-exploit/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Otkup u rujnu 2026.: 4,01 M $; otpuštanje tokena timu završeno",
+   "url": "https://blockworks.com/api/investor-report/raydium-token-holder-report-q3-2026/pdf",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Otkup po mjesecima: srpanj 0,36, kolovoz 0,86, rujan 4,01 M $",
+   "url": "https://blockworks.com/api/investor-report/raydium-token-holder-report-q3-2026/pdf",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Koliko je žrtvama iz 2022. i 2026. stvarno vraćeno."
+ ]
+}

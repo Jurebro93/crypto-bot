@@ -458,9 +458,10 @@ class Odvojeno(Base):
              # 25.12.: the post drafts for the owner ask which tokens have a score; nothing that trades reads them
              "objave/cinjenice.py", "scripts/seed_objave.py", "tests/test_objave_offline.py",
              # 26.12.: fills a database of its own to read the words on the pages
-             "tests/test_bez_izvora_offline.py"}
+             "tests/test_bez_izvora_offline.py",
+             "tests/test_prihodi_stranice_offline.py"}
     STRANICE = {"ui/ocjenastr.py", "ui/tokens.py", "ui/dugo.py", "ui/pages.py", "run_ui.py", "tests/test_ocjena_offline.py",
-                "tests/test_ocjena2_offline.py"}
+                "tests/test_ocjena2_offline.py", "tests/test_prihodi_stranice_offline.py"}
 
     def test_the_repository(self):
         citac = re.compile(r"kvaliteta\.(ocjena|spominjanja)|kvaliteta import [^\n]*\b(ocjena2?|ocjena2_provjera|spominjanja)\b|\bocjena\.db|OCJENA_DB|"

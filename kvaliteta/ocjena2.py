@@ -682,6 +682,32 @@ def detalji(mint, now=None, path=None):
         con.close()
 
 
+def za_mjesta(now=None, path=None):
+    """27.12. (vlasnik: "napravi rang na karticama"): {fact: {mint: value}} of the tokens of the last pass, for a place among
+    them: "rast" the change of the number of holders in 30 days, "najveci" what the ten largest hold (%), "dob" the age in
+    days. Only stored facts, as the page prints them; a token the pass refused is not in it. {} without a fresh pass."""
+    con = O._ro(path or O.db_path())
+    if con is None:
+        return {}
+    out = {"rast": {}, "najveci": {}, "dob": {}}
+    try:
+        now, ts = now or time.time(), O._kv(con, "sada2_ts") or 0
+        if not 0 <= now - ts + H <= O.PRAG["staro_d"] * D + H:
+            return {}
+        for m, det, cj in con.execute("SELECT s.mint, s.detalji, d.cinj FROM sada2 s LEFT JOIN dan d ON d.mint=s.mint AND d.dan=s.dan AND "
+                                      "d.verzija=s.verzija WHERE s.detalji IS NOT NULL"):
+            det, cj = O._js(det, {}) or {}, O._js(cj, {}) or {}
+            h = det.get("holderi") or {}
+            for k, v in (("rast", h["n"] / h["p30"] - 1 if h.get("p30") else None), ("najveci", (det.get("top10") or {}).get("v")), ("dob", cj.get("dob"))):
+                if v is not None:
+                    out[k][m] = v
+        return out
+    except sqlite3.Error:
+        return {}
+    finally:
+        con.close()
+
+
 def za_admina(path=None):
     """The owner's block: coverage, both orders side by side, the results of the checks."""
     con = O._ro(path or O.db_path())

@@ -1,0 +1,307 @@
+{
+ "id": "uni",
+ "simbol": "UNI",
+ "ime": "Uniswap",
+ "cg": "uniswap",
+ "mint": null,
+ "karta": false,
+ "web": "https://uniswap.org",
+ "vrsta": "burza",
+ "traziti": [
+  "uniswap"
+ ],
+ "nacin": "unistenje",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2018,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Uniswap je mjenjačnica kriptovaluta koja radi sama, preko programa, bez tvrtke koja čuva tvoj novac.",
+  "en": "Uniswap is a crypto exchange that runs by itself, through a program, with no company holding your money."
+ },
+ "zaraduje": {
+  "hr": "Na svaku zamjenu plaća se mala naknada; većina ide onima koji daju novac za trgovanje, a dio od kraja 2025. ide samom protokolu.",
+  "en": "A small fee is paid on every swap; most goes to those who supply money for trading, and since the end of 2025 a part goes to the protocol itself.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Razvija ga tvrtka Uniswap Labs, koju je osnovao Hayden Adams; o pravilima glasaju vlasnici tokena UNI, a njihova je pravna osoba DUNI iz Wyominga.",
+  "en": "It is developed by Uniswap Labs, founded by Hayden Adams; UNI token holders vote on the rules, through a legal entity called DUNI in Wyoming.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Naknade koje dobije protokol troše se na trajno uništavanje tokena UNI, pa ih ima sve manje; vlasnici ne dobivaju isplatu u ruke. Krajem prosinca 2025. odjednom je uništeno 100 milijuna UNI.",
+  "en": "Fees collected by the protocol are used to destroy UNI tokens forever, so there are fewer of them; holders get no direct payout. At the end of December 2025, 100 million UNI were destroyed at once.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Početna je količina 1 milijarda UNI, a krajem prosinca 2026. bilo ih je oko 884 milijuna. Tokeni za tim i ulagače dijelili su se četiri godine od 2020. Pravila dopuštaju do 2 % novih UNI godišnje. Uz to, Uniswap Labs iz postojeće blagajne dobiva 20 milijuna UNI godišnje od 2026.",
+  "en": "The starting amount was 1 billion UNI and in late December 2026 there were about 884 million. Team and investor tokens were released over four years from 2020. The rules allow up to 2% new UNI a year. In addition, Uniswap Labs receives 20 million UNI a year from the existing treasury since 2026.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Uništavanje tokena ovisi o prometu: kad se manje trguje, manje se UNI-ja uništi.",
+   "en": "The burn depends on trading: when people trade less, less UNI is destroyed.",
+   "do": null
+  },
+  {
+   "hr": "Dok se jedni tokeni uništavaju, 20 milijuna UNI godišnje odlazi tvrtki Uniswap Labs, a na forumu Uniswapa u prosincu 2026. pitaju gdje je izvješće o trošenju.",
+   "en": "While some tokens are destroyed, 20 million UNI a year goes to Uniswap Labs, and in December 2026 a post on Uniswap's forum asked where the spending report is.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Dio naknade koji ide protokolu smanjuje zaradu onima koji daju novac za trgovanje, pa mogu otići konkurenciji.",
+   "en": "The part of the fee going to the protocol lowers the income of those who supply trading money, so they may move to rivals.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "naknade koje dobije protokol troše se na trajno uništavanje tokena",
+    "en": "the fees the protocol receives are spent on destroying the token for good",
+    "do": "2027-12-31"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "20 milijuna tokena godišnje odlazi tvrtki koja ga razvija",
+    "en": "20 million tokens a year go to the company that develops it",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "kad se manje trguje, manje se tokena uništi",
+    "en": "when there is less trading, fewer tokens are destroyed",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2022-07-11",
+   "iznos_usd": 8000000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Prevaranti su slali lažne tokene i lažnu stranicu te naveli korisnike da im daju pristup; sam Uniswap nije probijen.",
+    "en": "Scammers sent fake tokens and a fake site and tricked users into giving access; Uniswap itself was not broken into."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://finance.yahoo.com/news/hackers-steal-8-million-worth-093442468.html",
+   "izdavac": "Yahoo Finance",
+   "izvor2": "https://cointelegraph.com/news/more-than-4-7m-stolen-in-uniswap-fake-token-phishing-attack"
+  },
+  {
+   "datum": "2020-04-18",
+   "iznos_usd": null,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Prva verzija Uniswapa ispražnjena je na paru s tokenom imBTC zbog greške u načinu na koji su radili zajedno. Procjene štete idu od 300.000 do 1,1 milijuna $.",
+    "en": "The first version of Uniswap was drained on its imBTC pair because of a flaw in how the two worked together. Estimates of the loss range from $300,000 to $1.1 million."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://siliconangle.com/2020/04/19/25m-cryptocurrency-stolen-hack-lendf-uniswap/",
+   "izdavac": "SiliconANGLE"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-03-02",
+   "opis": {
+    "hr": "Sud u New Yorku konačno je odbacio tužbu ljudi koji su izgubili novac na prevarantskim tokenima; Uniswap za njih nije odgovoran.",
+    "en": "A New York court finally dismissed the case of people who lost money on scam tokens; Uniswap is not liable for them."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "odbačeno, ista tužba ne može se ponoviti",
+    "en": "dismissed, the same lawsuit cannot be filed again"
+   },
+   "stanje_na": "2026-03-02",
+   "izvor": "https://www.theblock.co/news/regulation/2026-03-02-uniswap-wins-dismissal-scam-token-class-action-391858",
+   "izdavac": "The Block"
+  },
+  {
+   "datum": "2026-02-10",
+   "opis": {
+    "hr": "Odbačena je tužba povezana s Bancorom prema kojoj je Uniswap navodno prekršio patent.",
+    "en": "A Bancor-linked lawsuit alleging that Uniswap broke a patent was dismissed."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "odbačeno u veljači 2026. uz mogućnost dopune; nastavak nije poznat",
+    "en": "dismissed in February 2026 with leave to amend; no later step known"
+   },
+   "stanje_na": "2026-02-10",
+   "izvor": "https://cointelegraph.com/news/judge-dismisses-bancor-patent-case-uniswap-abstract-ideas",
+   "izdavac": "Cointelegraph"
+  },
+  {
+   "datum": "2025-02-25",
+   "opis": {
+    "hr": "Uniswap Labs objavio je da je američki regulator SEC zatvorio istragu bez mjera.",
+    "en": "Uniswap Labs said the US regulator SEC closed its investigation with no action."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "zatvoreno bez mjera",
+    "en": "closed without action"
+   },
+   "stanje_na": "2025-02-25",
+   "izvor": "https://blog.uniswap.org/a-win-for-defi",
+   "izdavac": "Uniswap"
+  },
+  {
+   "datum": "2024-09-04",
+   "opis": {
+    "hr": "Uniswap Labs platio je 175.000 dolara američkom regulatoru CFTC jer se preko njega trgovalo tokenima s posuđenim ulogom, za što nije imao dozvolu.",
+    "en": "Uniswap Labs paid 175,000 dollars to the US regulator CFTC because leveraged tokens were traded through it without the required registration."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "nagodba",
+    "en": "settled"
+   },
+   "stanje_na": "2024-09-04",
+   "izvor": "https://www.theblock.co/news/business/2024-09-04-uniswap-labs-settles-with-the-us-cftc-for-175000-on-charges-related-to-derivatives-trading-314708",
+   "izdavac": "The Block"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2020-08-06",
+   "iznos_usd": 11000000,
+   "krug": {
+    "hr": "prvi veći krug (Series A)",
+    "en": "first larger round (Series A)"
+   },
+   "ulagaci": [
+    "Andreessen Horowitz",
+    "USV",
+    "Paradigm",
+    "Version One",
+    "Variant",
+    "ParaFi Capital",
+    "SV Angel",
+    "A.Capital"
+   ],
+   "izvor": "https://blog.uniswap.org/uniswap-raise"
+  },
+  {
+   "datum": "2022-10-13",
+   "iznos_usd": 165000000,
+   "krug": {
+    "hr": "drugi veći krug (Series B), tvrtka procijenjena na 1,66 milijardi $",
+    "en": "second larger round (Series B), company valued at $1.66 billion"
+   },
+   "ulagaci": [
+    "Polychain Capital",
+    "a16z crypto",
+    "Paradigm",
+    "SV Angel",
+    "Variant"
+   ],
+   "izvor": "https://www.theblock.co/news/business/2022-10-13-uniswap-labs-valued-at-1-66-billion-after-165-million-series-b-176944"
+  },
+  {
+   "datum": "2026-02-11",
+   "iznos_usd": null,
+   "krug": {
+    "hr": "kupnja tokena UNI, iznos nije objavljen",
+    "en": "purchase of UNI, amount not published"
+   },
+   "ulagaci": [
+    "BlackRock"
+   ],
+   "izvor": "https://www.theblock.co/news/business/2026-02-11-blackrock-securitize-tap-defi-giant-uniswap-for-direct-onchain-buidl-trading-uni-surges-20-389421"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Uključenje naknada i uništavanja, 20 mil. UNI godišnje za rast",
+   "url": "https://blog.uniswap.org/unification",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Raspodjela 1 mlrd. UNI, 4 godine, 2 % godišnje",
+   "url": "https://blog.uniswap.org/uni",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "100 mil. UNI uništeno 28. 12. 2025.",
+   "url": "https://cointelegraph.com/news/uniswap-executes-100m-uni-burn-after-fee-switch-approval",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Naknade v4 od srpnja 2026., proširenje izvršeno 17. 12. 2026.",
+   "url": "https://gov.uniswap.org/t/26349",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Pitanje o trošenju 20 mil. UNI, 23. 12. 2026.",
+   "url": "https://gov.uniswap.org/posts/59059.json",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "BlackRock kupio UNI",
+   "url": "https://www.theblock.co/news/business/2026-02-11-blackrock-securitize-tap-defi-giant-uniswap-for-direct-onchain-buidl-trading-uni-surges-20-389421",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "CFTC",
+   "url": "https://www.theblock.co/news/business/2024-09-04-uniswap-labs-settles-with-the-us-cftc-for-175000-on-charges-related-to-derivatives-trading-314708",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Tužba zbog tokena",
+   "url": "https://www.theblock.co/news/regulation/2026-03-02-uniswap-wins-dismissal-scam-token-class-action-391858",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Patent",
+   "url": "https://cointelegraph.com/news/judge-dismisses-bancor-patent-case-uniswap-abstract-ideas",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "SEC",
+   "url": "https://blog.uniswap.org/a-win-for-defi",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "DUNI",
+   "url": "https://developers.uniswap.org/docs/ecosystem/governance/overview",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ponuda tokena",
+   "url": "https://api.coingecko.com/api/v3/coins/uniswap",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Series B, 165 mil. $, 1,66 mlrd. $; pokrenut 2018.",
+   "url": "https://www.theblock.co/news/business/2022-10-13-uniswap-labs-valued-at-1-66-billion-after-165-million-series-b-176944",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad ili kvar 2022-07-11",
+   "url": "https://finance.yahoo.com/news/hackers-steal-8-million-worth-093442468.html",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad ili kvar 2022-07-11",
+   "url": "https://cointelegraph.com/news/more-than-4-7m-stolen-in-uniswap-fake-token-phishing-attack",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Napad ili kvar 2020-04-18",
+   "url": "https://siliconangle.com/2020/04/19/25m-cryptocurrency-stolen-hack-lendf-uniswap/",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Je li pravo na 2 % novih UNI godišnje ikad iskorišteno.",
+  "Je li tužba zbog patenta dopunjena nakon veljače 2026."
+ ]
+}

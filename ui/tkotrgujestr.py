@@ -1,6 +1,6 @@
 """Who trades a token, in the app (25.12.): the one place where a page reads kvaliteta/tkotrguje.py.
 
-    blok(mint, now)       the block of the token page: (html, is there a number)
+    blok(mint, now, ...)  the block of the token page: (html, is there a number)
     za_popis(mints, now)  {mint: (share in % or None, words)} for the list "Najveći", {} without enough readings
 
 Two bars that are never added together: ordinary people (Jupiter's estimate) and, only for a jump we read well enough,
@@ -81,8 +81,8 @@ def _par(f):
     return "".join(f'<div class=tko-{j} lang={j} translate=no>{f(T[j], j)}</div>' for j in ("hr", "en"))
 
 
-def _ljudi(o, st):
-    """The first bar and its words."""
+def _ljudi(o, st, usporedba=True):
+    """The first bar and its words. usporedba False: the page says elsewhere how the share compares with the list."""
     u = o["udio"]
     m = K.mjesto(u, st["granice"])
     d = o["dana"]
@@ -93,7 +93,7 @@ def _ljudi(o, st):
         return (f'<h2>{t["naslov"]}</h2><div class=tko-b role=img aria-label="{esc(t["ljudi"].format(x=posto(u, j)))}">'
                 f'<i style="width:{100 * u:.1f}%;background:var(--acc)"></i>{crta}</div>'
                 f'<p class=g>{t["ljudi"].format(x=posto(u, j))}</p><p>{t["ostalo"]}</p>'
-                f'<p>{t[m] + " " if m else ""}{t["nizak"]}</p>'
+                f'<p>{t[m] + " " if m and usporedba else ""}{t["nizak"]}</p>'
                 f'<p class=m>{t["izvor"].format(r=t[razdoblje].format(n=d))}{t["crta"] if m else ""}</p>')
     return _par(f)
 
@@ -113,7 +113,7 @@ def _skok(s):
     return _par(f)
 
 
-def blok(mint, now=None):
+def blok(mint, now=None, usporedba=True):
     """(html, True when the share of ordinary people is printed). Never raises; ("", False) while nothing was ever read."""
     try:
         now = now or time.time()
@@ -122,12 +122,23 @@ def blok(mint, now=None):
             return "", False
         o, s = st["red"].get(mint), K.citaj_skok(mint, now)
         ima = bool(o and o["udio"] is not None)
-        prvi = _ljudi(o, st) if ima else _par(lambda t, j: f'<h2>{t["naslov"]}</h2><p>{t["malo" if o else "nema"]}</p>')
+        prvi = _ljudi(o, st, usporedba) if ima else _par(lambda t, j: f'<h2>{t["naslov"]}</h2><p>{t["malo" if o else "nema"]}</p>')
         drugi = _skok(s) if s else _par(lambda t, j: f'<p class=m>{t["bez_b"]}</p>') if ima else ""
         return f'{CSS}<section class=tko id=tko>{prvi}{drugi}</section>', ima
     except Exception as e:  # noqa: BLE001 - the page never breaks over this block
         print(f"tkotrguje: {type(e).__name__}: {e}"[:200], flush=True)
         return "", False
+
+
+def mjesto(mint, now=None):
+    """27.12.: (its place by the share of ordinary people, how many tokens of the list have one); None without a comparison."""
+    try:
+        st = K.citaj(now or time.time())
+        u, o = st.get("udjeli"), st["red"].get(mint)
+        return (1 + sum(x > o["udio"] for x in u), len(u)) if u and o and o["udio"] is not None and o["udio"] in u else None
+    except Exception as e:  # noqa: BLE001 - the page then has no such line
+        print(f"tkotrguje: {type(e).__name__}: {e}"[:200], flush=True)
+        return None
 
 
 def za_popis(mints, now=None):

@@ -38,10 +38,10 @@ class Pregled(unittest.TestCase):
         hrefs = [h for _g, ls in H.PREGLED_SVEGA for h, _n in ls]
         self.assertEqual(len(hrefs), len(set(hrefs)))
         for g, ls in H.PREGLED_SVEGA:
-            self.assertTrue(3 <= len(ls) <= 5, g)
+            self.assertTrue(3 <= len(ls) <= 6, g)
         self.assertIn(("/provjera-ruga", "Provjera ruga"), H.PREGLED_SVEGA[1][1])      # on a phone without scrolling (review)
         # what the owner asked for by name, one tap away
-        for h in ("/trziste", "/trziste?v=top30", "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/kol#pozivi", "/provjera-ruga"):
+        for h in ("/trziste", "/trziste?v=top30", "/projekti", "/trziste?v=makro", "/trziste?v=vijesti", "/market", "/kol#pozivi", "/provjera-ruga"):
             self.assertIn(h, hrefs)
 
     def test_roles(self):
@@ -99,7 +99,7 @@ class Red(unittest.TestCase):
         self.assertEqual(set(H.RED), set(H.PET) - {"/racun"})            # Račun is itself a list
         for top, links in H.RED.items():
             row = H.red(top)
-            self.assertLessEqual(len(links) + ("<button" in row), 6, top)
+            self.assertLessEqual(len(links) + ("<button" in row), 7 if top == "/trziste" else 6, top)   # 27.12.: seven still fit a phone
             for href, name in links:
                 self.assertIn(re.sub(r"\d+", "{0}", name), d, name)
                 path = re.split(r"[?#]", href)[0]
@@ -107,7 +107,7 @@ class Red(unittest.TestCase):
                 self.assertEqual("r-pri" in re.search(rf'<a href="{re.escape(href)}" class="([^"]*)"', row).group(1),
                                  href == "/trziste?v=analiza", href)
         self.assertEqual([h for h, _n in H.RED["/trziste"] if "?v=" in h],
-                         [f"/trziste?v={v}" for v in ("top30", "makro", "vijesti", "analiza")])
+                         [f"/trziste?v={v}" for v in ("top30", *(("prihodi",) if H.PRIHODI else ()), "makro", "vijesti", "analiza")])
         self.assertEqual({v for v in trziste.VIEWS if v}, {h.partition("?v=")[2] for h, _n in H.RED["/trziste"] if "?v=" in h})
         self.assertIn("Povratak na vrh i izbornik", d)
 
@@ -264,7 +264,7 @@ class Pogledi(TS.MakroData):
                 mock.patch("builtins.print") as log:
             with mock.patch.object(tumac, "load", side_effect=boom), mock.patch.object(makrosit, "market_data", side_effect=boom), \
                     mock.patch.object(trziste, "_load", side_effect=boom):
-                for v in ("top30", "vijesti"):
+                for v in ("top30", *(("prihodi",) if H.PRIHODI else ()), "vijesti"):
                     self.assertNotIn("class=empty", trziste.page({"v": v}, now=TS.TM.NOW)[1], v)
             with mock.patch.object(makrosit, "market_data", side_effect=boom), mock.patch.object(makrosit, "survival_data", side_effect=boom), \
                     mock.patch.object(trziste, "_load", side_effect=boom):

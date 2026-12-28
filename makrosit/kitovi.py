@@ -18,6 +18,8 @@ most USD and its USD-weighted price), and the TOP_POS largest single positions (
 entry, liquidation price, leverage). No account is named or described: an address is only an address.
 25.12. (obavijesti): from the same answers the larger BTC / ETH / SOL positions of every read account, the last readings
 only, in kv VELIKE_KV under a short hash of the address: upozorenja/izvori.kit compares them. Never on a page or in an API.
+27.12. (stranice projekata): also from the same answers, no new request: how much these accounts hold long and short in the coins
+of projekti/, as sums and counts only, no account (kv PROJEKTI_KV, read by projekti/podaci.kitovi).
 """
 import hashlib
 import heapq
@@ -39,6 +41,10 @@ MAX_DIST = 0.5        # liquidation prices further than 50 % from the price are 
 COINS = ("BTC", "SOL") + C.MEMES
 VELIKE_KV = "hl_kitovi_velike"      # [{"ts", "acc": [accounts read], "poz": [[account, coin, signed USD]]}], oldest first
 VELIKE_COINS, VELIKE_MIN, VELIKE_N = ("BTC", "ETH", "SOL"), 100_000, 3
+# the coins of the project pages (projekti/kartoni) as Hyperliquid names them; it has no market for RAY
+PROJEKTI_KV = "hl_projekti"        # {"ts", "racuna": accounts read, "coini": {coin: [long $, short $, n long, n short]}}
+PROJEKTI_COINS = ("HYPE", "PUMP", "AAVE", "SKY", "UNI", "JUP", "ENA", "LINK", "AERO", "LDO", "CAKE", "PENDLE", "LIT", "ONDO", "RENDER",
+                  "NEAR", "SOL", "ETH", "BNB")
 LB_MAX_BYTES = 120 * 1024 * 1024
 ROW = re.compile(rb'"ethAddress"\s*:\s*"(0x[0-9a-fA-F]{40})"')
 VAL = re.compile(rb'"accountValue"\s*:\s*"(-?[0-9.eE+-]+)"')
@@ -128,6 +134,29 @@ def velike(state):
         if p.get("coin") in VELIKE_COINS and szi and val and abs(val) >= VELIKE_MIN:
             out.append((p["coin"], round(abs(val)) * (1 if szi > 0 else -1)))
     return out
+
+
+def projekti(state):
+    """[(coin, signed USD: long +, short -)] of one answer's positions in the project coins from MIN_POS_USD up."""
+    out = []
+    for ap in (state or {}).get("assetPositions") or []:
+        p = (ap or {}).get("position") or {}
+        szi, val = C._f(p.get("szi")), C._f(p.get("positionValue"))
+        if p.get("coin") in PROJEKTI_COINS and szi and val and abs(val) >= MIN_POS_USD:
+            out.append((p["coin"], round(abs(val)) * (1 if szi > 0 else -1)))
+    return out
+
+
+def spremi_projekte(con, now, poz, racuna):
+    """poz: projekti() of all accounts read in this pass, joined."""
+    z = {}
+    for coin, usd in poz:
+        r = z.setdefault(coin, [0, 0, 0, 0])
+        i = 0 if usd > 0 else 1
+        r[i] += abs(usd)
+        r[i + 2] += 1
+    con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (PROJEKTI_KV, json.dumps({"ts": int(now), "racuna": racuna, "coini": z})))
+    con.commit()
 
 
 def spremi_velike(con, now, racuni):
@@ -222,7 +251,7 @@ def addresses(con, now, stream_fn=None):
 
 def src_hl_kitovi(now, con, sleep=time.sleep, stream_fn=None):
     addrs, fresh = addresses(con, now, stream_fn)
-    pos, ok, errs, racuni = [], 0, 0, {}
+    pos, ok, errs, racuni, proj = [], 0, 0, {}, []
     for i, a in enumerate(addrs):
         if i:
             sleep(PACE_S)
@@ -231,6 +260,7 @@ def src_hl_kitovi(now, con, sleep=time.sleep, stream_fn=None):
             pos += positions(st, a)
             if isinstance(st, dict) and isinstance(st.get("assetPositions"), list):
                 racuni[a] = velike(st)      # any other answer says nothing: not "no positions" (it would read as "closed")
+                proj += projekti(st)
             ok += 1
         except Exception:  # noqa: BLE001 - one account failing does not stop the pass
             errs += 1
@@ -242,6 +272,10 @@ def src_hl_kitovi(now, con, sleep=time.sleep, stream_fn=None):
         spremi_velike(con, now, racuni)
     except Exception as e:  # noqa: BLE001 - the notifications wait, the whale table does not
         print(f"kitovi: velike pozicije nisu spremljene: {type(e).__name__}", flush=True)
+    try:
+        spremi_projekte(con, now, proj, len(racuni))
+    except Exception as e:  # noqa: BLE001 - the project pages wait, the whale table does not
+        print(f"kitovi: projekti nisu spremljeni: {type(e).__name__}", flush=True)
     out = aggregate(pos, ok)
     out["calls"] = ok + errs + (1 if fresh else 0)
     return out

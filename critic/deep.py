@@ -51,10 +51,13 @@ FINAL_OUT = 10000
 EFFORT = "medium"
 SCHEMA_TTL_S = 24 * 3600
 DENY_DBS = {"analytics.db",   # the public site's visitors
+            "lanac.db",       # 27.12.: nor what projects and large holders do on the chain (lanac/)
             "ocjena.db",      # 25.12.: nothing that may propose or decide trades reads the quality score
             "objave.db",      # 25.12.: nor the post drafts (objave/)
             "imena.db",       # nor strangers' token names (imenik/)
-            "tkotrguje.db"}   # nor who trades a token (kvaliteta/tkotrguje.py)
+            "tkotrguje.db",   # nor who trades a token (kvaliteta/tkotrguje.py)
+            "prihodi.db",     # nor what projects earn (prihodi/)
+            "projekti.db"}    # nor who holds their tokens (projekti/)
 DENY_TABLES = {"settings", "invites", "access_requests", "ap_chat", "ap_chat_votes", "members", "profiles",
                "live_state", "site_log", "critic_kv", "sqlite_master", "sqlite_schema", "sqlite_sequence"}
 DENY_PREFIX = ("ga_", "gsc_", "sqlite_")

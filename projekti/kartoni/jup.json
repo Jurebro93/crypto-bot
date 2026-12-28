@@ -1,0 +1,172 @@
+{
+ "id": "jup",
+ "simbol": "JUP",
+ "ime": "Jupiter",
+ "cg": "jupiter-exchange-solana",
+ "mint": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+ "karta": true,
+ "web": "https://jup.ag/",
+ "vrsta": "burza",
+ "traziti": [
+  "jupiter"
+ ],
+ "nacin": "otkup_drzi",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2021,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Aplikacija na Solani koja za zamjenu tokena traži najbolju cijenu na više burzi; nudi i trgovanje perpetualima te posudbe.",
+  "en": "An app on Solana that looks for the best price across exchanges when you swap tokens; it also offers perpetuals trading and lending."
+ },
+ "zaraduje": {
+  "hr": "Uzima naknade od trgovanja: na perpetualima, zamjenama tokena i automatskim nalozima.",
+  "en": "It takes fees on trading: on perpetuals, token swaps and automatic orders.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Tim s javnim pseudonimom suosnivača Meowa; isti suosnivači stoje i iza projekta Meteora. Jupiter piše da iza njega nema tvrtke s dioničarima kojima bi išla dobit, nego zaklada i razvojna tvrtka Labs.",
+  "en": "A team whose co-founder is publicly known by the pseudonym Meow; the same co-founders are behind Meteora. Jupiter says there is no company with shareholders who would receive the profit, only a foundation and a development company, Labs.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Polovica prihoda s blockchaina ide fondu Litterbox koji kupuje JUP na tržištu. Tokene uglavnom drži kao pričuvu; dosad je uništio oko 134 milijuna. Vlasnici ne dobivaju izravan dio naknada, a tko je zaključao JUP, u 2026. dobivao je nagrade u JUP-u. O nagradama za 2027. glasalo se krajem prosinca.",
+  "en": "Half of on-chain revenue goes to the Litterbox trust, which buys JUP on the market. It mostly keeps the tokens as a reserve; about 134 million have been destroyed so far. Holders get no direct share of fees; in 2026 those who locked JUP got rewards in JUP. A vote on rewards for 2027 was held in late December.",
+  "do": "2027-01-31"
+ },
+ "novi_tokeni": {
+  "hr": "Krajem prosinca 2026. postojalo je oko 6,86 milijardi JUP, a u optjecaju je bila oko polovica. U veljači 2026. zajednica je glasala da se isplate timu i velika podjela tokena odgode do daljnjega. Tko zaključa JUP, dobivao je u 2026. dio od 50 milijuna JUP svaka tri mjeseca.",
+  "en": "In late December 2026 about 6.86 billion JUP existed and about half of them circulated. In February 2026 the community voted to postpone team payouts and the big token giveaway until further notice. In 2026 those who lock JUP shared 50 million JUP every three months.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Oko pola svih tokena još nije u optjecaju, a odgoda isplata ovisi o budućim glasanjima.",
+   "en": "About half of all tokens are not yet circulating, and the postponement of payouts depends on future votes.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Fond Litterbox kupljene tokene drži, a ne uništava redovito; glasanje o tome najavljeno je za početak 2027.",
+   "en": "The Litterbox trust keeps the tokens it buys rather than burning them regularly; a vote on this is announced for early 2027.",
+   "do": "2027-01-31"
+  },
+  {
+   "hr": "Fond kupuje token polovicom prihoda, pa kad se manje trguje, i kupnja je manja.",
+   "en": "The trust buys the token with half of the revenue, so when people trade less, it buys less.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "polovicom prihoda s blockchaina kupuje se token",
+    "en": "half of the on-chain income buys the token",
+    "do": "2027-06-30"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "odgoda isplate novih tokena ovisi o budućim glasanjima",
+    "en": "the pause in handing out new tokens depends on future votes",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "kupljeni tokeni uglavnom se čuvaju, a ne uništavaju",
+    "en": "the tokens bought are mostly kept, not destroyed",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2025-02-05",
+   "iznos_usd": null,
+   "vrsta": "racun",
+   "opis": {
+    "hr": "Preuzet je samo račun na X-u, ne aplikacija: napadači su reklamirali lažne tokene i dio ljudi je izgubio novac kupujući ih.",
+    "en": "Only the X account was taken over, not the app: attackers advertised fake tokens and some people lost money buying them."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://www.theblock.co/post/339128/solana-dex-aggregator-jupiters-x-account-hacked-promotes-fake-memecoin",
+   "izdavac": "The Block"
+  }
+ ],
+ "sud": [],
+ "ulaganja": [
+  {
+   "datum": "2026-02-02",
+   "iznos_usd": 35000000,
+   "krug": {
+    "hr": "strateško ulaganje, kupnja JUP-a po tržišnoj cijeni",
+    "en": "strategic investment, JUP bought at the market price"
+   },
+   "ulagaci": [
+    "ParaFi Capital"
+   ],
+   "izvor": "https://cointelegraph.com/news/parafi-capital-35m-investment-jupiter"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Prihodi, 50 % u Litterbox, bez izravnog dijela naknada, struktura",
+   "url": "https://docs.jup.ag/user-docs/more/jup-token/transparency.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Isplate timu, uništeno 134 M, suosnivači i Meteora",
+   "url": "https://docs.jup.ag/user-docs/more/jup-token/tokenomics.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nagrade 50 M JUP po tromjesečju",
+   "url": "https://docs.jup.ag/user-docs/more/dao/asr.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prijedlog Net-Zero: odgoda podjele i isplata timu",
+   "url": "https://discuss.jup.ag/t/proposal-net-zero-emissions/39948",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prijedlog o nagradama za 2027.; glasanje iz veljače prošlo s oko 75 %; glasanje o Litterboxu u prvom tromjesečju",
+   "url": "https://discuss.jup.ag/t/40242",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "ParaFi 35 M $, prvi vanjski kapital",
+   "url": "https://cointelegraph.com/news/parafi-capital-35m-investment-jupiter",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Pokretanje u listopadu 2021.",
+   "url": "https://www.theblock.co/learn/glossary/jupiter-exchange",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Preuzet račun na X-u",
+   "url": "https://www.theblock.co/post/339128/solana-dex-aggregator-jupiters-x-account-hacked-promotes-fake-memecoin",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Količina na lancu 6.861.485.267 JUP",
+   "url": "https://api.mainnet-beta.solana.com",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "U optjecaju 3,40 milijardi",
+   "url": "https://api.coingecko.com/api/v3/coins/jupiter-exchange-solana",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Glasanje o nagradama otvoreno 22. 12. 2026., traje pet dana",
+   "url": "https://crypto.news/jupiter-dao-jup-staking-rewards-vote/",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Ishod glasanja o nagradama za 2027. (počelo 22. 12. 2026., pet dana).",
+  "Glasanje o fondu Litterbox najavljeno za prvo tromjesečje 2027."
+ ]
+}

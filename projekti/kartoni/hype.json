@@ -1,0 +1,264 @@
+{
+ "id": "hype",
+ "simbol": "HYPE",
+ "ime": "Hyperliquid",
+ "cg": "hyperliquid",
+ "mint": null,
+ "karta": false,
+ "web": "https://hyperfoundation.org/",
+ "vrsta": "poluga",
+ "traziti": [
+  "hyperliquid",
+  "hyperevm"
+ ],
+ "nacin": "otkup_unistenje",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "ponuda_sporna": true,
+ "na_trzistu": {
+  "hr": "Na tržištu je između četvrtine i trećine tokena, ostali tek mogu doći.",
+  "en": "Between a quarter and a third of the tokens are on the market; the rest can still come."
+ },
+ "od": 2022,
+ "provjereno": "2026-12-27",
+ "sljedeca": "2027-03-31",
+ "sto_radi": {
+  "hr": "Burza na vlastitom blockchainu na kojoj ljudi trguju kriptovalutama i ugovorima na njihovu cijenu (perpetuali), bez banke ili posrednika.",
+  "en": "An exchange on its own blockchain where people trade crypto and contracts on its price (perpetuals), without a bank or middleman."
+ },
+ "zaraduje": {
+  "hr": "Uzima malu naknadu od svakog trgovanja na burzi.",
+  "en": "It takes a small fee from every trade on the exchange.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Tim Hyperliquid Labs vode Jeff Yan i „iliensinc”, kolege s Harvarda; mrežu podupire zaklada Hyper Foundation. Tim piše da se financira sam i da nije uzeo vanjski novac.",
+  "en": "The Hyperliquid Labs team is led by Jeff Yan and \"iliensinc\", classmates from Harvard; the Hyper Foundation supports the network. The team says it is self-funded and has taken no outside capital.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Prema dokumentaciji tim ne uzima dio naknada. Dio naknada automatski ide u fond koji kupuje HYPE; ti se tokeni računaju kao trajno uništeni (potvrđeno glasanjem u prosincu 2025.). Ostatak ide ulagačima u zajednički fond HLP te onima koji otvore nova tržišta. Fond je krajem prosinca 2026. držao oko 50,6 milijuna HYPE, oko 5 % najveće moguće količine.",
+  "en": "According to the documentation the team takes no share of fees. Part of the fees automatically goes to a fund that buys HYPE; those tokens are counted as permanently destroyed (confirmed by a vote in December 2025). The rest goes to depositors in the shared HLP vault and to those who open new markets. In late December 2026 the fund held about 50.6 million HYPE, about 5% of the maximum supply.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Najviše 1 milijarda HYPE. Timu je namijenjeno 23,8 %; to je bilo zaključano godinu dana i otad se isplaćuje 6. u mjesecu, bez javnog rasporeda. Još 388,88 milijuna rezervirano je za buduće nagrade; iz te rezerve plaćaju se i nagrade onima koji zaključaju token.",
+  "en": "Maximum 1 billion HYPE. The team was allotted 23.8%; that was locked for one year and has since been paid out on the 6th of the month, with no public timetable. Another 388.88 million are reserved for future rewards; rewards for those who lock the token are paid from that reserve.",
+  "do": "2027-06-30"
+ },
+ "rizici": [
+  {
+   "hr": "Odbor američkog Kongresa ispituje kako se provjeravaju korisnici, a velike burze traže nadzor; stroža pravila mogla bi smanjiti trgovanje.",
+   "en": "A US congressional committee is looking into how users are checked, and big exchanges want oversight; tougher rules could reduce trading.",
+   "do": "2027-03-31"
+  },
+  {
+   "hr": "Tim i buduće nagrade još imaju velik dio tokena, a točan raspored tima nije javan.",
+   "en": "The team and future rewards still hold a large share of tokens, and the exact team timetable is not public.",
+   "do": null
+  },
+  {
+   "hr": "Zajednički fond HLP pokriva tuđe gubitke kad netko namjesti cijenu malog tokena; to se 2025. dogodilo više puta.",
+   "en": "The shared HLP vault covers losses when someone manipulates a small token; this happened several times in 2025.",
+   "do": null
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "dijelom naknada automatski se kupuje token i trajno uništava",
+    "en": "part of the fees automatically buys the token and destroys it for good",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "više od polovice tokena još nije na tržištu",
+    "en": "more than half of the tokens are not on the market yet",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "odbor američkog Kongresa ispituje kako burza provjerava korisnike",
+    "en": "a committee of the US Congress is looking into how the exchange checks its users",
+    "do": "2027-03-31"
+   },
+   {
+    "hr": "zajednički fond korisnika pokriva gubitke kad netko namjesti cijenu malog tokena",
+    "en": "the users' shared vault covers the losses when someone manipulates a small token",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2025-11-12",
+   "iznos_usd": 4900000,
+   "vrsta": "namjestanje",
+   "opis": {
+    "hr": "Nije provala: napadač je lažnom velikom ponudom namjestio cijenu tokena POPCAT i fondu HLP ostavio gubitak od oko 4,9 milijuna $ (procjene 4,5–4,9).",
+    "en": "Not a break-in: an attacker used a fake large order to manipulate POPCAT and left the HLP vault with a loss of about $4.9 million (estimates 4.5-4.9)."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://finance.yahoo.com/news/hyperliquid-hit-third-market-manipulation-113215395.html",
+   "izdavac": "Yahoo Finance"
+  },
+  {
+   "datum": "2025-03-26",
+   "iznos_usd": null,
+   "vrsta": "namjestanje",
+   "opis": {
+    "hr": "Nije provala: trgovac je namjestio cijenu tokena JELLYJELLY i zajednički fond HLP je u jednom trenutku bio u minusu oko 12 milijuna $ na papiru. Burza je zaustavila to tržište. Prema timu, fond je taj dan ipak završio u plusu oko 700.000 $, a korisnicima je obećana naknada.",
+    "en": "Not a break-in: a trader manipulated the price of JELLYJELLY and the shared HLP vault was at one point about $12 million down on paper. The exchange halted that market. The team said the vault still ended that day about $700,000 up, and promised to compensate users."
+   },
+   "vraceno": "nije_krada",
+   "napomena": null,
+   "izvor": "https://www.theblock.co/news/defi/2025-03-26-hyperliquid-delists-jellyjelly-amid-whale-manipulation-fiasco-348314",
+   "izdavac": "The Block"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-09-29",
+   "opis": {
+    "hr": "Odbor za nadzor američkog Zastupničkog doma zatražio je od Jeffa Yana dokumente o provjeri identiteta korisnika, s rokom 13. listopada 2026. Ispituje trguju li ljudi na takvim platformama na temelju tajnih državnih informacija; u pismu spominje i veliku okladu na pad cijene neposredno prije objave carina u listopadu 2025.",
+    "en": "The US House Oversight Committee asked Jeff Yan for documents on user identity checks, due 13 October 2026. It is examining whether people trade on such platforms using secret government information; the letter also mentions a large bet on falling prices just before a tariff announcement in October 2025."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "upit, nije optužba",
+    "en": "an inquiry, not a charge"
+   },
+   "stanje_na": "2026-09-29",
+   "izvor": "https://oversight.house.gov/wp-content/uploads/2026/09/Hyperliquid-Letter-9.29.26.pdf",
+   "izdavac": "US House of Representatives"
+  },
+  {
+   "datum": "2026-05-15",
+   "opis": {
+    "hr": "Velike burze CME i ICE tražile su od američkih vlasti da ispitaju Hyperliquid zbog mogućeg namještanja cijena i zaobilaženja sankcija.",
+    "en": "The large exchanges CME and ICE asked US authorities to look into Hyperliquid over possible manipulation and sanctions evasion."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "zahtjev suparnika, nije tužba",
+    "en": "a request by rivals, not a lawsuit"
+   },
+   "stanje_na": "2026-05-15",
+   "izvor": "https://crypto.news/cme-and-ice-target-hyperliquid-over-manipulation/",
+   "izdavac": "crypto.news"
+  }
+ ],
+ "ulaganja": [],
+ "izvori": [
+  {
+   "tvrdnja": "Osnivači, samofinanciranje bez vanjskog kapitala, DeFi od ljeta 2022.",
+   "url": "https://hyperliquid.gitbook.io/hyperliquid-docs/about-hyperliquid/core-contributors.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Raspodjela naknada, fond kupuje i uništava HYPE",
+   "url": "https://hyperliquid.gitbook.io/hyperliquid-docs/trading/fees.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Nagrade za staking iz rezerve budućih emisija",
+   "url": "https://hyperliquid.gitbook.io/hyperliquid-docs/hypercore/staking.md",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Stanje fonda: 50.580.190 HYPE; najveća količina 1 milijarda",
+   "url": "https://api.hyperliquid.xyz/info",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prijedlog o priznavanju tokena fonda kao uništenih",
+   "url": "https://cointelegraph.com/news/hyperliquid-validators-vote-assistance-fund-supply",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "23,8 % za tim, isplate 6. u mjesecu, raspored nije javan i nije linearan",
+   "url": "https://www.theblock.co/news/defi/2025-12-29-hype-tokens-unstaked-for-hyperliquid-labs-first-allocation-383880",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Raspodjela pri nastanku, 388,88 M rezerve, 2027.–2028.",
+   "url": "https://eco.com/support/en/articles/15039718-hyperliquid-airdrop-hype-genesis-facts-and-season-2-status",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Prosinac 2026.: 9,92 M u kalendaru, 60.000 pripremljeno",
+   "url": "https://coinranking.com/news/hyperliquids-team-unlock-december-6-9-92-million-hype-0-99",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Fond uništio 48,42 M HYPE do rujna; navodi 99 % naknada",
+   "url": "https://crypto.news/hyperliquid-hype-token-unlock-820m-misleading/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "JELLYJELLY",
+   "url": "https://www.theblock.co/news/defi/2025-03-26-hyperliquid-delists-jellyjelly-amid-whale-manipulation-fiasco-348314",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "POPCAT",
+   "url": "https://finance.yahoo.com/news/hyperliquid-hit-third-market-manipulation-113215395.html",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "CME i ICE",
+   "url": "https://crypto.news/cme-and-ice-target-hyperliquid-over-manipulation/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Pismo Kongresa",
+   "url": "https://oversight.house.gov/wp-content/uploads/2026/09/Hyperliquid-Letter-9.29.26.pdf",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Udruga Hyperliquid Policy Center (odvojena od protokola) podupire CFTC u tužbi CME-a",
+   "url": "https://theblock.co/news/markets/2026-12-04-hyperliquid-policy-center-second-amicus-brief-cftc-cme-perpetual-futures-450181",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Količine",
+   "url": "https://api.coingecko.com/api/v3/coins/hyperliquid",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Glasanje završeno: 85 % za, tokeni fonda priznati kao uništeni",
+   "url": "https://crypto.news/hyper-foundation-confirms-hype-burn-as-validators-back-assistance-fund-vote/",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Isplate timu: 179.706 u studenome, 60.000 početkom prosinca, 226.376 za 6. 1. 2027.; dosad ukupno oko 9,78 M",
+   "url": "https://phemex.com/news/article/hyperliquid-labs-unstakes-157m-in-hype-for-team-distribution-107542",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Ukupno uništeno 52,16 M HYPE do 16. 12. 2026., od toga fond 50,32 M",
+   "url": "https://coinranking.com/news/hyperliquid-burns-27780-hype-one-day-total-burn-hits",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Odgovor tima na pismo Kongresa: razmatraju zahtjev",
+   "url": "https://www.theblock.co/news/regulation/2026-09-29-comer-presses-crypto-com-hyperliquid-predictit-identity-checks-suspicious-trades-417192",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Trump, kolovoz 2026.: regulator CFTC radi na zakonitom pristupu iz SAD-a; službenog prijedloga nema",
+   "url": "https://cointelegraph.com/markets/hype-price-jumps-trump-hyperliquid-us-access",
+   "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Isplate timu 6. u mjesecu, raspored nije javan",
+   "url": "https://www.theblock.co/news/defi/2025-12-29-hype-tokens-unstaked-for-hyperliquid-labs-first-allocation-383880",
+   "procitano": "2026-12-27"
+  }
+ ],
+ "nesigurno": [
+  "Koliko je tokena u optjecaju: izvori navode 235 i 300 milijuna.",
+  "Je li Hyperliquid odgovorio Kongresu i je li korisnicima nadoknađen gubitak iz studenoga 2025."
+ ]
+}
