@@ -275,6 +275,15 @@ class Citanje(Base):
         self.assertTrue(dodatni.ima(TRUMP))
         self.assertFalse(dodatni.ima(WIF))
 
+    def test_one_that_jumps_is_asked_sooner_and_still_without_quarter_hours(self):
+        self.pairs[ACT][0]["priceChange"].update(h6=60.0, h24=60.0)
+        for k in range(6):
+            self.krug(NOW + 90 * k)
+        self.krug(NOW + 5 * H + 600)
+        bazeni = {self.pairs[m][0]["pairAddress"] for m in (TRUMP, ACT)}
+        self.assertEqual({(p, tf) for p, tf in self.svijece if p in bazeni}, {(p, "hour") for p in bazeni})      # TRUMP: its first day here
+        self.assertEqual(self.redovi("SELECT COUNT(*) FROM c15"), [(0,)])
+
     def test_no_answer_keeps_the_last_reading(self):
         self.krug()
         self.pairs.pop(TRUMP)
@@ -287,7 +296,7 @@ class Citanje(Base):
         self.pairs[TRUMP] = [pair(TRUMP, "TRUMP", 9e6, 150e6, vol=60e6)]          # under the ceiling: an ordinary member
         midcap_disc = {"discover": lambda: {TRUMP: {"jup": 1}}}
         with mock.patch.dict(midcap.FETCH, midcap_disc):
-            self.krug(NOW + 1000)
+            self.krug(NOW + midcap.config()["discover_every_s"] + 100)                     # the next look at the lists
         self.assertIn(TRUMP, {x["mint"] for x in midcap.members(midcap.db_path())})
         self.assertFalse(dodatni.ima(TRUMP))
         self.assertTrue(dodatni.ima(ACT))

@@ -1,5 +1,5 @@
-"""Finished closes of a token out of midcap.db (veliki/midcap.py): GeckoTerminal's candles, refreshed every few hours,
-and after the newest of them the collector's own price snapshots (every 90 s) folded into candles."""
+"""Finished closes of a token out of midcap.db (veliki/midcap.py): GeckoTerminal's candles, refreshed every day or
+few (veliki/config.json), and after the newest of them the collector's own price snapshots (every 150 s) folded into candles."""
 TF = {"15m": ("c15", 900), "1h": ("c1h", 3600)}
 LOAD = 200           # candles back: enough for the RSI to forget its start
 SNAP_EVERY = 225     # a candle made of snapshots needs one per this many seconds on average, and one in the last two

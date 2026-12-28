@@ -8,7 +8,7 @@
     pool_sada(mint)           for the page: the pool the token is read from now
     nepraceni(mints, now)     for the page: the tokens whose falls we do not report, because we read only a small pool
 
-Reads: upoz_prati (who follows what since when), midcap.db snap (price and liquidity about every 90 s) with snap_pool
+Reads: upoz_prati (who follows what since when), midcap.db snap (price and liquidity about every 150 s) with snap_pool
 (which pool each reading came from), the token's stored record (every pool together, for one check) and, only for a
 token that is about to get an alert, hype.db chain_trades (what the wallets we track did at that time).
 

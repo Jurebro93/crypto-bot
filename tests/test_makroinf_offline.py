@@ -732,7 +732,7 @@ class Wiring(Base):
         with open(os.path.join(ROOT, "start.sh"), encoding="utf-8") as f:
             sh = f.read()
         self.assertIn("low python3 run_makroinf.py krug", sh)
-        self.assertIn("ops.heavy --night run_makroinf.py noc", sh)
+        self.assertIn("ops.heavy --prio --night run_makroinf.py noc", sh)
 
     def test_mcp_card_critic_morning(self):
         from critic import deep

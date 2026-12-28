@@ -19,7 +19,7 @@ import re
 import time
 
 from projekti import kretanje as KR, podaci as P, serija as S, zakljucak as ZK
-from ui import prognozastr
+from ui import danstr, prognozastr
 from ui.html import esc
 from ui.prognozastr import cijena
 from ui.zakljucci import mnozina
@@ -623,7 +623,7 @@ def _admin(c, t, lang):
             + _zatvoreno(t["adm_n"], f"<ul>{nes}</ul>" if nes else "") + _zatvoreno(t["adm_iz"], f"<ul>{izv}</ul>" if izv else "") + "</section>")
 
 
-BLOKOVI = (_vrh, _cijena, _prognoza, _dolazi, _posao, _vlasnici, _novi, _drzi, _hakovi, _sud, _rizici, _ulog, _slicni, _dno)
+BLOKOVI = (_vrh, _cijena, danstr.blok, _prognoza, _dolazi, _posao, _vlasnici, _novi, _drzi, _hakovi, _sud, _rizici, _ulog, _slicni, _dno)
 
 
 def _safe(fn, *a):

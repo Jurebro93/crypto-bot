@@ -615,6 +615,22 @@ GT_PASS_S = float(os.environ.get("VEL_GT_PASS_S", "900"))   # 15.11. navečer: t
 
 
 HIST_JOB = "velikipovijest"   # 8.12.: the CoinGecko budget name of the fallen tokens' candles (a backfill)
+# 28.12. (vlasnik: memecoini na 20 % resursa, "ne treba biti u real time-u"): how often GeckoTerminal is asked (store.fill
+# every_s; 0 = the way before, a request for every new bar). The hours in between are our own bars; the daily candles of the
+# list are asked once a day either way, right after midnight UTC
+SATNE_S = int(os.environ.get("VEL_1H_EVERY_S", "86400"))          # the list's hourly candles: 25 requests a coin and day -> 1
+ISPALI_S = int(os.environ.get("VEL_HIST_EVERY_S", "604800"))      # the fallen tokens' daily and hourly ones: daily -> weekly
+
+
+def _satne(con, now):
+    """SATNE_S; and after every hour, as before 28.12., while Bitcoin's bottom forms: only then does the demo's 7-day rule also look
+    at the volume of the last hours (veliki/rule.inflow), and our own bars have none."""
+    try:
+        if SATNE_S and rule.crash_of(store.btc_hourly(con)).regime(now)[0] == "dno_se_potvrduje":
+            return 1
+    except Exception:  # noqa: BLE001 - Bitcoin's hours unreadable: the usual pace
+        pass
+    return SATNE_S
 
 
 def _cg_job(name):
@@ -648,10 +664,11 @@ def top_up(con, rows, hrows, now, budget, log=print, pass_s=None):
         # on no live list. Their pools often no longer trade, so their forward requests back off (store.fill
         # quiet_cap_s: 15 min doubling to a day; the first new bar resets it), and their requests count as the job
         # "velikipovijest", a backfill that leaves the CoinGecko key to the live collection first
-        # (event_calendar/http.CG_BACKFILL). The live list is asked exactly as before.
-        plan = [(r, "c1h", 0) for r in rows[:store.TOP_1H]] + [(r, "c1d", 0) for r in rows] + \
-               [(r, "c1d", 1) for r in hrows] + [(r, "c1h", 1) for r in hrows[:store.HIST_1H]]
-        for r, t, fallen in plan:
+        # (event_calendar/http.CG_BACKFILL). 28.12.: how often each part is asked: _satne, ISPALI_S (above).
+        satne = _satne(con, now)
+        plan = [(r, "c1h", 0, satne) for r in rows[:store.TOP_1H]] + [(r, "c1d", 0, 0) for r in rows] + \
+               [(r, "c1d", 1, ISPALI_S) for r in hrows] + [(r, "c1h", 1, ISPALI_S) for r in hrows[:store.HIST_1H]]
+        for r, t, fallen, every_s in plan:
             if used >= budget or time.monotonic() >= store.DEADLINE[0]:
                 break
             if not r.get("pool"):
@@ -659,9 +676,9 @@ def top_up(con, rows, hrows, now, budget, log=print, pass_s=None):
             if fallen:
                 with _cg_job(HIST_JOB):
                     used += store.fill(con, r["mint"], r["pool"], now, budget - used, tables=(t,),
-                                       quiet_cap_s=store.QUIET_CAP_S)
+                                       quiet_cap_s=store.QUIET_CAP_S, every_s=every_s)
             else:
-                used += store.fill(con, r["mint"], r["pool"], now, budget - used, tables=(t,))
+                used += store.fill(con, r["mint"], r["pool"], now, budget - used, tables=(t,), every_s=every_s)
     finally:
         store.DEADLINE[0] = 0.0
     return used
@@ -712,7 +729,7 @@ def refresh(now=None, log=print, path=None, gt_budget=None):
         hrows = store.history_rows(con)
         used = top_up(con, rows, hrows, now, budget)
         store.prune(con, now)
-        ng = store.archive_grok(con, [r["mint"] for r in rows], now)
+        ng = store.archive_grok(con, [r["mint"] for r in rows], now, since_s=26 * 3600)   # 28.12.: longer than two gaps between lists (12 h)
         cov = store.coverage(con, [r["mint"] for r in rows])
         store.kv_put(con, "coverage", cov)
         store.kv_put(con, "refresh_ts", now)

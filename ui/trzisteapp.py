@@ -179,9 +179,9 @@ def _gura(lang, M, cs):
 
 
 def _likv(lang, M, cs):
-    from ui import likvidacije as L            # 28.12.: what big accounts publish on X, in place of our estimated map
-    v = L.podaci_za(M)
-    return L.red(lang, v), L.html(lang, v)
+    from ui import likvidacije as L, silomstr as F      # 28.12.: what big accounts publish on X, and above it what was measured (off: silom/config.json)
+    v, (red, karte) = L.podaci_za(M), _safe("oklade na silu", lambda: F.redak(lang, F.podaci_za(M)), ("", ""))
+    return red or L.red(lang, v), karte + L.html(lang, v)
 
 
 def _odb(lang, M, cs):
@@ -227,7 +227,7 @@ def _redak(lang, key, anchor, fn, M, cs):
 def makro(data=None):
     """data: as for ui/makrosit.page (tests pass their own)."""
     from makrosit import tumac
-    from ui import makrosit as U
+    from ui import makrosit as U, silomstr
     d = _safe("makro", tumac.load, {}) if data is None else data
     M, out = d.get("M") or {}, {}
     for lang in ("hr", "en"):
@@ -235,5 +235,5 @@ def makro(data=None):
         out[lang] = ("<p class=mk-u>" + (f"{esc(t['now'])} <b>{esc(sm['label'])}</b>. " if sm else "") + f"{esc(t['tap'])}</p>"
                      + "".join(_redak(lang, k, a, fn, M, cs) for k, a, fn in REDOVI)
                      # the explanations and the questions stay on the public page on purpose
-                     + f"<p class=sd-a><a href={U.PAGE[lang]}#g-edu>{esc(t['more'])} →</a></p>")
+                     + f"<p class=sd-a><a href={U.PAGE[lang]}#g-edu>{esc(t['more'])} →</a></p>" + _safe("potpis", lambda: silomstr.potpis(lang, silomstr.podaci_za(M))))
     return U.app_frame(out) + f"<style>{CSS}</style><script>{JS}</script>"

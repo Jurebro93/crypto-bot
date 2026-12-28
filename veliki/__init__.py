@@ -31,7 +31,7 @@ računajući velike padove Bitcoina ... sada se stvara novi range, iskoristi ga 
     ucenik.py    the learner's own DEMO account: the pre-registered forward test of "enter only above +1 % predicted",
                  and its real twin behind the owner switch pravi_novac_nauceno (18.11.)
     view.py      the card (Ostalo), MCP get_big_ranges, the OpenAI critic's block
-run_veliki.py: list (after a deploy, every 3 h: the list + candles), once (the backtest after a deploy, heavy lock),
+run_veliki.py: list (after a deploy, every 12 h: the list + candles), once (the backtest after a deploy, heavy lock),
 night (01-06 Zagreb, once a day), replay (the intraday rule's historical test; nightly and once after a deploy),
 report, status.
 """

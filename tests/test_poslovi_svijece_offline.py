@@ -15,6 +15,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -154,6 +155,7 @@ class Memory(Base):
 BEFORE_AFTER = (153, 51)   # requests in two hours of passes for 3 live + 4 fallen tokens: (before, after)
 
 
+@mock.patch.multiple(walk, SATNE_S=0, ISPALI_S=0)      # 28.12.: the pace of 8.12.; the slower one of today: tests/test_petina_offline.py
 class TopUp(Base):
     def test_live_list_as_before_fallen_tokens_back_off_under_their_own_job(self):
         live = [{"mint": f"L{i}", "pool": f"pl{i}"} for i in range(3)]

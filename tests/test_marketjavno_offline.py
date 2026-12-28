@@ -80,7 +80,6 @@ class Pages(unittest.TestCase):
         self.assertIsNotNone(c["hit7"])
         self.assertAlmostEqual(c["rug7"], 1 / 9, delta=0.06)
         self.assertGreater(c["mc7"], 40000)
-        self.assertTrue(c["grad"])
 
     def test_calls_page_both_languages_no_private_data(self):
         for path, lang in zip(M.PAGES["calls"], ("en", "hr")):
@@ -92,6 +91,13 @@ class Pages(unittest.TestCase):
                 self.assertIsNone(re.search(rf"\b{private}\b", main), (path, private))
             self.assertIn("/influencers" if lang == "en" else "/hr/influenceri", main)
             self.assertNotIn("DefiLlama", main.split("class=asof")[1].split("</p>")[0])   # its own source line
+
+    def test_no_number_that_only_says_how_often_we_look(self):
+        """28.12.: the list of graduated tokens is read once a day, it was about 35 times; the tracker's own page counts every graduation."""
+        for path in M.PAGES["calls"]:
+            html = public.route(path)[1].decode()
+            self.assertNotIn("Graduated pump.fun tokens we saw", html)
+            self.assertNotIn("Graduirani", html.split("<main")[1].split("</main>")[0])
 
     def test_boxes_and_live_bar(self):
         d = M.snapshot()

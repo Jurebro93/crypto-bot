@@ -39,6 +39,8 @@ DEFAULT = {
                                                              "binance", "cz", "usd1", "usdt bsc"],
     # candles: 180 daily, 45 days hourly (only for tokens whose daily candles moved >= hour_gate in a day or two)
     "days_1d": 180, "days_1h": 45, "hour_gate": 0.5,
+    # 28.12.: how often GeckoTerminal is asked: the lists every discover_h hours; the candles: bnb/pumpe.za_svijece
+    "discover_h": 40, "candles_move": 25, "candles_quiet_d": 3,
     # the pump rules (insajderi/store.DEFAULT: the SAME numbers)
     "mkt_x6": 0.50, "mkt_x24": 1.00, "mkt_x1d": 0.50, "mkt_x3d": 1.00, "after_peak_s": 3600,
     "pump_pre_h": 24, "pump_pre_h_1d": 72,

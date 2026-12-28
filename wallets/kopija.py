@@ -86,7 +86,7 @@ MAX_BUYS = int(os.environ.get("KOPIJA_MAX_BUYS", "12000"))   # positions simulat
 STOP = 0.20
 HOLD_S = 24 * H
 MAX_OPEN = 10
-ENTRY_GAP_S = 120
+ENTRY_GAP_S = 180            # 28.12.: 120 while our own rows came every 90 s (midcap.db snap); now it has to reach the next one after 150
 EXIT_GAP_S = 600
 LIQ_FLOOR = 5_000            # the demo accounts' floor: a pool known to be thinner is not copied
 LIQ_STRICT = 15_000          # trade/cost.LIQ_HARD_MIN: the real account's hard floor
@@ -136,7 +136,7 @@ BIASES = (
     "povijest novčanika prije njegove prve ocjene je uzorak (zadnjih do 300 transakcija, najviše 30 dana), pa odabir na "
     "starijem dijelu vidi manje tradeova nego što ih je stvarno bilo",
     "jedan tržišni režim: mjereni dio je nekoliko tjedana jednog tržišta; drugo tržište može dati drugi rezultat",
-    "zrnatost cijene: cijena je prvi zabilježeni ispis nakon trenutka (do 2 min za ulaz, do 10 min za izlaz), a ne "
+    "zrnatost cijene: cijena je prvi zabilježeni ispis nakon trenutka (do 3 min za ulaz, do 10 min za izlaz), a ne "
     "ponuda u toj sekundi; rijetko trgovani tokeni nemaju ispis i ispadaju kao „bez cijene”, pa je izmjereni dio "
     "pomaknut prema življim tokenima",
     "stop se vidi tek na zabilježenom ispisu: između dva ispisa cijena je mogla pasti i vratiti se, a jedan ispis na "

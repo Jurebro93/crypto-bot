@@ -9,6 +9,7 @@ so nothing is repaired by hand. A day or a value the answer does not have stays 
 the credit the licence asks for; they never go out through our own API or an export.
 
     niz(id)      [(dan, px, mc, vol)] from the oldest day on, [] when there is none
+    cijene()     {id: [(dan, px)]} of every coin in one read
     svjez(id)    is the last stored day yesterday or the day before
     upisi(con, id, redovi)   stores one answer (procitaj); raises ValueError instead of storing something strange
 """
@@ -75,6 +76,14 @@ def niz(id, now=None, path=None):
     """The stored days of one coin that are over, the oldest first."""
     danas = _dan(now or time.time())
     return [(r["dan"], r["px"], r["mc"], r["vol"]) for r in P._redci("SELECT dan, px, mc, vol FROM serija WHERE id=? AND dan<? ORDER BY dan", (id, danas), path)]
+
+
+def cijene(now=None, path=None):
+    """Of every coin the prices of the stored days that are over, the oldest first; {} when they cannot be read."""
+    out = {}
+    for r in P._redci("SELECT id, dan, px FROM serija WHERE dan<? ORDER BY id, dan", (_dan(now or time.time()),), path):
+        out.setdefault(r["id"], []).append((r["dan"], r["px"]))
+    return out
 
 
 def svjez(id, now=None, path=None):

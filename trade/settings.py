@@ -439,7 +439,7 @@ FLAGS[FOKUS] = ("MK3", "Fokus midcap: nikakvi resursi na mikrokapove (skener, no
 OWNER_SWITCHES = OWNER_SWITCHES | {FOKUS}
 OWNER_SWITCH_NOTES[FOKUS] = ("Tvoj prekidač: „uživo” (uključeno tvojim nalogom 15.11.) = poslovi za mikrokapove ne rade "
                              "ili rade samo na midcap listi (popis: python3 -m ops.fokus, output/midpivot.md), a "
-                             "sakupljač midcapova 2M-200M radi svakih 90 s; otvorene pozicije, tvoje ručne kupnje, "
+                             "sakupljač midcapova 2M-200M radi svakih 150 s; otvorene pozicije, tvoje ručne kupnje, "
                              "veliki/, kritičar i sigurnosne provjere ostaju. Svaki drugi mod = sve kao prije.")
 
 # 15.11. (vlasnik: "Makni mikrokapove i rugove i sve njihove povijesne podatke iz baze ... one koji su od početka

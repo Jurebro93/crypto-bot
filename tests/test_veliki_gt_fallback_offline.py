@@ -111,7 +111,7 @@ class OwnBars(unittest.TestCase):
         seen = []
         rows = [{"mint": f"M{i}", "pool": f"P{i}"} for i in range(3)]
         with tempfile.TemporaryDirectory() as d, \
-                mock.patch.object(store, "fill", lambda con, m, p, now, b, tables: seen.append((m, tables[0])) or 1), \
+                mock.patch.object(store, "fill", lambda con, m, p, now, b, tables, every_s: seen.append((m, tables[0])) or 1), \
                 mock.patch.object(store, "own_bars", lambda toks, since: {}):
             con = store.connect(os.path.join(d, "v.db"))
             used = walk.top_up(con, rows, [], NOW, budget=4, log=lambda s: None)

@@ -150,6 +150,7 @@ class BezPlacenogPoziva(unittest.TestCase):
         self.assertFalse([k for k in seen[0][1] if "cg-" in k.lower()])
         self.assertTrue(seen[1][0].startswith("https://pro-api.coingecko.com/"))
 
+    @mock.patch.dict(os.environ, {"CG_MEME_UDIO": "1"})      # 28.12.: without the memecoins' part of the key
     def test_every_other_job_is_answered_as_before(self):
         jobs = ("minute", "veliki", "range", "momentum", "scan", "masovno", "velikipovijest", "kolfill",
                 "tokenstatus", "kol", "midcap", "dugo", "holderi", "graf", "python", "svjedodzba2", "", None)

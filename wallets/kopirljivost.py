@@ -59,7 +59,10 @@ PREFIX = "kopirljivost: "
 D, H = 86400, 3600
 DELAYS = (5, 30, 120)
 MAX_DAYS = 60
-ENTRY_TOL_S = 60            # the price point may be at most this much later than signal + delay (one 1-min candle)
+# the price point may be at most this much later than signal + delay. 28.12.: it was 60 while the collector read a price every 90 s; now it
+# reads every 150 s, and with 60 our own rows would answer 39 instead of 65 of 100 questions: every wallet known only through them would
+# fall over MAX_MISSED. It moves with MIDCAP_EVERY_S (start.sh), two thirds of it as before (tests/test_petina_offline.py)
+ENTRY_TOL_S = 100
 YOUNG_S = 24 * H            # an unsold buy younger than this at the end of the data is not judged yet
 MIN_N = 20
 MAX_MISSED = 0.5

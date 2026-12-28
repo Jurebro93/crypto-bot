@@ -752,7 +752,9 @@ class Pogled(Baza):
 
 class Odvojeno(unittest.TestCase):
     """Nothing that trades, scores or notifies reads any of this."""
-    SMIJE = {"run_sched.py", "critic/deep.py", "scripts/seed_prognoza.py", "ui/prognozastr.py", "ui/trziste.py", "ui/projektistr.py"}
+    SMIJE = {"run_sched.py", "critic/deep.py", "scripts/seed_prognoza.py", "ui/prognozastr.py", "ui/trziste.py", "ui/projektistr.py",
+             "ui/danstr.py",      # 28.12.: the block beside it on the same page takes names and words from there, no range
+             "zapisnik/posao.py"}      # 28.12.: the ledger copies the ranges that were shown; nothing that trades reads the ledger either (its own test)
 
     def test_the_repository(self):
         citac = re.compile(r"\b(?:from|import) prognoza\b|prognoza\.db|PROGNOZA_DB|prognoza/posao\.py|\bprognozastr\b")

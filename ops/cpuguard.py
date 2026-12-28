@@ -32,12 +32,17 @@ What a pause may cost, and what is done about it:
 
 CPUGUARD=0 turns the pausing off (it still measures and logs). CPU_HIGH, CPU_LOW, CPU_WINDOW_S, CPU_MAX_DUTY and
 CPU_CORES (when the cgroup does not say how many CPUs we have) override the defaults.
+
+28.12.: the seconds it sees each job use go into usage.db every UDIO_EVERY_S (ops/skupine.py), for the day's shares in the
+cost line. The last second before a process ends is not seen.
 """
 import collections
 import os
 import signal
 import sys
 import time
+
+from ops import skupine
 
 
 def _env(name, default, lo, hi):
@@ -61,6 +66,7 @@ STEP_UP, STEP_DOWN = 0.1, 0.05   # how fast the brake goes on and comes off: par
 JOIN = 0.1          # the next biggest consumer joins when the one before it already stands this much of a slot
 MIN_CPU = 5.0       # a process under 5 % of a core is not what holds the CPU; pausing it gains nothing
 LOG_EVERY_S = 60
+UDIO_EVERY_S = 600
 MIN_INTERVAL_S = 0.2   # the shortest stretch a CPU percentage is computed over
 CGROUP, PROC = "/sys/fs/cgroup", "/proc"
 CLK_TCK = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
@@ -258,9 +264,9 @@ PROCESSES = (
     ("vijece", "run_vijece.py", (), JOBS,
      "vijeće (Grok, OpenAI, Claude): svakih 15 min ocjene tuđih prijedloga i odluke; sjednica o smjeru tjedno; samo "
      "čeka API-je, pravi novac nikad ne dira"),
-    # 15.11. (owner, veliki/): the big tokens' list + candles every 3 h and the backtest after a deploy / nightly
+    # 15.11. (owner, veliki/): the big tokens' list + candles and the backtest after a deploy / nightly
     ("veliki", "run_veliki.py", (), JOBS,
-     "veliki tokeni: lista svaka 3 h, svijeće svakih 15 min, sakupljač midcapova svakih 90 s (midcap.db), walk-forward "
+     "veliki tokeni: lista svakih 12 h, svijeće svakih 15 min, sakupljač midcapova svakih 150 s (midcap.db), walk-forward "
      "range pravila nakon deploya i noću, povijesni test dnevnog raspona na svim midcapovima noću"),
     # 15.11. (owner, holderi/): midcap holder snapshots, transfer traces, listing signals every 10 min; network bound,
     # a short process; may be paused (the signal waits a pass, no money path)
@@ -499,6 +505,7 @@ class Procs:
     def __init__(self, proc=PROC, clock=time.monotonic, window=WINDOW_S):
         self.proc, self.clock, self.window = proc, clock, window
         self.hist = {}   # (pid, start) -> deque of (clock, ticks), newest last
+        self.cpu, self.prvi = collections.Counter(), True   # job -> CPU seconds seen and not yet written (Guard._udio)
 
     def scan(self):
         """[P] of every python process but this one. pct: percent of one core over the window (0 at first sight)."""
@@ -511,7 +518,8 @@ class Procs:
                 if not comm.startswith("python"):
                     continue
                 # read every time, not remembered: between fork and exec a child still shows its parent's command line
-                got = classify(cmdline(pid, self.proc), ticks / CLK_TCK)
+                cmd = cmdline(pid, self.proc)
+                got = classify(cmd, ticks / CLK_TCK)
             except (OSError, ValueError, IndexError):
                 continue   # ended while we looked
             if got is None:
@@ -519,12 +527,15 @@ class Procs:
             key = (int(pid), start)
             alive.add(key)
             h = self.hist.setdefault(key, collections.deque(maxlen=self.window + 1))
+            if h or not self.prvi:   # what a process used before this guard's first look is not known to be of today
+                self.cpu[skupine.ime(cmd)] += (ticks - (h[-1][1] if h else 0)) / CLK_TCK
             h.append((now, ticks))
             dt = h[-1][0] - h[0][0]
             pct = (h[-1][1] - h[0][1]) / CLK_TCK / dt * 100 if dt > 0 else 0.0
             out.append(P(int(pid), start, *got, pct, ticks / CLK_TCK, state))
         for key in set(self.hist) - alive:
             del self.hist[key]
+        self.prvi = False
         return out
 
     def same(self, p):
@@ -629,6 +640,7 @@ class Guard:
         self.stopped = set()    # pids standing because of us right now
         self.resumed = {}       # pid -> clock of its last SIGCONT (it must run RUN_MIN_S before the next pause)
         self._errors = {}       # error text -> clock of its last log line
+        self.t_udio = clock()
         self._reset_stats()
 
     # -- signals ------------------------------------------------------------------------------------------------
@@ -752,6 +764,12 @@ class Guard:
                 + ("" if self.on else ", pauziranje isključeno (samo mjerim)")
                 + f"; nikad ne diram: {never}; KOL krug do {ROUND_CPU_S:.0f} s CPU-a")
 
+    def _udio(self):
+        """The CPU seconds by job since the last time into usage.db; what cannot be written now waits for the next time."""
+        self.t_udio, cpu = self.clock(), getattr(self.procs, "cpu", None)
+        if cpu and skupine.upisi([(int(time.time() // 3600 * 3600), "procesor", n, s) for n, s in cpu.items()]):
+            cpu.clear()
+
     # -- the loop -----------------------------------------------------------------------------------------------------
     def _error(self, e):
         """One line per kind of error per minute; the guard carries on."""
@@ -779,10 +797,13 @@ class Guard:
                 if self.clock() - self.t_log >= LOG_EVERY_S:
                     self.log(self.line())
                     self._reset_stats()
+                if self.clock() - self.t_udio >= UDIO_EVERY_S:   # nobody stands stopped here
+                    self._udio()
                 ticks = None if ticks is None else ticks - 1
         finally:
             self.resume_all()
             sweep(self.kill, self.procs.proc)
+            self._udio()
 
 
 def deadman(sweep_fn=sweep, log=None):

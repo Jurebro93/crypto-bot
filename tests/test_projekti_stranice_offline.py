@@ -23,7 +23,7 @@ from makrosit import collect  # noqa: E402
 from prognoza import posao as FP  # noqa: E402
 from projekti import kretanje as KR, podaci as P, serija as SER, zakljucak as ZK  # noqa: E402
 from scripts import seed_prognoza as SG, seed_projekti as SJ  # noqa: E402
-from ui import graf, html as H, i18n, makro_top30, makrosit, pagecache, projektistr as S, search, trzisteapp  # noqa: E402
+from ui import danstr, graf, html as H, i18n, makro_top30, makrosit, pagecache, projektistr as S, search, trzisteapp  # noqa: E402
 
 D = 86400
 NOW = 1798446600            # 28 December 2026, 09:30 in Zagreb
@@ -157,7 +157,7 @@ class Stranice(Base):
                 self.assertEqual(x.count("<details"), x.count("</details>"))
                 naslovi = re.findall(r'<h2 data-sec="">([^<]*)</h2>', x.split('<section class="adm')[0])
                 red = [t["h"][b] for b in ("cijena", "dolazi", "zar", "vl", "novi", "drzi", "hak", "sud", "rizici", "ulog", "slicni")]
-                red.insert(1, "Raspon")
+                red[1:1] = [danstr.TX[j]["naslov"], "Raspon"]
                 self.assertEqual(naslovi, [b for b in red if b != t["h"]["ulog"] or k["ulaganja"]], k["id"])      # one order on every page
                 self.assertIn(t["h"]["iza"], tx)
                 self.assertLess(x.index(S.esc(k["sto_radi"][j]).replace(" %", S.N + "%")[:60]), x.index("<div class=zak>"))   # what it is comes before everything about it
@@ -417,12 +417,12 @@ class Cijena(Base):
         self.assertIn("Brojke od 28.12.2026. Data by CoinGecko API", self.tekst("eth"))
         self.assertIn("Cijena je 23.12. u 1 h bila ", self.tekst("ray"))
 
-    def test_the_forecast_stands_between_the_price_and_the_dates(self):
+    def test_the_day_and_the_forecast_stand_between_the_price_and_the_dates(self):
         self.seed()
         blok = mock.Mock(side_effect=lambda i, now, j: f'<section><h2 data-sec="">Raspon {i} {j}</h2>{makrosit.cg_credit(j)}</section>')
         with mock.patch.object(S.prognozastr, "blok", blok):
             for j, h in kopije(S.stranica("hype", NOW)[1]).items():
-                self.assertEqual(re.findall(r'data-sec="">([^<]*)', h)[:3], [S.TX[j]["h"]["cijena"], f"Raspon hype {j}", S.TX[j]["h"]["dolazi"]])
+                self.assertEqual(re.findall(r'data-sec="">([^<]*)', h)[:4], [S.TX[j]["h"]["cijena"], danstr.TX[j]["naslov"], f"Raspon hype {j}", S.TX[j]["h"]["dolazi"]])
                 self.assertEqual(h.count("Data by CoinGecko API"), 1)
                 self.assertIn("Data by CoinGecko API", h.split("<section class=veze>")[1].split("</section>")[0])         # at its place in the foot, as before
         self.assertEqual(blok.call_args_list, [mock.call("hype", NOW, "hr"), mock.call("hype", NOW, "en")])

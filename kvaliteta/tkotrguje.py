@@ -67,7 +67,7 @@ PRAG = {
     "povijest_d": 60, "drzi_d": 60, "prodao_max": 0.5, "manjak": 0.01, "prozor_d": 30, "aktivan_dnevno": 3, "aktivan_dana": 15,
     # B, the coverage
     "skok_max_d": 30, "min_sati": 3, "sitno_do_h": 6, "pokriveno": 0.60, "previse": 1.15, "min_tradeova": 200,
-    "min_novcanika": 30, "razvrstano": 0.30, "svijece_h": 12, "jup_h": 48,
+    "min_novcanika": 30, "razvrstano": 0.30, "svijece_h": 6, "jup_h": 60,
     # the job; rok_s 60 -> 300 on 26.12.: on the server's cold disk the first night finished 3 jumps in 60 s
     "tokena": 40, "novcanika": 20_000, "rok_s": 300, "hype_udio": 0.25, "skup": 100,
 }
@@ -518,13 +518,14 @@ class Izvori:
                                      "AND ts < ?", (m, w[0], w[1]))}
 
     def faktor(self, m, jup):
-        """All pools against the one whose candles we hold, over the newest whole day of candles. None = not known."""
-        r = _q(self.con["midcap"], "SELECT ts, v FROM c1h WHERE token=? ORDER BY ts DESC LIMIT 24", (m,))
-        if not jup or self.now - jup[0] > PRAG["jup_h"] * H or len(r) < 24 or r[0][0] - r[-1][0] > 26 * H \
-                or abs(jup[0] - r[0][0]) > PRAG["svijece_h"] * H:
-            return None
-        v = sum(x or 0 for _t, x in r)
-        return max(1.0, jup[1] / v) if v > 0 else None
+        """All pools against the one whose candles we hold, over the same 24 hours: jup is Jupiter's readings [(ts, dollars)], the newest first. 28.12.: the
+        candles come every day or two, so it is the newest reading that they reach (one a day is kept). None = not known."""
+        for ts, sve in jup or ():
+            r = _q(self.con["midcap"], "SELECT ts, v FROM c1h WHERE token=? AND ts < ? ORDER BY ts DESC LIMIT 24", (m, ts))
+            if len(r) == 24 and r[0][0] - r[-1][0] <= 26 * H and ts - r[0][0] <= PRAG["svijece_h"] * H:
+                v = sum(x or 0 for _t, x in r)
+                return max(1.0, sve / v) if v > 0 else None
+        return None
 
     def trgovine(self, m, w):
         return _q(self.con["insajderi"], "SELECT ts, wallet, tokens, sol, payer FROM i2_trades WHERE mint=? AND ts >= ? AND ts < ? AND sol > 0", (m, w[0], w[1]))
@@ -646,9 +647,10 @@ def prolaz(now=None, path=None, p=None, log=print, rok_s=None):
         con = connect(path)
         lista = [t["mint"] for t in midcaplist.load(now, p)["tokens"] if t.get("tier") in ("15", "2")]
         _log_a(con, now, log)
-        jup = {}
-        for m, ts, a, b in con.execute("SELECT mint, ts, kup, prod FROM jup WHERE kup IS NOT NULL AND prod IS NOT NULL ORDER BY ts"):
-            jup[m] = (ts, a + b)
+        jup = collections.defaultdict(list)
+        for m, ts, a, b in con.execute("SELECT mint, ts, kup, prod FROM jup WHERE kup IS NOT NULL AND prod IS NOT NULL AND ts >= ? ORDER BY ts DESC",
+                                       (now - PRAG["jup_h"] * H,)):
+            jup[m].append((ts, a + b))
         iz = Izvori(p, now, time.monotonic() + PRAG["rok_s"])
         red = _red(con, iz.dogadjaji(set(lista)))
         if len(red) > PRAG["tokena"]:

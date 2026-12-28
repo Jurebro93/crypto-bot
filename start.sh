@@ -370,8 +370,10 @@ if [ "${INSAJDERI_INCR:-1}" = "1" ]; then ( sleep "${INSAJDERI_INCR_FIRST_S:-360
 # 15.11. navečer (the owner's order, makroinf/discover.py): after the pilot the expansion to 300-500 accounts (discovery,
 # 18 months of history each) under its own one-off caps (40 $ / 15 $), the daily fetch of every account and the topics
 # under 1,50 $ / 0,50 $ a day; while the expansion has paid work under its caps the round answers 3 as in the pilot.
+# 28.12. (vlasnik: makro i veliki coini u fokusu): --prio: of the night's jobs the others let it go first (ops/heavy.py), so it is
+# the first or, when another took the lock in the same minute, the second of the night, never the last.
 ( sleep "${MAKROINF_FIRST_S:-480}"; while true; do low python3 run_makroinf.py krug; rc=$?; if [ "$rc" = 3 ]; then sleep 60; else [ "$rc" = 0 ] || echo "makroinf krug nije uspio"; sleep "${MAKROINF_KRUG_S:-600}"; fi; done ) &
-( sleep 3300; while true; do python3 -m ops.heavy --night run_makroinf.py noc || echo "makroinf (noć) nije uspio"; sleep 3600; done ) &
+( sleep 3300; while true; do python3 -m ops.heavy --prio --night run_makroinf.py noc || echo "makroinf (noć) nije uspio"; sleep 3600; done ) &
 
 # 15.11. (vlasnik: "token koji ide gore-dolje tijekom dana ... 50 puta dnevno, 1-2 $ na svakom", oscilator/,
 # run_oscilator.py): per token-day the zigzag swings larger than the round-trip cost at 0.1-1 SOL + 1 $ net, then the
@@ -385,28 +387,31 @@ if [ "${INSAJDERI_INCR:-1}" = "1" ]; then ( sleep "${INSAJDERI_INCR_FIRST_S:-360
 # 15.11. (vlasnik: "Useless, Troll i slično: kad nađu dno ... 5-10 % u kratkom vremenu ... hvataj range velikih
 # tokena"; "testiraj povijesno, NE računajući velike padove Bitcoina"; veliki/, run_veliki.py): the list "veliki"
 # (MC 20M+, liquidity 500k+, 14+ days, volume 500k+, USELESS / TROLL on their real mints) and its 15m / 1h candles
-# (GeckoTerminal, incremental, the shared budget) VELIKI_LIST_FIRST_S (90 s) after a start, then every 3 h, low
+# (GeckoTerminal, incremental, the shared budget) VELIKI_LIST_FIRST_S (90 s) after a start, then every 12 h (28.12.; it was 3 h), low
 # priority but outside the heavy lock (network bound; the demo trades as soon as zones exist). The backtest (grid,
 # walk-forward per size, with and without BTC crashes) VELIKI_FIRST_S (420 s) after a start under the heavy-job lock
 # (nice 10, a 15-min budget VEL_BUDGET_S, skipped when the last run is younger than 3 h), then nightly (01-06 Zagreb,
 # once a day). Writes veliki.db (DATA_DIR), output/veliki.md and "veliki: " lines; the demo (flag veliki_range,
 # league/auto.fast_loop) reads the list and the live rule from it.
-( sleep "${VELIKI_LIST_FIRST_S:-90}"; while true; do nice -n 10 python3 run_veliki.py list || echo "veliki lista nije uspjela"; sleep 10800; done ) &
+( sleep "${VELIKI_LIST_FIRST_S:-90}"; while true; do nice -n 10 python3 run_veliki.py list || echo "veliki lista nije uspjela"; sleep "${VELIKI_LIST_EVERY_S:-43200}"; done ) &
 # 15.11. navečer (coordinator: every backtest variant n=0, the 1h candles never arrived: GeckoTerminal 429 and the pass
 # gave up at the first refusal, 3 h until the next): every VEL_CANDLES_EVERY_S (15 min) the list's candles only: our own
 # 15m / 1h bars from veliki/live's DexScreener polls (free; GeckoTerminal's candle replaces ours when it arrives), then
 # GeckoTerminal by need (1h of the top tokens first), waiting on the shared limiter instead of giving up; veliki and
 # the midcap collector have the CoinGecko key's priority (event_calendar/http CG_PRIORITY). Then, while no rule is
 # picked yet, the backtest again (at most once an hour, run_veliki.py once --ako-nema-pravila; veliki/live trades the
-# documented default rule until then).
+# documented default rule until then). 28.12. (vlasnik: memecoini na 20 % resursa): the pass itself stays at 15 min, because it
+# also writes our own free bars; GeckoTerminal is asked once a day a coin inside it (veliki/walk.py SATNE_S, ISPALI_S).
+# Slowing this loop instead would leave hours without volume for ever.
 ( sleep "${VELIKI_CANDLES_FIRST_S:-240}"; while true; do low python3 run_veliki.py candles || echo "veliki svijeće nisu uspjele"; python3 -m ops.heavy run_veliki.py once --ako-nema-pravila || true; sleep "${VEL_CANDLES_EVERY_S:-900}"; done ) &
 # 15.11. navečer (owner switch fokus_midcap; veliki/midcap.py): the midcap collector, a short low-priority process every
-# MIDCAP_EVERY_S (90 s, counted from the start of a pass), outside the heavy lock: DexScreener trending / boosts /
-# profiles / CTO + GeckoTerminal trending + Jupiter lists every 15 min, every pass DexScreener numbers of the whole
+# MIDCAP_EVERY_S (150 s since 28.12., counted from the start of a pass; never above 150: the alert about a fall of liquidity,
+# upozorenja/likvidnost.py, needs 4 readings in 10 minutes and goes silent beyond it), outside the heavy lock: DexScreener trending /
+# boosts / profiles / CTO + GeckoTerminal trending + Jupiter lists every 3 h, every pass DexScreener numbers of the whole
 # 2M-200M list (free, 30 a request) -> midcap.db (one row a token a pass), GeckoTerminal 15m / 1h / 1d by volume inside
-# its own day cap (gt_day 1500, veliki/config.json since 16.11.; never the last part of veliki's key slice), RugCheck holders / LP, X momentum inside the scanner's day cap, the priority order of
+# its own day cap (gt_day, veliki/config.json; never the last part of veliki's key slice), RugCheck holders / LP, X momentum inside the scanner's day cap, the priority order of
 # veliki/live; one "midcap: sat:" line an hour (counts, API use, MB a day). Switch off: the pass ends at once.
-( sleep "${MIDCAP_FIRST_S:-120}"; while true; do r0=$(date +%s); low python3 run_veliki.py midcap || echo "midcap sakupljač nije uspio"; rs=$(( ${MIDCAP_EVERY_S:-90} - $(date +%s) + r0 )); [ "$rs" -lt 10 ] && rs=10; sleep "$rs"; done ) &
+( sleep "${MIDCAP_FIRST_S:-120}"; while true; do r0=$(date +%s); low python3 run_veliki.py midcap || echo "midcap sakupljač nije uspio"; rs=$(( ${MIDCAP_EVERY_S:-150} - $(date +%s) + r0 )); [ "$rs" -lt 10 ] && rs=10; sleep "$rs"; done ) &
 ( sleep "${VELIKI_FIRST_S:-420}"; python3 -m ops.heavy run_veliki.py once || echo "veliki nije uspio"; while true; do sleep 3600; python3 -m ops.heavy --night run_veliki.py night || echo "veliki (noć) nije uspio"; done ) &
 # 16.11. (vlasnik: "želim više podataka koji će pomoći da postanemo profitabilni"; veliki/replay.py): the intraday rule
 # trades real money without history, so it is replayed over EVERY midcap collector member's 15m candles (midcap.db

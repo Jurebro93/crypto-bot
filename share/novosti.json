@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-28",
+  "naslov": "Pada li cijelo tržište ili samo jedan coin",
+  "tekst": "Na stranici svakog od 30 velikih projekata sada se vidi je li se zadnjeg gotovog dana pomaknulo cijelo tržište ili samo taj coin. Piše što je radila cijena, a što Bitcoin ili većina velikih coina, i je li takav dan za taj coin običan. Na slici je svaki veliki coin jedna točka: lijevo su oni koji su pali, desno oni koji su porasli. Uz to piše koliko cijena inače ide za Bitcoinom, a iza „Prikaži brojke” i koliko bi se pomaknula da ga je pratila kao zadnjih mjeseci. To opisuje što je bilo, a ne kamo ide cijena.",
+  "naslov_en": "Is the whole market falling or just one coin",
+  "tekst_en": "The page of each of the 30 big projects now shows whether the whole market moved on the last finished day, or only that coin. It says what the price did, what Bitcoin or most of the big coins did, and whether such a day is usual for that coin. In the picture every big coin is one dot: on the left those that fell, on the right those that rose. It also says how much the price usually follows Bitcoin and, behind “Show the numbers”, how far it would have moved had it followed it as in recent months. This describes what happened, not where the price goes."
+ },
+ {
+  "datum": "2026-12-28",
   "naslov": "20 meme coina koje pratimo",
   "tekst": "Stranica Tokeni sada prikazuje samo 20 Solana meme coina s najviše stvarnog prometa i vrijednosti. Uz svaki piše mjesto na popisu, vrijednost i koliko se njime obično trguje u jednom danu. Popis se mijenja polako: token obično ulazi ili izlazi tek kad promjena traje tjedan dana. Odmah izlazi samo onaj kojem se cijena sruši, koji se preseli na drugu mrežu ili ne prođe našu provjeru. Ispod popisa piše tko je blizu, tko je izašao i zašto. Ušli su TRUMP i ACT, kojih dosad nije bilo na popisu. Prikaza „Novi”, „Dugoročni” i BNB tokena više nema u izborniku. Stranica svakog tokena i dalje radi. Mjesto na popisu nije savjet za kupnju.",
   "naslov_en": "The 20 memecoins we follow",

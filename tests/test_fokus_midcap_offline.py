@@ -320,7 +320,7 @@ class Universe(Base):
             self.assertEqual(len(filled), 3)
             self.assertTrue(any(s.startswith("midcap: sat: 2 midcap tokena") for s in lines), lines)
             con = midcap.connect(self.mdb)
-            midcap.kv_put(con, f"gt:{midcap._day(t)}", 47)
+            midcap.kv_put(con, midcap.gt_kljuc(midcap.config(), t), 47)
             con.commit()
             # the day cap: 48 a day, 47 used -> one more
             self.assertEqual(midcap.gt_left(con, midcap.config(), t), 1)

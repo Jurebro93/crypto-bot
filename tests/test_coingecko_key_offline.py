@@ -26,13 +26,14 @@ class Route(unittest.TestCase):
         self._gate = http.GATE_DIR
         http.GATE_DIR = self._tmp.name
         # 11.11.: the key is spent by the UTC hour (cap x (h + 1) / 24) and the live jobs come first: these tests
-        # check the day's budget, so they run as the minute loop at 23:30 UTC, when the whole day's cap is open
+        # check the day's budget, so they run as a macro job at 23:30 UTC, when the whole day's cap is open (28.12.: the minute
+        # loop, a memecoin job, has only its part of it: tests/test_petina_offline.py)
         import time as _t
         from unittest import mock
         t = _t.time()
         self._p = mock.patch.object(http, "_now", return_value=t - t % 86400 + 23 * 3600 + 1800)
         self._p.start()
-        http.set_cg_job("minute")
+        http.set_cg_job("makro")
 
     def tearDown(self):
         self._p.stop()

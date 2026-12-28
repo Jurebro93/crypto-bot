@@ -4,7 +4,7 @@
 
 How many calls influencers made on X per day (19.11.: Telegram channels are no longer measured, kol/tgout.py) against their own week, how many different callers, how many
 of the calls reached +50 % within 24 h, the median market cap at the call, the rug share, how calls do in a cold vs a
-hot market, graduated pump.fun tokens we saw per day and how many tokens trade in a range right now.
+hot market and how many tokens trade in a range right now.
 
 Only aggregates leave the databases: no handle, no channel, no token, no wallet. Outcomes (the +50 % share, rugs) are
 shown only for calls older than 24 h, the same delay as the public influencer pages. Everything is read-only and
@@ -49,13 +49,6 @@ def _x(now, first, regime_of):
                                (first, now)).fetchall()
         except sqlite3.OperationalError:
             rows = con.execute(q.format(join="", bot=""), (first, now)).fetchall()
-        grad = {}
-        try:
-            for day, n in con.execute("SELECT first_seen/86400*86400, COUNT(*) FROM graduates WHERE first_seen>=? "
-                                      "AND first_seen<? GROUP BY 1", (first, now)):
-                grad[int(day)] = n
-        except sqlite3.OperationalError:
-            grad = {}
     finally:
         con.close()
     act, per_tok, out, reg = {}, {}, {}, {}
@@ -90,7 +83,7 @@ def _x(now, first, regime_of):
              "multi": multi.get(d, 0)} for d, a in act.items()}
     outs = {d: {"n": o["n"], "hit": o["hit"] / o["n"], "x2": o["x2"] / o["n"], "rug": o["rug"] / o["n"],
                 "med_mc": _median(o["mc"])} for d, o in out.items() if o["n"]}
-    return {"x": x, "out": outs, "grad": grad,
+    return {"x": x, "out": outs,
             "regime": {k: {"n": n, "rate": h / n} for k, (n, h) in reg.items() if n >= 30}}
 
 
@@ -142,7 +135,7 @@ def stats(now=None, regime_of=lambda day: None):
         return sum(outs[d_][key] * outs[d_]["n"] for d_ in ds) / tot if tot >= MIN_OUT else None
 
     return {
-        "day": day, "days": days, "x": xs, "out": outs, "grad": x["grad"], "regime": x["regime"],
+        "day": day, "days": days, "x": xs, "out": outs, "regime": x["regime"],
         "ranges": _ranges(now), "today": xs.get(today), "hours_today": (now - today) / 3600,
         "calls_avg7": wk(calls, day - D), "callers_avg7": wk(callers, day - D),
         "out_day": oday,
@@ -195,12 +188,12 @@ def page(lang):
     L = (dict(calls="Calls on X · last full day", callers="Different callers on X",
               hit="First calls that rose 50%+ within 24 h (7 days)", mc="Median market cap at the call (7 days)",
               rug="First calls that ended as a rug (7 days)", multi=f"Tokens called by {MULTI}+ influencers that day",
-              grad="Graduated pump.fun tokens we saw", rng="Tokens trading in a range right now", vs7="vs 7-day average",
+              rng="Tokens trading in a range right now", vs7="vs 7-day average",
               vs30="30-day figure", sofar="so far today (UTC)") if en else
          dict(calls="Pozivi na X-u · zadnji puni dan", callers="Različitih callera na X-u",
               hit="Prvi pozivi koji su narasli 50%+ u 24 h (7 dana)", mc="Medijan market capa u trenutku poziva (7 dana)",
               rug="Prvi pozivi koji su završili kao rug (7 dana)", multi=f"Tokeni koje je taj dan zvalo {MULTI}+ influencera",
-              grad="Graduirani pump.fun tokeni koje smo vidjeli", rng="Tokeni koji se sada trguju u rasponu",
+              rng="Tokeni koji se sada trguju u rasponu",
               vs7="prema prosjeku 7 dana", vs30="vrijednost za 30 dana", sofar="danas dosad (UTC)"))
 
     def card(v, lab, sub=None, chg=None):
@@ -211,7 +204,6 @@ def page(lang):
             s = f"<span class=sub>{sub}</span>"
         return f"<div class=card><b>{v}</b>{s}<span>{lab}</span></div>"
 
-    grad_y = c["grad"].get(day)
     cards = [card(num(y.get("calls")), L["calls"], chg=ch_calls), card(num(y.get("callers")), L["callers"], chg=ch_callers)]
     if c["hit7"] is not None:
         cards.append(card(pct(c["hit7"], lang, signed=False), L["hit"],
@@ -222,8 +214,6 @@ def page(lang):
         cards.append(card(pct(c["rug7"], lang, signed=False, dec=1), L["rug"],
                           sub=f"{L['vs30']}: {pct(c['rug30'], lang, signed=False, dec=1)}" if c["rug30"] is not None else None))
     cards.append(card(num(y.get("multi")), L["multi"]))
-    if grad_y:
-        cards.append(card(num(grad_y), L["grad"]))
     if c["ranges"]:
         cards.append(card(num(c["ranges"]["active"]), L["rng"]))
     from ops import drustveni   # 19.11. (vlasnik): influencer and Telegram calls refreshed once in 5 days
@@ -272,14 +262,13 @@ def page(lang):
         ok = o.get("n", 0) >= MIN_OUT
         rows.append([M._date(x, lang, year=False), num(a.get("calls")), num(a.get("callers")), num(a.get("tokens")),
                      num(a.get("multi")), pct(o.get("hit"), lang, signed=False) if ok else "–",
-                     usd(o.get("med_mc"), lang) if ok else "–", num(c["grad"].get(x))])
+                     usd(o.get("med_mc"), lang) if ok else "–"])
     body.append(("<h2 class=s>Day by day (30 days)</h2><p class=mut>Full UTC days. Results appear once a call is 24 hours old.</p>"
                  if en else "<h2 class=s>Po danu (30 dana)</h2><p class=mut>Puni UTC dani. Rezultat se vidi kad poziv "
                  "navrši 24 sata.</p>")
                 + M._table([t["day"], "X calls" if en else "X pozivi", "Callers" if en else "Calleri",
                             "Tokens" if en else "Tokeni", f"{MULTI}+ callers" if en else f"{MULTI}+ callera",
-                            "+50% in 24 h" if en else "+50% u 24 h", "Median mcap" if en else "Medijan mcapa",
-                            "Graduated" if en else "Graduirani"], rows))
+                            "+50% in 24 h" if en else "+50% u 24 h", "Median mcap" if en else "Medijan mcapa"], rows))
     if not M._in_sec():   # 14.12. (spoji-trziste): as a section of the hub the page leaves the members box to the hub
         body.append(N.locked("calls", lang))
     body.append(M._more("calls", lang))
