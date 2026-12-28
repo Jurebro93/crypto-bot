@@ -15,8 +15,8 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2023,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-06",
  "sto_radi": {
   "hr": "Ethena izdaje digitalni dolar USDe, koji vrijednost drži pomoću drugih digitalnih dolara, zajmova i kriptovaluta osiguranih od pada cijene.",
   "en": "Ethena issues the digital dollar USDe, which holds its value using other digital dollars, loans and crypto protected against price falls."
@@ -48,8 +48,8 @@
    "do": "2027-03-31"
   },
   {
-   "hr": "Timu se svaki mjesec otključavaju novi tokeni, a jedna tvrtka na burzi (StablecoinX) držala je u kolovozu 2026. oko 20 % svih ENA; velika prodaja mogla bi jako spustiti cijenu.",
-   "en": "New tokens are released to the team every month, and one listed company (StablecoinX) held about 20% of all ENA in August 2026; a large sale could push the price down a lot.",
+   "hr": "Timu se svaki mjesec otključavaju novi tokeni. Jedna tvrtka na burzi (StablecoinX) u rujnu 2026. držala je oko 3 milijarde ENA, petinu svih; od 5. listopada 2026. nisu više zaključani, ali prodaju mora unaprijed najaviti zakladi. Velika prodaja mogla bi jako spustiti cijenu.",
+   "en": "New tokens are released to the team every month. One listed company (StablecoinX) held about 3 billion ENA in September 2026, a fifth of all; since 5 October 2026 they are no longer locked, but it must announce a sale to the foundation in advance. A large sale could push the price down a lot.",
    "do": "2027-03-31"
   },
   {
@@ -177,6 +177,86 @@
    "izvor": "https://www.theblock.co/news/business/2026-12-08-ethena-to-lend-usdt-against-bitcoin-ether-and-gold-as-tether-plans-investment-451491"
   }
  ],
+ "dogadaji": [
+  {
+   "datum": "2026-10-05",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Tvrtki StablecoinX prestalo je zaključavanje oko 3 milijarde ENA, 20 na svakih 100 koji postoje; prodaju mora unaprijed najaviti zakladi. Isti dan pušteni su i preostali tokeni ranih ulagača.",
+   "en": "The lock on about 3 billion ENA of the company StablecoinX ended, 20 of every 100 that exist; it must announce a sale to the foundation in advance. The remaining tokens of early investors were released the same day.",
+   "kratko": {
+    "hr": "Prestalo zaključavanje za StablecoinX i rane ulagače",
+    "en": "The lock ended for StablecoinX and early investors"
+   },
+   "graf": true,
+   "izvor": "https://crypto.news/stablecoinx-ena-lock-up-ends-permanently-on-oct-5/",
+   "izdavac": "crypto.news",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.theblock.co/news/ecosystems/2026-08-27-ethena-foundation-proposes-fee-switch-ena-token-buybacks-other-updates-412951",
+     "izdavac": "The Block"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01-05",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Timu i savjetnicima oslobađa se oko 94 milijuna ENA, oko 0,7 % količine na tržištu. Tako je svakog 5. u mjesecu do ožujka 2028. Zajedno s tokenima za razvoj to je oko 188 milijuna (1,4 %).",
+   "en": "About 94 million ENA are released to the team and advisers, about 0.7% of the amount on the market. This happens on the 5th of every month until March 2028. Together with the tokens for development it is about 188 million (1.4%).",
+   "kratko": {
+    "hr": "Timu i savjetnicima oslobađa se oko 94 milijuna ENA",
+    "en": "About 94 million ENA are released to the team and advisers"
+   },
+   "izvor": "https://docs.ethena.fi/overview/ena/tokenomics",
+   "izdavac": "Ethena",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.coinglass.com/currencies/ENA/vesting",
+     "izdavac": "CoinGlass"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01-19",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Najraniji dan kad bi u SAD-u mogao krenuti Bitwiseov fond koji ulaže u ENA: prijava stupa na snagu u nedjelju 17. 1., a u ponedjeljak su američke burze zatvorene. Početak je već više puta odgođen, pa se to može ponoviti.",
+   "en": "The earliest day a US fund by Bitwise that invests in ENA could start: the filing takes effect on Sunday 17 Jan, and US exchanges are closed on the Monday. The start has already been postponed several times, and that can happen again.",
+   "kratko": {
+    "hr": "Najraniji početak Bitwiseova fonda u SAD-u",
+    "en": "Earliest start of Bitwise's US fund"
+   },
+   "izvor": "https://www.sec.gov/Archives/edgar/data/1928561/000121390026130747/ea0315766-01_485bxt.htm",
+   "izdavac": "SEC",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.theblock.co/news/business/2025-12-30-bitwise-crypto-strategy-etfs-384026",
+     "izdavac": "The Block"
+    }
+   ]
+  },
+  {
+   "datum": "2027-03",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Do kraja ožujka Ethena planira početi posuđivati digitalni dolar USDT velikim klijentima, uz zalog u bitcoinu, etheru ili zlatu.",
+   "en": "By the end of March Ethena plans to start lending the digital dollar USDT to large clients, against collateral in bitcoin, ether or gold.",
+   "kratko": {
+    "hr": "Planiran početak posuđivanja digitalnog dolara USDT",
+    "en": "Planned start of lending the digital dollar USDT"
+   },
+   "izvor": "https://www.theblock.co/news/business/2026-12-08-ethena-to-lend-usdt-against-bitcoin-ether-and-gold-as-tether-plans-investment-451491",
+   "izdavac": "The Block"
+  }
+ ],
+ "redovito": {
+  "hr": "Svakog 5. u mjesecu, do ožujka 2028., timu i savjetnicima oslobađa se oko 94 milijuna ENA. To je oko 0,7 % količine koja je krajem prosinca 2026. bila na tržištu.",
+  "en": "On the 5th of every month until March 2028 about 94 million ENA are released to the team and advisers. That is about 0.7% of the amount on the market in late December 2026.",
+  "do": "2027-06-30",
+  "izvor": "https://docs.ethena.fi/overview/ena/tokenomics",
+  "izdavac": "Ethena"
+ },
  "izvori": [
   {
    "tvrdnja": "Stanje USDe, pričuva 62,1 mil. $, zajmovi 62 %, otkup nije počeo",
@@ -247,10 +327,15 @@
    "tvrdnja": "Količina USDe 27. 12. 2026.: 4,81 mlrd.",
    "url": "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=ethena-usde",
    "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "StablecoinX: zaključavanje trajno ukinuto od 5. 10. 2026., prodaja se najavljuje najmanje pet radnih dana prije",
+   "url": "https://crypto.news/stablecoinx-ena-lock-up-ends-permanently-on-oct-5/",
+   "procitano": "2026-12-28"
   }
  ],
  "nesigurno": [
-  "Koliko ENA drži StablecoinX i kad se ti tokeni oslobađaju.",
+  "Je li StablecoinX počeo prodavati svoje tokene (zaključavanje je prestalo 5. 10. 2026.).",
   "Je li Tetherovo ulaganje provedeno."
  ]
 }

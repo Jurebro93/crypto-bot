@@ -249,7 +249,7 @@ def cinjenice(d, graf_ima=False):
             + ('<div class="ok-f"><p>Još ne znamo:</p><ul>' + "".join(f"<li>{esc(f)}</li>" for f in fali) + "</ul></div>" if fali else ""))
 
 
-# 27.12. (vlasnik: "napravi rang na karticama"): the token's place among the tokens we follow, by facts already stored
+# 27.12. (vlasnik: "napravi rang na karticama"): the token's place among the tokens we measure (many more than the 20 the app shows), by facts already stored
 MJESTA = {   # fact: is more better, (its line, in the sentence) hr / en
     "rast": (True, ("Rast broja holdera u 30 dana", "rastu broja holdera"), ("Growth in holders, 30 days", "growth in holders")),
     "ljudi": (True, ("Udio običnih ljudi u trgovanju", "udjelu običnih ljudi u trgovanju"), ("Share of trading by ordinary people", "trading by ordinary people")),
@@ -257,12 +257,12 @@ MJESTA = {   # fact: is more better, (its line, in the sentence) hr / en
     "dob": (True, ("Koliko dugo postoji", "tome koliko dugo postoji"), ("How long it has existed", "how long it has existed")),
 }
 MT = {
-    "hr": dict(h="Mjesto među tokenima koje pratimo", od="{m}. od {n}", oba="U odnosu na ostale najbolje stoji po {a}, a najslabije po {b}.",
-               sve="Po svemu što ovdje uspoređujemo u boljoj je polovici.", nista="Po svemu što ovdje uspoređujemo u slabijoj je polovici.", sredina="Po ovome je oko sredine našeg popisa.",
+    "hr": dict(h="Mjesto među tokenima koje mjerimo", od="{m}. od {n}", oba="U odnosu na ostale najbolje stoji po {a}, a najslabije po {b}.",
+               sve="Po svemu što ovdje uspoređujemo u boljoj je polovici.", nista="Po svemu što ovdje uspoređujemo u slabijoj je polovici.", sredina="Po ovome je oko sredine.",
                kako="Prvo mjesto: najveći rast, najviše običnih ljudi, najmanje u rukama najvećih ili najstariji token. Broj holdera mogu "
                     "povećati i prazni novčanici."),
-    "en": dict(h="Place among the tokens we follow", od="{m} of {n}", oba="Against the others it does best by {a} and worst by {b}.",
-               sve="By everything we compare here it is in the better half.", nista="By everything we compare here it is in the weaker half.", sredina="By these it is about in the middle of our list.",
+    "en": dict(h="Place among the tokens we measure", od="{m} of {n}", oba="Against the others it does best by {a} and worst by {b}.",
+               sve="By everything we compare here it is in the better half.", nista="By everything we compare here it is in the weaker half.", sredina="By these it is about in the middle.",
                kako="First place: the most growth, the most ordinary people, the least held by the largest, or the oldest token. Empty wallets can "
                     "raise the number of holders too."),
 }
@@ -436,16 +436,16 @@ def page(qs=None):
     v2 = _v2(st)
     odl = lambda xs: " ".join(f"<span>{esc(t)}</span>" for t in xs)   # noqa: E731 - one sentence, one entry of the dictionary
     if v2:
-        uvod = "Ocjena od 0 do 100 kaže kako token danas stoji u usporedbi s ostalim starijim tokenima na našem popisu."
+        uvod = "Ocjena od 0 do 100 kaže kako token danas stoji u usporedbi s ostalim starijim tokenima koje mjerimo."
         d2 = dijelovi2(st["aktivni"], st.get("rast_pravih") or 0)
         naslov, dijelovi = "Što gledamo, od najvažnijeg", [(n, odl(t)) for n, t in d2]
         pitanja = [(p, odl(t)) for p, t in pitanja2(st["aktivni"], st.get("x_do"))]
     else:
-        uvod = "Ocjena od 0 do 100 kaže koliko je token danas kvalitetan u usporedbi s ostalim starijim tokenima na našem popisu."
+        uvod = "Ocjena od 0 do 100 kaže koliko je token danas kvalitetan u usporedbi s ostalim starijim tokenima koje mjerimo."
         naslov, dijelovi, pitanja = "Gledamo četiri stvari, od najvažnije", [(n, esc(t)) for n, t in DIJELOVI], [(p, esc(o)) for p, o in PITANJA]
     b = [METODA_CSS, '<div class="ms-page ok-m">', R.top("Kako nastaje ocjena"), f"<p>{uvod}</p>", "" if st["svjeze"] else f"<p>{NEMA_IZRACUNA}</p>",
          f"<h2>{naslov}</h2>" if dijelovi else "", "<ol>" if dijelovi else "",
          "".join(f"<li><h3>{esc(n)}</h3><p>{t}</p></li>" if v2 else f"<li><b>{esc(n)}</b> {t}</li>" for n, t in dijelovi), "</ol>" if dijelovi else "",
          "".join(f"<h2>{esc(p)}</h2><p>{o}</p>" for p, o in pitanja),
-         '<p><a class="ms-acc" href="/tokens?t=najveci">Pogledaj tokene po ocjeni</a></p>', _admin(), "</div>"]
+         '<p><a class="ms-acc" href="/tokens?t=najveci">Pogledaj popis tokena s ocjenama</a></p>', _admin(), "</div>"]
     return "Kako nastaje ocjena", "".join(b)

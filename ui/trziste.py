@@ -181,7 +181,7 @@ def timeline(con, days, n_days, now, token=None, events=None, tok_closes=None, i
                   for i, b in enumerate(dn) if b)
     ev += '<line x1=0 x2="100%" y1=50 y2=50 stroke="var(--line2)" vector-effect=non-scaling-stroke />'.replace(
         'x2="100%"', f"x2={n}")
-    who = "tokena" if token else "midcap liste"
+    who = "tokena" if token else "tokena koje mjerimo"
     p4 = (f'<div class=tz-p style="height:70px">{_svg(n, ev, "Skokovi i padovi po danu")}'
           f'<span class="tz-lab tl">▲ skokovi {who}</span><span class="tz-lab bl">▼ padovi</span>'
           f'<span class="tz-lab tr">najviše {emax} na dan</span></div>')
@@ -268,14 +268,14 @@ def recenica_prate(res, now):
                    n=int(s.get("tokena") or 0), m=T.MIN_TOKENS)
     a = Z.od100(x)
     if a >= 70:
-        hr, en = ("Tokeni koje pratimo uglavnom idu za Bitcoinom: obično {a} od 100 dana u istom smjeru.",
-                  "The tokens we follow mostly go with Bitcoin: usually {a} of 100 days in the same direction.")
+        hr, en = ("Tokeni koje mjerimo uglavnom idu za Bitcoinom: obično {a} od 100 dana u istom smjeru.",
+                  "The tokens we measure mostly go with Bitcoin: usually {a} of 100 days in the same direction.")
     elif a >= 57:
-        hr, en = ("Tokeni koje pratimo samo djelomično prate Bitcoin: obično {a} od 100 dana idu u istom smjeru, a slučajno "
-                  "bi bilo oko 50.", "The tokens we follow go with Bitcoin only partly: usually {a} of 100 days in the same "
+        hr, en = ("Tokeni koje mjerimo samo djelomično prate Bitcoin: obično {a} od 100 dana idu u istom smjeru, a slučajno "
+                  "bi bilo oko 50.", "The tokens we measure go with Bitcoin only partly: usually {a} of 100 days in the same "
                   "direction; by chance it would be about 50.")
     else:
-        hr, en = "Tokeni koje pratimo uglavnom idu svojim putem.", "The tokens we follow mostly go their own way."
+        hr, en = "Tokeni koje mjerimo uglavnom idu svojim putem.", "The tokens we measure mostly go their own way."
     return Z.S("prate", hr, en, a=a)
 
 
@@ -330,8 +330,8 @@ def recenica_volumen(res, now):
     k = _nadeno(part)
     if k is None:
         return _bez_veze(Z.S(
-            "volumen_nema", "Kad na meme platformama poraste promet, tokeni koje pratimo ne rastu ni češće ni rjeđe. U {n} "
-            "{d} nismo našli vezu.", "When trading on the meme platforms grows, the tokens we follow rise neither more nor less "
+            "volumen_nema", "Kad na meme platformama poraste promet, tokeni koje mjerimo ne rastu ni češće ni rjeđe. U {n} "
+            "{d} nismo našli vezu.", "When trading on the meme platforms grows, the tokens we measure rise neither more nor less "
             "often. In {n} {d} we found no link.", "nema", n=n,
             d=(Z.mnozina(n, "danu", "dana", "dana"), "day" if n == 1 else "days")), part, now)
     # what moved: the number of sharp jumps, or the usual change of the price; more jumps is not a rising price (review)
@@ -625,7 +625,7 @@ def _lead_html(res, now):
     return out + Z.blok(recenica_volumen(res, now), table(
         ["Pomak", ("Broj skokova", "n"), ("Obična promjena cijene", "n")], rows)
         + f'<p class=mut>Koliko se dnevna promjena volumena (pump.fun, PumpSwap, LaunchLab, Meteora DBC) poklapa s tokenima '
-          f'koje pratimo, u {v["n"]} dana. +1 = uvijek zajedno, 0 = nema veze, −1 = suprotno.</p>')
+          f'koje mjerimo, u {v["n"]} dana. +1 = uvijek zajedno, 0 = nema veze, −1 = suprotno.</p>')
 
 
 # ---------- the page -----------------------------------------------------------------------------------------------------
@@ -652,7 +652,7 @@ def analiza(qs, now=None):
     except (TypeError, ValueError):
         n_days = 90
     n_days = n_days if n_days in RANGES else 90
-    head = (CSS + "<h1>Tržište i tokeni</h1><p class=mut>Prate li tokeni koje pratimo Bitcoin, strah i pohlepu i promet na meme "
+    head = (CSS + "<h1>Tržište i tokeni</h1><p class=mut>Prate li tokeni koje mjerimo Bitcoin, strah i pohlepu i promet na meme "
             "platformama.</p>")
     con, res, days = _load(now)
     try:
@@ -682,7 +682,7 @@ def analiza(qs, now=None):
 # pri-only: run_ui sends a basic user who asks for it back to /trziste and cuts pri-only elements out of the copy he gets
 # (ui/admstrip, before the translation). admstrip drops everything up to the end of the document when an element is
 # unbalanced, so such an element must stay the LAST one of the page body.
-VIEWS = ("", "top30", *(("prihodi",) if PRIHODI else ()), "makro", "vijesti", "analiza")
+VIEWS = ("", "prognoza", "top30", *(("prihodi",) if PRIHODI else ()), "makro", "vijesti", "analiza")
 ANCHOR = "trziste-tokeni"
 CRTA = "crta"                  # the chart inside the analysis: its range links stay on it
 NASLOV = "Kripto tržište"      # 25.12. (vlasnik): was "Tržište"; the menu item keeps its short name
@@ -741,12 +741,13 @@ def _sada(now):
 
 def page(qs=None, now=None):
     """/trziste and its views: (title, body). A view that has nothing to show says so."""
-    from ui import trzisteapp, vijestistr
+    from ui import prognozastr, trzisteapp, vijestistr
     v = dict(kanon(qs)).get("v", "")
     otvori("/trziste" + (f"?v={v}" if v else ""))
     if v == "analiza":
         return "Tržište i tokeni", blok(qs, now) or _empty("")
     title, fn = {"": (NASLOV, lambda: _sada(now)),
+                 "prognoza": ("Prognoza", lambda: prognozastr.pregled(now)),
                  "top30": ("30 najvećih valuta", lambda: trzisteapp.top30(now)),
                  "prihodi": ("Projekti s prihodom", lambda: trzisteapp.prihodi(now)),
                  "makro": ("Makro situacija", trzisteapp.makro),

@@ -20,6 +20,7 @@ One row (za_token, and each element of u_rasponu_sada):
      "recenice": {"hr": [first, second], "en": [first, second]}}
 Parameters of the calculation are not part of any answer.
 """
+import sqlite3
 import time
 
 from raspon import jezgra, recenice, store
@@ -57,6 +58,20 @@ def _red(con, red, svi, now, p):
                    polozaj=red["polozaj"])
     out["recenice"] = recenice.recenice(out, svi, int(p.get("uzorak_min", 5)))
     return out
+
+
+def put(mint):
+    """The path the screens of the app pass to the readers below: the file of the few tokens only the app follows (raspon/posao.dodatni) for one of
+    those, else None = raspon.db. A public page never asks."""
+    con = store.ro(store.dodatni_path())
+    if con is None:
+        return None
+    try:
+        return store.dodatni_path() if con.execute("SELECT 1 FROM stanje WHERE mint=? AND clan=1", (mint,)).fetchone() else None
+    except sqlite3.Error:
+        return None
+    finally:
+        con.close()
 
 
 def za_token(mint, now=None, path=None):

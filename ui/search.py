@@ -171,6 +171,20 @@ def tokens(q, limit=10):
     for r in rows(data.PAPER_DB, "symbol, first_ts AS ts, url", "candidates", ime=False, red="first_ts DESC"):
         add(r["mint"], r["symbol"], None, r["ts"], r["url"])
     f = fold(q)
+    # 28.12.: the list of 20 and those near it: ACT, which no other database has to hold, was not found even by its whole address
+    try:
+        from kvaliteta import top20, vrata
+        from veliki import dodatni
+        for r in rows(dodatni.db_path(), "symbol, mcap, last_ts", "tokens", "mint", ime=False, red="mcap DESC"):
+            add(r["mint"], r["symbol"], None, mc=r["mcap"], mc_ts=r["last_ts"])
+        lista = top20.mjesta()
+        klase = vrata.klase_za(lista)
+        for m, r in lista.items():
+            k = klase.get(m) or {}
+            if m == q or not adr and any(f in fold(x) for x in (r["simbol"], k.get("name"))):
+                add(m, r["simbol"], k.get("name"), mc=k.get("mcap"), mc_ts=k.get("ts"))
+    except Exception as e:  # noqa: BLE001 - the rest is found without the list
+        print(f"trazi: popis: {type(e).__name__}: {e}"[:200], flush=True)
     # 25.12. (vlasnik: "kompletno izbaciti sa stranice"): a token that looks staged is found only by its full address,
     # marked, because a person checking a scam needs its warning page; a name or ticker never offers it
     try:

@@ -14,8 +14,8 @@
  "ponuda": "raste",
  "zakljucano": false,
  "od": 2020,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-12",
  "sto_radi": {
   "hr": "Brz blockchain s malim naknadama na kojem rade tuđe aplikacije: burze, plaćanja, meme tokeni.",
   "en": "A fast blockchain with low fees that other apps run on: exchanges, payments, meme tokens."
@@ -36,8 +36,8 @@
   "do": "2027-03-31"
  },
  "novi_tokeni": {
-  "hr": "Nema gornje granice. Krajem prosinca 2026. postojalo je oko 640 milijuna SOL, a količina je rasla oko 3,5 % godišnje. Taj se rast svake godine smanjuje dok ne dođe na 1,5 %. U kolovozu 2026. izglasano je da se smanjuje dvostruko brže (30 % umjesto 15 % godišnje), a 28. prosinca 2026. to još nije bilo uključeno.",
-  "en": "There is no upper limit. In late December 2026 about 640 million SOL existed and the amount was growing about 3.5% a year. That growth shrinks each year until it reaches 1.5%. In August 2026 it was voted to shrink it twice as fast (30% instead of 15% a year), and on 28 December 2026 this was not yet switched on.",
+  "hr": "Nema gornje granice. Krajem prosinca 2026. postojalo je oko 640 milijuna SOL, a količina je rasla oko 3,5 % godišnje. Taj se rast svake godine smanjuje dok ne dođe na 1,5 %. U kolovozu 2026. izglasano je da se smanjuje dvostruko brže (30 % umjesto 15 % godišnje), a 28. prosinca 2026. to još nije bilo uključeno. Uz to se oko 15 milijuna starih, zaključanih SOL-ova oslobađa malo po malo do rujna 2028.",
+  "en": "There is no upper limit. In late December 2026 about 640 million SOL existed and the amount was growing about 3.5% a year. That growth shrinks each year until it reaches 1.5%. In August 2026 it was voted to shrink it twice as fast (30% instead of 15% a year), and on 28 December 2026 this was not yet switched on. In addition, about 15 million old, locked SOL are released bit by bit until September 2028.",
   "do": "2027-03-31"
  },
  "rizici": [
@@ -90,6 +90,10 @@
     "hr": "U tužbi protiv Pump.funa sutkinja je odbacila sve zahtjeve protiv Solana Labsa, Solana Foundationa i njihovih ljudi.",
     "en": "In the Pump.fun lawsuit the judge dismissed all claims against Solana Labs, the Solana Foundation and their people."
    },
+   "kratko": {
+    "hr": "Odbačeni zahtjevi protiv Solane u tužbi oko Pump.funa",
+    "en": "Claims against Solana dismissed in the Pump.fun lawsuit"
+   },
    "otvoreno": false,
    "stanje": {
     "hr": "odbačeno za Solanu",
@@ -104,6 +108,10 @@
    "opis": {
     "hr": "Američki regulator SEC objavio je tumačenje u kojem je SOL naveden kao digitalna roba, a ne vrijednosni papir.",
     "en": "The US regulator SEC published an interpretation that lists SOL as a digital commodity, not a security."
+   },
+   "kratko": {
+    "hr": "Tumačenje u SAD-u: SOL je roba, a ne vrijednosni papir",
+    "en": "US guidance: SOL is a commodity, not a security"
    },
    "otvoreno": false,
    "stanje": {
@@ -171,6 +179,72 @@
    "izvor": "https://www.theblock.co/post/107749/solana-labs-raises-314-million-funding-a16z-polychain-capital"
   }
  ],
+ "dogadaji": [
+  {
+   "datum": "2027-01-11",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Otključava se mjesečni dio starih dogovora, većinom iz stečaja burze FTX: 7. i 11. 1. zajedno oko 640.000 do 850.000 SOL, oko 0,11 do 0,14 % količine na tržištu. Do kraja lipnja 2027. ukupno je to oko 6 milijuna, 1 %.",
+   "en": "The monthly part of old deals unlocks, mostly from the bankruptcy of the FTX exchange: about 640,000 to 850,000 SOL on 7 and 11 Jan together, about 0.11 to 0.14% of the amount on the market. By the end of June 2027 that is about 6 million in total, 1%.",
+   "kratko": {
+    "hr": "Otključava se 640.000 do 850.000 SOL (7. i 11. 1.)",
+    "en": "640,000 to 850,000 SOL unlock (7 and 11 Jan)"
+   },
+   "izvor": "https://www.coinglass.com/currencies/SOL/vesting",
+   "izdavac": "CoinGlass",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.theblock.co/post/285269/galaxy-locked-sol-sale-ftx-estate",
+     "izdavac": "The Block"
+    }
+   ]
+  },
+  {
+   "datum": "2027-02",
+   "tocno": false,
+   "vrsta": "nadogradnja",
+   "hr": "U veljači bi vlasnici SOL-a trebali dobiti mogućnost da svoje tokene zaštite od kvantnih računala. Raniji cilj bio je 31. 3. 2027.",
+   "en": "In February SOL holders should get the option to protect their tokens from quantum computers. The earlier target was 31 Mar 2027.",
+   "kratko": {
+    "hr": "Očekuje se zaštita tokena od kvantnih računala",
+    "en": "Protection of tokens from quantum computers is expected"
+   },
+   "izvor": "https://thecryptobasic.com/2026/12/18/solana-accelerates-quantum-security-upgrade-to-february-2027-moves-consensus-protection-forward-by-nine-months/",
+   "izdavac": "The Crypto Basic",
+   "jos_izvori": [
+    {
+     "izvor": "https://forklog.com/en/solana-and-zcash-accelerate-move-to-post-quantum-cryptography-after-nsa-warning/",
+     "izdavac": "ForkLog"
+    }
+   ]
+  },
+  {
+   "datum": "2027-02-01",
+   "tocno": false,
+   "vrsta": "nadogradnja",
+   "hr": "Od ovog dana mogu se početi uključivati novosti velike nadogradnje 5.0; datum je okviran. Izglasano brže smanjivanje broja novih SOL-ova krajem prosinca 2026. još nije bilo uključeno i nema dan.",
+   "en": "From this day the changes in the big 5.0 upgrade can start to be switched on; the date is tentative. The approved faster cut in new SOL was not switched on in late December 2026 and has no day yet.",
+   "kratko": {
+    "hr": "Počinje uključivanje novosti nadogradnje 5.0",
+    "en": "The changes of the 5.0 upgrade start to be switched on"
+   },
+   "izvor": "https://raw.githubusercontent.com/wiki/anza-xyz/agave/v5.0-Release-Schedule.md",
+   "izdavac": "Anza",
+   "jos_izvori": [
+    {
+     "izvor": "https://raw.githubusercontent.com/wiki/anza-xyz/agave/Feature-Gate-Tracker-Schedule.md",
+     "izdavac": "Anza"
+    }
+   ]
+  }
+ ],
+ "redovito": {
+  "hr": "Svakog 7. i 11. u mjesecu, do rujna 2028., otključava se dio starih dogovora, većinom iz stečaja burze FTX. U prvoj polovici 2027. to je ukupno oko 6 milijuna SOL-ova, oko 1 % količine na tržištu.",
+  "en": "On the 7th and 11th of every month until September 2028 a part of old deals unlocks, mostly from the bankruptcy of the FTX exchange. In the first half of 2027 that is about 6 million SOL in total, about 1% of the amount on the market.",
+  "do": "2027-06-30",
+  "izvor": "https://www.coinglass.com/currencies/SOL/vesting",
+  "izdavac": "CoinGlass"
+ },
  "izvori": [
   {
    "tvrdnja": "Tvrtka, zaklada, ljudi; odbačeni zahtjevi",
@@ -251,11 +325,22 @@
    "tvrdnja": "Polovica osnovne naknade se uništava, dodatna ide računalima",
    "url": "https://raw.githubusercontent.com/solana-foundation/solana-improvement-documents/main/proposals/0096-reward-collected-priority-fee-in-entirety.md",
    "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Mjesečna oslobađanja iz stečaja burze FTX",
+   "url": "https://www.coinglass.com/currencies/SOL/vesting",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "41 milijun zaključanih SOL-ova iz stečaja, oslobađanje po mjesecima do 2028.",
+   "url": "https://www.theblock.co/post/285269/galaxy-locked-sol-sale-ftx-estate",
+   "procitano": "2026-12-28"
   }
  ],
  "nesigurno": [
   "Kad se uključuje brže smanjivanje rasta količine.",
   "Tijek tužbe nakon listopada 2025.",
-  "Je li počeo otkup iz aplikacije Leap."
+  "Je li počeo otkup iz aplikacije Leap.",
+  "Otključavanje 7. i 11. 1. 2027.: 850.000 SOL naš je zbroj računa pročitanih sa Solane 28. 12. 2026.; CoinGlass navodi 637.390 za 11. 1."
  ]
 }

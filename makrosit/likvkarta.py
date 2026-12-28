@@ -29,6 +29,11 @@ reliable. The daily pool imbalance (more above than below within IMB_RANGE) is a
 (makrosit/korelacije.py "liq").
 
 ANALYSIS ONLY: nothing here feeds an entry, an exit, the demo or real money; the page says it is not a signal.
+
+28.12.2026.: OFF. The pages no longer show the estimate, nor anything that came from it (the correlation row, the sign of the
+bounces, the reason in the conclusion); they show what named accounts publish on X (likvidacije/). Collected again only with
+MAKRO_LIKV_KARTA=1 (collect.KARTA). What is stored stays: lk_h, lk_files, the last maps in kv and the rows of the test. Only
+src_oi() still runs: BTC's open interest by the hour, for "Bitcoin in a minute" (makrosit/btcminuta.py).
 """
 import bisect
 import calendar
@@ -110,6 +115,12 @@ def _hour(ms):
     return int(ms) // 1000 // H * H
 
 
+def _oi(get, sym):
+    """[(hour, open interest in USD, None)] of the last 48 hours."""
+    return [(_hour(r["timestamp"]), C._f(r.get("sumOpenInterestValue")), None)
+            for r in get(f"{FAPI}/futures/data/openInterestHist?symbol={sym}&period=1h&limit=48") if isinstance(r, dict) and r.get("timestamp")]
+
+
 def live(con, now, get=None):
     """The last 48 hours of open interest, the account ratio and the finished candles of each coin (6 requests)."""
     get = get or C._json
@@ -117,9 +128,7 @@ def live(con, now, get=None):
     errs = []
     for coin, sym in SYMS.items():
         try:
-            oi = get(f"{FAPI}/futures/data/openInterestHist?symbol={sym}&period=1h&limit=48")
-            put_oi(con, coin, [(_hour(r["timestamp"]), C._f(r.get("sumOpenInterestValue")), None) for r in oi
-                               if isinstance(r, dict) and r.get("timestamp")])
+            put_oi(con, coin, _oi(get, sym))
             ls = get(f"{FAPI}/futures/data/globalLongShortAccountRatio?symbol={sym}&period=1h&limit=48")
             put_ls(con, coin, [(_hour(r["timestamp"]), C._f(r.get("longShortRatio"))) for r in ls
                                if isinstance(r, dict) and r.get("timestamp")])
@@ -486,6 +495,17 @@ def tests(con, b=1000):
 
 # ---------- the collector's sources ------------------------------------------------------------------------------------
 
+def src_oi(now, con, get=None):
+    """Hourly, one request: BTC's open interest (table lk_h), all that is still read of this module while the map is off."""
+    ensure(con)
+    pts = [p for p in _oi(get or C._json, SYMS["BTC"]) if p[1]]
+    if not pts:
+        raise ValueError("prazno")
+    put_oi(con, "BTC", pts)
+    con.commit()
+    return {"n": len(pts), "hour": pts[-1][0]}
+
+
 def src_likv(now, con):
     """Hourly: the live hours, then up to FILES_PER_PASS archive files, then the maps (stored in kv "likv_karta"; the
     snap row keeps only the summary)."""
@@ -506,11 +526,3 @@ def src_likv_test(now, con):
     """Nightly: the history test (a few seconds of CPU a coin)."""
     return {"tests": tests(con), "hours": {c: con.execute("SELECT COUNT(*) FROM lk_h WHERE sym = ? AND c IS NOT NULL",
                                                           (c,)).fetchone()[0] for c in SYMS}}
-
-
-def stored_map(con):
-    r = con.execute("SELECT v FROM kv WHERE k = 'likv_karta'").fetchone()
-    try:
-        return json.loads(r[0]) if r else None
-    except (TypeError, ValueError):
-        return None

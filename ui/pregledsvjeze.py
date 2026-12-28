@@ -10,9 +10,8 @@ Top to bottom, every block from data our jobs already stored (no network, every 
   pozivi()        fresh influencer calls (kol.db calls, ts index, the last WINDOW_CALLS_S) on tokens worth 30k $+ now
                   (ui/midcaplist.split_calls: tracked midcaps first), with the move since the call (market cap now vs
                   at the call) and the caller's measured share of calls in plus a day later (ui/kolsummary).
-  micu_se()       tracked midcaps of 2 M $+ moving most in 1 h / 24 h (midcap.db newest snap per token, already read by
-                  midcaplist.load for "Skočili nedavno") with the reason we follow them; BNB Chain pumps of the last day
-                  (bnb.db bnb_events) as a small second row.
+  micu_se()       which of the 20 move most in 1 h / 24 h (ui/midcaplist.load20, already read for "Skočili nedavno"), with
+                  the place on the list. 28.12.: the BNB Chain jumps of small tokens are no longer here.
   tocnost_line()  one line of the night's accuracy table (tocnost.db), only scores with enough checked cases.
   free_line()     the free tool and the plans: class plan-free, stripped server-side for every role but the basic one.
 
@@ -32,21 +31,13 @@ H = 3600
 WINDOW_BUYS_S = 6 * H
 WINDOW_CALLS_S = 24 * H
 WINDOW_MOVE_S = 2 * H          # a midcap snap older than this is not "now"
-WINDOW_BNB_S = 24 * H
 TOCNOST_MAX_AGE_S = 3 * 86400
 RULE_MCAP = 30_000             # CLAUDE.md: tokens under 30k $ are not analysed
-TIER_LO = 2e6
-N_BUYS, N_CALLS, N_MOVE, N_BNB = 6, 5, 6, 3
+N_BUYS, N_CALLS, N_MOVE = 6, 5, 6
 N_OPEN = 3                     # rows of each open block; the rest is folded (first_screen)
 VERDICT_DAYS = 14
 SHOWN_CLS = ("prije_pumpe", "kandidat")
 DISCLAIMER = "Podaci, ne financijski savjet."
-
-# the discovery source of a tracked midcap, in plain words (never the service's name)
-SRC_HR = (("gt_trend", "u trendu na tržištu"), ("jup", "među najtrgovanijima"), ("dex_boost_top", "promoviran na tržištu"),
-          ("dex_boost", "promoviran na tržištu"), ("dex_cto", "zajednica preuzela projekt"),
-          ("dex_profile", "projekt objavio profil"), ("veliki", "na popisu velikih tokena"),
-          ("dugo", "dugoročno praćen"))
 
 
 # ---------- paths and small helpers ----------------------------------------------------------------------------------
@@ -57,7 +48,6 @@ def paths(**over):
     p = dict(midcaplist.paths())
     for key, fn in (("hype", lambda: os.environ.get("HYPE_DB") or __import__("live.store", fromlist=["x"]).HYPE_DB),
                     ("osobe", lambda: __import__("osobe.store", fromlist=["x"]).db_path()),
-                    ("bnb", lambda: __import__("bnb.store", fromlist=["x"]).db_path()),
                     ("tocnost", lambda: __import__("ui.tocnost", fromlist=["x"]).db_path())):
         try:
             p[key] = fn()
@@ -432,33 +422,20 @@ def pozivi_html(items, now):
 
 # ---------- 3. tokens moving now ---------------------------------------------------------------------------------------
 
-def _src_reason(src):
-    try:
-        d = json.loads(src) if isinstance(src, str) else (src or {})
-    except (ValueError, TypeError):
-        d = {}
-    keys = set(d) if isinstance(d, dict) else set()
-    for k, txt in SRC_HR:
-        if k in keys or any(x.startswith(k) for x in keys):
-            return txt
-    return "midcap koji pratimo"
-
-
 def _move_reason(t, now):
     from ui import tokens
     pump = t.get("pump")
     if pump and pump.get("t0") and pump["t0"] >= now - 7 * 86400:
         g = tokens.groups_phrase(pump.get("groups"))
         return "skočio " + tokens.pump_phrase(pump) + (f"; {g}" if g else "")
-    return _src_reason(t.get("src"))
+    return f"{t['mjesto']}. na popisu Top 20" if t.get("mjesto") else None
 
 
 def micu_se(d, now=None, window_s=WINDOW_MOVE_S, n=N_MOVE):
-    """[token dict + "why"]: up to half the biggest 1 h movers, then the biggest 24 h movers, among tracked midcaps of
-    2 M $+ whose newest snap is younger than window_s (d = ui/midcaplist.load())."""
+    """[token dict + "why"]: up to half the biggest 1 h movers, then the biggest 24 h movers, among the 20 whose
+    newest snap is younger than window_s (d = ui/midcaplist.load20())."""
     now = int(now or time.time())
-    live = [t for t in (d or {}).get("tokens") or () if (t.get("mcap") or 0) >= TIER_LO
-            and (t.get("snap_ts") or 0) >= now - window_s and (t.get("snap_ts") or 0) <= now + 60]
+    live = [t for t in (d or {}).get("tokens") or () if now - window_s <= (t.get("snap_ts") or 0) <= now + 60]
     h1 = sorted((t for t in live if t.get("c1h") is not None), key=lambda t: (-abs(t["c1h"]), t["mint"]))
     pick, seen = [], set()
     for t in h1[:max(1, n // 2)]:
@@ -475,63 +452,23 @@ def micu_se(d, now=None, window_s=WINDOW_MOVE_S, n=N_MOVE):
     return [{**t, "why": _move_reason(t, now)} for t in pick]
 
 
-def bnb_pumpe(now=None, p=None, window_s=WINDOW_BNB_S, n=N_BNB):
-    """[{token, symbol, t0, peak_x, peak_mc, tier}] BNB Chain pumps that started in the window, newest first.
-    8.12. (audit app-a-3, prijedlog 1): only the events the BNB pages show (bnb/pogled._ev_ok: no bad print, no dust
-    start) of tokens the BNB list shows now (the quality gate; a token that rugged since is not "a jump today")."""
-    now = int(now or time.time())
-    p = p or paths()
-    try:
-        from bnb import pogled
-        ok = pogled._ev_ok("bnb_events")
-    except Exception:  # noqa: BLE001
-        pogled, ok = None, "bnb_events.tier IS NOT NULL"
-    con = _ro(p.get("bnb"))
-    rows = _q(con, f"SELECT token, symbol, t0, peak_x, peak_mc, tier FROM bnb_events WHERE {ok} AND t0 >= ? "
-                   "AND t0 <= ? ORDER BY t0 DESC LIMIT ?", (now - int(window_s), now + 60, int(n) * 5))
-    if con is not None:
-        con.close()
-    rows = [r for r in rows if r[0]]
-    out = None
-    if pogled is not None and rows:
-        try:
-            out = pogled.izvan_popisa({r[0] for r in rows}, path=p.get("bnb"), now=now)
-        except Exception:  # noqa: BLE001 - unreadable: filter nothing
-            out = None
-    if out:
-        rows = [r for r in rows if r[0] not in out]
-    return [dict(zip(("token", "symbol", "t0", "peak_x", "peak_mc", "tier"), r)) for r in rows[:int(n)]]
-
-
-def micu_html(items, bnb, now, jos=False):
-    if not items and not bnb:
+def micu_html(items, now, jos=False):
+    if not items:
         return ""
-    newest = max([t["snap_ts"] for t in items] + [b["t0"] for b in bnb])
-    body = ""
-    if items:
-        rows = []
-        for t in items:
-            sym = t.get("symbol") or _short(t["mint"])
-            c1, c24 = t.get("c1h"), t.get("c24")
-            main, other = ((c1, " u 1 h"), (c24, " u 24 h")) if t.get("by") == "1h" else ((c24, " u 24 h"), (c1, " u 1 h"))
-            sub = _usd_mark(t.get("mcap"), t.get("fdv_only"))
-            if other[0] is not None:
-                sub = R.cat(R.pct(other[0], 1), other[1], " · ", sub)
-            rows.append(R.row(R.raw(f'<span translate=no>{R.h(sym)}</span>'), reason=t["why"],
-                              value=R.cat(R.pct(main[0], 1), main[1]), value_tone=R.tone(main[0]), sub=sub,
-                              href=f"/token/{quote(t['mint'])}"))
-        body += str(R.rows(rows))
-    if bnb:
-        chips = []
-        for b in bnb:
-            sym = b.get("symbol") or _short(b["token"])
-            x = f" {R.num(1 + b['peak_x'], 1)}×" if b.get("peak_x") else ""   # peak_x is the gain (8.12.: +200 % = 3,0×)
-            chips.append(f'<a class=pg-chip href="/bnb/token/{quote(b["token"])}"><b translate=no>{R.h(sym)}</b>'
-                         f'<span>{R.h(x)} · {ago_html(b["t0"], now)}</span></a>')
-        body += (f'<div class=pg-bnb><span class=pg-bnb-l>BNB Chain, skokovi danas</span>{"".join(chips)}</div>')
-    return _block("Još tokena koji se miču" if jos else "Tokeni koji se sada miču", "Praćeni tokeni od 2 M $ naviše", "podaci", newest,
-                  max(WINDOW_MOVE_S, WINDOW_BNB_S) if bnb and not items else WINDOW_MOVE_S, now, R.raw(body),
-                  *(("pg-micu-jos",) if jos else ("pg-micu", "Svi tokeni", "/tokens")))
+    rows = []
+    for t in items:
+        sym = t.get("symbol") or _short(t["mint"])
+        c1, c24 = t.get("c1h"), t.get("c24")
+        main, other = ((c1, " u 1 h"), (c24, " u 24 h")) if t.get("by") == "1h" else ((c24, " u 24 h"), (c1, " u 1 h"))
+        sub = _usd_mark(t.get("mcap"), t.get("fdv_only"))
+        if other[0] is not None:
+            sub = R.cat(R.pct(other[0], 1), other[1], " · ", sub)
+        rows.append(R.row(R.raw(f'<span translate=no>{R.h(sym)}</span>'), reason=t["why"],
+                          value=R.cat(R.pct(main[0], 1), main[1]), value_tone=R.tone(main[0]), sub=sub,
+                          href=f"/token/{quote(t['mint'])}"))
+    return _block("Još tokena koji se miču" if jos else "Tokeni koji se sada miču", "Samo tokeni s popisa Top 20", "podaci",
+                  max(t["snap_ts"] for t in items), WINDOW_MOVE_S, now, R.rows(rows),
+                  *(("pg-micu-jos",) if jos else ("pg-micu", "Top 20", "/tokens")))
 
 
 # ---------- 4. accuracy strip and the free plan line -----------------------------------------------------------------
@@ -586,11 +523,6 @@ CSS = """<style>
 .pg-fresh{margin:0}.pg-fresh .ms-h2{margin-top:22px}
 .pg-fresh-s{font-size:13.5px;color:var(--mut);margin:2px 0 4px}
 .pg-fresh .ms-row .ms-s{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.pg-bnb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 0;font-size:13.5px}
-.pg-bnb-l{color:var(--mut);margin-right:4px}
-.pg-chip{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:4px 10px;
- color:var(--fg);text-decoration:none;background:var(--card)}.pg-chip:hover{border-color:var(--acc)}
-.pg-chip span{color:var(--mut)}
 .pg-toc{font-size:13.5px;color:var(--fg);margin:18px 0 0;padding:9px 12px;border-radius:10px;background:var(--soft);line-height:1.45}
 .pg-free{font-size:13px;color:var(--mut);margin:8px 0 0}.pg-free a{color:var(--mut);text-decoration:underline}
 .pg-disc{font-size:12.5px;color:var(--mut);margin:10px 0 0}
@@ -609,7 +541,7 @@ AGE_JS = ("<script>(()=>{const en=document.documentElement.lang==='en';function 
 def first_screen(now=None, p=None, d=None, stats=None):
     """(HTML of the open blocks, HTML for the folded part, {owner: newest buy ts} for the wallet card). 25.12. (vlasnik
     odobrio kraći Pregled): open are "Upravo sada", "Tokeni koji se sada miču" and the fresh calls, N_OPEN rows each with
-    a link to all; the rows past them, the BNB jumps, the accuracy and the free line go into the folded part."""
+    a link to all; the rows past them, the accuracy and the free line go into the folded part."""
     now = int(now or time.time())
     p = p or paths()
 
@@ -624,17 +556,16 @@ def first_screen(now=None, p=None, d=None, stats=None):
     calls = safe("pozivi", lambda: pozivi(now, p, stats, n=N_OPEN), [])
     if d is None:
         from ui import midcaplist
-        d = safe("midcap", lambda: midcaplist.load(now, p), {}) or {}
+        d = safe("midcap", lambda: midcaplist.load20(now, p), {}) or {}
     mv = safe("miču se", lambda: micu_se(d, now), [])
-    bnb = safe("bnb", lambda: bnb_pumpe(now, p), [])
     shown = [x for x in (safe("upravo html", lambda: upravo_html(buys[:N_OPEN], now), ""),
-                         safe("miču html", lambda: micu_html(mv[:N_OPEN], [], now), ""),
+                         safe("miču html", lambda: micu_html(mv[:N_OPEN], now), ""),
                          safe("pozivi html", lambda: pozivi_html(calls, now), "")) if x]
     if not shown:
         shown = ['<p class=pg-none>Zadnjih sati nema svježih kupnji praćenih novčanika ni poziva influencera; '
                  'stanje novčanika i tokena je ispod.</p>']
     tp, as_of = safe("točnost", lambda: tocnost_parts(now, p), ([], None))
     fold = ((safe("upravo još", lambda: upravo_html(buys[N_OPEN:], now, jos=True), "") or "")
-            + (safe("miču još", lambda: micu_html(mv[N_OPEN:], bnb, now, jos=True), "") or "")
+            + (safe("miču još", lambda: micu_html(mv[N_OPEN:], now, jos=True), "") or "")
             + tocnost_html(tp, as_of, now) + free_html())
     return CSS + "".join(shown) + AGE_JS, fold, activity

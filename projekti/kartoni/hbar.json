@@ -1,0 +1,415 @@
+{
+ "id": "hbar",
+ "simbol": "HBAR",
+ "ime": "Hedera",
+ "cg": "hedera-hashgraph",
+ "mint": null,
+ "karta": false,
+ "web": "https://hedera.com/",
+ "vrsta": "lanac",
+ "traziti": [
+  "hedera",
+  "hashgraph",
+  "hedera hashgraph"
+ ],
+ "nacin": "prijavljeni",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2019,
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-01",
+ "sto_radi": {
+  "hr": "Hedera je javna mreža za plaćanja i digitalne zapise kojom upravlja vijeće velikih tvrtki i sveučilišta. HBAR je njezin novac.",
+  "en": "Hedera is a public network for payments and digital records, run by a council of large companies and universities. HBAR is its money."
+ },
+ "zaraduje": {
+  "hr": "Za svaku radnju na mreži plaća se mala naknada u HBAR-u. Oko 80 % ide u blagajnu Vijeća, a po 10 % onima koji održavaju mrežu i onima koji sudjeluju u stakingu.",
+  "en": "Every action on the network costs a small fee in HBAR. About 80% goes to the council's treasury and 10% each to those who run the network and those who take part in staking.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Mrežom upravlja Hedera Council, vijeće koje je krajem prosinca 2026. imalo 34 člana, među njima Google, IBM, FedEx i Deutsche Telekom. Suosnivači su Leemon Baird i Mance Harmon. Programe za nju piše tvrtka Hashgraph. U studenome 2026. Vijeće je odobrilo neobvezujuće pismo da tu tvrtku preuzme i spoji oba tima; konačni ugovor do 28. 12. 2026. nije objavljen.",
+  "en": "The network is run by the Hedera Council, which had 34 members in late December 2026, among them Google, IBM, FedEx and Deutsche Telekom. The co-founders are Leemon Baird and Mance Harmon. The company Hashgraph writes its software. In November 2026 the council approved a non-binding letter to take that company over and join both teams; no final agreement had been published by 28 December 2026.",
+  "do": "2027-03-31"
+ },
+ "vlasnicima": {
+  "hr": "Naknade se ne uništavaju. Tko svoj račun prijavi za staking, prima nagradu, krajem prosinca 2026. najviše oko 1,8 % godišnje, a njegovi tokeni ostaju slobodni. Te se nagrade gotovo u cijelosti isplaćuju iz ranije odvojene rezerve, a samo mali dio iz naknada. Tko HBAR samo drži, ne prima ništa.",
+  "en": "Fees are not destroyed. People who sign their account up for staking receive a reward, at most about 1.8% a year in late December 2026, and their tokens stay free to move. Those rewards are paid almost entirely from a reserve set aside earlier and only a small part from fees. Those who only hold HBAR receive nothing.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Ukupno postoji 50 milijardi HBAR-a i novi ne nastaju. Do 28. 12. 2026. pušteno je oko 44,35 milijardi, a ostatak drži Vijeće. Ono je za listopad, studeni i prosinac 2026. najavilo puštanje oko 4 milijarde, najviše za razvoj mreže, ali do 28. 12. pušteno je oko pola milijarde. I ranije su 2026. najave bile puno veće od onoga što je stvarno pušteno.",
+  "en": "There are 50 billion HBAR in total and no new ones are made. By 28 December 2026 about 44.35 billion had been released; the council holds the rest. For October, November and December 2026 it announced the release of about 4 billion, mostly for developing the network, but by 28 December about half a billion had been released. Earlier in 2026 too, the announcements were much larger than what was really released.",
+  "do": "2027-01-31"
+ },
+ "drzi": {
+  "hr": "Vijeće koje vodi mrežu krajem 2026. držalo je oko 5,65 milijardi HBAR-a, oko 11 % svih.",
+  "en": "At the end of 2026 the council that runs the network held about 5.65 billion HBAR, about 11% of all.",
+  "do": "2027-01-31"
+ },
+ "rizici": [
+  {
+   "hr": "Vijeće je krajem 2026. još držalo oko 5,65 milijardi HBAR-a. Najavilo je puštanje oko 3,8 milijardi za razvoj mreže; tko ih dobije, može ih i prodavati.",
+   "en": "At the end of 2026 the council still held about 5.65 billion HBAR. It announced the release of about 3.8 billion for developing the network; whoever receives them can also sell them.",
+   "do": "2027-01-31"
+  },
+  {
+   "hr": "Mreža zasad malo zarađuje: od 23. 11. do 27. 12. 2026. skupljala je u prosjeku oko 10.500 HBAR-a naknada na dan, oko 500 $. Rad i nagrade plaćaju se najviše iz ranije odvojenih tokena.",
+   "en": "The network earns little so far: from 23 November to 27 December 2026 it collected on average about 10,500 HBAR in fees a day, about $500. Work and rewards are paid mostly from tokens set aside earlier.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Glavna računala mreže pokreću samo članovi Vijeća, pa mreža nije otvorena svima kao većina drugih.",
+   "en": "Only members of the council run the network's main computers, so it is not open to everyone the way most others are.",
+   "do": "2027-12-31"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "mrežom upravlja vijeće velikih tvrtki, krajem 2026. među njima su Google, IBM i FedEx",
+    "en": "the network is run by a council of large companies, in late 2026 among them Google, IBM and FedEx",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "broj tokena je unaprijed određen i novi ne nastaju",
+    "en": "the number of tokens was set in advance and no new ones are made",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "Vijeće je najavilo puštanje još oko 3,8 milijardi tokena",
+    "en": "the council has announced the release of about 3.8 billion more tokens",
+    "do": "2027-01-31"
+   },
+   {
+    "hr": "mreža zasad skuplja vrlo malo naknada",
+    "en": "the network collects very little in fees so far",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "glavna računala mreže pokreću samo članovi Vijeća",
+    "en": "only members of the council run the network's main computers",
+    "do": "2027-12-31"
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-12-15",
+   "iznos_usd": null,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Nije provala u Hederu, nego u Kabilu, tržnicu digitalnih sličica (NFT) na njoj: s 50 računa odneseno je oko 39.000 HBAR-a i 49 sličica.",
+    "en": "Not a break-in to Hedera but to Kabila, a marketplace for digital pictures (NFTs) that runs on it: about 39,000 HBAR and 49 pictures were taken from 50 accounts."
+   },
+   "kratko": {
+    "hr": "Okradena Kabila, tržnica sličica na Hederi",
+    "en": "Theft at Kabila, a picture marketplace on Hedera"
+   },
+   "vraceno": "dio",
+   "napomena": {
+    "hr": "Kabila je korisnicima vratila HBAR, ali 26 sličica nije. Dana 24. 12. 2026. najavila je gašenje svih svojih proizvoda.",
+    "en": "Kabila returned the HBAR to users but not 26 of the pictures. On 24 December 2026 it announced it is closing all its products."
+   },
+   "izvor": "https://crypto.news/kabila-hbar-refunds-stolen-nfts-security-breach/",
+   "izdavac": "crypto.news",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.kucoin.com/news/flash/hedera-nft-platform-kabila-announces-permanent-closure-of-all-products",
+     "izdavac": "KuCoin"
+    }
+   ]
+  },
+  {
+   "datum": "2023-03-09",
+   "iznos_usd": 600000,
+   "vrsta": "projekt",
+   "opis": {
+    "hr": "Napadač je iskoristio grešku u Hederinu programu i s računa nekoliko mjenjačnica na mreži odnio tokene vrijedne oko 600.000 $. Pristup mreži bio je zatvoren oko 30 sati, dok greška nije popravljena.",
+    "en": "An attacker used a bug in Hedera's own software and took tokens worth about $600,000 from the accounts of several exchanges on the network. Access to the network was closed for about 30 hours until the bug was fixed."
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://hedera.com/blog/analysis-remediation-of-the-precompile-attack-on-the-hedera-network",
+   "izdavac": "Hedera"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-10-04",
+   "opis": {
+    "hr": "Hedera je u New Yorku tužila i švicarsku udrugu The Hashgraph Association, osnovanu 2022. uz Hederinu potporu u HBAR-u, i druge tuženike. Spor je o ugovoru.",
+    "en": "In New York, Hedera also sued the Swiss body The Hashgraph Association, founded in 2022 with a Hedera grant in HBAR, and other defendants. The dispute is over a contract."
+   },
+   "kratko": {
+    "hr": "Hedera tužila udrugu The Hashgraph Association",
+    "en": "Hedera sues The Hashgraph Association"
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "u tijeku; tvrdnje nisu dokazane, a udruga je najavila odgovor pred sudom",
+    "en": "ongoing; the claims are not proven and the association said it would answer in court"
+   },
+   "stanje_na": "2026-10-13",
+   "izvor": "https://unicourt.com/case/ny-sup5-case7vd80adbbd129d-120180",
+   "izdavac": "UniCourt",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.kucoin.com/news/insight/HBAR/6acddc54f25df5000749bb1b",
+     "izdavac": "KuCoin"
+    }
+   ]
+  },
+  {
+   "datum": "2026-05-15",
+   "opis": {
+    "hr": "Hedera je u New Yorku tužila grupu Exponential Science, kojoj je davala potpore u HBAR-u, jer nakon raskida ugovora navodno nije vratila nepotrošeni novac.",
+    "en": "In New York, Hedera sued the Exponential Science group, to which it had given grants in HBAR, saying it did not return the unspent money after the contract ended."
+   },
+   "kratko": {
+    "hr": "Hedera tužila grupu Exponential Science",
+    "en": "Hedera sues the Exponential Science group"
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "u tijeku; tuženi traže da se tužba odbaci, odluke još nema",
+    "en": "ongoing; the defendants ask for the case to be dismissed, no decision yet"
+   },
+   "stanje_na": "2026-12-19",
+   "izvor": "https://unicourt.com/case/ny-sup5-case7vd80adbbd129d-120180",
+   "izdavac": "UniCourt",
+   "jos_izvori": [
+    {
+     "izvor": "https://en.cryptonomist.ch/2026/05/28/hedera-exponential-science-lawsuit/",
+     "izdavac": "The Cryptonomist"
+    }
+   ]
+  },
+  {
+   "datum": "2026-03-17",
+   "opis": {
+    "hr": "Američki regulatori SEC i CFTC objavili su tumačenje u kojem je HBAR naveden kao primjer digitalne robe, a ne vrijednosnog papira.",
+    "en": "US regulators SEC and CFTC published an interpretation that names HBAR as an example of a digital commodity, not a security."
+   },
+   "kratko": {
+    "hr": "Tumačenje u SAD-u: HBAR je roba, a ne vrijednosni papir",
+    "en": "US guidance: HBAR is a commodity, not a security"
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "vrijedi od 23. 3. 2026.; tumačenje, ne zakon",
+    "en": "in force since 23 Mar 2026; guidance, not a law"
+   },
+   "stanje_na": "2026-03-17",
+   "izvor": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "izdavac": "Federal Register"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2018-08-01",
+   "iznos_usd": 100000000,
+   "krug": {
+    "hr": "prodaja prava na buduće tokene ulagačima",
+    "en": "sale of rights to future tokens to investors"
+   },
+   "ulagaci": [],
+   "izvor": "https://hedera.com/blog/hedera-hashgraph-raises-100-million-to-further-develop-public-distributed-ledger-network-and-dapp-ecosystem.md"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2026-12-31",
+   "tocno": false,
+   "vrsta": "otkljucavanje",
+   "hr": "Kraj razdoblja za koje je Vijeće najavilo puštanje oko 3,8 milijardi HBAR-a za razvoj mreže, oko 9 % količine na tržištu. Do 28. 12. 2026. nisu pušteni; slične su se najave u 2026. već odgađale.",
+   "en": "End of the period for which the council announced the release of about 3.8 billion HBAR for developing the network, about 9% of the amount on the market. By 28 December 2026 they had not been released; similar announcements were already put off in 2026.",
+   "kratko": {
+    "hr": "Kraj razdoblja za najavljeno puštanje 3,8 milijardi HBAR-a",
+    "en": "End of the period for the announced release of 3.8 billion HBAR"
+   },
+   "izvor": "https://hederacouncil.org/treasury",
+   "izdavac": "Hedera Council"
+  },
+  {
+   "datum": "2027-01-10",
+   "tocno": true,
+   "vrsta": "ostalo",
+   "hr": "Novčanik Kabila se gasi: tvrtka poziva korisnike da svoj račun prije tog dana prenesu u drugi novčanik za Hederu. Tokeni ostaju na mreži.",
+   "en": "The Kabila wallet is closing: the company asks users to move their account to another Hedera wallet before this day. The tokens stay on the network.",
+   "kratko": {
+    "hr": "Gasi se novčanik Kabila",
+    "en": "The Kabila wallet closes"
+   },
+   "izvor": "https://kabila.app/",
+   "izdavac": "Kabila"
+  },
+  {
+   "datum": "2027-01-25",
+   "tocno": true,
+   "vrsta": "sud",
+   "hr": "Do tog dana sudu u New Yorku stižu zadnji dopisi o tome treba li odbaciti Hederinu tužbu protiv grupe Exponential Science zbog potpora u HBAR-u. Rok je već triput pomaknut.",
+   "en": "By that day the court in New York receives the last papers on whether to dismiss Hedera's lawsuit against the Exponential Science group over grants in HBAR. The deadline has already been moved three times.",
+   "kratko": {
+    "hr": "Zadnji dopisi sudu u sporu s grupom Exponential Science",
+    "en": "Last court papers in the case against Exponential Science"
+   },
+   "izvor": "https://unicourt.com/case/ny-sup5-case7vd80adbbd129d-120180",
+   "izdavac": "UniCourt"
+  },
+  {
+   "datum": "2027-03",
+   "tocno": true,
+   "vrsta": "nadogradnja",
+   "hr": "Do kraja ožujka Hedera želi na probnoj mreži imati ključeve otporne na kvantna računala; na glavnu mrežu trebali bi doći kasnije tijekom 2027.",
+   "en": "By the end of March Hedera wants to have keys that resist quantum computers on its test network; they should reach the main network later in 2027.",
+   "kratko": {
+    "hr": "Cilj: ključevi otporni na kvantna računala na probnoj mreži",
+    "en": "Aim: keys that resist quantum computers on the test network"
+   },
+   "izvor": "https://hedera.com/blog/roadmap-to-post-quantum-cryptography-on-hedera/",
+   "izdavac": "Hedera"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Pušteno 44.348.248.630 od 50 milijardi HBAR-a (28. 12. 2026.); 30. 9. 2026. bilo je 43.847.753.983",
+   "url": "https://mainnet-public.mirrornode.hedera.com/api/v1/network/supply",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Nagrada za staking najviše 4.922 tinybara po HBAR-u na dan (oko 1,8 % godišnje); udjeli 10 % za račune i 10 % za čvorove; prijavljeno 13,57 milijardi (28. 12. 2026.)",
+   "url": "https://mainnet-public.mirrornode.hedera.com/api/v1/network/stake",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Dnevna podjela naknada (račun mreže za naknade), zbroj po danima: 23. 11. do 27. 12. 2026. prosjek 10.542 HBAR-a, najmanje 5.082, najviše 25.511",
+   "url": "https://mainnet-public.mirrornode.hedera.com/api/v1/transactions",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Izvještaj blagajne od 8. 12. 2026.: do kraja rujna pušteno 43,853 milijarde (u trećem tromjesečju 357,9 milijuna); najava za zadnje tromjesečje 4,017 milijardi, od toga 3,828 za razvoj mreže; ukupan broj ne može se mijenjati bez svih članova",
+   "url": "https://hederacouncil.org/treasury",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kamo idu naknade: oko 80 % blagajna, 10 % staking, 10 % čvorovi",
+   "url": "https://docs.hedera.com/learn/core-concepts/accounts/network-accounts.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Staking bez zaključavanja; čvorove pokreće Vijeće",
+   "url": "https://docs.hedera.com/learn/core-concepts/staking/staking",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Najave prema ostvarenom: drugo tromjesečje 2026. 4 milijarde prema 186 milijuna; ranije 3,72 milijarde prema 383 milijuna; za treće tromjesečje 2026. najavljeno 4,07 milijardi; naknade se ne uništavaju",
+   "url": "https://coinpedia.org/news/hbar-price-prediction-analyst-debunks-the-700-rally-release-myth/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Puštanje 3,83 milijarde vodi se na zadnji dan prosinca, ali se do 27. 12. nije dogodilo",
+   "url": "https://tokenomist.ai/research/weekly-unlock-digest-dec-28-2026-jan-3-2027-177m-year-end-hbar-release-2",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Vijeće: 34 člana iz 13 djelatnosti, mreža otvorena 2019.",
+   "url": "https://hederacouncil.org/about",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Popis članova na naslovnici: 34 (Google, IBM, FedEx, Deutsche Telekom i drugi); čvorove pokreću samo članovi",
+   "url": "https://hederacouncil.org/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Novi članovi 2026., ukinuta granica mandata, promjene članstva uskoro (23. 12. 2026.)",
+   "url": "https://hedera.com/blog/looking-ahead-to-2027/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Neobvezujuće pismo o preuzimanju Hashgrapha, Mance Harmon na čelu",
+   "url": "https://panews.io/articles/01a22a55-6559-7299-ae7c-505cffe92aaf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Sjednica Vijeća 11. i 12. 11. 2026., preuzimanje Hashgrapha",
+   "url": "https://www.rootdata.com/news/848872",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ključevi otporni na kvantna računala: probna mreža do kraja prvog tromjesečja 2027.; suosnivači Baird i Harmon",
+   "url": "https://hedera.com/blog/roadmap-to-post-quantum-cryptography-on-hedera/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Napad 9. 3. 2023., oko 600.000 $",
+   "url": "https://hedera.com/blog/analysis-remediation-of-the-precompile-attack-on-the-hedera-network",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Pristup mreži zatvoren od 9. 3. u 20:14 do 11. 3. 2023. u 02:08 UTC",
+   "url": "https://stspg.io/zf1p3184lf6s",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kabila, 15. 12. 2026.",
+   "url": "https://crypto.news/kabila-hbar-refunds-stolen-nfts-security-breach/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kabila gasi novčanik, tržnicu i ostalo; račun prenijeti prije 10. 1. 2027.",
+   "url": "https://kabila.app/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kabila gasi proizvode, 24. 12. 2026.",
+   "url": "https://www.kucoin.com/news/flash/hedera-nft-platform-kabila-announces-permanent-closure-of-all-products",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Sudski spis: tužba od 15. 5. 2026., zahtjevi za odbacivanje od 6. 10. 2026., rok 25. 1. 2027. (prije toga 30. 11., 10. 12. i 24. 12.); na istoj stranici i druga tužba: Hedera Hashgraph, LLC protiv The Hashgraph Association i drugih, 4. 10. 2026., ugovor",
+   "url": "https://unicourt.com/case/ny-sup5-case7vd80adbbd129d-120180",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Druga tužba: udruga The Hashgraph Association odgovara pred sudom, tvrdnje su sporne (13. 10. 2026.)",
+   "url": "https://www.kucoin.com/news/insight/HBAR/6acddc54f25df5000749bb1b",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "The Hashgraph Association osnovana 2022. uz Hederinu potporu u HBAR-u",
+   "url": "https://hedera.com/blog/swiss-hashgraph-association-launches-the-hashgraph-innovation-program-to-accelerate-adoption-of-the-hedera-network-worldwide.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Sadržaj tužbe protiv grupe Exponential Science",
+   "url": "https://en.cryptonomist.ch/2026/05/28/hedera-exponential-science-lawsuit/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "HBAR naveden kao primjer digitalne robe, na snazi od 23. 3. 2026.",
+   "url": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prodaja prava na tokene, 100 milijuna $",
+   "url": "https://hedera.com/blog/hedera-hashgraph-raises-100-million-to-further-develop-public-distributed-ledger-network-and-dapp-ecosystem.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prijava američkom regulatoru: 104,5 milijuna $ od 985 ulagača",
+   "url": "https://www.crowdfundinsider.com/2018/09/138822-hedera-hashgraph-files-form-d-with-sec-reports-104-million-raised-in-saft-offering/",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Hoće li i kada najavljenih oko 3,8 milijardi HBAR-a biti pušteno; pušteno ne znači prodano.",
+  "Hoće li Vijeće doista preuzeti Hashgraph i po kojoj cijeni; službena objava Vijeća nije pronađena, samo vijesti o njoj.",
+  "Druga Hederina tužba (The Hashgraph Association, 4. 10. 2026.): sama tužba nije pročitana; objave na mrežama spominju više od 50 milijuna $ potpora.",
+  "Tko će od članova otići, a tko doći (najavljeno za početak 2027.).",
+  "Jesu li mjenjačnicama oštećenim 2023. nadoknađeni tokeni."
+ ]
+}

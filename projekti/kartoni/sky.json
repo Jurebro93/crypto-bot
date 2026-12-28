@@ -19,8 +19,8 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2015,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-15",
  "sto_radi": {
   "hr": "Sky izdaje digitalne dolare USDS i DAI i nudi štednju na njih.",
   "en": "Sky issues the digital dollars USDS and DAI and offers savings on them."
@@ -41,14 +41,14 @@
   "do": "2027-06-30"
  },
  "novi_tokeni": {
-  "hr": "Postoji oko 23,3 milijarde SKY, od čega je oko 23,1 milijarda u optjecaju. Oko 3,2 milijarde SKY koje je kupila skupina oko tvrtke Galaxy zaključano je i oslobađa se kroz šest mjeseci od 1. rujna 2027. Stari token MKR mijenja se za SKY u omjeru 1 prema 24.000.",
-  "en": "There are about 23.3 billion SKY, of which about 23.1 billion circulate. About 3.2 billion SKY bought by the Galaxy-led group is locked and will be released over six months from 1 September 2027. The old MKR token converts to SKY at 1 to 24,000.",
+  "hr": "Postoji oko 23,3 milijarde SKY, od čega je oko 23,1 milijarda u optjecaju. Oko 3,2 milijarde SKY koje je kupila skupina oko tvrtke Galaxy zaključano je i oslobađa se kroz šest mjeseci od 1. rujna 2027. Stari token MKR mijenja se za SKY u omjeru 1 prema 24.000, uz odbitak koji raste za 1 postotni bod svaka tri mjeseca; 28. prosinca 2026. bio je 6 %.",
+  "en": "There are about 23.3 billion SKY, of which about 23.1 billion circulate. About 3.2 billion SKY bought by the Galaxy-led group is locked and will be released over six months from 1 September 2027. The old MKR token converts to SKY at 1 to 24,000, minus a deduction that grows by 1 percentage point every three months; it was 6% on 28 December 2026.",
   "do": "2027-06-30"
  },
  "rizici": [
   {
-   "hr": "U studenom 2026. štediše oko dva tjedna nisu mogli podići novac iz proizvoda stUSDS jer je gotovo sve bilo posuđeno, od toga gotovo pola osnivačevoj tvrtki. Ona je 30. studenoga vratila 69 milijuna dolara, ali se na forumu Skyja i u prosincu piše da problem nije riješen do kraja.",
-   "en": "In November 2026 savers could not withdraw from the stUSDS product for about two weeks because almost everything was lent out, nearly half of it to the founder's company. It repaid 69 million dollars on 30 November, but posts on Sky's forum in December say the problem is not fully solved.",
+   "hr": "U studenom 2026. štediše oko dva tjedna nisu mogli podići novac iz proizvoda stUSDS jer je gotovo sve bilo posuđeno, od toga gotovo pola osnivačevoj tvrtki. Ona je 30. studenoga vratila 69 milijuna dolara. Krajem prosinca posuđeno je bilo oko tri četvrtine novca, a novo posuđivanje bilo je zaustavljeno.",
+   "en": "In November 2026 savers could not withdraw from the stUSDS product for about two weeks because almost everything was lent out, nearly half of it to the founder's company. It repaid 69 million dollars on 30 November. In late December about three quarters of the money was lent out, and new lending was stopped.",
    "do": "2027-03-31"
   },
   {
@@ -161,17 +161,48 @@
    "izvor": "https://www.theblock.co/news/defi/2026-11-30-galaxy-led-investors-agree-buy-103-million-sky-replenish-stusds-pool-448105"
   }
  ],
+ "dogadaji": [
+  {
+   "datum": "2027-01-14",
+   "tocno": true,
+   "vrsta": "glasanje",
+   "hr": "Počinje mjesečno glasanje vlasnika SKY-ja. Na prosinačkom, koje je prošlo 23. 12. 2026., odlučivalo se, uz ostalo, koliko dobiti iz studenoga ide onima koji zaključaju SKY i koliko se tokena uništava.",
+   "en": "The monthly vote of SKY holders starts. The December one, which passed on 23 Dec 2026, decided, among other things, how much of November's profit goes to those who lock up SKY and how many tokens are destroyed.",
+   "kratko": {
+    "hr": "Počinje mjesečno glasanje vlasnika SKY-ja",
+    "en": "The monthly vote of SKY holders starts"
+   },
+   "izvor": "https://vote.sky.money/polling",
+   "izdavac": "Sky",
+   "jos_izvori": [
+    {
+     "izvor": "https://vote.sky.money/executive",
+     "izdavac": "Sky"
+    }
+   ]
+  },
+  {
+   "datum": "2027-03",
+   "do": "2027-03-10",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Tko još ima stari token MKR, dobiva pri zamjeni sve manje SKY-ja: odbitak je 28. 12. 2026. bio 6 %, a raste za 1 postotni bod svaka tri mjeseca. Sljedeći rast očekuje se početkom ožujka.",
+   "en": "Anyone who still has the old MKR token gets less and less SKY when swapping it: the deduction was 6% on 28 Dec 2026 and grows by 1 percentage point every three months. The next rise is expected in early March.",
+   "kratko": {
+    "hr": "Raste odbitak pri zamjeni starog tokena MKR",
+    "en": "The deduction for swapping the old MKR token grows"
+   },
+   "izvor": "https://developers.skyeco.com/guides/sky/token-governance-upgrade/timeline/",
+   "izdavac": "Sky",
+   "jos_izvori": [
+    {
+     "izvor": "https://cryptoticker.io/en/mkr-to-sky-conversion-penalty/",
+     "izdavac": "CryptoTicker"
+    }
+   ]
+  }
+ ],
  "izvori": [
-  {
-   "tvrdnja": "Raspodjela dobiti za studeni 2026. (45/45/10), neto prihod 20,28 mil. USDS",
-   "url": "https://forum.skyeco.com/posts/108517.json",
-   "procitano": "2026-12-27"
-  },
-  {
-   "tvrdnja": "Uništeno 134,9 mil. SKY, nagrade 146,3 mil. SKY kroz 90 dana",
-   "url": "https://forum.skyeco.com/posts/108527.json",
-   "procitano": "2026-12-27"
-  },
   {
    "tvrdnja": "Jednokratni otkup 5,25 mil. USDS",
    "url": "https://coinranking.com/news/sky-core-council-starts-one-off-5-25-million-usds-buyback",
@@ -223,11 +254,6 @@
    "procitano": "2026-12-27"
   },
   {
-   "tvrdnja": "USDS 6,77 mlrd., prije oko 10 mlrd.",
-   "url": "https://forum.skyeco.com/t/28576",
-   "procitano": "2026-12-27"
-  },
-  {
    "tvrdnja": "Ponuda tokena",
    "url": "https://api.coingecko.com/api/v3/coins/sky",
    "procitano": "2026-12-27"
@@ -268,29 +294,34 @@
    "procitano": "2026-12-27"
   },
   {
-   "tvrdnja": "Zaklada u prosincu 2026. duguje oko 41 mil. $; stUSDS i dalje napet",
-   "url": "https://forum.skyeco.com/t/28626",
-   "procitano": "2026-12-27"
-  },
-  {
-   "tvrdnja": "Podjela 45/45/10 i račun za studeni; jednokratni otkup 124 mil. SKY 19.–27. 11.",
-   "url": "https://forum.skyeco.com/t/28153",
-   "procitano": "2026-12-27"
-  },
-  {
-   "tvrdnja": "Podjela izvršena prvi put 17. 8. 2026.",
+   "tvrdnja": "Pravilo podjele, prvi put izvršeno 17. 8. 2026.: 22,5 % neto prihoda za kupnju SKY-ja i 22,5 % u USDS-u onima koji ga zaključaju, 5 % za kupnju i uništavanje, do 50 % u pričuvu",
    "url": "https://www.securities.io/sky-protocol-posts-37-19m-q3-net-revenue-sixth-straight-positive-quarter/",
-   "procitano": "2026-12-27"
-  },
-  {
-   "tvrdnja": "Napetost u stUSDS-u neriješena 17. 12. 2026. (objava delegata Cloaky)",
-   "url": "https://forum.skyeco.com/t/21082",
-   "procitano": "2026-12-27"
+   "procitano": "2026-12-28"
   },
   {
    "tvrdnja": "Napad ili kvar 2020-03-12",
    "url": "https://research.glassnode.com/what-really-happened-to-makerdao/",
    "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Odbitak 1 % od rujna 2025., raste 1 postotni bod svaka tri mjeseca",
+   "url": "https://developers.skyeco.com/guides/sky/token-governance-upgrade/timeline/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Izmjereni rastovi odbitka: 22. 9. 2025., 15. 12. 2025., 14. 3. 2026., 8. 6. 2026.",
+   "url": "https://cryptoticker.io/en/mkr-to-sky-conversion-penalty/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Odluka od 17. 12. 2026. (prošla 23. 12.): obračun za studeni, 4.055.326 USDS za troškove, uništava se 134.890.680 SKY; iz toga i pravila podjele izlazi 8,1 milijun USDS za studeni",
+   "url": "https://raw.githubusercontent.com/sky-ecosystem/executive-votes/main/2026/executive-vote-2026-12-17-dssexeclib-msc-tmf.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "stUSDS 28. 12. 2026.: u proizvodu 107,0 milijuna, posuđeno 79,5 milijuna (74 %), granica novog posuđivanja nula (stanje ugovora)",
+   "url": "https://ethereum-rpc.publicnode.com",
+   "procitano": "2026-12-28"
   }
  ],
  "nesigurno": [

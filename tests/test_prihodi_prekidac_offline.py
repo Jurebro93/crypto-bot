@@ -77,7 +77,7 @@ class Prekidac(unittest.TestCase):
         self.assertGreater(x["zahtjevi"], 0)
         self.assertGreater(x["redova"], 50)
         self.assertEqual((x["povijest"], x["jedan"]), (1, True))
-        self.assertEqual(x["pogledi"], ["", "top30", "prihodi", "makro", "vijesti", "analiza"])
+        self.assertEqual(x["pogledi"], ["", "prognoza", "top30", "prihodi", "makro", "vijesti", "analiza"])
         self.assertEqual(x["kanon"], [["v", "prihodi"]])
         self.assertIn("/trziste?v=prihodi", x["red"])
         self.assertIn("/trziste?v=prihodi", x["trazi"])

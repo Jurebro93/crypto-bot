@@ -1,6 +1,6 @@
 """The macro page's additions of 5.12.2026. (vlasnik, "inspirirano liquidate.fun" + korelacije): the options' max pain
-inside the options card, the Hyperliquid whales card, the SOL order-book walls card, the liquidations card over every
-exchange we hear, and the "What moves together" section (makrosit/korelacije.py's stored nightly result).
+inside the options card, the Hyperliquid whales card, the SOL order-book walls card and the "What moves together" section
+(makrosit/korelacije.py's stored nightly result).
 
 Same rules as makrosit/tumac.py: users see the result and 2-3 reasons, never our cut-offs, weights or formulas; a
 missing source is said, never invented; every card has the "Explain" text (what / now / means).
@@ -12,8 +12,6 @@ from ui import makro_likv as ML
 from makrosit.tumac import TX, _card, _f, day_txt, pct, price, usd
 
 D = 86400
-EX = {"okx": "OKX", "binance": "Binance", "bybit": "Bybit"}
-EX_ORDER = ("binance", "bybit", "okx")
 
 
 def name(coin):
@@ -115,31 +113,6 @@ TX["hr"]["zidovi"] = dict(
           "kad ga cijena testira govori više od onoga koji samo stoji daleko.",
     sub="{ex}", cap="Zidovi po cijeni (prodaja iznad, kupnja ispod)", mid="cijena", bid="kupnja", ask="prodaja",
     note_ex="Pročitano s: {ex}.",
-)
-
-TX["en"]["liq"].update(
-    title_x="Liquidations, last 24 hours: OKX, Binance and Bybit",
-    what_x="A liquidation is when an exchange force-closes a leveraged bet because the trader's own money ran out. We "
-           "count three large exchanges: OKX (Bitcoin and Solana), Binance (every coin; Binance publishes at most one "
-           "liquidation per coin per second, so its number is a lower bound) and Bybit (Bitcoin, Ether, Solana and "
-           "the big meme coins). The total across all exchanges is larger.",
-    today="Today so far ({h}): {t} force-closed, {p} of it longs.",
-    largest="The largest single one: {u}, a {side} on {coin} ({ex}).", sidew={"long": "long", "short": "short"},
-    sub_x="by exchange", cap_ex="Last 24 hours per exchange", cap_xdays="Per day and exchange",
-    cov="Recorded today: {x}.", cov_part="{ex} {p} of the time", title_n="Liquidations, last 24 hours: {ex}",
-    na="{ex}: no data right now (not counted).", and_=" and ",
-)
-TX["hr"]["liq"].update(
-    title_x="Likvidacije, zadnja 24 sata: OKX, Binance i Bybit",
-    what_x="Likvidacija je kad burza prisilno zatvori okladu s polugom jer je traderu ponestalo vlastitog novca. "
-           "Brojimo tri velike burze: OKX (Bitcoin i Solana), Binance (svi coini; Binance objavljuje najviše jednu "
-           "likvidaciju po coinu u sekundi, pa je njegov zbroj donja granica) i Bybit (Bitcoin, Ether, Solana i "
-           "veliki meme coini). Ukupni iznos na svim burzama je veći.",
-    today="Danas dosad ({h}): prisilno zatvoreno {t}, od toga {p} longova.",
-    largest="Najveća pojedinačna: {u}, {side} na {coin} ({ex}).", sidew={"long": "long", "short": "short"},
-    sub_x="po burzama", cap_ex="Zadnja 24 sata po burzi", cap_xdays="Po danu i burzi",
-    cov="Danas zabilježeno: {x}.", cov_part="{ex} {p} vremena", title_n="Likvidacije, zadnja 24 sata: {ex}",
-    na="{ex}: trenutno nema podataka (nije uračunat).", and_=" i ",
 )
 
 
@@ -258,71 +231,6 @@ def card_zidovi(M, lang):
                  _f(t["note_ex"], ex=exs))
 
 
-# ---------- liquidations over every exchange -----------------------------------------------------------------------------
-
-def card_liq(M, lang):
-    lx = M.get("liqx") or {}
-    ws = [e for e in ("binance", "bybit") if (lx.get("cov") or {}).get(e)]
-    if not ws:
-        return T.card_liq(M, lang)
-    t = TX[lang]["liq"]
-    h24 = lx.get("h24") or {}
-    lo = sum(x["long"] for x in h24.values())
-    sh = sum(x["short"] for x in h24.values())
-    tot = lo + sh
-    share = lo / tot if tot else None
-    side = None if share is None else "long" if share >= 0.65 else "short" if share <= 0.35 else "both"
-    cur_set = set(lx.get("cov") or {})
-    days = [(d, sum(v.values())) for d, v in lx.get("days") or [] if set(v) >= cur_set]
-    okx_hours = ((M.get("liq") or {}).get("h24") or {}).get("hours")
-    hours = okx_hours if okx_hours is not None else 24
-    lv = None
-    if len(days) >= 5 and hours >= 23:
-        lv = T.level(sum(1 for _d, v in days if v < tot) / len(days))
-    parts = [t["side"][side]]
-    if lv:
-        parts.append(_f(t["size"][lv], p=T.period(T.span_days(days), lang)))
-    td = lx.get("today") or {}
-    tlo, tsh = sum(x["long"] for x in td.values()), sum(x["short"] for x in td.values())
-    if tlo + tsh:
-        parts.append(_f(t["today"], h=T.hours_txt(max(1, int(lx.get("hours_today") or 1)), lang),
-                        t=usd(tlo + tsh, lang), p=pct(tlo / (tlo + tsh), lang, 0, False)))
-    big = lx.get("largest")
-    if big and big.get("usd"):
-        parts.append(_f(t["largest"], u=usd(big["usd"], lang), side=t["sidew"].get(big.get("side"), ""),
-                        coin=name(big["coin"]) if big["coin"] != "OTHER" else "altcoin", ex=EX.get(big["ex"], "")))
-    notes = []
-    part = [_f(t["cov_part"], ex=EX[e], p=pct(v, lang, 0, False)) for e, v in (lx.get("cov") or {}).items()
-            if e in ws and v < 0.9]
-    if part:
-        notes.append(_f(t["cov"], x=", ".join(part)))
-    # 7.12. (audit): the title named Binance while only Bybit / OKX had rows: name what we heard, mark the rest
-    heard = [e for e in ("okx", "binance", "bybit") if (h24.get(e) or {}).get("long", 0) + (h24.get(e) or {}).get("short", 0) > 0
-             or (lx.get("cov") or {}).get(e)]
-    missing = [EX[e] for e in ("okx", "binance", "bybit") if e not in heard]
-    if missing:
-        notes.append(_f(t["na"], ex=", ".join(missing)))
-    washed = side == "long" and lv in ("high", None) and hours >= 12
-    means = t["means"]["long" if washed else "short" if side == "short" else "both"]
-    exs = [e for e in EX_ORDER if e in h24 or e in (lx.get("cov") or {})]
-    xdays = [(d, {e: v.get(e, 0.0) for e in exs}) for d, v in (lx.get("days") or [])[-30:]]
-    charts = [{"t": "stack", "parts": [(t["parts"][0], lo, "long"), (t["parts"][1], sh, "short")], "fmt": "usd",
-               "cap": t["cap"]} if tot else None,
-              {"t": "lsrows", "rows": [{"l": EX[e], "long": (h24.get(e) or {}).get("long", 0.0),
-                                        "short": (h24.get(e) or {}).get("short", 0.0)} for e in exs],
-               "cap": t["cap_ex"]} if tot else None,
-              {"t": "xcols", "days": xdays, "keys": exs, "names": [EX[e] for e in exs], "cap": t["cap_xdays"]}
-              if len(xdays) >= 2 else None]
-    c = _card("liq", lang, usd(tot, lang), t["sub_x"], lv, parts[0], " ".join(parts), means, charts, " ".join(notes),
-              side=side, washed=washed)
-    c["title"], c["what"] = t["title_x"], t["what_x"]
-    if missing:
-        names = [EX[e] for e in heard]
-        c["title"] = _f(t["title_n"], ex=(", ".join(names[:-1]) + t["and_"] + names[-1]) if len(names) > 1 else
-                        (names[0] if names else "–"))
-    return c
-
-
 # ---------- what moves together ---------------------------------------------------------------------------------------------
 
 KOR = {
@@ -332,14 +240,14 @@ KOR = {
         "days both series have: orange when they rise together, blue when one rises as the other falls.",
         rows={"inf": "Influencers", "inf_w": "Influencers (accurate)", "fng": "Fear & Greed", "fund": "Funding",
               "oi": "Open interest", "stable": "Stablecoins", "dxy": "Dollar", "exvol": "Exchange volume",
-              "memevol": "Meme volume", "liq": ML.TX["en"]["lbl_liq"]},
+              "memevol": "Meme volume"},
         cols={"btc0": "BTC same day", "btc_p3": "BTC prior 3 d", "btc_f3": "BTC next 3 d", "sol_f3": "SOL next 3 d",
               "exvol0": "Exch. volume", "memevol0": "Meme volume", "memevol_f3": "Meme vol. next 3 d", "tot0": ML.TX["en"]["col_tot0"], "tot_f3": ML.TX["en"]["col_tot3"]},
         when={"inf": "When the macro influencers are more bullish", "inf_w": "When the more accurate macro "
               "influencers are more bullish", "fng": "When Fear & Greed is higher", "fund": "When Bitcoin funding is "
               "higher", "oi": "When Bitcoin open interest grows", "stable": "When the stablecoin supply grows",
               "dxy": "When the dollar strengthens", "exvol": "When volume on the big exchanges rises",
-              "memevol": "When the meme platforms' volume rises", "liq": ML.TX["en"]["when_liq"]},
+              "memevol": "When the meme platforms' volume rises"},
         eff={"btc0": ("Bitcoin more often rises the same day", "Bitcoin more often falls the same day"),
              "btc_p3": ("Bitcoin has more often risen in the 3 days before (they follow the price)",
                         "Bitcoin has more often fallen in the 3 days before"),
@@ -375,8 +283,7 @@ KOR = {
                  "volume, and the price change of Bitcoin and Solana before and after. Two series are compared by the "
                  "order of their days (a rank correlation, from -1 to +1). A square is coloured only when the link "
                  "holds up when the days are resampled many times and has the same direction in the first and the "
-                 "second half of the period; everything else stays grey. Since 17 December also the estimated "
-                 "liquidation pools of Bitcoin (above against below the price, from the heat map above) and the total "
+                 "second half of the period; everything else stays grey. Since 17 December also the total "
                  "crypto market value (CoinGecko).",
         warn_txt="Two things moving together does not mean one causes the other: both can follow a third thing, and a "
                  "link that held in the past can stop at any time. This is a description of the past, not a trading "
@@ -389,7 +296,7 @@ KOR = {
         "koje imaju oba niza: narančasto kad rastu zajedno, plavo kad jedan raste dok drugi pada.",
         rows={"inf": "Influenceri", "inf_w": "Influenceri (točniji)", "fng": "Strah i pohlepa", "fund": "Funding",
               "oi": "Open interest", "stable": "Stablecoini", "dxy": "Dolar", "exvol": "Volumen burzi",
-              "memevol": "Meme volumen", "liq": ML.TX["hr"]["lbl_liq"]},
+              "memevol": "Meme volumen"},
         cols={"btc0": "BTC isti dan", "btc_p3": "BTC 3 d prije", "btc_f3": "BTC idućih 3 d",
               "sol_f3": "SOL idućih 3 d", "exvol0": "Volumen burzi", "memevol0": "Meme volumen",
               "memevol_f3": "Meme vol. idućih 3 d", "tot0": ML.TX["hr"]["col_tot0"], "tot_f3": ML.TX["hr"]["col_tot3"]},
@@ -397,7 +304,7 @@ KOR = {
               "optimističniji", "fng": "Kad je indeks straha i pohlepe viši", "fund": "Kad je funding na Bitcoinu "
               "viši", "oi": "Kad open interest na Bitcoinu raste", "stable": "Kad ponuda stablecoina raste",
               "dxy": "Kad dolar jača", "exvol": "Kad volumen na velikim burzama raste",
-              "memevol": "Kad volumen meme platformi raste", "liq": ML.TX["hr"]["when_liq"]},
+              "memevol": "Kad volumen meme platformi raste"},
         eff={"btc0": ("Bitcoin isti dan češće raste", "Bitcoin isti dan češće pada"),
              "btc_p3": ("Bitcoin je u 3 dana prije toga češće rastao (prate cijenu)",
                         "Bitcoin je u 3 dana prije toga češće padao"),
@@ -429,8 +336,7 @@ KOR = {
                  "volumena te promjena cijene Bitcoina i Solane prije i poslije. Dva niza uspoređujemo po poretku "
                  "njihovih dana (korelacija poretka, od -1 do +1). Kvadratić je obojan samo kad veza izdrži kad se "
                  "dani mnogo puta nasumično ponovno izvuku i kad ima isti smjer u prvoj i u drugoj polovici razdoblja; "
-                 "sve ostalo ostaje sivo. Od 17. prosinca i procijenjene gomile likvidacija na Bitcoinu (iznad prema "
-                 "ispod cijene, s toplinske karte gore) i ukupna vrijednost kripto tržišta (CoinGecko).",
+                 "sve ostalo ostaje sivo. Od 17. prosinca i ukupna vrijednost kripto tržišta (CoinGecko).",
         warn_txt="To što se dvije stvari kreću zajedno ne znači da jedna uzrokuje drugu: obje mogu pratiti nešto treće, "
                  "a veza koja je vrijedila u prošlosti može prestati u bilo kojem trenutku. Ovo je opis prošlosti, ne "
                  "signal za trgovanje i nije financijski savjet.",
@@ -466,6 +372,8 @@ def korel_view(M, lang, infl_public=None):
             concl.append(_f(t["contra"][c["sign"]], n=c["n"]))
             continue
         r, col = c["key"].split("|")
+        if r not in t["when"]:          # a row that was measured once and is no more (last night's result)
+            continue
         e = t["eff"][col][0 if c["sign"] > 0 else 1]
         concl.append(_f(t["sent"], w=t["when"][r], e=e, n=c["n"], c=t["conf"][1 if c.get("strong") else 0]))
     notes = []

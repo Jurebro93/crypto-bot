@@ -17,7 +17,7 @@
  "ponuda": "raste",
  "zakljucano": true,
  "od": 2023,
- "provjereno": "2026-12-27",
+ "provjereno": "2026-12-28",
  "sljedeca": "2027-03-31",
  "sto_radi": {
   "hr": "Aero je mjenjačnica kriptovaluta, najjača na Coinbaseovoj mreži Base; od listopada 2026. radi i na drugim mrežama, krajem prosinca ukupno na osam.",
@@ -41,6 +41,11 @@
  "novi_tokeni": {
   "hr": "Nema gornje granice. Novi AERO stalno se stvara kao nagrada: projekt očekuje oko 12 % više tokena godišnje, uz početni strop od 20 %, a zaklada povrh toga dobiva još 5 na svakih 100. Krajem prosinca 2026. postojalo je oko 2,18 milijardi AERO, a oko polovice je zaključano.",
   "en": "There is no upper limit. New AERO is constantly created as a reward: the project expects about 12% more tokens a year, with a starting ceiling of 20%, and the foundation gets another 5 for every 100 on top. In late December 2026 about 2.18 billion AERO existed, and about half was locked up.",
+  "do": "2027-06-30"
+ },
+ "drzi": {
+  "hr": "Zaklada je krajem listopada 2026. držala oko 14 % svih tokena.",
+  "en": "In late October 2026 the foundation held about 14% of all tokens.",
   "do": "2027-06-30"
  },
  "rizici": [
@@ -123,6 +128,7 @@
    "izvor": "https://crypto.news/aerodrome-aero-surge-investment-base-ecosystem/"
   }
  ],
+ "dogadaji": [],
  "izvori": [
   {
    "tvrdnja": "Izdavatelj, količina 2.133.298.113, 14 % kod zaklade, 5 na 100, strop 20 %, nova adresa tokena",

@@ -1,0 +1,330 @@
+{
+ "id": "trx",
+ "simbol": "TRX",
+ "ime": "TRON",
+ "cg": "tron",
+ "mint": null,
+ "karta": false,
+ "web": "https://trondao.org/",
+ "vrsta": "lanac",
+ "traziti": [
+  "tron",
+  "tron dao",
+  "justin sun",
+  "tronix"
+ ],
+ "nacin": "mreza_sve",
+ "ponuda": "ukupno",
+ "nastaju": true,
+ "zakljucano": false,
+ "od": 2017,
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-19",
+ "sto_radi": {
+  "hr": "TRON je mreža preko koje se najviše šalju digitalni dolari USDT, a na njoj rade i druge aplikacije. TRX je njezin token.",
+  "en": "TRON is a network used mostly for sending USDT digital dollars; other apps run on it too. TRX is its token."
+ },
+ "zaraduje": {
+  "hr": "Korisnici za slanje novca i korištenje aplikacija plaćaju naknadu u TRX-u. Tko zaključa dovoljno TRX-a, naknadu plaća manje ili nikako.",
+  "en": "Users pay a fee in TRX for sending money and using apps. Those who lock enough TRX pay less or nothing.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Osnovao ga je Justin Sun 2017. preko zaklade TRON Foundation iz Singapura. Zaklada je 2021. svoju ulogu predala zajednici TRON DAO: tko zaključa TRX, glasa za 27 računala koja vode mrežu. Velike planove i dalje objavljuje Sun.",
+  "en": "It was founded by Justin Sun in 2017 through the TRON Foundation in Singapore. In 2021 the foundation handed its role to the community TRON DAO: people who lock TRX vote for the 27 computers that run the network. The big plans are still announced by Sun.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Sve naknade plaćene TRX-om trajno se uništavaju. Tko zaključa TRX (staking) i glasa, dobiva nagradu, a ona dolazi iz novih tokena. Otključavanje traje 14 dana. Tko TRX samo drži, ne dobiva isplatu.",
+  "en": "All fees paid in TRX are destroyed for good. Those who lock TRX (staking) and vote get a reward, and it is made of new tokens. Unlocking takes 14 days. Those who only hold TRX get no payout.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Nema gornje granice. Krajem prosinca 2026. bilo je oko 95,1 milijarda TRX-a. U godini do 27. 12. 2026. nastalo je oko 1,43 milijarde novih, a uništeno oko 1,01 milijarda, pa je ukupna količina porasla za oko 0,4 %.",
+  "en": "There is no upper limit. In late December 2026 there were about 95.1 billion TRX. In the year to 27 Dec 2026 about 1.43 billion new ones were made and about 1.01 billion destroyed, so the total grew by about 0.4%.",
+  "do": "2027-03-31"
+ },
+ "drzi": {
+  "hr": "Bloomberg je 2025. procijenio da osnivač Justin Sun ima više od 60 % svih TRX-a; on to osporava.",
+  "en": "In 2025 Bloomberg estimated that the founder Justin Sun has more than 60% of all TRX; he disputes it.",
+  "do": null
+ },
+ "rizici": [
+  {
+   "hr": "Velik dio TRX-a možda drži jedna osoba. Bloomberg je 2025. procijenio da osnivač Justin Sun ima oko 60 milijardi TRX-a, više od 60 % svih. Sun tvrdi da mu je u toj procjeni pripisano i ono što nikad nije imao, ali nije rekao što. Tko zaključa više TRX-a, ima i više glasova o tome tko vodi mrežu.",
+   "en": "A large part of TRX may be held by one person. In 2025 Bloomberg estimated that the founder Justin Sun has about 60 billion TRX, more than 60% of all. Sun says the estimate credits him with holdings he never had, but did not say which. Whoever locks more TRX also has more votes on who runs the network.",
+   "do": null
+  },
+  {
+   "hr": "Mreža jako ovisi o digitalnom dolaru USDT tvrtke Tether: 28. 12. 2026. na njoj ga je bilo oko 91 milijarda. U SAD-u od 18. 1. 2027. vrijede stroža pravila za strane digitalne dolare. Kad bi se USDT manje koristio, manje bi se koristio i TRON.",
+   "en": "The network depends heavily on USDT, the digital dollar of the company Tether: about 91 billion of it was on the network on 28 Dec 2026. In the US stricter rules for foreign digital dollars apply from 18 Jan 2027. If USDT were used less, TRON would be used less too.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Od studenoga 2025. svaki mjesec nastaje više novog TRX-a nego što se uništi. U studenome 2026. nastalo je oko 117 milijuna, a uništeno oko 73 milijuna.",
+   "en": "Every month since November 2025 more new TRX has been made than destroyed. In November 2026 about 117 million were made and about 73 million destroyed.",
+   "do": "2027-06-30"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "na njemu ima više digitalnih dolara USDT nego na Ethereumu",
+    "en": "it holds more USDT digital dollars than Ethereum does",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "naknade se trajno uništavaju, a na američkoj burzi od rujna 2026. postoji fond koji ga drži",
+    "en": "the fees are destroyed for good, and since September 2026 there is a fund on a US exchange that holds it",
+    "do": "2027-12-31"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "osnivač prema procjeni Bloomberga iz 2025., koju osporava, drži više od polovice svih tokena",
+    "en": "the founder, by a 2025 Bloomberg estimate that he disputes, holds more than half of all tokens",
+    "do": null
+   },
+   {
+    "hr": "mreža jako ovisi o jednom digitalnom dolaru, USDT-u",
+    "en": "the network depends heavily on one digital dollar, USDT",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "novih tokena nastaje više nego što ih se uništi",
+    "en": "more new tokens are made than destroyed",
+    "do": "2027-06-30"
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2023-11-10",
+   "iznos_usd": 125000000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "S burze Poloniex, tada u vlasništvu osnivača TRON-a, ukradeno je oko 125 milijuna $ (procjene 114–130), od toga oko 48 milijuna u TRX-u. Sama mreža nije bila probijena.",
+    "en": "About $125 million (estimates 114-130) was stolen from the Poloniex exchange, then owned by TRON's founder, about 48 million of it in TRX. The network itself was not broken into."
+   },
+   "vraceno": "nepoznato",
+   "napomena": {
+    "hr": "Justin Sun je tada obećao da će korisnici dobiti sav novac natrag.",
+    "en": "Justin Sun promised at the time that users would get all their money back."
+   },
+   "izvor": "https://therecord.media/poloniex-CryptoCurrency-Platform-millions-stolen",
+   "izdavac": "The Record"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-03-09",
+   "opis": {
+    "hr": "Završen je spor koji je američki regulator SEC 2023. pokrenuo protiv Justina Suna i njegovih tvrtki. Svi zahtjevi protiv Suna i zaklade TRON Foundation odbačeni su. Tvrtka Rainberry plaća 10 milijuna $ zbog navodnog lažnog trgovanja TRX-om 2018. i 2019., bez priznanja krivnje.",
+    "en": "The case the US regulator SEC started in 2023 against Justin Sun and his companies has ended. All claims against Sun and the TRON Foundation were dismissed. The company Rainberry pays $10 million over alleged fake trading of TRX in 2018 and 2019, without admitting guilt."
+   },
+   "kratko": {
+    "hr": "Završen spor regulatora SEC s Justinom Sunom",
+    "en": "The SEC's case against Justin Sun has ended"
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "završeno presudom suda",
+    "en": "closed by a court judgment"
+   },
+   "stanje_na": "2026-03-09",
+   "izvor": "https://storage.courtlistener.com/recap/gov.uscourts.nysd.596044/gov.uscourts.nysd.596044.98.0.pdf",
+   "izdavac": "CourtListener"
+  },
+  {
+   "datum": "2020-04-03",
+   "opis": {
+    "hr": "Zajednička tužba kupaca TRX-a protiv zaklade TRON Foundation, Justina Suna i suosnivača Zhiqianga Chena. Kupci tvrde da je TRX prodavan bez prijave koju u SAD-u traže pravila o vrijednosnim papirima; zaklada i Sun to osporavaju.",
+    "en": "A class action by TRX buyers against the TRON Foundation, Justin Sun and co-founder Zhiqiang Chen. The buyers claim TRX was sold without the registration that US securities rules require; the foundation and Sun contest this."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "sud je 2024. glavni dio tužbe pustio dalje; kupci su 18. 9. 2026. zatražili da ih sud prizna kao skupinu, a odluke još nema",
+    "en": "in 2024 the court let the main part go ahead; on 18 Sep 2026 the buyers asked the court to recognise them as a class, with no decision yet"
+   },
+   "stanje_na": "2026-11-24",
+   "izvor": "https://storage.courtlistener.com/recap/gov.uscourts.nysd.535362/gov.uscourts.nysd.535362.264.0.pdf",
+   "izdavac": "CourtListener"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2017-09-02",
+   "iznos_usd": 70000000,
+   "krug": {
+    "hr": "javna prodaja tokena",
+    "en": "public token sale"
+   },
+   "ulagaci": [],
+   "izvor": "https://coincodex.com/ico/tron"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-01-18",
+   "tocno": true,
+   "vrsta": "ostalo",
+   "hr": "U SAD-u počinje vrijediti zakon o digitalnim dolarima (GENIUS). Burze ondje smiju nuditi strane digitalne dolare samo ako izdavatelj može i hoće izvršavati zakonite naloge američkih vlasti. USDT, koji se najviše šalje preko TRON-a, izdaje strana tvrtka Tether.",
+   "en": "The US law on digital dollars (GENIUS) takes effect. Exchanges there may offer foreign digital dollars only if the issuer can and will carry out lawful US orders. USDT, the one most sent over TRON, is issued by the foreign company Tether.",
+   "kratko": {
+    "hr": "U SAD-u počinje vrijediti zakon o digitalnim dolarima",
+    "en": "The US law on digital dollars takes effect"
+   },
+   "izvor": "https://www.gibsondunn.com/the-genius-act-occ-finalizes-its-payment-stablecoin-framework/",
+   "izdavac": "Gibson Dunn"
+  }
+ ],
+ "izvori": [
+  {
+   "tvrdnja": "Osnivač, zaklada iz Singapura, prelazak na TRON DAO 2021., 27 izabranih računala, nema gornje granice (prospekt fonda na američkoj burzi)",
+   "url": "https://www.sec.gov/Archives/edgar/data/0002064768/000199937126020129/trx-424b3_090826.htm",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Glasanje za 27 računala: 1 zaključani TRX = 1 glas",
+   "url": "https://developers.tron.network/docs/voting-for-srs.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Nagrade: 8 + 128 novih TRX-a po bloku, 80 % ide glasačima",
+   "url": "https://developers.tron.network/docs/reward-calculation.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Naknade se plaćaju uništavanjem TRX-a ako nema dovoljno zaključanog",
+   "url": "https://developers.tron.network/docs/resource-model",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Postavke mreže 28. 12. 2026.: nagrade 8 i 128 TRX, otključavanje 14 dana; zaštite od kvantnih računala nema među postavkama",
+   "url": "https://api.trongrid.io/wallet/getchainparameters",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Dnevno stvoreni i uništeni TRX od 15. 8. 2025. do 27. 12. 2026.; ukupno 95.108.929.548 na dan 27. 12. 2026. (zbrojeno)",
+   "url": "https://apilist.tronscanapi.com/api/turnover?type=0&start=1763900131000&end=1798460131000&size=500",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Neto rast količine TRX-a u drugom tromjesečju 2026., USDT najviše korišten",
+   "url": "https://trondao.org/research/tron-q2-2026-quarterly-report",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Neto rast količine TRX-a u prvom tromjesečju 2026.",
+   "url": "https://trondao.org/research/tron-q1-2026-quarterly-report",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "USDT na TRON-u 91.178.109.623 na dan 28. 12. 2026. (stanje ugovora; upit traži i adresu ugovora USDT-a)",
+   "url": "https://apilist.tronscanapi.com/api/token_trc20/totalSupply",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "USDT na Ethereumu 80.279.376.349 na dan 28. 12. 2026. (stanje ugovora)",
+   "url": "https://ethereum-rpc.publicnode.com",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "TRON pretekao Ethereum po količini USDT-a, 30. 9. 2026.",
+   "url": "https://crypto.news/tron-q3-2026-usdt-ethereum-stablecoin-supply/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Bloombergova procjena: 60 od 94 milijarde TRX-a; Sun kaže da mu je pripisano ono što nikad nije posjedovao",
+   "url": "https://crypto.news/justin-sun-sues-bloomberg-after-report-claims-he-owns-60-of-tron-tokens/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Sud odbio zabraniti objavu Sunovih podataka, rujan 2025.",
+   "url": "https://cointelegraph.com/news/judge-denies-justin-sun-bid-bloomberg-crypto-holdings",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Sun povukao tužbu protiv Bloomberga, svibanj 2026.",
+   "url": "https://cointelegraph.com/news/on-chain-in-court-crypto-legal-news2",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "SEC protiv Suna: prijedlog nagodbe i navodi",
+   "url": "https://www.sec.gov/enforcement-litigation/litigation-releases/lr-26496",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "SEC protiv Suna: konačna presuda, 9. 3. 2026.",
+   "url": "https://storage.courtlistener.com/recap/gov.uscourts.nysd.596044/gov.uscourts.nysd.596044.98.0.pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zajednička tužba kupaca TRX-a: predmet, stranke i zahtjev za priznanje skupine od 18. 9. 2026. (nalog suda od 16. 10. 2026.)",
+   "url": "https://storage.courtlistener.com/recap/gov.uscourts.nysd.535362/gov.uscourts.nysd.535362.264.0.pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista tužba: odluka od 23. 10. 2024., glavni dio ide dalje, dio odbačen; 40 % tokena za javnu prodaju 2017.",
+   "url": "https://storage.courtlistener.com/recap/gov.uscourts.nysd.535362/gov.uscourts.nysd.535362.114.0.pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista tužba: postupak traje 24. 11. 2026.",
+   "url": "https://storage.courtlistener.com/recap/gov.uscourts.nysd.535362/gov.uscourts.nysd.535362.280.0.pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista tužba: podnesena 3. 4. 2020.; zaklada je tražila da se odbaci",
+   "url": "https://www.law360.com/cases/5e87d466ea4fc42557a29e2f/articles",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Fond koji drži TRX, u trgovanju na američkoj burzi od 9. 9. 2026.",
+   "url": "https://www.sec.gov/Archives/edgar/data/0002064768/000199937126025341/trxs-10q_093026.htm",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zakon GENIUS: početak 18. 1. 2027. i uvjet za strane izdavatelje",
+   "url": "https://www.gibsondunn.com/the-genius-act-occ-finalizes-its-payment-stablecoin-framework/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Tether je strani izdavatelj; šire ograničenje od 18. 7. 2028.",
+   "url": "https://cryptoslate.com/treasury-just-put-a-deadline-on-offshore-stablecoins-access-to-us-customers/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Krađa s burze Poloniex",
+   "url": "https://therecord.media/poloniex-CryptoCurrency-Platform-millions-stolen",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prodaja tokena 2017., 70 milijuna $",
+   "url": "https://coincodex.com/ico/tron",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Najava zaštite od kvantnih računala do kraja 2026.",
+   "url": "https://www.kucoin.com/news/flash/tron-plans-quantum-resistant-upgrade-by-year-end-stablecoin-supply-nears-940b",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Osnivač za zaštitu od kvantnih računala spominje prvo tromjesečje 2027. (pregled vijesti)",
+   "url": "https://coinmarketcap.com/cmc-ai/tron/latest-updates/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Prijedlog zaštite od kvantnih računala u prosincu 2026. još je nacrt",
+   "url": "https://cryptobriefing.com/tron-tip-899-falcon-512-trx-transfer-size/",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Koliko TRX-a stvarno drži Justin Sun: procjenu Bloomberga osporava, a neovisne provjere nema.",
+  "Kad će se uključiti zaštita od kvantnih računala: najavljena je do kraja 2026., a 28. 12. 2026. na glavnoj mreži nije radila. Prema pregledu vijesti osnivač spominje prvo tromjesečje 2027.; njegovu objavu nismo vidjeli.",
+  "TRX nije među primjerima digitalne robe u tumačenju američkih vlasti iz ožujka 2026.; to su samo primjeri, pa status nije jasan.",
+  "Podjela tokena na početku: prospekt fonda navodi 15 % za javnu prodaju i 40 % za tim, a tužba kupaca i još jedan izvor 40 % za javnu prodaju.",
+  "Sporovi Justina Suna s tvrtkom World Liberty Financial iz 2026. ne tiču se TRX-a, pa nisu na kartonu."
+ ]
+}

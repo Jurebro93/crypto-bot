@@ -14,8 +14,7 @@ bonds, how to use this for meme coins), the FAQ (JSON-LD), sources and links.
 
 5.12. (vlasnik, "inspirirano liquidate.fun" + korelacije): the options card carries the max pain of the nearest BTC
 and ETH expiries; new cards for the Hyperliquid whales (long / short per coin, liquidation clusters, the largest
-positions with a shortened address) and the SOL order-book walls (a depth ladder); the liquidations card adds Binance
-and Bybit (websockets) to OKX; and the section "What moves together" (makrosit/dodaci.korel_view: a correlation grid
+positions with a shortened address) and the SOL order-book walls (a depth ladder); and the section "What moves together" (makrosit/dodaci.korel_view: a correlation grid
 coloured only where reliable, 3-5 plain conclusions, two dual-line charts, links). Tables are drawn as div grids: the
 site's shell folds real tables into rows on phones.
 
@@ -28,6 +27,10 @@ the headline facts of the Solana market pages (season index, best time, launchpa
 each is one line with its latest value and the lowest and highest of its days (fact_html). The bars, scales and tables
 that carry their own labels stay. On the test fixture at 390 x 844 px: 15.8 screens before, 3.3 now down to "More"
 (2.2 without the whale card).
+
+28.12. (owner: "da, stavi oba grafa u aplikaciju i na javnu stranicu"): the map of estimated liquidations and the card with the
+sums per exchange are gone; in their place two charts of what accounts publish on X about liquidations (ui/likvidacije.py),
+their claims with a link to every post.
 
 Built ONLY from stored rows (makrosit/collect.py via makrosit/tumac.load; ui/public caches the HTML a short time on
 top): a page view never calls an API. A source that is missing or late is named in a small note and its card is not
@@ -59,28 +62,23 @@ LINKS = {"en": (("/meme-coin-season-index", "Meme coin season index"), ("/solana
          "hr": (("/hr/indeks-sezone-meme-coina", "Indeks sezone meme coina"),
                 ("/hr/solana-meme-coini", "Top Solana meme coini"), ("/hr/provjera", "Provjera ruga"),
                 ("/hr/solana-trziste", "Podaci o Solana tržištu"), ("/hr/cijene", "Cijene"))}
-SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "okx_liq": "liquidations (OKX)",
-                   "hyperliquid": "coin futures (Hyperliquid)", "coinbase": "Coinbase premium",
+SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "hyperliquid": "coin futures (Hyperliquid)", "coinbase": "Coinbase premium",
                    "cg_global": "Bitcoin dominance (CoinGecko)", "okx_fhist": "funding history (OKX)",
                    "fred": "US markets (FRED; else US Treasury, NY Fed, Yahoo, ECB)",
                    "stable": "stablecoins (DefiLlama)", "deribit": "options (Deribit)",
                    "binance": "Binance", "bybit": "Bybit", "fng": "Fear & Greed (alternative.me)",
                    "hl_kitovi": "whale positions (Hyperliquid)", "zidovi": "SOL order books",
                    "cg_vol": "exchange volume (CoinGecko)", "korel": "what moves together",
-                   "likv": "liquidation heat map (Binance)", "novac": "money supply (Federal Reserve, ECB)",
-                   "likv_test": "the liquidation map's history", "odbijanje": "bounces after a fall (BTC, ETH)",
+                   "novac": "money supply (Federal Reserve, ECB)", "odbijanje": "bounces after a fall (BTC, ETH)",
                    "signali": "signs on the chart (Binance)", "vijesti": "official news", "top30": "the 30 largest coins"},
-            "hr": {"okx": "OKX (funding, open interest, long/short)", "okx_liq": "likvidacije (OKX)",
-                   "hyperliquid": "futuresi coina (Hyperliquid)", "coinbase": "Coinbase premija",
+            "hr": {"okx": "OKX (funding, open interest, long/short)", "hyperliquid": "futuresi coina (Hyperliquid)", "coinbase": "Coinbase premija",
                    "cg_global": "dominacija Bitcoina (CoinGecko)", "okx_fhist": "povijest fundinga (OKX)",
                    "fred": "američka tržišta (FRED; inače američka riznica, njujorški Fed, Yahoo, ECB)",
                    "stable": "stablecoini (DefiLlama)",
                    "deribit": "opcije (Deribit)", "binance": "Binance", "bybit": "Bybit",
                    "fng": "strah i pohlepa (alternative.me)", "hl_kitovi": "pozicije kitova (Hyperliquid)",
                    "zidovi": "knjige naloga za SOL", "cg_vol": "volumen burzi (CoinGecko)",
-                   "korel": "što se s čim poklapa", "likv": "toplinska karta likvidacija (Binance)",
-                   "novac": "novčana masa (Federal Reserve, ECB)", "likv_test": "povijest karte likvidacija",
-                   "odbijanje": "odbijanja nakon pada (BTC, ETH)", "signali": "znakovi na grafu (Binance)",
+                   "korel": "što se s čim poklapa", "novac": "novčana masa (Federal Reserve, ECB)", "odbijanje": "odbijanja nakon pada (BTC, ETH)", "signali": "znakovi na grafu (Binance)",
                    "vijesti": "službene vijesti", "top30": "30 najvećih coina"}}
 
 T = {
@@ -104,9 +102,10 @@ T = {
         edu_p="Short explainers for the ideas behind the numbers. Tap a topic to open it.",
         src="Sources: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, Kraken, DefiLlama, CoinGecko, "
             "alternative.me, FRED (Federal Reserve Bank of St. Louis), the Federal Reserve (H.6), the ECB and Bitstamp. "
-            "Derivatives, order books and the liquidation heat map are read every hour, liquidations of Binance and "
-            "Bybit live, whale positions every six hours, US markets, stablecoins, options, exchange volume and the "
-            "money supply once a day.",
+            "Derivatives and order books are read every hour, whale positions every six hours, US markets, stablecoins, "
+            "options, exchange volume and the money supply once a day. How many bets with borrowed money failed and where "
+            "the next ones could: public posts of crypto accounts on X, read once a day, each named with a link; Bitcoin's "
+            "price beside them from CoinGecko.",
         longs="Longs pay", shorts="Shorts pay", axis_l="← shorts pay", axis_r="longs pay →",
         ls_short="← short", ls_long="long →",
         open_more="Open",
@@ -167,10 +166,11 @@ T = {
               "(ili kupnja) kad se cijena okrene protiv njih.",
         edu_p="Kratka objašnjenja pojmova iza brojki. Dodirni temu da je otvoriš.",
         src="Izvori: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, Kraken, DefiLlama, CoinGecko, "
-            "alternative.me, FRED (Federal Reserve Bank of St. Louis), Federal Reserve (H.6), ECB i Bitstamp. Derivati, "
-            "knjige naloga i toplinska karta likvidacija čitaju se svaki sat, likvidacije Binancea i Bybita uživo, "
-            "pozicije kitova svakih šest sati, američka tržišta, stablecoini, opcije, volumen burzi i novčana masa "
-            "jednom dnevno.",
+            "alternative.me, FRED (Federal Reserve Bank of St. Louis), Federal Reserve (H.6), ECB i Bitstamp. Derivati i "
+            "knjige naloga čitaju se svaki sat, pozicije kitova svakih šest sati, američka tržišta, stablecoini, opcije, "
+            "volumen burzi i novčana masa jednom dnevno. Koliko je oklada s posuđenim novcem propalo i gdje bi mogle "
+            "iduće: javne objave kripto računa na X-u, čitaju se jednom dnevno, svaka s imenom i poveznicom; cijena "
+            "Bitcoina uz njih je s CoinGecka.",
         longs="Plaćaju longovi", shorts="Plaćaju shortovi", axis_l="← plaćaju shortovi", axis_r="plaćaju longovi →",
         ls_short="← short", ls_long="long →",
         open_more="Otvori",
@@ -227,7 +227,9 @@ FAQ = {
          "positions are being closed or force-closed."),
         ("What is a liquidation?", "When a trader borrows to bet and the price moves against them, their own money "
          "runs out and the exchange closes the bet by force. Many liquidations at once push the price further in the "
-         "same direction, which is why sudden crashes and squeezes happen."),
+         "same direction, which is why sudden crashes and squeezes happen. The amounts and prices in the "
+         "section Liquidations are what crypto accounts publish on X, with a link to each post: their claims, not our "
+         "measurement."),
         ("What is the long/short ratio?", "It counts trader accounts: how many bet on a rise for each one that bets on "
          "a fall. It shows what the crowd of smaller traders thinks; at extremes the crowd is often on the wrong side."),
         ("What is the Coinbase premium?", "The gap between Bitcoin's price on Coinbase, popular with US investors and "
@@ -254,7 +256,8 @@ FAQ = {
          "znači da se ulaže novi novac, uglavnom posuđeni; pad znači da se pozicije zatvaraju ili prisilno zatvaraju."),
         ("Što je likvidacija?", "Kad trader posudi novac za okladu, a cijena krene protiv njega, ponestane mu vlastitog "
          "novca i burza prisilno zatvori okladu. Mnogo likvidacija odjednom gura cijenu još dalje u istom smjeru, "
-         "zato se događaju nagli padovi i skokovi."),
+         "zato se događaju nagli padovi i skokovi. Iznosi i cijene u odjeljku Likvidacije su ono što kripto računi "
+         "objavljuju na X-u, uz poveznicu na svaku objavu: njihove tvrdnje, ne naše mjerenje."),
         ("Što je omjer long/short?", "Broji račune tradera: koliko ih se kladi na rast na svaki koji se kladi na pad. "
          "Pokazuje što misli gomila manjih tradera; u krajnostima je gomila često na krivoj strani."),
         ("Što je Coinbase premija?", "Razlika između cijene Bitcoina na Coinbaseu, popularnom među američkim ulagačima "
@@ -1100,8 +1103,8 @@ def _late(M, cs, lang):
     late = []
     cg_ok = not (st.get("cg_deriv") or {}).get("stale", True)
     for src, s in st.items():
-        if src in ("cg_deriv", "btcminuta", "zakljucak", "sol_cvd", "vijesti") or not s.get("stale"):
-            continue   # btcminuta: its card says itself how old it is; zakljucak, vijesti: only in the app
+        if src in ("cg_deriv", "btcminuta", "okx_liq", "btc_oi", "zakljucak", "sol_cvd", "vijesti") or not s.get("stale"):
+            continue   # btcminuta (okx_liq, btc_oi feed it): its card says itself how old it is; zakljucak, vijesti: only in the app
         if src in ("binance", "bybit") and (cg_ok or "funding" in cs):
             continue   # the fallback keeps their numbers on the page
         if src == "okx_fhist" and "funding" in cs:
@@ -1611,11 +1614,11 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
         parts.append(makro_top30.html(lang, M))
     except Exception as e:  # noqa: BLE001 - the section never takes the page down
         print(f"makro situacija: top 30: {type(e).__name__}: {e}"[:200], flush=True)
-    try:   # 17.12.: the liquidation heat map (makrosit/likvkarta.py), right under the main chart
-        from ui import makro_likv
-        parts.append(makro_likv.likv_html(lang, M))
+    try:   # 28.12.: what accounts publish on X about liquidations (likvidacije/), in place of our estimated map
+        from ui import likvidacije
+        parts.append(likvidacije.html(lang, likvidacije.podaci_za(M)))
     except Exception as e:  # noqa: BLE001 - the section never takes the page down
-        print(f"makro situacija: karta likvidacija: {type(e).__name__}: {e}"[:200], flush=True)
+        print(f"makro situacija: likvidacije: {type(e).__name__}: {e}"[:200], flush=True)
     try:   # 18.12.: when BTC and ETH bounced after a fall (makrosit/odbijanje.py)
         from ui import makro_odb
         parts.append(makro_odb.odb_html(lang, M))
@@ -1694,8 +1697,7 @@ def bez_izvora(html, lang):
     Coinbase, longs per short on OKX). Two credits are licence duties and stay: CoinGecko's, said once, at the foot of the
     block, and alternative.me's next to the fear and greed index."""
     from makrosit import dodaci
-    from ui import makro_likv, makro_odb, makro_signali
-    html = html.replace(f"<p class=mnote>{esc(makro_likv.TX[lang]['src'])}</p>", "")
+    from ui import makro_odb, makro_signali
     html = html.replace(esc(makro_odb.TX[lang]["src"]), FNG_OZNAKA[lang])
     html = html.replace(f"{esc(makro_signali.TX[lang]['src'])} ", "")
     html = re.sub(f"<p class=mnote>{esc(dodaci.TX[lang]['zidovi']['note_ex'].partition('{')[0])}[^<]*</p>", "", html)   # each wall names its own

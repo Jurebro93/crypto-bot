@@ -65,6 +65,7 @@ class Cadence(Base):
                           "odbijanje": 24,   # 18.12.
                           "btcminuta": 1, "zakljucak": 1,    # 23.12.
                           "signali": 1, "sol_cvd": 1, "vijesti": 1, "top30": 1,      # 25.12.
+                          "btc_oi": 1,                       # 28.12.: BTC's open interest alone; likv and likv_test are off
                           "korel": 24, "cg_deriv": 1})
         self.assertEqual(C.RETRY, {"hl_kitovi": H})        # no keyed source is retried sooner than before
 

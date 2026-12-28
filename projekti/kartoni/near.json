@@ -15,8 +15,8 @@
  "ponuda": "raste",
  "zakljucano": false,
  "od": 2018,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-02-11",
  "sto_radi": {
   "hr": "NEAR je blockchain za aplikacije, a njegov servis NEAR Intents mijenja kriptovalute između različitih blockchaina.",
   "en": "NEAR is a blockchain for apps, and its NEAR Intents service swaps crypto between different blockchains."
@@ -87,6 +87,10 @@
    "opis": {
     "hr": "Napadač je iskoristio grešku u ugovoru servisa NEAR Intents i izvukao oko 3,8 milijuna dolara. Izvlačenje je počelo 29. 9. Sam blockchain NEAR nije bio pogođen.",
     "en": "An attacker used a bug in the NEAR Intents contract to take about 3.8 million dollars. Withdrawals began on 29 Sept. The NEAR blockchain itself was not affected."
+   },
+   "kratko": {
+    "hr": "Iz NEAR Intentsa izvučeno 3,8 mil. $, kasnije vraćeno",
+    "en": "$3.8 million taken from NEAR Intents, later returned"
    },
    "vraceno": "sve",
    "napomena": {
@@ -166,6 +170,47 @@
     "Dragonfly Capital"
    ],
    "izvor": "https://finance.yahoo.com/news/near-protocol-sitting-500m-latest-140519339.html"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-02",
+   "do": "2027-02-10",
+   "tocno": false,
+   "vrsta": "nadogradnja",
+   "hr": "Početkom veljače mreža bi trebala dobiti dodatne potpise otporne na kvantna računala, a u ožujku bi postali obvezni za računala koja vode mrežu.",
+   "en": "In early February the network should get extra signatures that resist quantum computers, and in March they would become mandatory for the computers that run the network.",
+   "kratko": {
+    "hr": "Dodatni potpisi otporni na kvantna računala",
+    "en": "Extra signatures that resist quantum computers"
+   },
+   "izvor": "https://news.bitcoin.com/blockchain/near-offers-one-click-quantum-defense-fast-tracks-2027-upgrade/",
+   "izdavac": "Bitcoin.com News",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.tokenpost.com/news/technology/71183",
+     "izdavac": "TokenPost"
+    }
+   ]
+  },
+  {
+   "datum": "2027-02-14",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Najraniji dan kad može početi izglasano smanjenje novih tokena, s najviše 2,5 % na 1,6 % godišnje kroz 24 mjeseca. Prije toga računala koja vode mrežu moraju prihvatiti nadogradnju.",
+   "en": "The earliest day the approved cut in new tokens can start, from at most 2.5% to 1.6% a year over 24 months. Before that the computers that run the network must accept an upgrade.",
+   "kratko": {
+    "hr": "Najraniji početak smanjenja broja novih tokena",
+    "en": "Earliest start of the cut in new tokens"
+   },
+   "izvor": "https://gov.near.org/t/42644",
+   "izdavac": "NEAR",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.theblock.co/news/defi/2026-11-03-near-governance-approves-token-issuance-432378",
+     "izdavac": "The Block"
+    }
+   ]
   }
  ],
  "izvori": [

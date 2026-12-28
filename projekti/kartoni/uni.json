@@ -14,8 +14,8 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2018,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-02",
  "sto_radi": {
   "hr": "Uniswap je mjenjačnica kriptovaluta koja radi sama, preko programa, bez tvrtke koja čuva tvoj novac.",
   "en": "Uniswap is a crypto exchange that runs by itself, through a program, with no company holding your money."
@@ -31,8 +31,8 @@
   "do": "2027-06-30"
  },
  "vlasnicima": {
-  "hr": "Naknade koje dobije protokol troše se na trajno uništavanje tokena UNI, pa ih ima sve manje; vlasnici ne dobivaju isplatu u ruke. Krajem prosinca 2025. odjednom je uništeno 100 milijuna UNI.",
-  "en": "Fees collected by the protocol are used to destroy UNI tokens forever, so there are fewer of them; holders get no direct payout. At the end of December 2025, 100 million UNI were destroyed at once.",
+  "hr": "Naknade koje dobije protokol troše se na trajno uništavanje tokena UNI, pa ih ukupno ima sve manje; vlasnici ne dobivaju isplatu u ruke. Krajem prosinca 2025. odjednom je uništeno 100 milijuna UNI.",
+  "en": "Fees collected by the protocol are used to destroy UNI tokens forever, so there are fewer of them in total; holders get no direct payout. At the end of December 2025, 100 million UNI were destroyed at once.",
   "do": "2027-06-30"
  },
  "novi_tokeni": {
@@ -114,6 +114,10 @@
     "hr": "Sud u New Yorku konačno je odbacio tužbu ljudi koji su izgubili novac na prevarantskim tokenima; Uniswap za njih nije odgovoran.",
     "en": "A New York court finally dismissed the case of people who lost money on scam tokens; Uniswap is not liable for them."
    },
+   "kratko": {
+    "hr": "Sud odbacio tužbu o prevarantskim tokenima",
+    "en": "Court dismisses the case over scam tokens"
+   },
    "otvoreno": false,
    "stanje": {
     "hr": "odbačeno, ista tužba ne može se ponoviti",
@@ -128,6 +132,10 @@
    "opis": {
     "hr": "Odbačena je tužba povezana s Bancorom prema kojoj je Uniswap navodno prekršio patent.",
     "en": "A Bancor-linked lawsuit alleging that Uniswap broke a patent was dismissed."
+   },
+   "kratko": {
+    "hr": "Odbačena tužba o patentu",
+    "en": "The patent lawsuit is dismissed"
    },
    "otvoreno": false,
    "stanje": {
@@ -218,6 +226,72 @@
    "izvor": "https://www.theblock.co/news/business/2026-02-11-blackrock-securitize-tap-defi-giant-uniswap-for-direct-onchain-buidl-trading-uni-surges-20-389421"
   }
  ],
+ "dogadaji": [
+  {
+   "datum": "2027-01-01",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Tvrtka Uniswap Labs može preuzeti 5 milijuna UNI iz zajedničke blagajne, oko 0,8 % količine na tržištu. Vlasnici su joj odobrili 20 milijuna godišnje, u četiri dijela.",
+   "en": "The company Uniswap Labs can take 5 million UNI from the shared treasury, about 0.8% of the amount on the market. Holders approved 20 million a year for it, in four parts.",
+   "kratko": {
+    "hr": "Uniswap Labs može preuzeti 5 milijuna UNI",
+    "en": "Uniswap Labs can take 5 million UNI"
+   },
+   "izvor": "https://blog.uniswap.org/unification",
+   "izdavac": "Uniswap",
+   "jos_izvori": [
+    {
+     "izvor": "https://gov.uniswap.org/t/25881",
+     "izdavac": "Uniswap"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01-19",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Najraniji dan kad bi u SAD-u mogao krenuti Bitwiseov fond koji ulaže u UNI: prijava stupa na snagu u nedjelju 17. 1., a u ponedjeljak su američke burze zatvorene. Početak je već više puta odgođen, pa se to može ponoviti.",
+   "en": "The earliest day a US fund by Bitwise that invests in UNI could start: the filing takes effect on Sunday 17 Jan, and US exchanges are closed on the Monday. The start has already been postponed several times, and that can happen again.",
+   "kratko": {
+    "hr": "Najraniji početak Bitwiseova fonda u SAD-u",
+    "en": "Earliest start of Bitwise's US fund"
+   },
+   "izvor": "https://www.sec.gov/Archives/edgar/data/1928561/000121390026130747/ea0315766-01_485bxt.htm",
+   "izdavac": "SEC",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.theblock.co/news/business/2025-12-30-bitwise-crypto-strategy-etfs-384026",
+     "izdavac": "The Block"
+    }
+   ]
+  },
+  {
+   "datum": "2027-04-01",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Idući tromjesečni dio za tvrtku Uniswap Labs: 5 milijuna UNI, oko 0,8 % količine na tržištu.",
+   "en": "The next quarterly part for the company Uniswap Labs: 5 million UNI, about 0.8% of the amount on the market.",
+   "kratko": {
+    "hr": "Uniswap Labs može preuzeti 5 milijuna UNI",
+    "en": "Uniswap Labs can take 5 million UNI"
+   },
+   "izvor": "https://blog.uniswap.org/unification",
+   "izdavac": "Uniswap",
+   "jos_izvori": [
+    {
+     "izvor": "https://gov.uniswap.org/t/25881",
+     "izdavac": "Uniswap"
+    }
+   ]
+  }
+ ],
+ "redovito": {
+  "hr": "Svaka tri mjeseca tvrtka Uniswap Labs može preuzeti 5 milijuna UNI iz zajedničke blagajne. To je oko 0,8 % količine koja je krajem prosinca 2026. bila na tržištu.",
+  "en": "Every three months the company Uniswap Labs can take 5 million UNI from the shared treasury. That is about 0.8% of the amount on the market in late December 2026.",
+  "do": "2027-06-30",
+  "izvor": "https://blog.uniswap.org/unification",
+  "izdavac": "Uniswap"
+ },
  "izvori": [
   {
    "tvrdnja": "Uključenje naknada i uništavanja, 20 mil. UNI godišnje za rast",

@@ -16,6 +16,7 @@ sys.path.insert(0, ROOT)
 from kvaliteta import dokaz, vrata, zdravlje as Z  # noqa: E402
 from ui import i18n, midcaplist, pages, pregledsvjeze, tokens  # noqa: E402
 from veliki import midcap, provjera  # noqa: E402
+from tests.test_top20_offline import na_popis  # noqa: E402
 
 NOW = int(time.time())
 D, H = 86400, 3600
@@ -343,13 +344,11 @@ class Prolaz(Baza):
         for k in range(14):
             self.prolaz(odg, NOW + k * 600, rc={t["id"]: None for t in odg})
         d = midcaplist.load(NOW + 14 * 600, self.p)
-        # only what Jupiter alone shows as staged is gone; the unread ones stay, and nobody is told that none passed
+        # only what Jupiter alone shows as staged is gone; the unread ones stay
         self.assertEqual((len(d["tokens"]), d["provjera"], [x["mint"] for x in d["skriveni"]]), (10, False, [GTFS]))
         self.assertEqual(Z.skriveni([GTFS, "nitko"]), {GTFS: Z.NAMJESTENO})
         self.assertFalse(Z.smije_stvaran(GTFS))
         self.assertFalse(vrata.stanje(GTFS, self.path)["prikaz"])
-        with mock.patch.object(midcaplist, "paths", return_value=self.p), mock.patch("ui.coins.top", return_value=[]):
-            self.assertIn("Provjera novih tokena još traje.", tokens.page({"t": "novi"}, NOW)[1])
         # it comes back: after most of them were read the rule is on
         for t in odg[1:6]:
             provjera.zapisi_rc(self.con, t["id"], RC_OK, NOW + 14 * 600)
@@ -519,14 +518,11 @@ class Prolaz(Baza):
         self.assertGreater(len(st), 2)
         self.assertEqual(set(st), {"free"})
 
-    def test_popisi_i_novi(self):
+    def test_popisi(self):
         self.standard()
         d = midcaplist.load(NOW, self.p)
         self.assertEqual({t["mint"] for t in d["tokens"]}, {WIF, NOVI, STAR})
         self.assertEqual([(x["mint"], x["kod"]) for x in d["skriveni"]], [(GTFS, Z.NAMJESTENO)])
-        novi = tokens.novi_popis(d, NOW, midcaplist.promet([NOVI, STAR], NOW, self.p))
-        # steady trading first, although the other one trades more; the old coin is not "new"
-        self.assertEqual([(x["mint"], z) for x, _r, z in novi], [(NOVI, "postojan"), (STAR, "mnogo")])
         st = vrata.stanje(GTFS, self.path)
         self.assertEqual((st["prikaz"], st["pracen"], st["kod"]), (False, True, Z.NAMJESTENO))
         self.assertTrue(vrata.stanje(WIF, self.path)["prikaz"])
@@ -605,23 +601,6 @@ class Stranice(Baza):
         x.start()
         self.addCleanup(x.stop)
 
-    def test_novi_obje_strane(self):
-        self.standard()
-        _t, h = tokens.page({"t": "novi"}, NOW)
-        self.assertNotIn(GTFS, h)
-        self.assertNotIn(WIF, h)
-        self.assertLess(h.index(NOVI), h.index(STAR))
-        self.assertIn("Promet traje iz sata u sat.", h)
-        self.assertIn("1 token skriven jer nije prošao provjeru ili još nije provjeren.", h)
-        self.assertNotIn("češće su živi", h)
-        self.assertIn("Trgovanje izgleda namješteno.</span> <b>1</b>", h)
-        en = self.prijevod(h)
-        for x in ("Hidden because they did not pass the check or have not been checked yet: 1.", "The trading looks staged.",
-                  "Trading keeps going hour after hour.", "Younger tokens that passed our check."):
-            self.assertIn(x, en)
-        for x in ("skriven", "provjeru", "Promet"):
-            self.assertNotIn(x, en)
-
     def prijevod(self, h):
         tok = i18n.LANG.set("en")
         try:
@@ -631,52 +610,33 @@ class Stranice(Baza):
             i18n.LANG.reset(tok)
 
     def test_mnozina(self):
-        for n, x in ((2, "2 tokena skrivena jer nisu prošli"), (5, "5 tokena skriveno jer"), (21, "21 token skriven jer"),
-                     (12, "12 tokena skriveno jer")):
-            h = tokens.skriveno_html([{"kod": Z.NEPROVJERENO}] * n)
-            self.assertIn(x, h)
-            self.assertIn("hidden because" if n != 21 else "have not been checked yet: 21.", self.prijevod(h).replace("Hidden", "hidden"))
         for n in (1, 21, 22):
             e = self.prijevod(f"<p>{midcaplist.hidden_line(n)}</p>")
             self.assertRegex(e, "More calls on tokens worth under .* today, not passed or not checked yet: |22 more calls on tokens")
-        self.assertEqual(tokens.skriveno_html([]), "")
 
-    def test_prazan_popis_posteno(self):
-        self.clan(1, GTFS, "GTFS", 168e6, 1.2)
-        self.clan(2, WIF, "WIF", 100e6, 1000)
-        self.assertIn("Provjera novih tokena još traje.", tokens.page({"t": "novi"}, NOW)[1])
-        self.prolaz([gtfs()], rc={GTFS: RC_GTFS})
-        h = tokens.page({"t": "novi"}, NOW)[1]
-        self.assertIn("Danas nema novih tokena koji su prošli provjeru.", h)
-        self.assertIn("1 token skriven", h)
-        self.assertIn(WIF, tokens.page({"t": "najveci"}, NOW)[1])
-        # a young token still waits for its first check: not a result yet
-        self.clan(3, NOVI, "SVJEZ", 4e6, 5)
-        h = tokens.page({"t": "novi"}, NOW)[1]
-        self.assertIn("Provjera novih tokena još traje.", h)
-        self.assertNotIn("Danas nema novih", h)
-
-    def test_skokovi_samo_skrivenih(self):
+    def test_nema_ga_ni_medju_dvadeset(self):
+        """28.12.: the screens show the 20 of kvaliteta/top20.py; a token the health rule refuses is missing there at once, also near the list, among
+        those who left and among the jumps."""
         from ui import pocetna
-        self.standard()
-        ps = [{"eid": 1, "token": GTFS, "symbol": "S", "t0": NOW - D, "peak_ts": NOW, "pct": 50, "peak_mc": 5e6, "tier": "pumpa2",
-               "groups": 0}]
-        with mock.patch.object(midcaplist, "pumps", return_value=ps):
-            d = midcaplist.load(NOW, self.p)
-        h = tokens.page({"t": "skok"}, NOW, d)[1]
-        for x in (h, pocetna.jumped_html(NOW, d)):
-            self.assertIn("Nijedan token koji je prošao provjeru nije skočio u zadnjih 30 dana.", x)
-        self.assertIn("nije skočio nijedan token koji je prošao provjeru.", tokens.answer(d, NOW))
-        self.assertNotIn("nijedan praćeni token nije skočio", h)
-
-    def test_skocili_samo_praceni_i_zdravi(self):
         self.standard()
         ps = [{"eid": i, "token": m, "symbol": "S", "t0": NOW - D, "peak_ts": NOW, "pct": 50, "peak_mc": 5e6, "tier": "pumpa2",
                "groups": 0} for i, m in enumerate((GTFS, WIF, "davno-mrtav"))]
         with mock.patch.object(midcaplist, "pumps", return_value=ps):
             d = midcaplist.load(NOW, self.p)
-        self.assertEqual(([x["token"] for x in d["pumps"]], d["pumps_skriveno"]), ([WIF], 2))
-        self.assertIn("Skokova drugih tokena", tokens.page({"t": "skok"}, NOW, d)[1])
+            self.assertEqual(([x["token"] for x in d["pumps"]], d["pumps_skriveno"]), ([WIF], 2))
+            na_popis(self, (GTFS, WIF, NOVI))
+            d = midcaplist.load20(NOW, self.p)
+            self.assertEqual([t["mint"] for t in d["tokens"]], [WIF, NOVI])
+            self.assertEqual([x["token"] for x in d["pumps"]], [WIF])
+            for h in (tokens.page({}, NOW, d)[1], tokens.page({"t": "skok"}, NOW, d)[1], pocetna.jumped_html(NOW, d)):
+                self.assertIn(WIF, h)
+                self.assertNotIn(GTFS, h)
+            for kw in ({"klupa": (GTFS,)}, {"van": {GTFS: Z.NAMJESTENO, "davno": Z.BEZ_KUPACA, "slab": "malo_prometa"}}):
+                na_popis(self, (WIF,), **kw)
+                h = tokens.page({}, NOW, midcaplist.load20(NOW, self.p))[1]
+                self.assertNotIn(GTFS, h)
+                self.assertNotIn("/token/davno", h)
+            self.assertIn("/token/slab", h)
 
     def test_pozivi_i_kupnje(self):
         self.standard()
@@ -714,7 +674,7 @@ class Stranice(Baza):
                   "The trading looks staged", "There is almost no buying by ordinary buyers."):
             self.assertIn(x, h)
             self.assertNotIn(x, dobar)
-        for x in ("data-buy>", "qb-form\"", "Na popisu midcap tokena", "Šansa za skok", "id=tkx-natrag"):
+        for x in ("data-buy>", "qb-form\"", "id=tkp-popis", "Šansa za skok", "id=tkx-natrag"):
             self.assertNotIn(x, h)
         self.assertIn("data-buy>", dobar)
         self.assertLess(h.index("tkp-oprez"), h.index("tkp-mk\""))
@@ -770,6 +730,7 @@ class Stranice(Baza):
     def test_svi_skriveni_ne_kaze_da_se_popis_ne_puni(self):
         self.clan(1, GTFS, "GTFS", 168e6, 1.2)
         self.prolaz([gtfs()], rc={GTFS: RC_GTFS})
+        na_popis(self, (GTFS,))
         for t in ("najveci", "skok"):
             h = tokens.page({"t": t}, NOW)[1]
             self.assertIn("Trenutno nijedan praćeni token nije prošao provjeru.", h)
@@ -780,11 +741,14 @@ class Stranice(Baza):
         self.clan(5, NOVI, "BOBO", dana=400, kod=vrata.BEZ_TRGOVANJA)
         with mock.patch.object(pages, "_token_status", return_value=None), \
                 mock.patch("ui.evidence.live_pair", return_value=None):
+            izvan = pages.token(NOVI, {})[1]
+            na_popis(self, (WIF, NOVI))
             h = pages.token(NOVI, {})[1]
-        self.assertNotIn("Na popisu midcap tokena", h)
-        for x in ("Trenutno nije na popisima", "Not on the lists right now", vrata.razlog(vrata.BEZ_TRGOVANJA, "hr"),
-                  vrata.razlog(vrata.BEZ_TRGOVANJA, "en")):
-            self.assertIn(x, h)
+        # 28.12.: one of the 20 that is hidden today, and one that is not among them
+        for x, y in ((h, ("Trenutno nije na popisima", "Not on the lists right now")), (izvan, ("Nije među 20 koje pratimo", "Not among the 20 we follow"))):
+            for w in (*y, vrata.razlog(vrata.BEZ_TRGOVANJA, "hr"), vrata.razlog(vrata.BEZ_TRGOVANJA, "en")):
+                self.assertIn(w, x)
+        self.assertNotIn("2. mjesto", h)
 
     def test_neprovjeren_na_stranici(self):
         h = pages.zdravlje_panel({"ishod": Z.NEPROVJEREN, "kod": Z.MALO_TRG, "znakovi": ["malo_trgovaca"]})

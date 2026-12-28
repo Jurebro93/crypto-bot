@@ -1,6 +1,34 @@
 [
  {
   "datum": "2026-12-28",
+  "naslov": "20 meme coina koje pratimo",
+  "tekst": "Stranica Tokeni sada prikazuje samo 20 Solana meme coina s najviše stvarnog prometa i vrijednosti. Uz svaki piše mjesto na popisu, vrijednost i koliko se njime obično trguje u jednom danu. Popis se mijenja polako: token obično ulazi ili izlazi tek kad promjena traje tjedan dana. Odmah izlazi samo onaj kojem se cijena sruši, koji se preseli na drugu mrežu ili ne prođe našu provjeru. Ispod popisa piše tko je blizu, tko je izašao i zašto. Ušli su TRUMP i ACT, kojih dosad nije bilo na popisu. Prikaza „Novi”, „Dugoročni” i BNB tokena više nema u izborniku. Stranica svakog tokena i dalje radi. Mjesto na popisu nije savjet za kupnju.",
+  "naslov_en": "The 20 memecoins we follow",
+  "tekst_en": "The Tokens page now shows only the 20 Solana memecoins with the most real trading and value. Each one has its place on the list, its value and how much it usually trades in a day. The list changes slowly: a token usually comes in or leaves only when the change has lasted a week. Only one whose price crashes, that moves to another network or that does not pass our check leaves at once. Under the list you can see who is close, who left and why. TRUMP and ACT came in; they were not on the list before. The views “New”, “Long-term” and BNB tokens are no longer in the menu. The page of every token still works. A place on the list is not advice to buy."
+ },
+ {
+  "datum": "2026-12-28",
+  "naslov": "30 velikih projekata: graf, datumi i fondovi",
+  "tekst": "Uz dosadašnjih 20 projekata svoju stranicu sada imaju i XRP, TRON, Zcash, Cardano, Stellar, Avalanche, Sui, Bittensor, Gram (bivši Toncoin) i Hedera. Ispod dvije rečenice na vrhu svake stranice sada stoji cijena: gdje je bila prije mjesec i prije godinu dana, je li prošla bolje ili lošije od Bitcoina i graf zadnje godine. Brojevi na grafu označavaju što se kojeg dana dogodilo, na primjer provale, sudove i velika otključavanja. Ne kažu da je taj događaj pomaknuo cijenu. Piše i što dolazi, s datumom i poveznicom na onoga tko je to objavio, koji fondovi na burzi prate cijenu i koji su projekti slični. Najbliži datumi svih projekata stoje na vrhu stranice Projekti, koja je sada u redu na vrhu Tržišta. Stare smo stranice ponovno pregledali i ispravili ono što se u međuvremenu promijenilo. Ovo su činjenice, nije financijski savjet.",
+  "naslov_en": "30 big projects: a chart, dates and funds",
+  "tekst_en": "Besides the first 20 projects, XRP, TRON, Zcash, Cardano, Stellar, Avalanche, Sui, Bittensor, Gram (formerly Toncoin) and Hedera now have a page of their own. Under the two sentences on top of every page there is now the price: where it was a month and a year ago, whether it did better or worse than Bitcoin, and a chart of the last year. Numbers on the chart mark what happened on which day, for example break-ins, court cases and big unlocks. They do not say that the event moved the price. You can also read what is coming, with its date and a link to whoever published it, which funds on exchanges follow the price and which projects are similar. The nearest dates of all projects are on top of the page Projects, which now stands in the row at the top of Market. We also went through the older pages again and corrected what has changed since. These are facts, not financial advice."
+ },
+ {
+  "datum": "2026-12-28",
+  "naslov": "Prognoza: koliko bi se cijena mogla pomaknuti",
+  "tekst": "Na stranici svakog projekta i u novom pogledu Prognoza (pod Tržište) piše između kojih bi dviju cijena projekt mogao biti za 7 dana. Uz raspon uvijek stoji koliko je često takav raspon vrijedio kad smo ga provjerili na prošlim cijenama. Na jednom grafu vidiš koje su cijene mirne, a koje nemirne. Kamo će cijena, gore ili dolje, ne tvrdimo: provjerili smo poznate znakove i piše što je ispalo. Raspone od sada zapisujemo svako jutro i brojimo koliko ih je pogodilo; kad počnu prečesto promašivati, nestanu sa stranice, a na njihovu mjestu piše koliko su se cijene micale u zadnjih mjesec dana. Nije financijski savjet.",
+  "naslov_en": "Forecast: how far a price could move",
+  "tekst_en": "On the page of every project and in the new view Forecast (under Market) you can read between which two prices the project could be in 7 days. Beside the range it always says how often such a range held when we checked it on past prices. One chart shows which prices are calm and which are wild. We do not claim whether a price will go up or down: we checked the well-known signs, and the page says what came out. From now on we write the ranges down every morning and count how many held; when they start to miss too often, they disappear from the page, and in their place you can read how much prices moved in the last month. Not financial advice."
+ },
+ {
+  "datum": "2026-12-28",
+  "naslov": "Koliko je oklada s posuđenim novcem propalo i gdje bi mogle iduće",
+  "tekst": "Dva nova grafa pokazuju što o likvidacijama pišu kripto računi na X-u. Prvi pokazuje koliko je oklada s posuđenim novcem propalo svaki dan, odvojeno oklade na rast i na pad. Drugi pokazuje cijene Bitcoina na kojima bi mogle propasti iduće. Uz svaki dan i svaku cijenu piše tko to tvrdi, s poveznicom na objavu. To su njihove tvrdnje, ne naše mjerenje, a mi brojimo dolazi li cijena stvarno do tih razina. Grafovi su pod Tržište, Makro i na javnoj makro stranici. Zamjenjuju našu procijenjenu kartu likvidacija. Nije financijski savjet.",
+  "naslov_en": "How many bets with borrowed money failed and where the next ones could",
+  "tekst_en": "Two new charts show what crypto accounts write on X about liquidations. The first shows how many bets with borrowed money failed each day, with bets on a rise and on a fall apart. The second shows the Bitcoin prices where the next ones could fail. Every day and every price says who claims it, with a link to the post. These are their claims, not our measurement, and we count whether the price really comes to these levels. The charts are under Market, Macro and on the public macro page. They replace our estimated liquidation map. Not financial advice."
+ },
+ {
+  "datum": "2026-12-28",
   "naslov": "Stranice prvih 20 projekata",
   "tekst": "Dvadeset poznatih kripto projekata, na primjer Ethereum, Solana, Hyperliquid, Aave i Pump.fun, sada ima svoju stranicu. Na vrhu su dvije rečenice: što govori za projekt i koji je rizik. Ispod piše čime se bavi, tko stoji iza njega, što dobivaju vlasnici tokena, dolaze li novi tokeni, koje ga tvrtke s burze drže, je li bio hakiran i ima li otvorenih sudskih slučajeva. Popis je u izborniku pod Tržište, a projekt nađeš i u tražilici. Ovo su činjenice, nije financijski savjet.",
   "naslov_en": "Pages of the first 20 projects",

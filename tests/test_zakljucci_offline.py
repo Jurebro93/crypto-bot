@@ -127,7 +127,7 @@ class Level(unittest.TestCase):
                     with open(os.path.join(d, f), encoding="utf-8") as fh:
                         if re.search(r"(?:from ui import|import)[^\n]*\bzakljucci\b|ui\.zakljucci|(?:FROM|INTO) veze\b|skok_boja", fh.read()):
                             found.add(os.path.relpath(os.path.join(d, f), ROOT))
-        self.assertEqual(found, {"market/trziste.py"})                           # the job that computes the block
+        self.assertEqual(found, {"market/trziste.py", "prognoza/mjera.py"})      # the two jobs that compute a page's numbers
 
 
 class Words(Check):
@@ -169,7 +169,7 @@ class Trziste(Check):
         from ui import trziste as U
         r = lambda **k: U.recenica_volumen(self.vol(**k), NOW)   # noqa: E731
         s = self.plain(r(), "volumen_nema", "nema")
-        self.assertEqual(s["hr"], "Kad na meme platformama poraste promet, tokeni koje pratimo ne rastu ni češće ni rjeđe. "
+        self.assertEqual(s["hr"], "Kad na meme platformama poraste promet, tokeni koje mjerimo ne rastu ni češće ni rjeđe. "
                                   "U 180 dana nismo našli vezu.")
         hint = {"stanje": "naznaka+", "z": 2.1}
         s = self.plain(r(_0=hint), "volumen_nema", "nema")                       # one hint of 14 checks is what chance gives
@@ -397,8 +397,10 @@ class Popisi(Check):
     def test_ranges(self):
         from ui import tokens
         r = lambda z, d, g=0, ts=NOW: tokens.recenica_raspon({"zavrseno": z, "dolje": d, "gore": g, "ts": ts}, NOW)   # noqa: E731
-        self.assertIn("Dosad je 223 od 297", self.plain(r(297, 223), "raspon_pad")["hr"])
-        self.plain(r(300, 140, 130), "raspon_oba")
+        self.assertIn("Dosad je 223 od 297 takvih razdoblja svih tokena koje mjerimo završilo padom", self.plain(r(297, 223), "raspon_pad")["hr"])
+        x = self.plain(r(32, 12, 20), "raspon_oba")                      # counted over more tokens than the list shows, and it says so
+        self.assertEqual((x["hr"], x["en"]), ("Od 32 takva razdoblja svih tokena koje mjerimo dosad je 12 završilo padom ispod donje cijene, a 20 rastom iznad gornje.",
+                                              "Of 32 such periods of all the tokens we measure, 12 ended with a fall below the low and 20 with a rise above the high."))
         self.plain(r(12, 9), "raspon_malo")
         self.plain(r(297, 223, ts=NOW - 6 * D), "staro")
         self.plain(tokens.recenica_raspon(None, NOW), "raspon_malo")

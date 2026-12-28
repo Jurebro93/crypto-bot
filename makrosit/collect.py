@@ -11,7 +11,8 @@ Sources (all free, keyless; every one independent: one failing source never stop
                  once an hour; Binance / Bybit funding (percent there, stored as a fraction) and open interest.
     okx          funding now (BTC, SOL), open interest + volume 1D history (BTC, SOL), long/short accounts 1D (BTC)
     okx_liq      liquidation orders BTC-USDT and SOL-USDT swaps, paged back to the last one already counted (at most
-                 LIQ_PAGES pages each); summed per hour in liq_h, the page sums 24 h from there
+                 LIQ_PAGES pages each); summed per hour in liq_h. 28.12.: on no page any more, read by btcminuta (and the
+                 shadow book's labels, makrosit/oznake.py)
     hyperliquid  one POST metaAndAssetCtxs: funding (hourly), open interest, mark of BTC, ETH, SOL and the meme perps
     coinbase     Coinbase BTC-USD vs Binance spot BTCUSDT (data-api.binance.vision): the "Coinbase premium" now
     sol_cvd      25.12.: SOL's hourly net taker buying on spot and on perpetuals (makrosit/cvd.py; 2 requests, 3 where
@@ -38,13 +39,13 @@ Sources (all free, keyless; every one independent: one failing source never stop
     cg_vol       CoinGecko /exchanges/<id>/volume_chart?days=90 for Binance, Coinbase, OKX, Bybit spot (4 calls)
     novac        17.12.: US M2 (Federal Reserve H.6), euro area M3 (ECB), Bitcoin monthly closes (Bitstamp) and the
                  lag test (makrosit/novac.py; 8 requests, a weekly try of CoinGecko's total market value chart)
-    likv_test    17.12.: the liquidation map's history test (makrosit/likvkarta.py; local data only)
     odbijanje    18.12.: when BTC and ETH bounced after a fall, since 2021 (makrosit/odbijanje.py: Binance daily
                  candles and funding, alternative.me; the first run reads about 145 small archive files)
     korel        the correlations (makrosit/korelacije.py): local data only, ~10 s of CPU, stored as one row
-  hourly         likv: 17.12. the liquidation heat map (makrosit/likvkarta.py): Binance open interest, account ratio
-                 and candles of BTC and SOL (6 fapi requests) plus up to 120 files of Binance's public archive until
-                 the year is in; the maps go to kv "likv_karta"
+  hourly         btc_oi: 28.12. BTC's open interest by the hour (makrosit/likvkarta.src_oi, one Binance request), for btcminuta
+  OFF            likv, likv_test: 17.12.-28.12. the map of estimated liquidations (makrosit/likvkarta.py: 6 requests an hour,
+                 up to 120 files of Binance's archive a pass, a nightly history test). The pages show what accounts publish
+                 on X instead (likvidacije/). Its stored rows stay (no pruning); MAKRO_LIKV_KARTA=1 collects again
   hourly         btcminuta: 23.12. "Bitcoin in a minute" (makrosit/btcminuta.py): what carried BTC's last move; one
                  request (Binance spot 1 h candles) plus one a day (daily candles); the rest is already stored
   hourly         signali: 25.12. trend and RSI signs of the coins in MAKRO_SIG_COINS and volume by price
@@ -56,7 +57,7 @@ Sources (all free, keyless; every one independent: one failing source never stop
   hourly         zakljucak: 23.12. one conclusion from all of the above (makrosit/zakljucak.py): local data and at most 10
                  calls of a cheap AI model a day (own cap), a new text every 6 h or when BTC's last move changed its kind
   live           Binance and Bybit liquidations over their websockets: a separate long-running job (run_makro.py ws,
-                 makrosit/wsliq.py), hourly sums only
+                 makrosit/wsliq.py), hourly sums only; 28.12.: only btcminuta reads them
 Fear & Greed and BTC prices are already in market.db (run_market.py): read there, never fetched again here.
 
 Every call: timeout TIMEOUT (10 s), no retry (the next hourly pass is the retry), a generic User-Agent. CoinGecko:
@@ -85,6 +86,7 @@ TIMEOUT = 10
 MAX_BYTES = 25 * 1024 * 1024
 H, D = 3600, 86400
 KEEP_D = 40
+KARTA = os.environ.get("MAKRO_LIKV_KARTA", "0") == "1"      # 28.12.: the map of estimated liquidations is no longer collected
 SERIES_MAX = 70          # source-provided history kept per row (points)
 LIQ_PAGES = int(os.environ.get("MAKRO_LIQ_PAGES", "8"))
 LIQ_CTVAL = {"BTC-USDT": 0.01, "SOL-USDT": 1.0}   # OKX contract size (checked 4.12.: ctVal 0.01 BTC, 1 SOL)
@@ -1051,12 +1053,13 @@ SOURCES = {
     "signali": (H, False, src_signali, True),           # signs on the chart, volume by price (makrosit/signali.py)
     "top30": (H, False, src_top30, True),               # the 30 largest coins, daily candles (makrosit/top30.py)
     "cg_vol": (D, True, src_cg_vol, False),             # big exchanges' spot volume (CoinGecko, 4 calls a day)
-    "likv": (H, False, lambda now, con: _likv().src_likv(now, con), True),         # liquidation map (17.12.)
+    "likv": (H, False, lambda now, con: _likv().src_likv(now, con), True),         # liquidation map (17.12.; KARTA)
+    "btc_oi": (H, False, lambda now, con: _likv().src_oi(now, con), True),         # BTC's open interest for btcminuta (28.12.)
     "btcminuta": (H, False, lambda now, con: _btcm().src_btcminuta(now, con), True),   # BTC's day in one report (23.12.)
     "novac": (D, True, lambda now, con: _novac().src_novac(now, con), True),       # M2 / M3 / BTC months (17.12.)
     "zakljucak": (H, False, lambda now, con: _zaklj().src_zakljucak(now, con), True),   # up or down, and why (23.12.)
     "vijesti": (H, False, src_vijesti, True),           # official news, titles and links (makrosit/vijesti.py)
-    "likv_test": (D, True, lambda now, con: _likv().src_likv_test(now, con), True),  # the map's history test
+    "likv_test": (D, True, lambda now, con: _likv().src_likv_test(now, con), True),  # the map's history test (KARTA)
     "odbijanje": (D, True, lambda now, con: _odb().src_odbijanje(now, con), True),  # BTC / ETH bounces (18.12.)
     "korel": (D, True, src_korel, True),                # correlations, nightly (makrosit/korelacije.py), last
     "povijest": (None, False, src_povijest, False),   # one-off backfill (due(): once, a failure retried later)
@@ -1067,6 +1070,11 @@ EVERY = {**{k: v[0] for k, v in SOURCES.items() if v[0]}, "cg_deriv": H}
 # source does not leave its card without data for half a day (a failed whale pass is at most ~10 requests)
 RETRY = {"hl_kitovi": H}
 MARGIN = 600   # an hourly pass a few minutes early still counts as due
+
+
+def off(src):
+    """A source that is not collected now: neither due nor late."""
+    return src in ("likv", "likv_test") if not KARTA else src == "btc_oi"       # the map reads the open interest itself
 
 
 def _last(con, src, ok_only=False):
@@ -1125,7 +1133,7 @@ def tick(con=None, now=None, night=None, only=None, log=print):
         for name, (_every, _daily, fn, needs) in SOURCES.items():
             if only and name not in only:
                 continue
-            if not only and not due(con, name, now, night):
+            if not only and (off(name) or not due(con, name, now, night)):
                 continue
             try:
                 data = fn(now, con) if needs else fn(now)
@@ -1148,7 +1156,7 @@ def tick(con=None, now=None, night=None, only=None, log=print):
         # 25.12.: the whale snapshots go only after their daily row is in cuvanje.db (ops/cuvanje.py)
         from ops import cuvanje
         cuvanje.kitovi(con, now, KEEP_D, log=log)
-        con.execute("DELETE FROM snap WHERE ts < ? AND src != 'hl_kitovi'", (now - KEEP_D * D,))
+        con.execute("DELETE FROM snap WHERE ts < ? AND src NOT IN ('hl_kitovi', 'likv', 'likv_test')", (now - KEEP_D * D,))
         con.execute("DELETE FROM liq_h WHERE hour < ?", (now - KEEP_D * D,))
         con.commit()
     finally:
@@ -1211,88 +1219,12 @@ def field_series(con, src, path, since):
     return out
 
 
-def liq_sums(con, now):
-    """{"h24": {"long", "short", "hours"}, "days": [(day, total)], "since"}: OKX BTC + SOL liquidations; hours = hours of the
-    last 24 the collection covers (from its first mark on)."""
-    since = min((int(r[0]) for r in con.execute("SELECT v FROM kv WHERE k LIKE 'liq_since:%'")), default=None)
-    lo = sh = 0.0
-    for a, b in con.execute("SELECT long_usd, short_usd FROM liq_h WHERE hour >= ?", (now - 24 * H,)):
-        lo += a or 0.0
-        sh += b or 0.0
-    hours = None if since is None else max(0, min(24, (now - max(since, now - 24 * H)) // H))
-    days = {}
-    for hour, a, b in con.execute("SELECT hour, long_usd, short_usd FROM liq_h WHERE hour >= ?", (now - 31 * D,)):
-        days[hour // D * D] = days.get(hour // D * D, 0.0) + (a or 0.0) + (b or 0.0)
-    full = [(d, v) for d, v in sorted(days.items()) if since is not None and d >= since and d + D <= now // D * D]
-    return {"h24": {"long": lo, "short": sh, "hours": hours}, "days": full, "since": since}
-
-
-def liq_multi(con, now):
-    """Liquidations of every exchange we hear: OKX (REST pages, BTC and SOL only) from liq_h, Binance and Bybit (the
-    websockets, makrosit/wsliq.py) from liq_x. {"today": {ex: {"long", "short", "n"}}, "h24": {ex: {...}},
-    "largest": {"ex", "coin", "side", "usd"} of today, "days": [(day, {ex: total})] of the full days (30 at most),
-    "cov": {ex: share of today's hours seen}, "today_ts", "hours_today"}. Empty dicts without data."""
-    today = int(now) // D * D
-    out = {"today": {}, "h24": {}, "largest": None, "days": [], "cov": {}, "today_ts": today,
-           "hours_today": (int(now) - today) / H, "coins": {}}
-    days = {}
-
-    def add(ex, hour, lo, sh, n):
-        lo, sh = lo or 0.0, sh or 0.0
-        if hour >= today:
-            x = out["today"].setdefault(ex, {"long": 0.0, "short": 0.0, "n": 0})
-            x["long"] += lo
-            x["short"] += sh
-            x["n"] += n or 0
-        if hour >= now - 24 * H:
-            x = out["h24"].setdefault(ex, {"long": 0.0, "short": 0.0, "n": 0})
-            x["long"] += lo
-            x["short"] += sh
-            x["n"] += n or 0
-        if hour < today:
-            d = days.setdefault(hour // D * D, {})
-            d[ex] = d.get(ex, 0.0) + lo + sh
-    since = min((int(r[0]) for r in con.execute("SELECT v FROM kv WHERE k LIKE 'liq_since:%'")), default=None)
-    for hour, lo, sh, n in con.execute("SELECT hour, long_usd, short_usd, n FROM liq_h WHERE hour >= ?",
-                                       (today - 31 * D,)):
-        add("okx", hour, lo, sh, n)
-    if since is not None:
-        out["cov"]["okx"] = 1.0 if since <= today else max(0.0, (now - since) / max(1, now - today))
-    try:
-        rows = con.execute("SELECT hour, ex, coin, long_usd, short_usd, n, max_usd, max_side FROM liq_x "
-                           "WHERE hour >= ?", (today - 31 * D,)).fetchall()
-        cov = con.execute("SELECT ex, SUM(secs) FROM liq_cov WHERE hour >= ? GROUP BY ex", (today,)).fetchall()
-        first = dict(con.execute("SELECT ex, MIN(hour) FROM liq_cov GROUP BY ex").fetchall())
-    except sqlite3.Error:
-        rows, cov, first = [], [], {}
-    for hour, ex, coin, lo, sh, n, mx, ms in rows:
-        add(ex, hour, lo, sh, n)
-        if hour >= today:
-            c = out["coins"].setdefault(coin, {"long": 0.0, "short": 0.0})
-            c["long"] += lo or 0.0
-            c["short"] += sh or 0.0
-            if mx and (out["largest"] is None or mx > out["largest"]["usd"]):
-                out["largest"] = {"ex": ex, "coin": coin, "side": ms, "usd": mx}
-    elapsed = max(1.0, now - today)
-    for ex, secs in cov:
-        out["cov"][ex] = min(1.0, (secs or 0.0) / elapsed)
-    # a full day counts for an exchange only from the first full day it was heard
-    full = []
-    for d, per in sorted(days.items()):
-        if d + D > today:
-            continue
-        keep = {ex: v for ex, v in per.items() if (ex == "okx" and since is not None and d >= -(-since // D) * D)
-                or (ex != "okx" and first.get(ex) is not None and d >= -(-first[ex] // D) * D)}
-        if keep:
-            full.append((d, keep))
-    out["days"] = full[-30:]
-    return out
-
-
 def status(con, now):
     """{src: {"ts", "ok_ts", "err", "stale"}}: stale = the newest good row older than 2x its refresh."""
     out = {}
     for src, every in EVERY.items():
+        if off(src):
+            continue
         ok_ts = _last(con, src, True)
         r = con.execute("SELECT ts, err FROM snap WHERE src=? ORDER BY ts DESC LIMIT 1", (src,)).fetchone()
         out[src] = {"ok_ts": ok_ts, "ts": r[0] if r else None, "err": r[1] if r else None,

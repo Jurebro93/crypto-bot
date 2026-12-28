@@ -1,0 +1,528 @@
+{
+ "id": "gram",
+ "simbol": "GRAM",
+ "ime": "Gram (bivši Toncoin)",
+ "ime_en": "Gram (formerly Toncoin)",
+ "cg": "the-open-network",
+ "mint": null,
+ "karta": false,
+ "web": "https://ton.org/",
+ "vrsta": "lanac",
+ "traziti": [
+  "gram",
+  "toncoin",
+  "ton",
+  "the open network",
+  "telegram"
+ ],
+ "nacin": "mreza",
+ "ponuda": "raste",
+ "zakljucano": false,
+ "od": 2018,
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-06",
+ "sto_radi": {
+  "hr": "GRAM je novac mreže TON, blockchaina ugrađenog u aplikaciju Telegram: njime se plaćaju naknade, oglasi i korisnička imena. Do 15. lipnja 2026. zvao se Toncoin (TON).",
+  "en": "GRAM is the money of TON, the blockchain built into the Telegram app: it pays for fees, ads and usernames. Until 15 June 2026 it was called Toncoin (TON)."
+ },
+ "zaraduje": {
+  "hr": "Nije tvrtka. Za transakciju se plaća mala stalna naknada, krajem 2026. oko 0,0004 do 0,001 GRAM-a. Telegramova zarada je odvojena.",
+  "en": "It is not a company. A transaction costs a small fixed fee, about 0.0004 to 0.001 GRAM in late 2026. Telegram's own earnings are separate.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Mrežu je 2018. osmislio Telegram, koji vodi Pavel Durov. Odustao je 2020. nakon tužbe američkog regulatora, pa su je nastavili drugi programeri. Od svibnja 2026. ponovno je vodi Telegram. Anatolij Makosov i Kiril Emeljanenko, koji su je razvijali od 2020., objavili su 10. 12. 2026. da odlaze. Istog mjeseca predstavljena je nova zaklada Gram Foundation.",
+  "en": "Telegram, run by Pavel Durov, designed the network in 2018. It gave up in 2020 after a US regulator sued, and other developers carried it on. Since May 2026 Telegram has led it again. Anatoly Makosov and Kirill Emelyanenko, who had developed it since 2020, announced on 10 December 2026 that they were leaving. A new Gram Foundation was presented the same month.",
+  "do": "2027-03-31"
+ },
+ "vlasnicima": {
+  "hr": "Polovica svake naknade trajno se uništava, ali to je malo: u jednom danu krajem prosinca 2026. uništeno je oko 1.500 GRAM-a, a nastalo oko 578.000 novih. Tko zaključa GRAM (staking), prima nagradu iz novih tokena; jedna tvrtka s burze navodi oko 16 % godišnje od srpnja do rujna 2026. Tko GRAM samo drži, ne prima ništa.",
+  "en": "Half of every fee is destroyed for good, but that is little: on one day in late December 2026 about 1,500 GRAM were destroyed and about 578,000 new ones were made. People who lock GRAM (staking) receive a reward made of new tokens; one listed company reports about 16% a year for July to September 2026. Those who only hold GRAM receive nothing.",
+  "do": "2027-03-31"
+ },
+ "novi_tokeni": {
+  "hr": "Nema gornje granice. Dana 28. 12. 2026. postojalo je oko 5,31 milijarde GRAM-a. Nakon nadogradnje u travnju 2026. novih nastaje oko šest puta više nego prije, blizu 4 % godišnje. Svakih 30 dana otključava se i oko 36,6 milijuna iz fonda Believers Fund, gdje su ih vlasnici sami zaključali; to traje do 26. 9. 2028. Oko 1,08 milijardi u novčanicima ranih rudara zamrznuto je do 21. 2. 2027.",
+  "en": "There is no upper limit. On 28 December 2026 about 5.31 billion GRAM existed. Since an upgrade in April 2026 about six times as many new ones are made as before, close to 4% a year. Every 30 days about 36.6 million are also released from the Believers Fund, where holders had locked them themselves; that lasts until 26 September 2028. About 1.08 billion in the wallets of early miners are frozen until 21 February 2027.",
+  "do": "2027-02-20"
+ },
+ "rizici": [
+  {
+   "hr": "Dana 21. 2. 2027. istječe zamrzavanje starih novčanika s oko 1,08 milijardi GRAM-a, a to je oko petine svih tokena. Vlasnici koji još imaju ključeve tada ih mogu pomaknuti i prodati, osim ako se zamrzavanje glasanjem ne produlji.",
+   "en": "On 21 February 2027 the freeze ends on old wallets with about 1.08 billion GRAM, about a fifth of all tokens. Owners who still have the keys can then move and sell them, unless a vote extends the freeze.",
+   "do": "2027-02-20"
+  },
+  {
+   "hr": "Mrežu od svibnja 2026. vodi jedna tvrtka, Telegram. Njezin vlasnik Pavel Durov pod istragom je u Francuskoj, a Rusija ga je u srpnju 2026. optužila za pomaganje terorizmu; on krivnju odbacuje.",
+   "en": "Since May 2026 one company, Telegram, has led the network. Its owner Pavel Durov is under investigation in France, and in July 2026 Russia charged him with aiding terrorism; he denies wrongdoing.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "Novih tokena nastaje puno više nego što ih se uništi, pa se udio onoga tko GRAM ne zaključa polako smanjuje.",
+   "en": "Far more new tokens are made than destroyed, so the share of anyone who does not lock GRAM slowly shrinks.",
+   "do": "2027-12-31"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "ugrađen je u Telegram, aplikaciju koja navodi više od milijardu korisnika",
+    "en": "it is built into Telegram, an app that reports more than a billion users",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "polovica svake naknade trajno se uništava",
+    "en": "half of every fee is destroyed for good",
+    "do": "2027-12-31"
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "krajem veljače 2027. istječe zamrzavanje oko petine svih tokena",
+    "en": "in late February 2027 the freeze ends on about a fifth of all tokens",
+    "do": "2027-02-20"
+   },
+   {
+    "hr": "novih tokena nastaje puno više nego što ih se uništi",
+    "en": "far more new tokens are made than destroyed",
+    "do": "2027-12-31"
+   },
+   {
+    "hr": "smjer mreže određuje jedna tvrtka, Telegram",
+    "en": "one company, Telegram, sets the course of the network",
+    "do": "2027-12-31"
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2026-12-21",
+   "iznos_usd": 4970000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Nije provala u mrežu TON, nego u most projekta TAC, program koji prenosi novac na drugi blockchain. Gubitak je procijenjen na oko 4,97 milijuna $.",
+    "en": "Not a break-in to the TON network but to a bridge of the TAC project, a program that moves money to another blockchain. The loss is estimated at about $4.97 million."
+   },
+   "kratko": {
+    "hr": "Hakiran most TAC, šteta oko 5 mil. $",
+    "en": "The TAC bridge was hacked, a loss of about $5 million"
+   },
+   "vraceno": "nepoznato",
+   "napomena": {
+    "hr": "TAC je napadaču ponudio nagradu ako do 23. 12. 2026. vrati novac; do tog dana povrat nije potvrđen.",
+    "en": "TAC offered the attacker a reward for returning the money by 23 December 2026; by that day no return had been confirmed."
+   },
+   "izvor": "https://en.cryptonomist.ch/2026/12/21/tac-bridge-exploit/",
+   "izdavac": "The Cryptonomist",
+   "jos_izvori": [
+    {
+     "izvor": "https://crypto.news/tac-bridge-exploit-hacker-bounty/",
+     "izdavac": "crypto.news"
+    }
+   ]
+  },
+  {
+   "datum": "2026-12-19",
+   "iznos_usd": 1210000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Iz aplikacije za zajmove EVAA, koja radi na TON-u, izvučeno je oko 1,21 milijun $. Greška je bila u njezinu računanju pologa, ne u mreži TON.",
+    "en": "About $1.21 million was taken from EVAA, a lending app that runs on TON. The mistake was in how it counted deposits, not in the TON network."
+   },
+   "kratko": {
+    "hr": "Iz aplikacije EVAA izvučeno oko 1,2 mil. $",
+    "en": "About $1.2 million taken from the app EVAA"
+   },
+   "vraceno": "nepoznato",
+   "napomena": null,
+   "izvor": "https://financefeeds.com/audited-defi-protocols-panoptic-and-evaa-suffer-1-6-million-in-exploits/",
+   "izdavac": "FinanceFeeds",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.crypto-reporter.com/news/evaa-and-panoptic-halt-defi-markets-after-1-56-million-in-accounting-bug-exploits-134657/",
+     "izdavac": "Crypto Reporter"
+    }
+   ]
+  },
+  {
+   "datum": "2026-05-11",
+   "iznos_usd": 2850000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "Prvi napad na isti most projekta TAC: lažnim ugovorom izvučeno je oko 2,85 milijuna $. Mreža TON nije bila pogođena.",
+    "en": "The first attack on the same bridge of the TAC project: a fake contract was used to take about $2.85 million. The TON network was not affected."
+   },
+   "kratko": {
+    "hr": "Prvi napad na most TAC, oko 2,9 mil. $",
+    "en": "First attack on the TAC bridge, about $2.9 million"
+   },
+   "vraceno": "dio",
+   "napomena": {
+    "hr": "Vraćeno je oko 2,29 milijuna $; TAC je najavio da ostatak pokriva iz svoje zaklade.",
+    "en": "About $2.29 million came back; TAC said it would cover the rest from its foundation."
+   },
+   "izvor": "https://tac.build/blog/post-mortem-report-tac-bridge",
+   "izdavac": "TAC"
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-07-30",
+   "opis": {
+    "hr": "Australski regulator za sigurnost na internetu tužio je Telegram jer navodno nije na vrijeme uklanjao snimke terorističkih napada. Kazna može biti do 54,6 milijuna australskih dolara.",
+    "en": "Australia's online safety regulator sued Telegram, saying it did not take down videos of terrorist attacks in time. The penalty can be up to 54.6 million Australian dollars."
+   },
+   "kratko": {
+    "hr": "Australski regulator tužio Telegram",
+    "en": "Australia's regulator sues Telegram"
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "u tijeku; Telegram tvrdnje odbacuje",
+    "en": "ongoing; Telegram rejects the claims"
+   },
+   "stanje_na": "2026-11-18",
+   "izvor": "https://www.theblock.co/news/regulation/2026-07-30-australias-esafety-regulator-sues-telegram-over-alleged-failure-to-remove-pro-terror-content-seeks-a54-6-million-penalty-410152",
+   "izdavac": "The Block",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.thelawyermag.com/au/practice-areas/tmt-telecoms-media-technology/federal-court-grants-pseudonym-orders-in-esafety-case-against-telegram/597857",
+     "izdavac": "Australasian Lawyer"
+    }
+   ]
+  },
+  {
+   "datum": "2026-07-29",
+   "opis": {
+    "hr": "Ruska služba FSB optužila je vlasnika Telegrama Pavela Durova za pomaganje terorizmu i raspisala tjeralicu. Tvrdi da Telegram nije uklanjao kanale kojima se navodno pripremaju napadi u Rusiji.",
+    "en": "Russia's FSB charged Telegram's owner Pavel Durov with aiding terrorism and issued a warrant for him. It says Telegram did not take down channels allegedly used to prepare attacks in Russia."
+   },
+   "kratko": {
+    "hr": "Rusija optužila vlasnika Telegrama Pavela Durova",
+    "en": "Russia charges Telegram's owner Pavel Durov"
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "optužba; Durov kaže da je na meti jer je odbio nadzor i cenzuru korisnika",
+    "en": "a charge; Durov says he is targeted because he refused surveillance and censorship of users"
+   },
+   "stanje_na": "2026-07-30",
+   "izvor": "https://aljazeera.com/news/2026/7/29/russia-charges-telegram-founder-pavel-durov-with-aiding-terrorism",
+   "izdavac": "Al Jazeera",
+   "jos_izvori": [
+    {
+     "izvor": "https://cointelegraph.com/news/pavel-durov-responds-russia-terrorism-designation-cites-mass-surveillance-censorship",
+     "izdavac": "Cointelegraph"
+    }
+   ]
+  },
+  {
+   "datum": "2024-08-28",
+   "opis": {
+    "hr": "Francuski istražitelji provjeravaju je li Pavel Durov odgovoran za kaznena djela korisnika Telegrama, zbog navodno slabog nadzora sadržaja i slabe suradnje s vlastima.",
+    "en": "French investigators are looking into whether Pavel Durov is responsible for crimes by Telegram users, over allegedly weak control of content and weak cooperation with the authorities."
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "istraga traje, ispitan je četvrti put; odvjetnici kažu da dokaza nema",
+    "en": "investigation ongoing, he was questioned for the fourth time; his lawyers say there is no evidence"
+   },
+   "stanje_na": "2026-07-09",
+   "izvor": "https://forklog.com/en/media-durov-questioned-for-fourth-time-in-france/",
+   "izdavac": "ForkLog"
+  },
+  {
+   "datum": "2020-06-26",
+   "opis": {
+    "hr": "Američki regulator SEC tužio je Telegram zbog prodaje prvog Grama. U nagodbi je Telegram pristao ulagačima vratiti više od 1,2 milijarde $ i platiti kaznu od 18,5 milijuna $.",
+    "en": "The US regulator SEC sued Telegram over the sale of the first Gram. In a settlement Telegram agreed to return more than $1.2 billion to investors and pay a penalty of $18.5 million."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "riješeno nagodbom",
+    "en": "settled"
+   },
+   "stanje_na": "2020-06-26",
+   "izvor": "https://techcrunch.com/2020/06/26/telegram-to-pay-sec-fine-of-18-5-million-and-return-1-2-billion-to-investors-as-it-dissolves-ton/",
+   "izdavac": "TechCrunch"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2018",
+   "iznos_usd": 1700000000,
+   "krug": {
+    "hr": "prodaja prvog Grama ulagačima; većina novca vraćena je 2020.",
+    "en": "sale of the first Gram to investors; most of the money was returned in 2020"
+   },
+   "ulagaci": [],
+   "izvor": "https://crypto.news/what-is-gram-the-complete-guide-to-the-toncoin-rebrand/"
+  },
+  {
+   "datum": "2025-03-20",
+   "iznos_usd": 400000000,
+   "krug": {
+    "hr": "kupnje tokena, prema objavi zaklade",
+    "en": "token purchases, as announced by the foundation"
+   },
+   "ulagaci": [
+    "Sequoia Capital",
+    "Ribbit",
+    "Benchmark",
+    "Kingsway",
+    "Vy Capital",
+    "Draper Associates",
+    "Libertus Capital",
+    "CoinFund",
+    "Hypersphere",
+    "SkyBridge",
+    "Karatage"
+   ],
+   "izvor": "https://www.theblock.co/news/deals/2025-03-20-telegram-based-ton-foundation-raises-over-400-million-with-token-sale-347303"
+  },
+  {
+   "datum": "2025-08",
+   "iznos_usd": 560000000,
+   "krug": {
+    "hr": "ulaganje u tvrtku TON Strategy koja drži token, ne u sam token",
+    "en": "investment in TON Strategy, a company that holds the token, not in the token itself"
+   },
+   "ulagaci": [
+    "Kingsway Capital"
+   ],
+   "izvor": "https://www.theblock.co/news/markets/2026-11-10-ton-strategy-tonx-q3-2026-earnings-gram-staking-437278"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-01-05",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Iz fonda Believers Fund otključava se oko 36,6 milijuna GRAM-a, oko 1,2 % količine na tržištu. Tako je svakih 30 dana do 26. 9. 2028.",
+   "en": "About 36.6 million GRAM are released from the Believers Fund, about 1.2% of the amount on the market. This happens every 30 days until 26 September 2028.",
+   "kratko": {
+    "hr": "Otključava se oko 36,6 milijuna GRAM-a",
+    "en": "About 36.6 million GRAM are released"
+   },
+   "izvor": "https://tonapi.io/v2/blockchain/accounts/believers.ton/methods/get_locker_data",
+   "izdavac": "TonAPI"
+  },
+  {
+   "datum": "2027-02-04",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Iz fonda Believers Fund otključava se oko 36,6 milijuna GRAM-a, oko 1,2 % količine na tržištu.",
+   "en": "About 36.6 million GRAM are released from the Believers Fund, about 1.2% of the amount on the market.",
+   "kratko": {
+    "hr": "Otključava se oko 36,6 milijuna GRAM-a",
+    "en": "About 36.6 million GRAM are released"
+   },
+   "izvor": "https://tonapi.io/v2/blockchain/accounts/believers.ton/methods/get_locker_data",
+   "izdavac": "TonAPI"
+  },
+  {
+   "datum": "2027-02-21",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Istječe zamrzavanje starih novčanika ranih rudara s oko 1,08 milijardi GRAM-a. To je oko petine svih tokena i jednako je oko 37 % količine na tržištu. Ne zna se koji vlasnici još imaju ključeve.",
+   "en": "The freeze ends on old wallets of early miners with about 1.08 billion GRAM. That is about a fifth of all tokens and equal to about 37% of the amount on the market. It is not known which owners still have the keys.",
+   "kratko": {
+    "hr": "Istječe zamrzavanje oko 1,08 milijardi GRAM-a",
+    "en": "The freeze on about 1.08 billion GRAM ends"
+   },
+   "izvor": "https://t.me/s/tonblockchain/182",
+   "izdavac": "The Open Network"
+  },
+  {
+   "datum": "2027-03-06",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Iz fonda Believers Fund otključava se oko 36,6 milijuna GRAM-a, oko 1,2 % količine na tržištu.",
+   "en": "About 36.6 million GRAM are released from the Believers Fund, about 1.2% of the amount on the market.",
+   "kratko": {
+    "hr": "Otključava se oko 36,6 milijuna GRAM-a",
+    "en": "About 36.6 million GRAM are released"
+   },
+   "izvor": "https://tonapi.io/v2/blockchain/accounts/believers.ton/methods/get_locker_data",
+   "izdavac": "TonAPI"
+  },
+  {
+   "datum": "2027-04-05",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Iz fonda Believers Fund otključava se oko 36,6 milijuna GRAM-a, oko 1,2 % količine na tržištu.",
+   "en": "About 36.6 million GRAM are released from the Believers Fund, about 1.2% of the amount on the market.",
+   "kratko": {
+    "hr": "Otključava se oko 36,6 milijuna GRAM-a",
+    "en": "About 36.6 million GRAM are released"
+   },
+   "izvor": "https://tonapi.io/v2/blockchain/accounts/believers.ton/methods/get_locker_data",
+   "izdavac": "TonAPI"
+  }
+ ],
+ "redovito": {
+  "hr": "Svakih 30 dana, do 26. 9. 2028., iz fonda Believers Fund otključava se oko 36,6 milijuna GRAM-a. To je oko 1,2 % količine koja je krajem prosinca 2026. bila na tržištu.",
+  "en": "Every 30 days until 26 September 2028 about 36.6 million GRAM are released from the Believers Fund. That is about 1.2% of the amount on the market in late December 2026.",
+  "do": "2027-06-30",
+  "izvor": "https://tonapi.io/v2/blockchain/accounts/believers.ton/methods/get_locker_data",
+  "izdavac": "TonAPI"
+ },
+ "izvori": [
+  {
+   "tvrdnja": "GRAM je novac mreže TON, prije Toncoin; naknade 0,00039 GRAM; Telegram i zajednica razvijaju mrežu; više od milijardu korisnika Telegrama",
+   "url": "https://ton.org/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Preimenovanje 15. 6. 2026. nakon glasanja (81,22 %); poziv zaklade Gram Foundation na donacije 9. 12. 2026.",
+   "url": "https://t.me/s/gram",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Durov najavljuje povratak imena Gram; Telegram preuzima vodstvo od zaklade TON Foundation",
+   "url": "https://www.theblock.co/news/ecosystems/2026-06-01-ton-revives-gram-token-brand-telegram-ceo-durov-network-returning-roots-403231",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Količina 5,309 milijardi GRAM-a 28. 12. 2026.",
+   "url": "https://stats.ton.org/api/v1/supply?from=2025-12-28T00:00:00Z&to=2026-12-28T12:00:00Z&maxPoints=100",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Dnevno nastaje 578.155 i uništava se 1.538 GRAM-a (28. 12. 2026.); do travnja 2026. nastajalo je oko 96.000 dnevno; rast 3,96 % godišnje",
+   "url": "https://stats.ton.org/api/v1/inflation?from=2025-12-28T00:00:00Z&to=2026-12-28T12:00:00Z&maxPoints=100",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Postavka mreže: uništava se polovica naknada",
+   "url": "https://toncenter.com/api/v2/getConfigParam?config_id=5",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Postavka mreže: 180 zamrznutih novčanika, do 21. 2. 2027. u 06:00 UTC; u njima 1.081,4 milijuna GRAM-a (zbroj stanja 28. 12. 2026.)",
+   "url": "https://toncenter.com/api/v2/getConfigParam?config_id=44",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Objava o zamrzavanju: 171 novčanik, 1.081.389.417 tokena, do 21. 2. 2027. (22. 2. 2023.)",
+   "url": "https://t.me/s/tonblockchain/182",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Believers Fund: 1.317,4 milijuna, 36 obroka svakih 30 dana od 12. 10. 2025. do 26. 9. 2028.; obroci 5. 1., 4. 2., 6. 3. i 5. 4. 2027.",
+   "url": "https://tonapi.io/v2/blockchain/accounts/believers.ton/methods/get_locker_data",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kako radi ugovor fonda",
+   "url": "https://raw.githubusercontent.com/ton-blockchain/locker-contract/main/README.md",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Sljedeća otključavanja i količina na tržištu oko 2,93 milijarde; dio popisa navodi drugi dan u mjesecu",
+   "url": "https://www.bitrue.com/blog/gram-token-unlock",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Staking u Telegramovu novčaniku i nova zaklada Gram Foundation, 2. 12. 2026.",
+   "url": "https://www.theblock.co/news/ecosystems/2026-12-02-telegram-adds-gram-staking-backs-ton-prediction-market-new-era-overhaul-449524",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "TON Strategy: 235,1 milijun GRAM-a, oko 16 % godišnje u trećem tromjesečju; oko 560 milijuna $ iz kolovoza 2025.",
+   "url": "https://www.theblock.co/news/markets/2026-11-10-ton-strategy-tonx-q3-2026-earnings-gram-staking-437278",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Odlazak Makosova i Emeljanenka 10. 12. 2026.",
+   "url": "https://cryptobriefing.com/ton-core-co-founders-departure-telegram-leads/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Odlazak voditelja, uloga Telegrama tijekom 2026.",
+   "url": "https://crypto-economy.com/ton-core-leadership-steps-down-as-telegram-takes-bigger-role/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Most TAC, 21. 12. 2026.",
+   "url": "https://en.cryptonomist.ch/2026/12/21/tac-bridge-exploit/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Most TAC, 21. 12. 2026., drugi izvor",
+   "url": "https://crypto.news/tac-bridge-exploit-hacker-bounty/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Most TAC, 11. 5. 2026.: gubitak 2.854.486 $, vraćeno 2.290.688 $",
+   "url": "https://tac.build/blog/post-mortem-report-tac-bridge",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "EVAA, 19. 12. 2026.: 1,21 milijun $",
+   "url": "https://financefeeds.com/audited-defi-protocols-panoptic-and-evaa-suffer-1-6-million-in-exploits/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "EVAA, drugi izvor",
+   "url": "https://www.crypto-reporter.com/news/evaa-and-panoptic-halt-defi-markets-after-1-56-million-in-accounting-bug-exploits-134657/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ruska optužnica (Reuters)",
+   "url": "https://aljazeera.com/news/2026/7/29/russia-charges-telegram-founder-pavel-durov-with-aiding-terrorism",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Durovljev odgovor na rusku optužbu, 30. 7. 2026.",
+   "url": "https://cointelegraph.com/news/pavel-durov-responds-russia-terrorism-designation-cites-mass-surveillance-censorship",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Tužba australskog regulatora protiv Telegrama, 30. 7. 2026., najviša kazna 54,6 milijuna australskih dolara",
+   "url": "https://www.theblock.co/news/regulation/2026-07-30-australias-esafety-regulator-sues-telegram-over-alleged-failure-to-remove-pro-terror-content-seeks-a54-6-million-penalty-410152",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Telegram odbacuje australske tvrdnje i najavljuje obranu pred sudom",
+   "url": "https://thenextweb.com/news/australia-esafety-telegram-terror-content-case",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Australski postupak traje; odluka o zaštiti svjedoka (18. 11. 2026.)",
+   "url": "https://www.thelawyermag.com/au/practice-areas/tmt-telecoms-media-technology/federal-court-grants-pseudonym-orders-in-esafety-case-against-telegram/597857",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Francuska istraga, četvrto ispitivanje 8. 7. 2026. (AFP)",
+   "url": "https://forklog.com/en/media-durov-questioned-for-fourth-time-in-france/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Uhićenje u kolovozu 2024., jamčevina, optužbe u Rusiji (AP)",
+   "url": "https://wtop.com/russia-ukraine-war-news/2026/07/telegrams-billionaire-founder-pavel-durov-has-faced-legal-woes-before-in-russia-and-france/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Nagodba sa SEC-om 26. 6. 2020.",
+   "url": "https://techcrunch.com/2020/06/26/telegram-to-pay-sec-fine-of-18-5-million-and-return-1-2-billion-to-investors-as-it-dissolves-ton/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Povijest imena i prodaja od 1,7 milijardi $ 2018.",
+   "url": "https://crypto.news/what-is-gram-the-complete-guide-to-the-toncoin-rebrand/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Fondovi koji su kupovali token, 400 milijuna $",
+   "url": "https://www.theblock.co/news/deals/2025-03-20-telegram-based-ton-foundation-raises-over-400-million-with-token-sale-347303",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Koliko vlasnika starih zamrznutih novčanika još ima ključeve i hoće li se do 21. 2. 2027. glasati o produljenju; takav prijedlog do 28. 12. 2026. nije nađen.",
+  "Dio popisa otključavanja za fond Believers Fund navodi drugi dan u mjesecu; ovdje su dani iz samog ugovora.",
+  "Kako su podijeljene uloge Telegrama, zaklade TON Foundation i nove zaklade Gram Foundation.",
+  "Stanje francuske istrage nakon srpnja 2026.",
+  "Postoji i mali, nepovezani token istog imena na istoj mreži; ova stranica govori o bivšem Toncoinu."
+ ]
+}

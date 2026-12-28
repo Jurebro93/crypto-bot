@@ -17,8 +17,8 @@
  "zakljucano": false,
  "nastaju": true,
  "od": 2020,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-31",
  "sto_radi": {
   "hr": "Burza za zamjenu tokena, najpoznatija na mreži BNB Chain, a radi i na desetak drugih mreža.",
   "en": "A token swap exchange, best known on BNB Chain and also running on about ten other networks."
@@ -138,6 +138,21 @@
     "Binance Labs"
    ],
    "izvor": "https://decrypt.co/102117/binance-labs-makes-undisclosed-strategic-investment-pancakeswap"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-01",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Oko kraja siječnja završava prvi dio nove podjele naknada: na dijelu mreža ulagači dobivaju 88 % naknada, a novih CAKE-ova nastaje 11.000 dnevno umjesto 22.500. Drugi dio dolazi oko godinu dana kasnije.",
+   "en": "Around the end of January the first part of the new fee split is completed: on some networks those who supply money get 88% of the fees, and 11,000 new CAKE are made a day instead of 22,500. The second part comes about a year later.",
+   "kratko": {
+    "hr": "Završava prvi dio nove podjele naknada",
+    "en": "The first part of the new fee split is completed"
+   },
+   "izvor": "https://forum.pancakeswap.finance/t/1658/27",
+   "izdavac": "Pancake"
   }
  ],
  "izvori": [

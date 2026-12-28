@@ -1,9 +1,8 @@
 """The network switch "Solana | BNB Chain" (owner, 8.12.2026: "nema potrebe da na solana meme coinu bude switcher za
 BNB chain - odvoji to"): a page about one coin belongs to one network, so single-coin pages carry no switch; the coin
 lists (public Solana, public BNB) keep it. Every coin page keeps its way back to the list. No network.
-14.12. (val 2, spoji-tokeni; prijedlog 7: "Jedna lista s filtrima: u rasponu sada, najveći, novi, BNB"): on the two app
-lists (Tokeni, BNB tokeni) the chip "BNB" of the one token list is the network choice; the pill comes back there with
-the one constant ui/tokens.MREZA_PILL. A single token's page has neither the pill nor the chips, whatever it says."""
+14.12. (val 2, spoji-tokeni): on the two app lists (Tokeni, BNB tokeni) the pill comes back with the one constant
+ui/tokens.MREZA_PILL. 28.12. (only the best 20 memecoins): the view "BNB" left the row of Tokeni. A single token's page has neither."""
 import os
 import sys
 import tempfile
@@ -20,7 +19,7 @@ from tests.test_bnbmreza_offline import NOW, TOK, build_db  # noqa: E402
 from tests.test_coins_offline import LIST  # noqa: E402
 
 NAV = "class=mreza"
-ROW = '<nav class="ms-red" aria-label="Tokeni"><a href="/tokens?t=raspon"'   # 25.12.: the sticky row of the one token list
+ROW = 'aria-label="Tokeni"><a href="/tokens?t=najveci"'   # 25.12.: the row of views of Tokeni
 
 
 class SolanaCoinPage(unittest.TestCase):
@@ -93,20 +92,19 @@ class BnbPages(unittest.TestCase):
                     self.assertNotIn("/tokens?t=", body, addr)   # 14.12.: nor the views of the token list in its body
                     self.assertNotIn('class="ms-seg"', body, addr)
                     self.assertIn(f'<a href="{B.APP_LIST}">← BNB Chain tokeni</a>', body, addr)
-        # 25.12.: the list has the row of the one token list, "BNB" lit, instead of the pill (14.12.: chips in its body)
+        # the list stands under the row of Tokeni with nothing lit
         _t, lst = B.app_list({}, now=NOW)
         self.assertNotIn(NAV, lst)
         self.assertNotIn(".mreza{", lst)
         whole = H.page("BNB", lst, "/bnb/tokeni")
         self.assertIn(ROW, whole)
-        self.assertIn('<a href="/bnb/tokeni" class="on" aria-current="page">BNB</a>', whole)
+        self.assertNotIn('href="/bnb/tokeni"', H.red("/bnb/tokeni"))
         # one token: the row on top of the page as the way back, nothing lit, not sticky
         self.assertNotIn(' class="on', H.red(f"/bnb/token/{TOK}"))
         self.assertIn('class="ms-red mir"', H.red(f"/bnb/token/{TOK}"))
 
     def test_app_tokeni_has_the_chips_and_the_pill_is_one_constant(self):
-        # until 14.12. "test_app_tokeni_keeps_switch": the pill gave way to the chip "BNB"; MREZA_PILL brings it back
-        # on the two app lists, in addition to the chips
+        # MREZA_PILL brings the pill back on the two app lists, in addition to the row
         from ui import tokens
         d = {"tokens": [], "pumps": []}
         self.assertIs(tokens.MREZA_PILL, False)
@@ -114,7 +112,7 @@ class BnbPages(unittest.TestCase):
         self.assertNotIn(NAV, body)
         self.assertNotIn(".mreza{", body)
         self.assertIn(ROW, H.page("Tokeni", body, "/tokens"))
-        self.assertIn('<a href="/bnb/tokeni" class="">BNB</a>', H.red("/tokens"))
+        self.assertNotIn("/bnb", H.red("/tokens"))
         with mock.patch.object(tokens, "MREZA_PILL", True):
             _t, body = tokens.page({}, now=NOW, d=d, raspon=[])
             _t, lst = B.app_list({}, now=NOW)

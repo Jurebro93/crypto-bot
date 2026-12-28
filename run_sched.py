@@ -27,8 +27,16 @@ process that ends and gives its memory back; this process only keeps the clock. 
   dubina  kvaliteta/dubina.py prolaz  once a day at 00:40 Zagreb: the deep set's daily note and weekly decision; light
   prihodi prihodi/posao.py prolaz    once a day at 09:10 Zagreb (first right after a start): income of projects; light;
                                 only while prihodi/config.json is on (off as shipped)
-  projekti projekti/posao.py prolaz  once a day at 09:25 Zagreb (first right after a start): companies that hold the first 20
-                                projects' tokens and their value, at most 21 CoinGecko calls; light
+  projekti projekti/posao.py prolaz  once a day at 09:25 Zagreb (first right after a start): companies that hold the 30
+                                projects' tokens and their value, at most 31 CoinGecko calls; light
+  projekti_serija projekti/posao.py serija  once a day at 06:20 Zagreb (first right after a start), again every 3 h only while
+                                a coin is missing: the daily prices of the 30 projects and Bitcoin, 31 CoinGecko calls a day; light
+  prognoza prognoza/posao.py prolaz  every 60 min a look: once the day's closing prices are in, the range of every project and
+                                how often such ranges held; our own prices only, no network; light
+  top20   kvaliteta/top20.py prolaz  every 3 h a look: the 20 memecoins of the app; one CoinGecko call a day and about 30
+                                once a week; light
+  likvidacije likvidacije/posao.py prolaz  every 2 h a look, one pass a day from 08:00 Zagreb (a second only when Bitcoin moved 4 %): what
+                                big accounts on X wrote about liquidations, about 2 cents a pass from the X budget; light
   ocjena  kvaliteta/ocjena.py prolaz  once a day at 06:20 Zagreb (first right after a start): the quality score; light
   tkotrguje kvaliteta/tkotrguje.py prolaz  once a day at 06:40 Zagreb (first right after a start): who trades a token; light
   lanac   lanac/posao.py prolaz      once a day at 10:25 Zagreb (first right after a start, never 01-06): projects on the chain; light
@@ -240,12 +248,12 @@ def local_due(hour, last_day, now=None, tz=WEB_TZ, minute=0):
     return day if (local.hour, local.minute) >= (hour, minute) and last_day != day else None
 
 
-def daily_local(name, args, hour, light=True, minute=0):
+def daily_local(name, args, hour, light=True, minute=0, retry_s=LOCAL_RETRY_S, max_tries=LOCAL_TRIES):
     """Once per Zagreb day, at `hour`:00 or at the first check after it (a restart in the morning catches up), the
     day kept on the disk like daily(). 10.11.: the web refresh (run_web.py daily) only re-reads our own databases for
     a few seconds, so it runs light: under the heavy lock it would queue behind the night's long jobs (KOL history,
-    the fits) and "02:00" would mean 05:00. A failed run is tried again LOCAL_RETRY_S later, LOCAL_TRIES times a day
-    at most, then the day is given up with one line."""
+    the fits) and "02:00" would mean 05:00. A failed run is tried again retry_s later, max_tries times a day at most, then
+    the day is given up with one line."""
     if light:
         time.sleep(LIGHT_START_DELAY_S)   # not in the middle of start.sh's database maintenance (see every())
     last_day, tries, tries_day = _last_day(name), 0, None
@@ -258,22 +266,22 @@ def daily_local(name, args, hour, light=True, minute=0):
                     tries, tries_day = 0, day
                 ok = run(name, args, light=light) == 0
                 tries = 0 if ok else tries + 1
-                if ok or tries >= LOCAL_TRIES:
+                if ok or tries >= max_tries:
                     if not ok:
-                        print(f"{name}: {LOCAL_TRIES} neuspjela pokušaja, sljedeći put sutra", file=sys.stderr, flush=True)
+                        print(f"{name}: {max_tries} neuspjela pokušaja, sljedeći put sutra", file=sys.stderr, flush=True)
                     last_day, tries = day, 0
                     _set_last_day(name, day)
                 else:
-                    wait = LOCAL_RETRY_S
+                    wait = retry_s
         except Exception as e:  # noqa: BLE001 - the scheduler must not die
             print(f"{name}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
         time.sleep(wait)
 
 
-def daily_local_first(name, args, hour, light=True, minute=0):
+def daily_local_first(name, args, hour, light=True, minute=0, *again):
     """15.11. (vlasnik: the critic's first review right after the deploy): daily_local, but the first check after a
     start runs the job at once when it has not run for today's Zagreb date (the day kept on the disk like daily());
-    then the usual daily_local at hour:minute."""
+    then the usual daily_local at hour:minute. again: its retry_s and max_tries."""
     if light:
         time.sleep(LIGHT_START_DELAY_S)
     try:
@@ -282,7 +290,7 @@ def daily_local_first(name, args, hour, light=True, minute=0):
             _set_last_day(name, day)
     except Exception as e:  # noqa: BLE001 - the scheduler must not die
         print(f"{name}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
-    daily_local(name, args, hour, light, minute)
+    daily_local(name, args, hour, light, minute, *again)
 
 
 def utc_due(hh, mm, last_day, now=None):
@@ -530,9 +538,29 @@ VAL2 = [
     # without an answer writes nothing and is tried again.
     ("prihodi", daily_local_first, (["prihodi/posao.py", "prolaz"], 9, True, 10), "prihodi/posao.py"),
     # 27.12. (vlasnik: "da, kreni sa stranicama za prvih 20 projekata"; projekti/posao.py): which listed companies hold the
-    # tokens of the first 20 projects and what those are worth. At most 21 small CoinGecko calls from the app's budget (0.7 % of a
-    # day), about a minute of waiting on the network, at most 3 passes a day; writes only projekti.db.
+    # tokens of the projects (30 since 28.12.) and what those are worth. At most 31 small CoinGecko calls from the app's budget (1 % of
+    # a day), about a minute of waiting on the network, at most 3 passes a day; writes only projekti.db.
     ("projekti", daily_local_first, (["projekti/posao.py", "prolaz"], 9, True, 25), "projekti/posao.py"),
+    # 28.12. (vlasnik: "Kako njihove stranice poboljšati"; projekti/serija.py): the price of every project and of Bitcoin day by day, up
+    # to two years, for the chart on a project's page and the forecast. The finished UTC day is ready at 00:35 UTC, so 06:20 Zagreb;
+    # one CoinGecko call a coin (31 a day), only for the coins still missing. A pass that leaves some counts as failed and is
+    # repeated every 3 h, at most 6 times a day; never more than 62 calls for one day. Writes only projekti.db.
+    ("projekti_serija", daily_local_first, (["projekti/posao.py", "serija"], 6, True, 20, 3 * 3600, 6), "projekti/serija.py"),
+    # 28.12. (vlasnik: "Što se tiče analiza i predikcije gdje će ići"; prognoza/posao.py): how far the price of each project may
+    # go in 7 and 30 days and how often such ranges held. Only the closing prices we already store (projekti/serija.py), no network.
+    # A look every hour, because those prices come in one or more passes after 06:20 Zagreb: a look with nothing to do ends in
+    # under a second, a day costs a second of CPU, the weekly measurement a few more. Writes only prognoza.db; nothing that
+    # trades reads it.
+    ("prognoza", every, (["prognoza/posao.py", "prolaz"], 60.0, True), "prognoza/posao.py"),
+    # 28.12. (vlasnik: "strogo filtrirati da ostane top 20 meme coinova"; kvaliteta/top20.py): the short list of the app. A look every
+    # 3 hours asks CoinGecko only for what is due: one call a day, one list of ids and about 30 calls about the exchanges once a week, about
+    # 35 once at the start (at most 15 a look). A look with nothing to ask takes a second. Writes only top20.db.
+    ("top20", every, (["kvaliteta/top20.py", "prolaz"], 180.0, True), "kvaliteta/top20.py"),
+    # 28.12. (vlasnik: "da, stavi oba grafa u aplikaciju i na javnu stranicu"; likvidacije/posao.py): what 27 accounts on X wrote about
+    # liquidations, three searches of at most 60 posts through hype/apify under the X budget (about 2 cents on a usual day, 15 at most). Every 2 h
+    # a look: the hourly closes of Bitcoin and Ether (2 CoinGecko calls, about 20 a day of the app's plan), then the job decides itself whether to read
+    # (from 08:00 Zagreb, once a day, never 01-06). Writes likvidacije.db and the two prices in makroinf.db.
+    ("likvidacije", every, (["likvidacije/posao.py", "prolaz"], 120.0, True), "likvidacije/posao.py"),
     # 22.12. (vlasnik: "ukomponiraj korisne podatke u samu aplikaciju"; run_prijekupnje.py): the stored answers of "How
     # this token started". Our own databases, no network; the pass ends itself at 40 tokens or 60 s, and at once inside
     # 01-06 Zagreb or with "ukljuceno" false in prijekupnje/config.json. The app computes a missing answer on view.

@@ -333,9 +333,8 @@ MARKET = prvi()["trziste"]
 
 class Pregled(PSV.Base):
     def page(self, rows=RANGE_ROWS, svjez=True, market=MARKET):
-        from tokenstranice import podaci
-        with mock.patch.object(podaci, "raspon_svjez", return_value=svjez), \
-                mock.patch.object(podaci, "u_rasponu", return_value=rows), \
+        from ui import tokens
+        with mock.patch.object(tokens, "_raspon_rows", return_value=rows if svjez else None), \
                 mock.patch.object(N, "prvi_trziste", return_value=market):
             return super().page()
 
@@ -375,7 +374,7 @@ class Pregled(PSV.Base):
         tok = i18n.LANG.set("en")
         try:
             from ui import tokens
-            body = (pocetna.raspon_blok(svjez=True, rows=[]) + pocetna.trziste_blok(m=MARKET)
+            body = (pocetna.raspon_blok([]) + pocetna.trziste_blok(m=MARKET)
                     + f"<p class=pg-a>{tokens.raspon_head(7)}</p><p class=pg-a>{tokens.raspon_head(21)}</p>")
             out = i18n.translate(body)
             missing = i18n.last_missing()

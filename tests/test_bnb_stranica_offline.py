@@ -134,8 +134,9 @@ class Wiring(unittest.TestCase):
             title, body = run_ui.route("/bnb", {})
         self.assertEqual(title, "BNB Chain: pumpe i novčanici")
         hrefs = {p["href"]: p for _s, ps in H.SECTIONS for p in ps}
-        self.assertIn("/bnb", hrefs)
-        self.assertEqual(hrefs["/bnb"]["name"], "BNB Chain")
+        # 28.12. (vlasnik: only the best 20 memecoins): the page works, the menu and the search do not lead to it
+        self.assertNotIn("/bnb", hrefs)
+        self.assertNotIn('href="/bnb', H.sve_html())
 
 
 if __name__ == "__main__":

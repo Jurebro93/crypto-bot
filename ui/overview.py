@@ -532,8 +532,7 @@ def page(qs):
                  + ".</div>" if wait else "<div class=card>U zadnja 24 h nijedan modul nije zapisao token.</div>")
     b.append(sieve_html())
     t = data.stage("/ istaknuti + sito", t)
-    b.append("<p class=core-more><a href=/radar>Najnoviji prijedlozi iz zadnjeg skena →</a> · <a href=/tokens>Svi tokeni →</a> · "
-             "<a href=/dugorocno>Dugoročni (sigurniji) →</a></p>")
+    b.append("<p class=core-more><a href=/radar>Najnoviji prijedlozi iz zadnjeg skena →</a> · <a href=/tokens>Tokeni →</a></p>")
 
     # influencers + wallet tracking, the other two core features
     from ui import core

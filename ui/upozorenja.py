@@ -71,7 +71,7 @@ def _clan(mint, now=None):
     sets both in one statement, raspon/posao.py), so that status is the test."""
     try:
         from raspon import citaj
-        r = citaj.za_token(mint, now)
+        r = citaj.za_token(mint, now, citaj.put(mint))
     except Exception:  # noqa: BLE001 - no reading is "no button"
         return None
     return r if r and r.get("status") != "izvan" else None
@@ -402,7 +402,7 @@ def _a(con, user, j, now):
     from kvaliteta import zdravlje
     skr = _kes(("zdravlje", mints), lambda: zdravlje.nezdravi(mints)) or ()
     for mint, simbol, od_ts in moji[:store.MAX_PRATI]:
-        r = _kes(("tok", mint), lambda m=mint: citaj.za_token(m, now))
+        r = _kes(("tok", mint), lambda m=mint: citaj.za_token(m, now, citaj.put(m)))
         if r and r.get("status") == "zastarjelo":
             sada = t["staro"].format(kad=_kad(r["izracun_ts"], j)) if r.get("izracun_ts") else ""
         else:

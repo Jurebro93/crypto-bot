@@ -365,10 +365,12 @@ def _walk(page):
 _SP = "[\u00a0 ]"
 _MONEY = re.compile(r"(?<![\w.,$])([−+-]?)(\d{1,3}(?:\u00a0\d{3})+|\d+)(?:,(\d+))?([kMB]?)" + _SP + r"\$")
 _PCT = re.compile(r"(?<![\w.,])(\d+)(?:,(\d+))?" + _SP + r"%")
+_PCT_H = re.compile(r"(?<=\d%) u (?=\d{1,2} h\b)")     # 28.12.: "−3,1 % u 1 h" holds no word the dictionary would be asked for
 # 25.12.: SOL amounts ("19 900,65 SOL", also the first of "1,90 to 9,10 SOL"). Three digits after the comma are decimals
 # only behind a 0 or a spaced thousand: "1,234 SOL" is already English
 _SOL = re.compile(r"(?<![\w.,$])(\d{1,3}(?:\u00a0\d{3})+|\d+),(\d{1,2}|(?<=\b0,)\d{3,}|(?<=\u00a0\d{3},)\d{3,})"
                   r"(?=(?: (?:to|do) [−+-]?\d[\d\u00a0]*,\d+)?" + _SP + r"SOL\b)")
+_USD_K = re.compile(r"(?<![\w.,])\$(\d{1,3}),(\d)(?=[kMB]\b)")     # 28.12.: "$400,0k", as the token pages write it in Croatian
 _LONE = re.compile(r"(\s*[−+-]?\d+),(\d{1,2}\s*)")   # a whole text node, e.g. a label on a chart's axis
 _THOUS = re.compile(r"(?<=\d)\u00a0(?=\d{3}(?!\d))")
 _PARTS = re.compile(r"(<script\b.*?</script>|<style\b.*?</style>|<[^>]*>)", re.S | re.I)
@@ -381,8 +383,8 @@ def _figures_text(t):
     if not any(c in t for c in "$%\u00a0") and "SOL" not in t:
         return t
     t = _MONEY.sub(lambda m: f"{m.group(1)}${m.group(2)}{'.' + m.group(3) if m.group(3) else ''}{m.group(4)}", t)
-    t = _PCT.sub(lambda m: f"{m.group(1)}{'.' + m.group(2) if m.group(2) else ''}%", t)
-    t = _SOL.sub(r"\1.\2", t)
+    t = _PCT_H.sub(" in ", _PCT.sub(lambda m: f"{m.group(1)}{'.' + m.group(2) if m.group(2) else ''}%", t))
+    t = _USD_K.sub(r"$\1.\2", _SOL.sub(r"\1.\2", t))
     return _THOUS.sub(",", t)
 
 

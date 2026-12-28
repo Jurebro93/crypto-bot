@@ -30,6 +30,7 @@ import test_tokenstranice_offline as TT  # noqa: E402
 from raspon import jezgra, store as RS  # noqa: E402
 from tokenstranice import podaci, tumac  # noqa: E402
 from ui import i18n, javniapi, marketcalls, public, tokens, tokenstranica  # noqa: E402
+from tests.test_top20_offline import na_popis  # noqa: E402
 
 D, H, NOW = TT.D, 3600, TT.NOW
 A, B, C, F, G, P = TT.A, TT.B, TT.C, TT.F, TT.G, TT.P
@@ -287,6 +288,16 @@ class TokenPage(Base):
         self.assertNotIn("U rasponu ·", hr)
         self.assertNotIn("In a range ·", en)
 
+    def test_the_app_says_whose_record_it_is(self):
+        """28.12.: in the app "tokens we follow" are the 20; this record is that of all the tokens we measure. The public pages keep their words."""
+        self.refresh()
+        app = tokenstranica.raspon_html(A, "hr", app=True)
+        self.assertIn("kod svih tokena koje mjerimo padom ispod dna završilo je", app)
+        self.assertIn("across all the tokens we measure ", app)
+        self.assertNotRegex(app, "praćenih tokena|tracked tokens")
+        self.assertIn("kod svih praćenih tokena", tokenstranica.raspon_html(A, "hr"))
+        self.assertIn("across all tracked tokens", tokenstranica.raspon_html(A, "en"))
+
     def test_moves_never_without_breaks(self):
         self.refresh()
         for html in list(self.pages("mida").values()) + [tokenstranica.raspon_html(A, "hr", app=True)]:
@@ -501,20 +512,24 @@ class List(Base):
 
     def test_gated_out_and_closest_to_the_low_first(self):
         rows = podaci.u_rasponu()
-        self.assertEqual([r["mint"] for r in rows], [B, A, F])          # C left the collector, X it never knew
-        html = tokens.page({"t": "raspon"}, now=time.time(), d={"tokens": [], "pumps": []})[1]
-        i = [html.index(f'href="/token/{m}"') for m in (B, A, F)]
+        self.assertEqual([r["mint"] for r in rows], [B, A, F])          # C left the collector, X it never knew: the public list
+        na_popis(self, (F, G, A))                                       # 28.12.: the app shows only those among the 20
+        self.assertEqual([r["mint"] for r in podaci.u_rasponu()], [B, A, F])                  # the public list stays
+        html = tokens.page({"t": "raspon"}, now=time.time())[1]
+        i = [html.index(f'href="/token/{m}"') for m in (A, F)]
         self.assertEqual(i, sorted(i))
-        for m in (C, X, G):
+        for m in (B, C, X, G):
             self.assertNotIn(f'href="/token/{m}"', html)
-        self.assertIn("U rasponu su 3 tokena. Prvi su oni najbliže dnu.", html)
-        self.assertIn("Mrtvi tokeni nisu na listi.", html)
-        self.assertIn("ranijih puklo dolje 1 od 3", html)
-        self.assertIn("ranijih puklo dolje 2 od 2", html)
-        self.assertIn("nijedan raniji raspon još nije završio", html)
-        self.assertIn('title="Cijena je ispod dna raspona."', html)
-        self.assertIn('title="Cijena je na 35 % visine raspona."', html)
+        self.assertIn("U rasponu su 2 tokena s popisa Top 20: ", html)
+        self.assertRegex(html, r"Već \d+ dana između \$0,01 i \$0,014\. Sada je oko sredine\. Kod njega je dosad 1 od 3 takva razdoblja završilo padom ispod donje cijene\.")
+        self.assertRegex(html, r"For \d+ days between \$0\.005 and \$0\.007\. Now it is nearer the high\. So far 2 of its 2 such periods ended with a fall below the low\.")
+        na_popis(self, (B, F, G, A))
+        html = tokens.page({"t": "raspon"}, now=time.time())[1]
+        self.assertLess(html.index(f'href="/token/{B}"'), html.index(f'href="/token/{A}"'))
+        self.assertIn("Sada je ispod donje cijene. Kako kod njega takvo razdoblje završi, još nismo vidjeli.", html)
         self.assertIn("left:0.0%", html)                                 # the mark stays on the bar
+        for x in ("puni hod", "puklo", "visine raspona"):                # words nobody explains
+            self.assertNotIn(x, html)
         from ui import html as HT
         self.assertIn('href="/tokens?t=raspon" class="on"', HT.red("/tokens"))   # 25.12.: the views are the row of the page
 
@@ -525,6 +540,20 @@ class List(Base):
             return {"prikaz": True}
         self.assertEqual([r["mint"] for r in podaci.u_rasponu(stanje=bad)], [B, C, X, F])
 
+    def test_a_row_in_words(self):
+        def r(pol=.5, dana=8, n=0, k=0, g=0):
+            return tokens._rs_recenice({"dno": .02092, "vrh": 1.5, "polozaj": pol, "traje_s": None if dana is None else dana * D, "povijest": {"zavrseno": n, "dolje": k, "gore": g}})
+        self.assertEqual(r(n=5, k=2), ("Već 8 dana između $0,02092 i $1,50. Sada je oko sredine. Kod njega su dosad 2 od 5 takvih razdoblja završila padom ispod donje cijene.",
+                                       "For 8 days between $0.02092 and $1.50. Now it is around the middle. So far 2 of its 5 such periods ended with a fall below the low."))
+        for x, hr, en in ((dict(dana=1), "Već 1 dan između", "For 1 day between"), (dict(dana=.2), "Manje od jednog dana između", "For less than a day between"), (dict(dana=None), "Između", "Between"),
+                          (dict(pol=.1), "Sada je bliže donjoj cijeni.", "Now it is nearer the low."), (dict(pol=1.2), "Sada je iznad gornje cijene.", "Now it is above the high."),
+                          (dict(n=1, k=1), "Prošlo takvo razdoblje završilo je padom ispod donje cijene.", "Its last such period ended with a fall below the low."),
+                          (dict(n=1, g=1), "završilo je rastom iznad gornje cijene.", "ended with a rise above the high."), (dict(n=1), "završilo je bez jačeg pomaka.", "ended without a stronger move."),
+                          (dict(n=6), "Kod njega dosad nijedno od 6 takvih razdoblja nije završilo padom ispod donje cijene.", "So far none of its 6 such periods ended with a fall below the low."),
+                          (dict(n=7, k=5), "Kod njega je dosad 5 od 7 takvih razdoblja završilo padom", "So far 5 of its 7 such periods")):
+            for a, b in zip((hr, en), r(**x)):
+                self.assertIn(a, b)
+
     def test_head_sentence_forms(self):
         self.assertEqual(tokens.raspon_head(1), "U rasponu je 1 token.")
         self.assertEqual(tokens.raspon_head(3), "U rasponu su 3 tokena. Prvi su oni najbliže dnu.")
@@ -533,71 +562,52 @@ class List(Base):
         self.assertEqual(tokens.raspon_head(12), "U rasponu je 12 tokena. Prvi su oni najbliže dnu.")
 
     def test_empty_sentences(self):
-        self.assertIn("Trenutno nijedan praćeni token nije u rasponu.", tokens.raspon_tab(rows=[], svjez=True))
-        self.assertIn("Podaci o rasponu nisu svježi", tokens.raspon_tab(rows=[], svjez=False))
+        def tab():
+            return tokens.raspon_tab(tokens._raspon_rows({A}))
+        self.assertIn("Trenutno nijedan praćeni token nije u rasponu.", tokens.raspon_tab([]))
+        self.assertIn("Podaci o rasponu nisu svježi", tokens.raspon_tab(None))
+        self.assertIn(f'href="/token/{A}"', tab())
         self.rebuild([stanje(A, "MIDA", "nema")])                         # a fresh pass, nobody in a range
-        self.assertIn("Trenutno nijedan praćeni token nije u rasponu.", tokens.raspon_tab())
+        self.assertIn("Trenutno nijedan praćeni token nije u rasponu.", tab())
         self.rebuild([live(A, "MIDA", 0.01, 0.014, 0.3, izracun_ts=NOW - 7 * H)], pk_ts=NOW - 7 * H)   # stale
         self.assertEqual(podaci.u_rasponu(), [])
-        self.assertIn("Podaci o rasponu nisu svježi", tokens.raspon_tab())
+        self.assertIn("Podaci o rasponu nisu svježi", tab())
         os.remove(self.rdb)
-        self.assertIn("Podaci o rasponu nisu svježi", tokens.raspon_tab())
+        self.assertIn("Podaci o rasponu nisu svježi", tab())
+        with mock.patch.object(podaci, "raspon_svjez", side_effect=RuntimeError("x")):
+            self.assertIsNone(tokens._raspon_rows({A}))                  # a reader that fails never takes the page down
 
     def test_tab_in_the_switch_and_the_default_view(self):
-        # 25.12.: the chips are the row under the top bar (ui/html.red), which the page tells which view it chose
+        # 28.12. (vlasnik: only the best 20 memecoins): the page opens on the 20, whatever the range data say
         from ui import html as HT
-
-        def red(_body):
-            return HT.red("/tokens")
-        # 14.12. (val 2, spoji-tokeni; prijedlog 7): the range list is the first of the views, and /tokens opens
-        # on it while the range data is fresh and a token is in a range (until 14.12. the default was "Od 15 M $")
-        HT.otvori("/tokens?t=raspon")
+        na_popis(self, (A, B, F))
+        for qs in ({}, {"t": "najveci"}, {"t": "novi"}, {"t": "bnb"}):
+            self.assertEqual(tokens.tab_of(qs), "najveci")
+        tokens.page({}, now=time.time())
+        self.assertIn('href="/tokens?t=najveci" class="on"', HT.red("/tokens"))
+        html = tokens.page({"t": "raspon"}, now=time.time())[1]
         sw = HT.red("/tokens")
         self.assertIn('href="/tokens?t=raspon" class="on" aria-current="page">U rasponu', sw)
-        for h in ('href="/tokens?t=najveci"', 'href="/tokens?t=novi"', 'href="/bnb/tokeni"'):
-            self.assertIn(h, sw)
-        self.assertLess(sw.index("U rasponu"), sw.index("Najveći"))
-        rows = tokens._raspon_rows()
-        self.assertEqual([r["mint"] for r in rows], [B, A, F])
-        self.assertEqual(tokens.tab_of({}, rows), "raspon")
-        self.assertEqual(tokens.tab_of({}, []), "najveci")              # fresh, nobody in a range
-        self.assertEqual(tokens.tab_of({}), "najveci")                  # stale or unreadable
-        self.assertEqual(tokens.tab_of({"t": "raspon"}), "raspon")
-        d = {"tokens": [], "pumps": []}
-        html = tokens.page({}, now=time.time(), d=d)[1]                 # reads this fixture's raspon.db
-        self.assertEqual(html, tokens.page({"t": "raspon"}, now=time.time(), d=d)[1])
-        self.assertIn('href="/tokens?t=raspon" class="on"', red(html))
-        self.assertIn("U rasponu su 3 tokena. Prvi su oni najbliže dnu.", html)
-        self.rebuild([stanje(A, "MIDA", "nema")])                         # a fresh pass, nobody in a range
-        self.assertEqual(tokens._raspon_rows(), [])
-        self.assertIn('href="/tokens?t=najveci" class="on"', red(tokens.page({}, now=time.time(), d=d)))
-        self.assertIn("Trenutno nijedan praćeni token nije u rasponu.", tokens.page({"t": "raspon"}, now=time.time(), d=d)[1])
-        self.rebuild([live(A, "MIDA", 0.01, 0.014, 0.3, izracun_ts=NOW - 7 * H)], pk_ts=NOW - 7 * H)   # stale
-        self.assertIsNone(tokens._raspon_rows())
-        self.assertIn('href="/tokens?t=najveci" class="on"', red(tokens.page({}, now=time.time(), d=d)))
-        self.assertIn("Podaci o rasponu nisu svježi", tokens.page({"t": "raspon"}, now=time.time(), d=d)[1])
-        os.remove(self.rdb)
-        self.assertIsNone(tokens._raspon_rows())
-        self.assertIn('href="/tokens?t=najveci" class="on"', red(tokens.page({}, now=time.time(), d=d)))
+        self.assertLess(sw.index("Top 20"), sw.index("U rasponu"))
+        self.assertIn("U rasponu su 3 tokena s popisa Top 20: ", html)
         self.assertIsNone(tokens.redirect_for("/tokens", {"t": "raspon"}))
         self.assertEqual(tokens.redirect_for("/tokens", {"t": "nesto"}), "/tokens")
 
     def test_english_from_the_dictionary_alone(self):
-        html = tokens.page({"t": "raspon"}, now=time.time(), d={"tokens": [], "pumps": []})[1]
+        na_popis(self, (A, B, F))
+        html = tokens.page({"t": "raspon"}, now=time.time())[1]
         sec = html[html.index('<div class="ms-page ms-wide" id="mc-root">'):html.index("</div>", html.index('class="mc-list"'))]
         missing, out = walk_en(sec)
         self.assertEqual(missing, [])
-        for s in ("3 tokens are in a range. The ones closest to their low come first.",
-                  "Dead tokens are not on the list.", "earlier ones broke down: 1 of 3", "Width of the range",
-                  "The price is at 35% of the range&#x27;s height."):
+        for s in ("3 tokens of the Top 20 are in a range: their prices have been moving between the same low and high for a while. The ones nearest the low come first.",
+                  "Width of the range"):
             self.assertIn(s, out, s)
         for n in (1, 3, 9, 21):
-            m, _ = walk_en(f"<p>{tokens.raspon_head(n)}</p>")
-            self.assertEqual(m, [], n)
+            for h in (tokens.raspon_head(n), tokens.raspon_uvod(n)):
+                m, _ = walk_en(f"<p>{h}</p>")
+                self.assertEqual(m, [], n)
         for txt in ("Trenutno nijedan praćeni token nije u rasponu.",
-                    "Podaci o rasponu nisu svježi, pa popis sada ne prikazujemo.",
-                    "traje jedan dan", "traje 21 dan", "traje manje od jednog dana", "jedan puni hod", "21 puni hod",
-                    "3 puna hoda", "0 punih hodova", "Cijena je ispod dna raspona.", "Cijena je iznad vrha raspona."):
+                    "Podaci o rasponu nisu svježi, pa popis sada ne prikazujemo."):
             self.assertEqual(walk_en(f"<p>{txt}</p>")[0], [], txt)
 
     def test_dictionary_stays_one_line(self):

@@ -18,6 +18,7 @@ from dugo import store as dstore  # noqa: E402
 from kvaliteta import ocjena as O  # noqa: E402
 from scripts import seed_ocjena as S  # noqa: E402
 from tests.test_spoji_tokeni_offline import walk  # noqa: E402
+from tests.test_top20_offline import na_popis  # noqa: E402
 from ui import coins, dugo, i18n, midcaplist, ocjenastr, tokens  # noqa: E402
 
 D, H = 86400, 3600
@@ -342,39 +343,42 @@ class SaStranicom(Base):
         x = mock.patch.object(ocjenastr, "stanje", lambda now=None, path=None: O.citaj(now or NOW, path))   # the page asks "now"
         x.start()
         self.addCleanup(x.stop)
+        na_popis(self, sorted(m for x, m in M.items() if x != "DIONICAx"))        # 28.12.: the screens show the tokens of the list, in its order
 
     def popis(self):
-        return tokens.page({"t": "najveci"}, now=NOW, d=midcaplist.load(NOW), raspon=[])[1]
+        return tokens.page({"t": "najveci"}, now=NOW, d=midcaplist.load20(NOW))[1]
 
 
 class Stranice(SaStranicom):
     @staticmethod
     def redovi(h):
-        return re.findall(r'<a class="mc-r[^>]*href="/token/([^"]+)"[^>]*?(?: data-oc="(\d+)")?(?: data-vo[^>]*)?>', h)
+        """[(mint, the number in the attribute the button "Ocjena" sorts by, "" without one)]."""
+        return [(re.search(r'href="/token/([^"]+)"', a).group(1), (re.search(r' data-oc="(\d+)"', a) or [0, ""])[1]) for a in re.findall(r'<a class="mc-r[^>]*>', h)]
 
-    def test_sorted_by_the_score_and_the_rest_last(self):
+    def test_the_score_is_a_column_and_an_order_the_reader_can_choose(self):
+        """28.12.: the list opens in its own order (kvaliteta/top20.py); until then it was sorted by the score."""
         h = self.popis()
         r = self.redovi(h)
+        self.assertEqual([m for m, _n in r], [t["mint"] for t in midcaplist.load20(NOW)["tokens"]])
         n = [int(x) for _m, x in r if x]
         self.assertGreater(len(n), 15)
-        self.assertEqual(n, sorted(n, reverse=True))
-        self.assertTrue(all(not x for _m, x in r[len(n):]))
-        self.assertLess(h.index('class="mc-bez"'), h.index(M["MLADI"]))
-        self.assertGreater(h.index('class="mc-bez"'), h.index(r[len(n) - 1][0]))
+        self.assertNotEqual(n, sorted(n, reverse=True))
+        self.assertEqual([int(x) for x in re.findall(r'od 100"><b>(\d+)</b>', h)], n)
+        self.assertFalse(dict(r)[M["MLADI"]])
         for x in ("Premlad za ocjenu", "Nema dovoljno podataka", "Nije provjeren", "nepotpuno", 'href="/ocjena-kvalitete"', "Ocjena"):
             self.assertIn(x, h)
         self.assertNotIn(M["NAMJESTEN"], h)
         gumbi = re.findall(r'data-k="(\w+)" aria-pressed="(\w+)"', h)
-        self.assertEqual(gumbi, [("oc", "true"), ("mc", "false"), ("vo", "false"), ("lq", "false"), ("ch", "false")])
+        self.assertEqual(gumbi, [("mj", "true"), ("oc", "false"), ("mc", "false"), ("vo", "false"), ("lq", "false"), ("ch", "false")])
 
-    def test_no_or_old_scores_is_the_page_of_before(self):
+    def test_no_or_old_scores_leave_the_list_without_them(self):
+        s_ocjenom = [m for m, _n in self.redovi(self.popis())]
         os.remove(os.environ["OCJENA_DB"])
         h = self.popis()
         self.assertIn("Ocjene se trenutno ne računaju.", h)
-        for x in ("mc-oc", "data-oc", "mc-ord", "Bez ocjene"):
+        for x in ("data-oc", 'data-k="oc"', "ne predviđa cijenu"):
             self.assertNotIn(x, h)
-        mc = [int(x) for x in re.findall(r'data-mc="(\d+)"', h)]
-        self.assertEqual(mc, sorted(mc, reverse=True))
+        self.assertEqual([m for m, _n in self.redovi(h)], s_ocjenom)
         self.assertFalse(O.citaj(NOW)["svjeze"])
         with open(os.environ["OCJENA_DB"], "w") as f:
             f.write("nije baza")
@@ -384,12 +388,11 @@ class Stranice(SaStranicom):
         self.assertTrue(O.citaj(NOW + 2 * D)["svjeze"])
         self.assertFalse(O.citaj(NOW + 4 * D)["svjeze"])
 
-    def test_thin_coverage_keeps_the_order_by_value(self):
+    def test_thin_coverage_does_not_change_the_order(self):
+        prije = [m for m, _n in self.redovi(self.popis())]
         self.sql("ocjena", "UPDATE kv SET v='{\"zadano\": false}' WHERE k='pokrivenost'")
         h = self.popis()
-        mc = [int(x) for x in re.findall(r'data-mc="(\d+)"', h)]
-        self.assertEqual(mc, sorted(mc, reverse=True))
-        self.assertIn('data-k="mc" aria-pressed="true"', h)
+        self.assertEqual([m for m, _n in self.redovi(h)], prije)
         self.assertNotIn("Poredano po našoj ocjeni", h)
 
     def test_unhealthy_after_the_run_and_liquidity_that_fell(self):
@@ -914,11 +917,11 @@ class Popis(SaStranicom):
         h = self.popis()
         self.assertIn(O.KRATKO["dno"][0], h)
         self.assertNotIn(O.RAZLOG["dno"][0], h)
-        self.assertIn(".mc-oc .mc-w{white-space:normal}", h)
+        self.assertIn(".mc-20 .mc-r2{display:none}", h.replace(".mc-dot,", ""))              # 28.12.: a phone shows the volume there, a wide screen the reasons
 
     def test_the_sorted_number_is_named_on_a_phone(self):
         h = self.popis()
-        for x in ('class="r p p-vo">mcap · volumen<', 'class="r p p-lq">mcap · likvidnost<', "dataset.red=k", "[data-red=vo] .mc-oc .mc-l.mc-vo"):
+        for x in ('class="r p p-oc">Vrijednost · ocjena<', 'class="r p p-lq">Vrijednost · likvidnost<', "dataset.red=", "[data-red=oc] .mc-20 .mc-o"):
             self.assertIn(x, h)
 
 

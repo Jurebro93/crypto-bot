@@ -16,6 +16,7 @@ and the pumps, read-only, for the Tokeni page, the Pregled block "Skočili nedav
                                                         wallet, exactly as score.aggregate) had a wallet that bought
                                                         before t0 (bought_before = 1)
   kol.db snaps                                          the newest market cap of a called token (mcap_now)
+  dodatni.db (28.12., veliki/dodatni.py)                the few tokens of the 20 that midcap.db does not hold: only load20()
   zapis.db zapis (8.12., prijedlog 10 korak 3)          the token's stored record: load() prints its market cap (or
                                                         its fully diluted value, named so), liquidity and 24 h volume
                                                         while fresh, the same numbers the token page prints
@@ -23,6 +24,9 @@ and the pumps, read-only, for the Tokeni page, the Pregled block "Skočili nedav
                                                         list's own values as before. mcap_now() does NOT read it: its
                                                         value goes into the app token page's buy guard and is compared
                                                         with the value stored at a call (same source, same kind)
+
+load() is every token the collector holds and the rules let on a list (the quality score, who trades, the holder count and the health rule compare
+that wide set); load20() is what the screens show since 28.12.: the 20 of kvaliteta/top20.py.
 
 Never raises, never touches the network; every database is opened read-only and may be missing.
 """
@@ -125,10 +129,10 @@ def _members(con, g=None, zd=(False, {}), skriveni=None, now=None):
     rows = _q(con, "SELECT mint, id, symbol, mcap, liq, vol24, last_ts, src FROM tokens WHERE member = 1")
     if not rows:   # an older midcap.db without src
         rows = [r + (None,) for r in _q(con, "SELECT mint, id, symbol, mcap, liq, vol24, last_ts FROM tokens WHERE member = 1")]
-    # 14.12. (val 2, spoji-tokeni): the date for the view "Novi" of the Tokeni page, read by a query of its own: _q()
+    # 14.12. (val 2, spoji-tokeni): the date of creation, read by a query of its own: _q()
     # answers [] on any SQL error, so the column inside the two SELECTs above would, on a table without it, empty
     # every list that reads load() at once. Without the column (or the date) a member simply has created_ts None.
-    # It is the oldest pool the collector saw in its last pass, not the token's birth (ui/tokens._rodjen).
+    # It is the oldest pool the collector saw in its last pass, not the token's birth.
     rod = dict(_q(con, "SELECT mint, created_ts FROM tokens WHERE member = 1 AND created_ts > 0"))
     out = []
     for mint, tid, sym, mc, liq, v24, last, src in rows:
@@ -276,7 +280,7 @@ def zapis(toks, now=None, path=None, zmap=None):
 def load(now=None, p=None):
     """{"ok": midcap.db readable, "tokens": [...], "pumps": [...], "by_mint": {mint: newest pump}, "updated": ts,
     "n15", "n2", "pumped7": distinct tokens with a pump in PUMP_DAYS}. 8.12.: tokens and pumps leave out what the
-    quality gate hides ("hidden": how many members that is). 25.12.: "pumps" has each token once, with its biggest jump
+    quality gate hides ("hidden": how many members that is, "vrata": their mints). 25.12.: "pumps" has each token once, with its biggest jump
     whose starting price is usable (kvaran_pocetak); by_mint and pumped7 read all the usable jumps."""
     now = now or time.time()
     p = p or paths()
@@ -329,36 +333,70 @@ def load(now=None, p=None):
         if m and m.get("symbol"):
             x["symbol"] = m["symbol"]
     upd = max((t["last_ts"] or 0 for t in toks), default=0) or None
-    return {"ok": ok, "tokens": toks, "pumps": najveci_skokovi(pl), "by_mint": by_mint, "updated": upd,
+    return {"ok": ok, "tokens": toks, "pumps": najveci_skokovi(pl), "by_mint": by_mint, "updated": upd, "vrata": {m for m, (k, _f) in g.items() if k},
             "hidden": max(0, n_mem - len(toks)), "provjera": zd[0], "skriveni": skriveni, "pumps_skriveno": sve - len(pl),
             "n15": sum(1 for t in toks if t["tier"] == "15"), "n2": sum(1 for t in toks if t["tier"] == "2"),
             "pumped7": len({x["token"] for x in pl if x["t0"] >= now - PUMP_DAYS * 86400 and x["token"] in sym})}
 
 
-def promet(mints, now=None, p=None):
-    """{mint: {"sati": [volume of the last hour, of the hour before it, of the one before that], "v6": last 6 h}} from
-    the collector's snapshots (a missing hour is None): the order and the one reason of the view "Novi"."""
-    now = int(now or time.time())
-    con = _ro((p or paths()).get("midcap"))
-    out = {}
+def _dodatni(p, now, imamo):
+    """(tokens, jumps) of the few tokens of the 20 the collector does not hold (not in imamo), in the shape of load()'s, from their own small database
+    (veliki/dodatni.py). Nobody read who bought before their jumps, so those have no wallet groups."""
+    from veliki import dodatni
+    path = p.get("dodatni") or dodatni.db_path()        # not in paths(): the score reads those too
+    con = _ro(path)
     if con is None:
-        return out
+        return [], []
     try:
-        for m in mints:
-            r = _q(con, "SELECT id FROM tokens WHERE mint = ?", (m,))
-            if not r or r[0][0] is None:
-                continue
-            sati, v6 = [], None
-            for k in range(3):
-                t = now - k * 3600
-                x = _q(con, "SELECT v1h, v6 FROM snap WHERE id = ? AND ts <= ? AND ts > ? ORDER BY ts DESC LIMIT 1",
-                       (r[0][0], t, t - 1800))
-                sati.append(x[0][0] if x else None)
-                v6 = x[0][1] if x and not k else v6
-            out[m] = {"sati": sati, "v6": v6}
+        toks = {t["mint"]: t for t in _members(con, {}, now=now) if t["mint"] not in imamo}
+        if not toks:
+            return [], []
+        pl = [x for x in pumps(path, now) if x["token"] in toks and not kvaran_pocetak(x, con)]
     finally:
         con.close()
-    return out
+    for t in toks.values():
+        t.update(pump=next((x for x in pl if x["token"] == t["mint"]), None), izvan=True)
+    return zapis(list(toks.values()), now, p.get("zapis")), pl
+
+
+def load20(now=None, p=None):
+    """load() as the screens show it, {"ok", "tokens", "pumps", "pumped7", "updated"} of the 20 only: tokens in the order of the list, each with "mjesto", "promet"
+    (the $ of a usual day on all exchanges, or None), "promet_dan" (the last day it counts), "oprez" (a warning in both languages, or None) and "izvan": True for
+    one the collector does not hold, so nobody scores it. "popis": kvaliteta/top20.mjesta() for the bench and those who left, without a token the health
+    rule refuses (it is on no list); "skriveno": [{"simbol", "mjesto", "razlog": (hr, en), or None when the health rule hides it}] of the 20 that are not shown
+    now; "promjena": top20.promjena(). A token of the 20 we have no reading of keeps its row with what the class store knows."""
+    from kvaliteta import top20, vrata, zdravlje
+    now, p = now or time.time(), p or paths()
+    d, sve = load(now, p), top20.mjesta(now=now)
+    losi, svih = {x["mint"] for x in d["skriveni"]}, top20.popis(sve=sve)
+    sve = {m: r for m, r in sve.items() if m not in losi and r["kod"] not in zdravlje.RAZLOG and (r["status"] == top20.VAN or m not in d["vrata"])}
+    red = top20.popis(sve=sve)
+    skriveno = []
+    for r in svih:
+        if r["mint"] not in sve:
+            x = vrata.stanje(r["mint"], p.get("midcap")) if r["mint"] in d["vrata"] else {}
+            skriveno.append({"simbol": r["simbol"], "mjesto": r["mjesto"], "razlog": (x["hr"], x["en"]) if x.get("kod") in vrata.KODOVI else None})
+    try:
+        dod, skokovi = _dodatni(p, now, {t["mint"] for t in d["tokens"]})
+    except Exception as e:  # noqa: BLE001 - the others are shown without them
+        print(f"popis 20: dodatni: {type(e).__name__}: {e}"[:200], flush=True)
+        dod, skokovi = [], []
+    po = {t["mint"]: t for t in d["tokens"] + dod}
+    fale = [r["mint"] for r in red if r["mint"] not in po]
+    klase, imena = vrata.klase_za(fale + [t["mint"] for t in dod]), _names(p.get("tokenstranice"), fale + [t["mint"] for t in dod])
+    for m in fale:
+        k = klase.get(m) or {}
+        po[m] = {**dict.fromkeys(("liq", "vol24", "last_ts", "c24", "c1h", "snap_ts", "src", "pump")), "mint": m, "symbol": sve[m]["simbol"], "izvan": True,
+                 "mcap": k.get("mcap") if now - (k.get("ts") or 0) <= vrata.PRAG["broj_max_h"] * 3600 else None}
+    toks = [{"name": imena.get(r["mint"]) or (klase.get(r["mint"]) or {}).get("name"), **po[r["mint"]], **{k: r[k] for k in ("mjesto", "promet", "promet_dan", "oprez")}} for r in red]
+    na = {t["mint"]: t for t in toks}
+    pl = [x for x in d["pumps"] if x["token"] in na]
+    for x in najveci_skokovi([x for x in skokovi if x["token"] in na]):
+        t = na[x["token"]]
+        pl.append({**x, **{k: t.get(k) for k in ("mcap", "c24", "liq", "vol24", "fdv_only", "name")}, "symbol": t.get("symbol") or x["symbol"]})
+    skocili = {x["token"] for x in [*d["by_mint"].values(), *skokovi] if x["t0"] >= now - PUMP_DAYS * 86400}
+    return {"ok": d["ok"], "tokens": toks, "pumps": [{**x, "promet": na[x["token"]]["promet"]} for x in sorted(pl, key=lambda x: -x["t0"])], "pumped7": len(skocili & set(na)),
+            "popis": sve, "skriveno": skriveno, "promjena": top20.promjena(), "updated": max((t.get("last_ts") or 0 for t in toks), default=0) or None}
 
 
 # ---------- the market cap now of any token (the influencer call filter) ---------------------------------------------

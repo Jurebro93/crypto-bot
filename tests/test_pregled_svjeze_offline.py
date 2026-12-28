@@ -1,6 +1,6 @@
 """Svježi prvi ekran /pregled (1.12., vlasnik: "Kad uđeš u MemeSonar prvo je popis novčanika i piše zadnja aktivnost
 prije 7 dana. Kako je to relevantno na prvom ekranu? Pokaži nešto svježe, zanimljivo, korisno."): "Upravo sada" (kupnje
-praćenih novčanika), svježi pozivi influencera, tokeni koji se sada miču (+ BNB), točnost, besplatni plan samo za
+praćenih novčanika), svježi pozivi influencera, tokeni koji se sada miču (28.12.: samo popis Top 20), točnost, besplatni plan samo za
 osnovnu ulogu; svaki blok sa svježinom i skriven kad nema ničeg svježeg; popis novčanika niže, neaktivni sklopljeni.
 Bez mreže; baze su privremene (scripts/seed_pregled.py)."""
 import os
@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from scripts import seed_pregled as SEED  # noqa: E402
 from ui import admstrip, pauza, pocetna, pregledsvjeze as PS  # noqa: E402
 from tests.test_skrivanje_offline import INTERNAL, RECIPE, _text  # noqa: E402
+from tests.test_top20_offline import na_popis  # noqa: E402
 
 
 class Base(unittest.TestCase):
@@ -42,6 +43,11 @@ class Base(unittest.TestCase):
         pauza.reset()
         self.addCleanup(pauza.reset)
         self.seed = SEED.seed(self.p, now=self.now, stale=self.STALE) if self.SEED else None
+        if self.SEED:      # 28.12.: the screens show the 20 of the list; here the ones that jumped, then the largest
+            from ui import midcaplist
+            toks = sorted(midcaplist.load(self.now)["tokens"], key=lambda t: (t["pump"] is None, -t["mcap"]))
+            self.dvadeset = [t["mint"] for t in toks[:20]]
+            na_popis(self, self.dvadeset)
 
     def paths(self):
         return PS.paths()
@@ -76,12 +82,13 @@ class Fresh(Base):
             sec = top[top.index(f'id="{sid}"'):]
             sec = sec[:sec.index("</section>")]
             self.assertTrue(1 <= sec.count("<li>") <= PS.N_OPEN, sid)
-            self.assertRegex(sec, rf'<a href="{href}">Svi \w+</a>')
+            self.assertRegex(sec, rf'<a href="{href}">(Svi \w+|Top 20)</a>')
         from ui import midcaplist
-        for x in PS.upravo_sada(self.now, self.paths()) + PS.micu_se(midcaplist.load(self.now), self.now):
+        for x in PS.upravo_sada(self.now, self.paths()) + PS.micu_se(midcaplist.load20(self.now), self.now):
             self.assertIn(f'href="/token/{x["mint"]}"', h)
         self.assertIn("Još tokena koji se miču", fold)
-        for x in ("BNB Chain, skokovi danas", "Točnost, zadnjih 30", "Makro influenceri", "Skočili nedavno", "Besplatn"):
+        self.assertNotIn('href="/bnb', h)                              # 28.12.: no jumps of small BNB tokens on the first screen
+        for x in ("Točnost, zadnjih 30", "Makro influenceri", "Skočili nedavno", "Besplatn"):
             self.assertNotIn(x, top)
             self.assertIn(x, fold)
 
@@ -111,21 +118,37 @@ class Fresh(Base):
         self.assertIn("još bez izmjerenih poziva", h)
         self.assertIn("@analiticar", h)
 
-    def test_movers_and_bnb(self):
+    def test_movers_are_of_the_20(self):
         from ui import midcaplist
-        d = midcaplist.load(self.now)
+        d = midcaplist.load20(self.now)
+        self.assertEqual([t["mint"] for t in d["tokens"]], self.dvadeset)
         mv = PS.micu_se(d, self.now)
         self.assertTrue(mv)
-        self.assertTrue(all(t["mcap"] >= 2e6 and t["snap_ts"] >= self.now - PS.WINDOW_MOVE_S for t in mv))
+        self.assertTrue(all(t["mint"] in self.dvadeset and t["snap_ts"] >= self.now - PS.WINDOW_MOVE_S for t in mv))
+        self.assertTrue(all(t["why"].startswith("skočio ") or t["why"] == f"{t['mjesto']}. na popisu Top 20" for t in mv))
         c24 = [abs(t["c24"]) for t in mv if t["by"] == "24h"]
         self.assertEqual(c24, sorted(c24, reverse=True))
-        bnb = PS.bnb_pumpe(self.now, self.paths())
-        self.assertEqual([b["symbol"] for b in bnb], ["BNBDOG", "CAKEFROG"])   # last week's pump is out
-        self.assertIn("/bnb/token/", PS.micu_html(mv, bnb, self.now))
+        self.assertIn("Samo tokeni s popisa Top 20", PS.micu_html(mv, self.now))
+
+    def test_the_ai_view_counts_what_the_screens_show(self):
+        from makrosit import zakljucak
+        from ui import midcaplist, tokens
+        svi = midcaplist.load(self.now)
+        skocio = next(m for m, x in svi["by_mint"].items() if m in self.dvadeset and x["t0"] > self.now - 6 * 86400)
+        na_popis(self, [m for m in self.dvadeset if m != skocio])        # one that jumped this week is not on the list
+        nasi = midcaplist.load20(self.now)
+        self.assertGreater(svi["pumped7"], nasi["pumped7"])
+        redovi = [{"mint": m, "polozaj": 0.1} for m in (nasi["tokens"][3]["mint"], skocio, nasi["tokens"][5]["mint"])]
+        with mock.patch("tokenstranice.podaci.raspon_svjez", return_value=True), \
+                mock.patch("raspon.citaj.u_rasponu_sada", side_effect=lambda limit=None, now=None, path=None: [] if path else redovi):
+            h = zakljucak.home(self.now)
+        self.assertEqual((h["jumped"], h["range"]), (nasi["pumped7"], 2))
+        with mock.patch.object(tokens, "_raspon_rows", return_value=None):       # stale: said by nobody
+            self.assertNotIn("range", zakljucak.home(self.now))
 
     def test_stale_midcap_snap_is_not_moving(self):
         from ui import midcaplist
-        d = midcaplist.load(self.now)
+        d = midcaplist.load20(self.now)
         for t in d["tokens"]:
             t["snap_ts"] = self.now - 5 * 3600
         self.assertEqual(PS.micu_se(d, self.now), [])
@@ -209,7 +232,7 @@ class Stale(Base):
 
     def test_stale_blocks_hidden(self):
         h = self.page()
-        for gone in ("Upravo sada", "Svježi pozivi influencera", "Točnost, zadnjih 30", "BNB Chain, skokovi"):
+        for gone in ("Upravo sada", "Svježi pozivi influencera", "Točnost, zadnjih 30"):
             self.assertNotIn(gone, h)
         self.assertEqual(PS.upravo_sada(self.now, self.paths()), [])
         self.assertEqual(PS.pozivi(self.now, self.paths(), stats={}), [])
@@ -226,7 +249,6 @@ class Empty(Base):
         self.assertIn("Novčanici koji kupuju prije pumpe", h)
         self.assertNotIn("Upravo sada", h)
         self.assertEqual(PS.upravo_sada(self.now, self.paths()), [])
-        self.assertEqual(PS.bnb_pumpe(self.now, self.paths()), [])
         self.assertEqual(PS.micu_se({}, self.now), [])
 
     def test_hype_without_chain_trades(self):

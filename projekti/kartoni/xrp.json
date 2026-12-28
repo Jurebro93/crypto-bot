@@ -1,0 +1,453 @@
+{
+ "id": "xrp",
+ "simbol": "XRP",
+ "ime": "XRP",
+ "cg": "ripple",
+ "mint": null,
+ "karta": false,
+ "web": "https://xrpl.org/",
+ "vrsta": "lanac",
+ "traziti": [
+  "ripple",
+  "ripple labs",
+  "xrp ledger",
+  "xrpl"
+ ],
+ "nacin": "nista",
+ "ponuda": "ukupno",
+ "zakljucano": false,
+ "od": 2012,
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-02",
+ "sto_radi": {
+  "hr": "XRP Ledger je mreža za brzo slanje novca uz vrlo malu naknadu, a XRP je njezin token: njime se plaća naknada i lakše mijenja jedna valuta za drugu.",
+  "en": "The XRP Ledger is a network for sending money quickly for a very small fee, and XRP is its token: it pays the fee and helps exchange one currency for another."
+ },
+ "zaraduje": {
+  "hr": "Mreža sama ne zarađuje: naknada za svaku transakciju trajno se uništava. Tvrtka Ripple zarađuje na uslugama za banke i tvrtke, a novac dobiva i prodajom XRP-a koji drži.",
+  "en": "The network itself earns nothing: the fee for each transaction is destroyed for good. The company Ripple earns from services for banks and businesses, and also gets money by selling the XRP it holds.",
+  "do": "2027-06-30"
+ },
+ "tko_stoji_iza": {
+  "hr": "Mrežu su do lipnja 2012. izradili David Schwartz, Jed McCaleb i Arthur Britto. Iste su godine s Chrisom Larsenom osnovali američku tvrtku Ripple, koja mrežu i dalje razvija; vodi je Brad Garlinghouse. Popis računala kojima se vjeruje pri potvrđivanju transakcija objavljuje neprofitna zaklada XRPL Foundation.",
+  "en": "David Schwartz, Jed McCaleb and Arthur Britto built the network by June 2012. In the same year they founded the US company Ripple with Chris Larsen; it still develops the network and is led by Brad Garlinghouse. The list of computers trusted to confirm transactions is published by the non-profit XRPL Foundation.",
+  "do": "2027-06-30"
+ },
+ "vlasnicima": {
+  "hr": "Od Rippleove zarade vlasnici ne dobivaju ništa, a ni nagrade za zaključavanje tokena (staking) nema. Naknade se uništavaju, ali to je jako malo: od 2012. do 28. 12. 2026. nestalo je oko 14,5 milijuna od 100 milijardi XRP-a.",
+  "en": "Holders get nothing of Ripple's earnings, and there is no reward for locking the token (staking). Fees are destroyed, but that is very little: from 2012 to 28 Dec 2026 about 14.5 million of the 100 billion XRP disappeared.",
+  "do": "2027-06-30"
+ },
+ "novi_tokeni": {
+  "hr": "Prema pravilima mreže novi XRP ne može nastati: svih 100 milijardi stvoreno je na početku, 2012. Velik dio još nije na tržištu: Ripple je 30. 9. 2026. držao oko 36,8 milijardi, od toga 31,7 milijardi zaključanih. Svakog prvog u mjesecu otključava se 1 milijarda. U 2026. tvrtka je 70 % toga ponovno zaključala, pa joj je mjesečno slobodno ostajalo 300 milijuna.",
+  "en": "Under the network's rules no new XRP can be made: all 100 billion were created at the start, in 2012. A large part is not on the market yet: on 30 Sep 2026 Ripple held about 36.8 billion, 31.7 billion of them locked. On the first of every month 1 billion unlocks. In 2026 the company locked 70% of that again, so 300 million a month stayed free.",
+  "do": "2027-03-31"
+ },
+ "drzi": {
+  "hr": "Tvrtka Ripple držala je 30. 9. 2026. oko 36,8 milijardi XRP-a, više od trećine svih.",
+  "en": "On 30 Sep 2026 the company Ripple held about 36.8 billion XRP, more than a third of all.",
+  "do": "2027-03-31"
+ },
+ "rizici": [
+  {
+   "hr": "Ripple drži više od trećine svih XRP-a. Svaki mjesec otključa se još 1 milijarda, a dio toga tvrtka ponovno zaključa pa se rok produljuje: u prosincu 2026. sezao je do srpnja 2029. Tvrtka zato može stalno prodavati.",
+   "en": "Ripple holds more than a third of all XRP. Every month another 1 billion unlocks and the company locks part of it again, so the end date moves: in December 2026 it was July 2029. The company can therefore keep selling.",
+   "do": "2027-06-30"
+  },
+  {
+   "hr": "U kodu mreže više od deset godina bila je greška kojom se XRP mogao stvoriti ni iz čega. Popravljena je 25. 9. 2026., tri dana nakon prijave; prema službenom izvješću nema dokaza da ju je itko iskoristio. Mreža je znala i stati: 25. 11. 2024. na oko 10 minuta i 4. 2. 2025. na oko sat vremena.",
+   "en": "For more than ten years the network's code had a bug that could have created XRP out of nothing. It was fixed on 25 Sep 2026, three days after it was reported; according to the official report there is no evidence that anyone used it. The network has also been known to stop: for about 10 minutes on 25 Nov 2024 and for about an hour on 4 Feb 2025.",
+   "do": null
+  },
+  {
+   "hr": "Uspjeh tvrtke Ripple ne mora značiti veću potražnju za XRP-om: za plaćanja nudi i digitalne dolare, a njezin direktor rekao je 2026. da oni neke probleme rješavaju bolje.",
+   "en": "Success of the company Ripple need not mean more demand for XRP: it also offers digital dollars for payments, and its CEO said in 2026 that they solve some problems better.",
+   "do": "2027-12-31"
+  }
+ ],
+ "zakljucak": {
+  "za": [
+   {
+    "hr": "sudski spor s američkim regulatorom završen je 2025., a XRP je 2026. u SAD-u svrstan u digitalnu robu",
+    "en": "the court fight with the US regulator ended in 2025, and in 2026 XRP was listed as a digital commodity in the US",
+    "do": null
+   },
+   {
+    "hr": "prema pravilima mreže novi XRP ne može nastati",
+    "en": "under the network's rules no new XRP can be made",
+    "do": null
+   }
+  ],
+  "rizik": [
+   {
+    "hr": "tvrtka Ripple drži više od trećine svih tokena i svaki mjesec može ih pustiti još",
+    "en": "the company Ripple holds more than a third of all tokens and can release more every month",
+    "do": "2027-06-30"
+   },
+   {
+    "hr": "mreža je više od deset godina imala ozbiljnu grešku u kodu, popravljenu tek u rujnu 2026.",
+    "en": "for more than ten years the network had a serious bug in its code, fixed only in September 2026",
+    "do": null
+   },
+   {
+    "hr": "uspjeh tvrtke Ripple ne mora značiti veću potražnju za tokenom",
+    "en": "success of the company Ripple need not mean more demand for the token",
+    "do": null
+   }
+  ]
+ },
+ "hakovi": [
+  {
+   "datum": "2025-04-21",
+   "iznos_usd": null,
+   "vrsta": "racun",
+   "opis": {
+    "hr": "Ukradenim pristupom netko je u službeni alat za programere xrpl.js ubacio kod koji krade privatne ključeve. Otkriven je sljedeći dan i zaražene verzije su povučene. Sama mreža nije bila pogođena.",
+    "en": "With a stolen login someone put code that steals private keys into xrpl.js, the official tool for developers. It was discovered the next day and the infected versions were withdrawn. The network itself was not affected."
+   },
+   "vraceno": "nije_krada",
+   "napomena": {
+    "hr": "Do izvješća od 28. 4. 2025. nije bila prijavljena nijedna krađa.",
+    "en": "No theft had been reported by the time of the report of 28 Apr 2025."
+   },
+   "izvor": "https://xrpl.org/blog/2025/vulnerabilitydisclosurereport-bug-apr2025",
+   "izdavac": "XRP Ledger"
+  },
+  {
+   "datum": "2024-01-30",
+   "iznos_usd": 112500000,
+   "vrsta": "tudi",
+   "opis": {
+    "hr": "S osobnih računa Chrisa Larsena, suosnivača Ripplea, ukradeno je oko 213 milijuna XRP-a. Tvrtka Ripple i mreža nisu bile probijene.",
+    "en": "About 213 million XRP was stolen from the personal accounts of Chris Larsen, co-founder of Ripple. The company Ripple and the network were not broken into."
+   },
+   "vraceno": "nepoznato",
+   "napomena": {
+    "hr": "U sudskom dokumentu iz ožujka 2025. za krađu istog dana piše oko 283 milijuna XRP-a i oko 150 milijuna $.",
+    "en": "A court document of March 2025 on a theft of the same day says about 283 million XRP and about $150 million."
+   },
+   "izvor": "https://www.theblock.co/news/business/2024-01-31-ripple-co-founder-reports-unauthorized-access-to-some-personal-xrp-accounts-275367",
+   "izdavac": "The Block",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.theblock.co/news/regulation/2025-03-07-ripple-co-founder-chris-larsen-losing-over-100-million-of-xrp-tied-to-lastpass-hack-says-zachxbt-345212",
+     "izdavac": "The Block"
+    }
+   ]
+  }
+ ],
+ "sud": [
+  {
+   "datum": "2026-04-06",
+   "opis": {
+    "hr": "Zajednička tužba kupaca XRP-a protiv Ripplea, podnesena 2018., završena je bez isplate kupcima kao skupini. Žalbeni sud potvrdio je u siječnju da je glavni dio podnesen prekasno, a zadnji zahtjev strane su sporazumno povukle.",
+    "en": "The class action by XRP buyers against Ripple, filed in 2018, ended without a payout to buyers as a group. In January the appeals court confirmed that the main part was filed too late, and the last claim was dropped by agreement."
+   },
+   "kratko": {
+    "hr": "Tužba kupaca XRP-a završila bez isplate",
+    "en": "The XRP buyers' case ended without a payout"
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "odbačeno, ne može se ponoviti",
+    "en": "dismissed for good"
+   },
+   "stanje_na": "2026-04-06",
+   "izvor": "https://storage.courtlistener.com/recap/gov.uscourts.cand.334410/gov.uscourts.cand.334410.471.0.pdf",
+   "izdavac": "CourtListener"
+  },
+  {
+   "datum": "2026-03-17",
+   "opis": {
+    "hr": "Američki regulatori SEC i CFTC objavili su tumačenje u kojem je XRP naveden kao primjer digitalne robe, a ne vrijednosnog papira.",
+    "en": "US regulators SEC and CFTC published an interpretation that names XRP as an example of a digital commodity, not a security."
+   },
+   "kratko": {
+    "hr": "Tumačenje u SAD-u: XRP je roba, a ne vrijednosni papir",
+    "en": "US guidance: XRP is a commodity, not a security"
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "vrijedi od 23. 3. 2026.; tumačenje, ne zakon",
+    "en": "in force since 23 Mar 2026; guidance, not a law"
+   },
+   "stanje_na": "2026-03-17",
+   "izvor": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "izdavac": "Federal Register"
+  },
+  {
+   "datum": "2025-08-07",
+   "opis": {
+    "hr": "Regulator SEC i Ripple odustali su od žalbi i tako završili spor započet 2020. Ostala je presuda: Ripple plaća kaznu od oko 125 milijuna $ i ne smije kršiti pravila o prijavi vrijednosnih papira.",
+    "en": "The regulator SEC and Ripple dropped their appeals, ending a case started in 2020. The judgment stands: Ripple pays a penalty of about $125 million and may not break the rules on registering securities."
+   },
+   "otvoreno": false,
+   "stanje": {
+    "hr": "završeno",
+    "en": "closed"
+   },
+   "stanje_na": "2025-08-07",
+   "izvor": "https://www.sec.gov/enforcement-litigation/litigation-releases/lr-26369",
+   "izdavac": "SEC"
+  }
+ ],
+ "ulaganja": [
+  {
+   "datum": "2015-05-19",
+   "iznos_usd": 28000000,
+   "krug": {
+    "hr": "ulaganje u tvrtku Ripple, ne u token (Series A)",
+    "en": "investment in the company Ripple, not in the token (Series A)"
+   },
+   "ulagaci": [
+    "IDG Capital Partners",
+    "CME Group",
+    "Seagate Technology",
+    "AME Cloud Ventures",
+    "ChinaRock Capital Management",
+    "China Growth Capital",
+    "Wicklow Capital"
+   ],
+   "izvor": "https://ripple.com/ripple-press/ripple-labs-closes-28-million-series-a-funding-round/"
+  },
+  {
+   "datum": "2016-09-15",
+   "iznos_usd": 55000000,
+   "krug": {
+    "hr": "ulaganje u tvrtku Ripple, ne u token (Series B)",
+    "en": "investment in the company Ripple, not in the token (Series B)"
+   },
+   "ulagaci": [
+    "SBI Holdings",
+    "Standard Chartered",
+    "Accenture Ventures",
+    "SCB Digital Ventures",
+    "Santander InnoVentures",
+    "CME Group",
+    "Seagate Technology",
+    "Venture 51"
+   ],
+   "izvor": "https://ripple.com/ripple-press/ripple-raises-55-million-series-b-funding/"
+  },
+  {
+   "datum": "2019-12-20",
+   "iznos_usd": 200000000,
+   "krug": {
+    "hr": "ulaganje u tvrtku Ripple, ne u token (Series C)",
+    "en": "investment in the company Ripple, not in the token (Series C)"
+   },
+   "ulagaci": [
+    "Tetragon",
+    "SBI Holdings",
+    "Route 66 Ventures"
+   ],
+   "izvor": "https://fortune.com/2019/12/20/ripple-raises-200-million-xrp-cryptocurrency/"
+  },
+  {
+   "datum": "2025-11-05",
+   "iznos_usd": 500000000,
+   "krug": {
+    "hr": "ulaganje u tvrtku Ripple, ne u token; tvrtka procijenjena na 40 milijardi $",
+    "en": "investment in the company Ripple, not in the token; the company valued at $40 billion"
+   },
+   "ulagaci": [
+    "Fortress Investment Group",
+    "Citadel Securities",
+    "Pantera Capital",
+    "Galaxy Digital",
+    "Brevan Howard",
+    "Marshall Wace"
+   ],
+   "izvor": "https://fortune.com/crypto/2025/11/05/ripple-xrp-fortress-citadel-securities-500-million-pantera-galaxy-brevan-howard-marshall-wace/"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-01-01",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Otključava se 1 milijarda XRP-a iz Rippleove zalihe, oko 1,6 % količine na tržištu. Tako je svakog prvog u mjesecu; u 2026. tvrtka je svaki mjesec 70 % toga ponovno zaključala.",
+   "en": "1 billion XRP from Ripple's stock unlocks, about 1.6% of the amount on the market. It happens on the first of every month; in 2026 the company locked 70% of it again every month.",
+   "kratko": {
+    "hr": "Otključava se 1 milijarda XRP-a",
+    "en": "1 billion XRP unlock"
+   },
+   "izvor": "https://coinpaper.com/39854/ripple-locks-700-million-xrp-until-2029-after-its-final-escrow-release-of-2026",
+   "izdavac": "Coinpaper"
+  },
+  {
+   "datum": "2027-03",
+   "tocno": true,
+   "vrsta": "glasanje",
+   "hr": "Do kraja ožujka Ripple i zaklada žele dati na glasanje zaštitu od kvantnih računala. Uključuje se tek ako je dva tjedna podupire više od 80 % računala koja odlučuju. Vlasnici zasad ne moraju ništa.",
+   "en": "By the end of March Ripple and the foundation want to put protection against quantum computers to a vote. It switches on only if more than 80% of the deciding computers support it for two weeks. Holders need not do anything for now.",
+   "kratko": {
+    "hr": "Cilj: glasanje o zaštiti od kvantnih računala",
+    "en": "Aim: a vote on protection against quantum computers"
+   },
+   "izvor": "https://xrpl.org/blog/2026/accelerating-post-quantum-readiness-on-xrpl",
+   "izdavac": "XRP Ledger"
+  }
+ ],
+ "redovito": {
+  "hr": "Svakog prvog u mjesecu otključava se 1 milijarda XRP-a iz Rippleove zalihe. To je oko 1,6 % količine koja je krajem prosinca 2026. bila na tržištu. U 2026. tvrtka je svaki put 70 % toga ponovno zaključala.",
+  "en": "On the first of every month 1 billion XRP from Ripple's stock unlock. That is about 1.6% of the amount on the market in late December 2026. In 2026 the company locked 70% of it again every time.",
+  "do": "2027-06-30",
+  "izvor": "https://coinpaper.com/39854/ripple-locks-700-million-xrp-until-2029-after-its-final-escrow-release-of-2026",
+  "izdavac": "Coinpaper"
+ },
+ "izvori": [
+  {
+   "tvrdnja": "Nastanak mreže i tvrtke 2012., 100 milijardi XRP-a, 80 milijardi dano Rippleu, tvrtka redovito prodaje XRP",
+   "url": "https://xrpl.org/docs/introduction/what-is-xrp",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Osnivači, zaklada XRPL Foundation kao neovisna neprofitna udruga",
+   "url": "https://xrpl.org/about/history",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Naknada se trajno uništava i ne dobiva je nitko",
+   "url": "https://xrpl.org/docs/concepts/transactions/transaction-cost",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Bez nagrade za potvrđivanje; popis od 35 računala uređuje zaklada; glasanje traži više od 80 % kroz dva tjedna",
+   "url": "https://xrpl.org/blog/2026/xrpl-validators-who-runs-the-xrp-ledger",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ukupno 99.985.503.888 XRP-a na dan 28. 12. 2026.; zaključano 30,8 milijardi, po 1 milijarda svakog prvog u mjesecu do lipnja 2029. i 0,8 milijardi 1. 7. 2029.; u 2026. svaki je mjesec ponovno zaključano točno 700 milijuna, a zadnji se dan pritom pomiče (zbrojeno iz javne knjige)",
+   "url": "https://xrplcluster.com/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ripple na dan 30. 9. 2026.: ukupno 36.809.481.946 XRP-a, od toga 31,7 milijardi zaključano; tvrtka je jedan od razvijatelja",
+   "url": "https://ripple.com/xrp/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "U 2026. otključano 12, a ponovno zaključano 8,4 milijarde; sljedeće otključavanje 1. 1. 2027.",
+   "url": "https://coinpaper.com/39854/ripple-locks-700-million-xrp-until-2029-after-its-final-escrow-release-of-2026",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Usluge za banke i tvrtke; prihod od proizvoda 900 milijuna $ na godinu",
+   "url": "https://ripple.com/ripple-press/ripple-reports-banner-year-approaching-900m-product-revenue-run-rate-signs-multi-solution-partnerships/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Greška u kodu od 2015., prijavljena 22. 9., popravljena 25. 9. 2026., nema dokaza zloporabe",
+   "url": "https://xrpl.org/blog/2026/vulnerabilitydisclosurereport-bug-20261009",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista greška, neovisni tisak",
+   "url": "https://www.theblock.co/news/ecosystems/2026-10-11-xrp-ledger-patches-decade-old-bug-that-could-have-minted-trillions-of-xrp-418230",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Direktor Ripplea: digitalni dolar neka plaćanja rješava bolje od XRP-a",
+   "url": "https://crypto.news/xrp-could-lose-some-payment-flows-to-stablecoins/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Količina kod Ripplea 31. 3. 2025.: 4,56 milijardi slobodnih i 37,13 milijardi zaključanih (za brzinu smanjivanja)",
+   "url": "https://ripple.com/insights/q1-2025-xrp-markets-report/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Vodstvo tvrtke Ripple",
+   "url": "https://ripple.com/company/leadership/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zaštita od kvantnih računala: prijedlog za glasanje do kraja prvog tromjesečja 2027.",
+   "url": "https://xrpl.org/blog/2026/accelerating-post-quantum-readiness-on-xrpl",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Uvjet za promjenu pravila mreže",
+   "url": "https://xrpl.org/docs/concepts/networks-and-servers/amendments",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Napad na alat xrpl.js",
+   "url": "https://xrpl.org/blog/2025/vulnerabilitydisclosurereport-bug-apr2025",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Krađa s računa Chrisa Larsena",
+   "url": "https://www.theblock.co/news/business/2024-01-31-ripple-co-founder-reports-unauthorized-access-to-some-personal-xrp-accounts-275367",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ista krađa u dokumentu američkih vlasti: oko 283 milijuna XRP-a",
+   "url": "https://www.theblock.co/news/regulation/2025-03-07-ripple-co-founder-chris-larsen-losing-over-100-million-of-xrp-tied-to-lastpass-hack-says-zachxbt-345212",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Tumačenje SEC-a i CFTC-a, službeni tekst (XRP naveden kao digitalna roba)",
+   "url": "https://www.govinfo.gov/content/pkg/FR-2026-03-23/pdf/2026-05635.pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Kraj postupka SEC protiv Ripplea, kazna 125.035.150 $",
+   "url": "https://www.sec.gov/enforcement-litigation/litigation-releases/lr-26369",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Žalbeni sud, 27. 1. 2026.",
+   "url": "https://cdn.ca9.uscourts.gov/datastore/memoranda/2026/01/27/25-483.pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zadnji zahtjev odbačen 6. 4. 2026.",
+   "url": "https://storage.courtlistener.com/recap/gov.uscourts.cand.334410/gov.uscourts.cand.334410.471.0.pdf",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Bez isplate kupcima; sporazum s glavnim tužiteljem nije objavljen",
+   "url": "https://openclassactions.com/news/xrp-ripple-class-action-dismissed.php",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zastoj od oko 10 minuta, 25. 11. 2024.",
+   "url": "https://xrpl.org/blog/2025/vulnerabilitydisclosurereport-bug-nov2024",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zastoj od 64 minute, 4. 2. 2025.",
+   "url": "https://www.theblock.co/news/ecosystems/2025-02-05-xrp-ledger-halt-338980",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ulaganje 2015.",
+   "url": "https://ripple.com/ripple-press/ripple-labs-closes-28-million-series-a-funding-round/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ulaganje 2016.",
+   "url": "https://ripple.com/ripple-press/ripple-raises-55-million-series-b-funding/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ulaganje 2019.",
+   "url": "https://fortune.com/2019/12/20/ripple-raises-200-million-xrp-cryptocurrency/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Ulaganje 2025.",
+   "url": "https://fortune.com/crypto/2025/11/05/ripple-xrp-fortress-citadel-securities-500-million-pantera-galaxy-brevan-howard-marshall-wace/",
+   "procitano": "2026-12-28"
+  }
+ ],
+ "nesigurno": [
+  "Koliko od XRP-a koji mu mjesečno ostane otključan Ripple stvarno proda.",
+  "Kad će na mreži proraditi zajmovi: 1. 12. 2026. glasovi su povučeni jer je provjera našla greške.",
+  "Hoće li zaštita od kvantnih računala biti uključena 2027.; ovisi o glasanju.",
+  "Kad Ripple padne ispod trećine svih XRP-a: od ožujka 2025. do rujna 2026. količina mu se smanjivala oko 270 milijuna na mjesec, pa bi to moglo biti krajem 2027.",
+  "Prijedlog jednog programera da se Rippleov zaključani XRP uništi (prosinac 2026.) nije na glasanju."
+ ]
+}

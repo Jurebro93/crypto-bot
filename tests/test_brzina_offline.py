@@ -388,7 +388,8 @@ class Stranica(unittest.TestCase):
     def test_roads_to_one_view_share_one_copy(self):
         c = run_ui.canon
         self.assertEqual(c("/pregled", "utm_source=x&fbclid=1&ok=1"), "")
-        self.assertEqual(c("/tokens", "t=novi&utm_medium=mail"), "t=novi")
+        self.assertEqual(c("/tokens", "t=skok&utm_medium=mail"), "t=skok")
+        self.assertEqual(c("/tokens", "t=najveci"), "")                          # 28.12.: the page opens in this view
         self.assertEqual(c("/tokens", "t=nema"), "")
         self.assertEqual(c("/wallets", "v=svi&s=plus"), "v=svi&s=plus")
         # 25.12. (navigacija): the page has views; ?d= belongs to the analysis, 90 days is its default
@@ -413,6 +414,7 @@ class Stranica(unittest.TestCase):
             self.assertNotIn(f"/trziste?v={v}", run_ui.WARM)
             # a notification opens these: a copy of hours ago is built anew before the answer (the analysis changes a few times a day)
             self.assertEqual(f"/trziste?v={v}" in run_ui.SVJEZE, v != "analiza")
+        self.assertIn("/trziste", run_ui.SVJEZE)                          # 28.12.: Sada never names an older state of the market than Makro
         self.assertIn(("/market", ""), run_ui.MAIN_VIEWS)
         with mock.patch.object(pc, "SNAP_DIR", "/x"), mock.patch.object(pc, "_snap_views", set()), mock.patch.object(pc, "_snap_paths", set()):
             pc.views(run_ui.MAIN_VIEWS)

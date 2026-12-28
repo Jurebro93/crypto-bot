@@ -31,7 +31,8 @@ _SQL = ("SELECT mint, simbol, izracun_ts, od_ts, lo, hi, cijena, cijena_ts, zavr
 
 
 def _citaj(rok=None):
-    """(rows, the all-token record, the readers' stale limit in seconds) from raspon.db, or None without it."""
+    """(rows, the all-token record, the readers' stale limit in seconds) from raspon.db, or None without it. 28.12.: with the few tokens only the
+    app follows (raspon/posao.dodatni), a file of their own."""
     from raspon import jezgra, store as rstore
     path = rstore.db_path()
     if not os.path.exists(path) or not os.path.getsize(path):
@@ -44,6 +45,12 @@ def _citaj(rok=None):
         svi = rstore.kv_get(rcon, "ucinak") or {}
     finally:
         rcon.close()
+    dcon = rstore.ro(rstore.dodatni_path())
+    if dcon is not None:
+        try:
+            rows += dcon.execute(_SQL).fetchall()
+        finally:
+            dcon.close()
     return rows, svi, float(jezgra.parametri()["citanje_max_h"]) * 3600
 
 

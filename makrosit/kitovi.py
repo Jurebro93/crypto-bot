@@ -19,7 +19,8 @@ entry, liquidation price, leverage). No account is named or described: an addres
 25.12. (obavijesti): from the same answers the larger BTC / ETH / SOL positions of every read account, the last readings
 only, in kv VELIKE_KV under a short hash of the address: upozorenja/izvori.kit compares them. Never on a page or in an API.
 27.12. (stranice projekata): also from the same answers, no new request: how much these accounts hold long and short in the coins
-of projekti/, as sums and counts only, no account (kv PROJEKTI_KV, read by projekti/podaci.kitovi).
+of projekti/, as sums and counts only, no account (kv PROJEKTI_KV, read by projekti/podaci.kitovi). 28.12.: the last reading of every
+UTC day also stays in a table of its own (hl_projekti_dan), never deleted; nothing shows it yet.
 """
 import hashlib
 import heapq
@@ -43,8 +44,9 @@ VELIKE_KV = "hl_kitovi_velike"      # [{"ts", "acc": [accounts read], "poz": [[a
 VELIKE_COINS, VELIKE_MIN, VELIKE_N = ("BTC", "ETH", "SOL"), 100_000, 3
 # the coins of the project pages (projekti/kartoni) as Hyperliquid names them; it has no market for RAY
 PROJEKTI_KV = "hl_projekti"        # {"ts", "racuna": accounts read, "coini": {coin: [long $, short $, n long, n short]}}
+PROJEKTI_SCHEMA = "CREATE TABLE IF NOT EXISTS hl_projekti_dan (dan TEXT PRIMARY KEY, v TEXT)"      # v: the same as in kv
 PROJEKTI_COINS = ("HYPE", "PUMP", "AAVE", "SKY", "UNI", "JUP", "ENA", "LINK", "AERO", "LDO", "CAKE", "PENDLE", "LIT", "ONDO", "RENDER",
-                  "NEAR", "SOL", "ETH", "BNB")
+                  "NEAR", "SOL", "ETH", "BNB", "XRP", "TRX", "ZEC", "ADA", "XLM", "AVAX", "SUI", "TAO", "GRAM", "HBAR")
 LB_MAX_BYTES = 120 * 1024 * 1024
 ROW = re.compile(rb'"ethAddress"\s*:\s*"(0x[0-9a-fA-F]{40})"')
 VAL = re.compile(rb'"accountValue"\s*:\s*"(-?[0-9.eE+-]+)"')
@@ -155,7 +157,10 @@ def spremi_projekte(con, now, poz, racuna):
         i = 0 if usd > 0 else 1
         r[i] += abs(usd)
         r[i + 2] += 1
-    con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (PROJEKTI_KV, json.dumps({"ts": int(now), "racuna": racuna, "coini": z})))
+    v = json.dumps({"ts": int(now), "racuna": racuna, "coini": z})
+    con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (PROJEKTI_KV, v))
+    con.execute(PROJEKTI_SCHEMA)
+    con.execute("INSERT OR REPLACE INTO hl_projekti_dan VALUES (?,?)", (time.strftime("%Y-%m-%d", time.gmtime(now)), v))
     con.commit()
 
 

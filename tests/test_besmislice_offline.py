@@ -90,15 +90,6 @@ class MacroSituation(unittest.TestCase):
         self.assertNotEqual(c["level"], "high")
         self.assertNotIn("most small traders are long", c["means"].lower())
 
-    def test_liq_without_binance(self):
-        from makrosit import dodaci
-        M = {"liqx": {"cov": {"bybit": 1.0}, "h24": {"bybit": {"long": 5e6, "short": 1e6},
-                                                     "okx": {"long": 1e6, "short": 1e6}}, "days": []},
-             "liq": {"h24": {"hours": 24}}}
-        c = dodaci.card_liq(M, "en")
-        self.assertNotIn("Binance", c["title"])
-        self.assertIn("Binance: no data right now", c["note"])
-
     def test_whales_one_reference_price(self):
         from makrosit import dodaci
         M = {"btc": {"price": 100_000.0},

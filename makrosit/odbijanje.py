@@ -15,7 +15,6 @@ The signs (the value known at the close of the dip day, nothing later):
   m2     the US money supply's change over 3 months, the newest month PUBLISHED by that day (a month's figure comes out
          about four weeks after it ends: M2_LAG_D)
   inf    the macro influencers' mood of the day (makrosit/korelacije.load_influencers; about half a year)
-  liq    the estimated liquidation pools above against below (makrosit/likvkarta; BTC only, about a year)
 
 The test of one sign: the rank correlation of its value with the outcome over the decided dip days. Found on the OLDER
 part, confirmed on the NEWER: the days are split in time (SPLIT of them older); a sign is "reliable" only when the
@@ -55,7 +54,7 @@ B = 1000                # bootstrap resamples (tests lower it)
 EPISODE_GAP_D = 7
 M2_LAG_D = 28
 FILES_PER_PASS = 200
-FEATS = ("fund", "vol", "fng", "dd", "m2", "inf", "liq")
+FEATS = ("fund", "vol", "fng", "dd", "m2", "inf")
 ARCH = "https://data.binance.vision/data/futures/um/monthly/fundingRate"
 FNG = "https://api.alternative.me/fng/?limit=0&format=json"
 
@@ -402,11 +401,7 @@ def features(con, coin, days, now):
         inf = K.load_influencers(now, days=400)[0]
         if inf:
             feats["inf"] = lambda i, day: inf.get(day)
-        if coin == "BTC":
-            liq = K.load_liq(con)
-            if liq:
-                feats["liq"] = lambda i, day: liq.get(day)
-    except Exception:  # noqa: BLE001 - the two short series are optional
+    except Exception:  # noqa: BLE001 - the short series is optional
         pass
     return feats
 

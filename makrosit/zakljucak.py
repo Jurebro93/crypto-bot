@@ -49,6 +49,8 @@ MODEL, EFFORT = os.environ.get("ZAKLJUCAK_AI_MODEL") or "gpt-6-luna", "low"
 MODEL2, EFFORT2 = "gpt-6.1-terra", "none"
 METER = True                 # tests: False (no usage.db write)
 CALL = None                  # tests: a stand-in for openai_api.call_json (no network)
+BIVSI = '"fact": "pool"'     # 28.12.: a reason from the map of estimated liquidations, which is no longer given: a stored
+                             # conclusion that uses it is not shown and the next pass writes a new one
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS zk (ts INTEGER PRIMARY KEY, src TEXT, model TEXT, key TEXT, price REAL, lean TEXT, data TEXT,
@@ -154,19 +156,6 @@ def facts(M, d, x=None):
         else:
             add("bets", bts, None, f"Otvorenih oklada na Bitcoin je {c['hr']} {'više' if more else 'manje'} nego {w[0]}.",
                 f"There are {c['en']} {'more' if more else 'fewer'} open bets on Bitcoin than {w[1]}.")
-    win = ((((M.get("likv") or {}).get("coins") or {}).get("BTC") or {}).get("win") or {}).get("7d") or {}
-    if win.get("up") and win.get("dn"):
-        up = win["up"][0][1] > win["dn"][0][1]
-        px = win["up" if up else "dn"][0][0]
-        a, b = (price(round(px, -2), lang) for lang in ("hr", "en"))
-        # the largest pile must stand out, and all the bets near the price together must not lie on the other side
-        clear = (max(win["up"][0][1], win["dn"][0][1]) >= 1.25 * min(win["up"][0][1], win["dn"][0][1])
-                 and (win.get("imb") or 0) * (1 if up else -1) >= 0)
-        add("pool", "likv", (1 if up else -1) if clear else None,
-            f"Najveća hrpa oklada koje bi se silom zatvorile je {'iznad' if up else 'ispod'} cijene, oko {a}. Mnogi gledaju hoće li cijena krenuti prema njoj.",
-            f"The largest pile of bets that would be closed by force is {'above' if up else 'below'} the price, around {b}. Many watch whether the price moves towards it.",
-            f"najveća skupina oklada čeka {'iznad' if up else 'ispod'} cijene, a mnogi očekuju da će cijena krenuti prema njoj",
-            f"the largest group of bets is waiting {'above' if up else 'below'} the price, and many expect the price to move towards it")
     fg = M.get("fng") or []
     if fg:
         day, g = fg[-1][0], int(round(fg[-1][1]))
@@ -227,8 +216,7 @@ def facts(M, d, x=None):
             f"Big players hold {a['en'][0]} of bets on a rise and {a['en'][1]} of bets on a fall of Bitcoin.",
             f"veliki igrači drže više oklada na {'rast' if rd == 1 else 'pad'}", f"big players hold more bets on a {'rise' if rd == 1 else 'fall'}")
     for fid, hr, en in (("range", "Praćenih tokena koji su sada u svom rasponu cijene: {n}.", "Tracked tokens now inside their price range: {n}."),
-                        ("jumped", "Tokena koji su prošli našu provjeru i skočili u zadnjih 7 dana: {n}.",
-                         "Tokens that passed our check and jumped in the last 7 days: {n}."),
+                        ("jumped", "Praćenih tokena koji su skočili u zadnjih 7 dana: {n}.", "Tracked tokens that jumped in the last 7 days: {n}."),
                         ("calls", "Novih poziva influencera u zadnja 24 sata: {n}.", "New influencer calls in the last 24 hours: {n}.")):
         if x.get(fid) is not None:
             add(fid, now, None, hr.format(n=num(x[fid], "hr")), en.format(n=num(x[fid], "en")))
@@ -240,13 +228,14 @@ def home(now):
     out = {}
 
     def rng():
-        from tokenstranice import podaci
-        return len(podaci.u_rasponu(now)) if podaci.raspon_svjez(now) else None
+        from ui import midcaplist, tokens
+        rows = tokens._raspon_rows({t["mint"] for t in midcaplist.load20(now)["tokens"]}, now)
+        return None if rows is None else len(rows)
 
     def jumped():
         from ui import midcaplist
-        m = midcaplist.load(now)
-        return m["pumped7"] if m.get("tokens") and now - (m.get("updated") or 0) <= D else None
+        m = midcaplist.load20(now)
+        return m["pumped7"] if now - (m["updated"] or 0) <= D else None
 
     def calls():
         from ui import pregledsvjeze as PS
@@ -480,9 +469,9 @@ def src_zakljucak(now, con):
     ts, d = C.before(con, "btcminuta", now, REPORT_MAX)
     if not d:
         raise ValueError("nema svježeg izvještaja o Bitcoinu")
-    last = con.execute("SELECT ts, key FROM zk ORDER BY ts DESC LIMIT 1").fetchone()
+    last = con.execute("SELECT ts, key, data FROM zk ORDER BY ts DESC LIMIT 1").fetchone()
     key = key_of(d)
-    if last and last[1] == key and now - last[0] < EVERY_S - MARGIN:
+    if last and last[1] == key and now - last[0] < EVERY_S - MARGIN and BIVSI not in (last[2] or ""):
         return {"new": False}
     fs = facts(tumac.snapshot(now, _path(con)), d, home(now))
     a, model, why = ask(con, fs, now)
@@ -503,7 +492,7 @@ def load(path=None):
         return None
     try:
         r = con.execute("SELECT ts, src, data FROM zk ORDER BY ts DESC LIMIT 1").fetchone()
-        if not r:
+        if not r or BIVSI in (r[2] or ""):
             return None
         return {"ts": r[0], "src": r[1], "score": score(con), **json.loads(r[2])}
     except Exception:  # noqa: BLE001 - no table yet, an unreadable database: the page goes on without the block

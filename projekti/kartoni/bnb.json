@@ -16,8 +16,8 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2017,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-01",
  "sto_radi": {
   "hr": "BNB je token blockchaina BNB Chain i burze Binance: njime se plaćaju transakcije i dobiva popust na trgovanje.",
   "en": "BNB is the token of the BNB Chain blockchain and the Binance exchange: it pays for transactions and gives a discount on trading."
@@ -41,6 +41,11 @@
   "hr": "Izdano je 200 milijuna BNB-a. Nakon uništavanja 19. 10. 2026. ostalo ih je oko 131,5 milijuna. Cilj je uništavanjem doći do 100 milijuna.",
   "en": "200 million BNB were issued. After the burn on 19 Oct 2026 about 131.5 million were left. The goal is to reach 100 million by destroying tokens.",
   "do": "2027-01-31"
+ },
+ "drzi": {
+  "hr": "Forbes je 2024. procijenio da osnivač drži oko 64 % BNB-a u opticaju.",
+  "en": "Forbes estimated in 2024 that the founder holds about 64% of the BNB in circulation.",
+  "do": null
  },
  "rizici": [
   {
@@ -89,6 +94,10 @@
    "opis": {
     "hr": "S burze Binance ukradeno je oko 6,3 milijarde dolara, prema američkim vlastima djelo sjevernokorejskih hakera. Pogođena je burza, ne blockchain BNB Chain.",
     "en": "About 6.3 billion dollars was stolen from the Binance exchange, according to US authorities by North Korean hackers. The exchange was hit, not the BNB Chain blockchain."
+   },
+   "kratko": {
+    "hr": "S burze Binance ukradeno oko 6,3 milijarde $",
+    "en": "About $6.3 billion stolen from the Binance exchange"
    },
    "vraceno": "nepoznato",
    "napomena": {
@@ -149,6 +158,10 @@
     "hr": "Regulator iz Abu Dhabija, glavni nadzornik Binancea, ispituje kako burza upravlja sigurnošću nakon krađe.",
     "en": "Abu Dhabi's regulator, Binance's main supervisor, is reviewing how the exchange manages security after the theft."
    },
+   "kratko": {
+    "hr": "Regulator iz Abu Dhabija ispituje sigurnost Binancea",
+    "en": "Abu Dhabi's regulator reviews Binance's security"
+   },
    "otvoreno": true,
    "stanje": {
     "hr": "pregled traje",
@@ -164,6 +177,10 @@
     "hr": "Američki tužitelji istražuju je li Binance svjesno puštao novac povezan s Iranom. Ministarstvo pravosuđa u listopadu je potvrdilo da provjerava poštuje li nagodbu iz 2023.",
     "en": "US prosecutors are investigating whether Binance knowingly let Iran-linked money through. In October the Justice Department confirmed it is reviewing whether Binance follows its 2023 settlement."
    },
+   "kratko": {
+    "hr": "Istraga u SAD-u o novcu povezanom s Iranom na Binanceu",
+    "en": "US investigation of Iran-linked money on Binance"
+   },
    "otvoreno": true,
    "stanje": {
     "hr": "istraga traje; optužbi nema, Binance poriče krivnju",
@@ -174,10 +191,33 @@
    "izdavac": "24/7 Wall St."
   },
   {
+   "datum": "2026-07-01",
+   "opis": {
+    "hr": "Binance nema dozvolu za rad u Europskoj uniji: u lipnju 2026. povukao je zahtjev u Grčkoj, a 1. srpnja istekao je prijelazni rok. Računi korisnika u Francuskoj, Španjolskoj, Italiji i Poljskoj vrijede do 31. prosinca 2026.",
+    "en": "Binance has no licence to work in the European Union: in June 2026 it withdrew its application in Greece, and the transition period ended on 1 July. The accounts of users in France, Spain, Italy and Poland run until 31 December 2026."
+   },
+   "kratko": {
+    "hr": "Binance ostaje bez dozvole u Europskoj uniji",
+    "en": "Binance is left without a licence in the European Union"
+   },
+   "otvoreno": true,
+   "stanje": {
+    "hr": "bez dozvole",
+    "en": "without a licence"
+   },
+   "stanje_na": "2026-12-16",
+   "izvor": "https://cryptobriefing.com/binance-close-accounts-france-spain-italy-poland/",
+   "izdavac": "Crypto Briefing"
+  },
+  {
    "datum": "2026-06-29",
    "opis": {
     "hr": "Britanski ulagači tužili su Binance i osnivača u Londonu jer im je burza navodno bez dozvole prodavala rizične proizvode. U rujnu ih je bilo oko 2.700, a traže oko 250 milijuna funti.",
     "en": "UK investors sued Binance and its founder in London, saying the exchange sold them risky products without a licence. By September there were about 2,700 of them, claiming about 250 million pounds."
+   },
+   "kratko": {
+    "hr": "Britanski ulagači tužili Binance",
+    "en": "UK investors sue Binance"
    },
    "otvoreno": true,
    "stanje": {
@@ -241,6 +281,99 @@
     "MGX"
    ],
    "izvor": "https://fortune.com/crypto/2025/03/12/binance-2-billion-mgx-abu-dhabi-uae-crypto-investment/"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2026-12-31",
+   "tocno": true,
+   "vrsta": "ostalo",
+   "hr": "Burza Binance zatvara račune korisnika u Francuskoj, Španjolskoj, Italiji i Poljskoj jer nema dozvolu za rad u Europskoj uniji. Dotad mogu povući svoju imovinu; prema obavijesti korisnicima, ostatak se može zamijeniti ili premjestiti.",
+   "en": "The Binance exchange closes the accounts of users in France, Spain, Italy and Poland because it has no licence to work in the European Union. Until then they can withdraw their assets; according to the notice to users, what is left may be converted or moved.",
+   "kratko": {
+    "hr": "Burza Binance zatvara račune u četiri zemlje EU-a",
+    "en": "The Binance exchange closes accounts in four EU countries"
+   },
+   "izvor": "https://thepaypers.com/crypto-web3-and-cbdc/news/binance-to-close-accounts-in-some-eu-countries-amid-mica-licence-gap",
+   "izdavac": "The Paypers",
+   "jos_izvori": [
+    {
+     "izvor": "https://cryptobriefing.com/binance-close-accounts-france-spain-italy-poland/",
+     "izdavac": "Crypto Briefing"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01",
+   "do": "2027-01-20",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Oko sredine siječnja očekuje se novo tromjesečno uništavanje BNB-a. Prošlo je, 19. 10. 2026., uništilo 1,65 milijuna; iznos ovisi o cijeni i o broju blokova na mreži.",
+   "en": "A new quarterly burn of BNB is expected around mid-January. The previous one, on 19 Oct 2026, destroyed 1.65 million; the amount depends on the price and on the number of blocks on the network.",
+   "kratko": {
+    "hr": "Novo tromjesečno uništavanje BNB-a",
+    "en": "New quarterly burn of BNB"
+   },
+   "izvor": "https://www.bnbchain.org/en/blog/37th-bnb-burn",
+   "izdavac": "BNB Chain",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.bnbchain.org/en/blog/34th-bnb-burn",
+     "izdavac": "BNB Chain"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01",
+   "tocno": false,
+   "vrsta": "nadogradnja",
+   "hr": "Od sredine do kraja siječnja mreža bi trebala dobiti nadogradnju Hooke: aplikacije će moći koristiti potpise otporne na kvantna računala. Obični novčanici rade kao i dosad.",
+   "en": "From mid to late January the network should get the Hooke upgrade: apps will be able to use signatures that resist quantum computers. Ordinary wallets keep working as before.",
+   "kratko": {
+    "hr": "Nadogradnja Hooke: potpisi otporni na kvantna računala",
+    "en": "The Hooke upgrade: signatures that resist quantum computers"
+   },
+   "izvor": "https://www.kucoin.com/news/flash/bnb-chain-to-launch-hooke-hard-fork-on-bsc-mainnet-in-january-2027-for-post-quantum-signatures",
+   "izdavac": "KuCoin",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.bnbchain.org/en/blog/introducing-hooke-hardfork-testnet-changes-post-quantum-security",
+     "izdavac": "BNB Chain"
+    }
+   ]
+  },
+  {
+   "datum": "2027-01",
+   "do": "2027-01-20",
+   "tocno": false,
+   "vrsta": "sud",
+   "hr": "Oko sredine siječnja istječe rok od šest tjedana u kojem tvrtke moraju Binanceu predati zamrznuti novac iz krađe u listopadu 2026. Potvrdio ga je sud u Abu Dhabiju; točan zadnji dan nije objavljen.",
+   "en": "Around mid-January the six-week deadline ends for companies to hand over to Binance the frozen money from the October 2026 theft. An Abu Dhabi court confirmed it; the exact last day is not published.",
+   "kratko": {
+    "hr": "Istječe rok za predaju zamrznutog novca iz krađe",
+    "en": "Deadline to hand over the frozen money from the theft"
+   },
+   "izvor": "https://cointelegraph.com/news/binance-explores-singapore-legal-route-recover-63b-hack",
+   "izdavac": "Cointelegraph",
+   "jos_izvori": [
+    {
+     "izvor": "https://finance.biggo.com/news/939df73d-9f09-40d5-a01a-674ec165ad9d",
+     "izdavac": "BigGo Finance"
+    }
+   ]
+  },
+  {
+   "datum": "2027-05",
+   "tocno": false,
+   "vrsta": "ostalo",
+   "hr": "Oko svibnja trebao bi završiti trogodišnji neovisni nadzor nad Binanceom iz nagodbe u SAD-u. Ako se nađu novi prekršaji, mogao bi se produljiti.",
+   "en": "Around May the three-year independent monitoring of Binance under its US settlement should end. If new violations are found, it could be extended.",
+   "kratko": {
+    "hr": "Trebao bi završiti neovisni nadzor nad Binanceom",
+    "en": "The independent monitoring of Binance should end"
+   },
+   "izvor": "https://247wallst.com/investing/cryptocurrency/2026/09/24/binance-is-under-federal-investigation-over-iran-sanctions-again-what-does-it-mean-for-bnb/",
+   "izdavac": "24/7 Wall St."
   }
  ],
  "izvori": [
@@ -353,6 +486,16 @@
    "tvrdnja": "Napad ili kvar 2022-10-06",
    "url": "https://techcrunch.com/2022/10/07/blockchain-bridge-hack/",
    "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "Zatvaranje računa 31. 12. 2026., povučen zahtjev u Grčkoj",
+   "url": "https://cryptobriefing.com/binance-close-accounts-france-spain-italy-poland/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Obavijesti korisnicima, što biva s ostatkom",
+   "url": "https://thepaypers.com/crypto-web3-and-cbdc/news/binance-to-close-accounts-in-some-eu-countries-amid-mica-licence-gap",
+   "procitano": "2026-12-28"
   }
  ],
  "nesigurno": [

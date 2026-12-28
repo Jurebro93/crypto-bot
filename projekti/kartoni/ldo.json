@@ -15,8 +15,8 @@
  "ponuda": "ukupno",
  "zakljucano": false,
  "od": 2020,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-02",
  "sto_radi": {
   "hr": "Lido uzima ETH od ljudi, daje ga na čuvanje mreže Ethereum umjesto njih i dijeli im nagradu, a oni zauzvrat dobiju token stETH koji mogu koristiti.",
   "en": "Lido takes ETH from people, puts it to work securing Ethereum for them and shares the reward, and in return they get the stETH token they can use."
@@ -32,13 +32,13 @@
   "do": "2027-06-30"
  },
  "vlasnicima": {
-  "hr": "Vlasnici ne dobivaju isplatu: sav prihod ide u zajedničku blagajnu. Blagajna je do kraja listopada 2026. ručno kupila oko 21,6 milijuna LDO za oko 8,5 milijuna dolara; ti tokeni ostaju u njoj, ne uništavaju se. Od kolovoza 2026. postoji i automatski otkup (NEST), ali do početka prosinca nije kupio ništa jer je prihod bio premalen. Za 2027. izglasan je niži prag.",
-  "en": "Holders get no payout: all revenue goes to the shared treasury. By the end of October 2026 the treasury had bought about 21.6 million LDO by hand for about 8.5 million dollars; those tokens stay there and are not destroyed. Since August 2026 there is also an automatic buyback (NEST), but by early December it had bought nothing because revenue was too low. A lower threshold was approved for 2027.",
+  "hr": "Vlasnici ne dobivaju isplatu: sav prihod ide u zajedničku blagajnu. Blagajna je do kraja listopada 2026. ručno kupila oko 21,6 milijuna LDO za oko 8,5 milijuna dolara; ti tokeni ostaju u njoj, ne uništavaju se. Od kolovoza 2026. postoji i automatski otkup (NEST), ali do početka prosinca nije kupio ništa jer je prihod bio premalen. Niži prag za 2027. je najavljen, a o njemu se u siječnju glasa posebno.",
+  "en": "Holders get no payout: all revenue goes to the shared treasury. By the end of October 2026 the treasury had bought about 21.6 million LDO by hand for about 8.5 million dollars; those tokens stay there and are not destroyed. Since August 2026 there is also an automatic buyback (NEST), but by early December it had bought nothing because revenue was too low. A lower threshold for 2027 is announced and gets its own vote in January.",
   "do": "2027-01-31"
  },
  "novi_tokeni": {
-  "hr": "Postoji 1 milijarda LDO, a u optjecaju je oko 823 milijuna. Rani udjeli su otključani; zaključavanje zadnjih 48,9 milijuna LDO traje do 1. siječnja 2027.",
-  "en": "There are 1 billion LDO and about 823 million circulate. The early allocations are released; the lock on the last 48.9 million LDO runs until 1 January 2027.",
+  "hr": "Postoji 1 milijarda LDO, a krajem prosinca 2026. u optjecaju je bilo oko 823 milijuna. Rani udjeli su otključani. Zadnji zaključani dio, 48,9 milijuna LDO ili oko 6 % količine na tržištu, slobodan je od 1. siječnja 2027.; pripada jednom velikom vlasniku kojem je 2025. ukraden pristup novčaniku.",
+  "en": "There are 1 billion LDO and in late December 2026 about 823 million circulated. The early allocations are released. The last locked part, 48.9 million LDO or about 6% of the amount on the market, is free from 1 January 2027; it belongs to one large holder whose wallet access was stolen in 2025.",
   "do": "2027-06-30"
  },
  "rizici": [
@@ -88,6 +88,10 @@
     "hr": "Napadnut je sustav tvrtke Launchnodes, jednog od operatera koji rade za Lido. Njezini su uređaji ugašeni iz opreza i više neće raditi za Lido; Lido kaže da nema znakova da su ključevi ukradeni i da vlasnici stETH-a ne moraju ništa raditi.",
     "en": "The systems of Launchnodes, one of the operators working for Lido, were breached. Its machines were switched off as a precaution and will stop working for Lido; Lido says there is no sign that keys were stolen and stETH holders need to do nothing."
    },
+   "kratko": {
+    "hr": "Napadnut Launchnodes, jedan od operatera Lida",
+    "en": "Launchnodes, one of Lido's operators, was breached"
+   },
    "vraceno": "nije_krada",
    "napomena": {
     "hr": "Lido procjenjuje oko 421 ETH izgubljenih nagrada i kazni.",
@@ -119,12 +123,22 @@
    },
    "otvoreno": true,
    "stanje": {
-    "hr": "tužba je puštena dalje; konačna odluka nije poznata",
-    "en": "the lawsuit was allowed to go on; no final decision known"
+    "hr": "postupak stoji od 21. 10. 2025. dok žalbeni sud ne odluči treba li spor riješiti arbitraža; presude nema",
+    "en": "the case has been on hold since 21 Oct 2025 until an appeals court decides whether it belongs in arbitration; there is no judgment"
    },
-   "stanje_na": "2024-11-18",
+   "stanje_na": "2026-09-28",
    "izvor": "https://decrypt.co/292275/california-court-rules-lido-dao-members-can-be-held-liable-under-partnership-laws",
-   "izdavac": "Decrypt"
+   "izdavac": "Decrypt",
+   "jos_izvori": [
+    {
+     "izvor": "https://www.midao.org/blog-posts/ooki-dao-lido-dao-what-courts-decided",
+     "izdavac": "MIDAO"
+    },
+    {
+     "izvor": "https://terminal.blockpinned.com/en/ldo/",
+     "izdavac": "Blockpinned"
+    }
+   ]
   }
  ],
  "ulaganja": [
@@ -156,6 +170,54 @@
     "Andreessen Horowitz"
    ],
    "izvor": "https://cointelegraph.com/news/andreessen-horowitz-invests-70m-in-ethereum-staking-protocol-lido"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-01",
+   "tocno": false,
+   "vrsta": "glasanje",
+   "hr": "Vlasnici bi trebali glasati o nižem pragu za automatski otkup LDO-a. Po procjeni Lida kupnja bi krenula kad ETH vrijedi oko 1.676 $, umjesto oko 2.227 $.",
+   "en": "Holders should vote on a lower threshold for the automatic buyback of LDO. By Lido's estimate buying would start when ETH is worth about $1,676, instead of about $2,227.",
+   "kratko": {
+    "hr": "Očekuje se glasanje o nižem pragu za otkup LDO-a",
+    "en": "Expected vote on a lower threshold for buying back LDO"
+   },
+   "izvor": "https://research.lido.fi/t/12237/55",
+   "izdavac": "Lido"
+  },
+  {
+   "datum": "2027-01-01",
+   "tocno": true,
+   "vrsta": "otkljucavanje",
+   "hr": "Istječe zaključavanje 48,9 milijuna LDO, oko 6 % količine na tržištu. Pripadaju jednom velikom vlasniku kojem je 2025. ukraden pristup novčaniku; glasanjem su mu vraćeni, uz godinu dana čekanja.",
+   "en": "The lock on 48.9 million LDO ends, about 6% of the amount on the market. They belong to one large holder whose wallet access was stolen in 2025; a vote returned them to him, with a one-year wait.",
+   "kratko": {
+    "hr": "Istječe zaključavanje 48,9 milijuna LDO",
+    "en": "The lock on 48.9 million LDO ends"
+   },
+   "graf": true,
+   "izvor": "https://lido.fi/ldo-hub",
+   "izdavac": "Lido",
+   "jos_izvori": [
+    {
+     "izvor": "https://research.lido.fi/t/11047",
+     "izdavac": "Lido"
+    }
+   ]
+  },
+  {
+   "datum": "2027-03-31",
+   "tocno": true,
+   "vrsta": "glasanje",
+   "hr": "Najkasnije do ovog dana glasa se hoće li se ugasiti Wisp, jedan od novih proizvoda Lida. Početkom godine glasa se i o pokretanju digitalnog dolara stUSD.",
+   "en": "By this day at the latest there is a vote on whether to shut down Wisp, one of Lido's new products. Early in the year there is also a vote on launching the digital dollar stUSD.",
+   "kratko": {
+    "hr": "Zadnji dan za glasanje o gašenju proizvoda Wisp",
+    "en": "Last day for the vote on closing the product Wisp"
+   },
+   "izvor": "https://research.lido.fi/t/12237/55",
+   "izdavac": "Lido"
   }
  ],
  "izvori": [
@@ -233,10 +295,40 @@
    "tvrdnja": "Launchnodes gasi rad za Lido",
    "url": "https://cointelegraph.com/news/lido-operator-launchnodes-exit-ethereum-validators-security-breach",
    "procitano": "2026-12-27"
+  },
+  {
+   "tvrdnja": "48,9 milijuna LDO zaključano do 1. 1. 2027.; rani udjeli otključani",
+   "url": "https://lido.fi/ldo-hub",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Tokeni velikog vlasnika kojem je ukraden pristup, vraćeni glasanjem 197, zaključani godinu dana",
+   "url": "https://research.lido.fi/t/11047",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Niži prag: konačni brojevi i posebno glasanje u siječnju 2027.",
+   "url": "https://research.lido.fi/t/12237/55",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Postupak stoji dok traje žalba o arbitraži, stanje 28. 9. 2026.",
+   "url": "https://www.midao.org/blog-posts/ooki-dao-lido-dao-what-courts-decided",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Zastoj od 21. 10. 2025., nema presude",
+   "url": "https://terminal.blockpinned.com/en/ldo/",
+   "procitano": "2026-12-28"
+  },
+  {
+   "tvrdnja": "Suđenje je bilo zakazano za ožujak 2027., sad malo vjerojatno (1. 4. 2026.)",
+   "url": "https://finance.yahoo.com/markets/crypto/articles/crypto-court-key-dates-cases-081938733.html",
+   "procitano": "2026-12-28"
   }
  ],
  "nesigurno": [
-  "Tijek tužbe nakon studenoga 2024.",
-  "Kad počinje vrijediti niži prag automatskog otkupa (najavljeno za siječanj 2027.) i nastavlja li se ručna kupnja."
+  "Odluka žalbenog suda o arbitraži; suđenje je prvotno bilo zakazano za ožujak 2027.",
+  "Kad počinje vrijediti niži prag automatskog otkupa (glasanje najavljeno za siječanj 2027.) i nastavlja li se ručna kupnja."
  ]
 }

@@ -37,7 +37,7 @@ T = {
               "our own price reading.", ch_gt_px="Daily closes", ch_gt_pxv="Daily closes and volume",
         ch_gt_own=" Everything else drawn on it (range, calls, wallet buys) is MemeSonar's own measurement.",
         ch_app="{what}.", ch_tap=" Tap the chart for a day's numbers.",
-        ch_vol="Daily volume", ch_band="Range",
+        ch_vol="Daily volume", ch_vol_app="Volume in one pool", ch_band="Range",
         sc_h="Every measured call on a timeline", sc_note="Each dot is one clean call: when it was posted and where the "
              "price was 24 hours later. Tap a dot for the token and the result.",
         sc_up="higher after 24 h ({n})", sc_dn="lower after 24 h ({n})", sc_24="24 h", sc_1h="1 h",
@@ -76,7 +76,7 @@ T = {
               "naše je očitanje cijene.", ch_gt_px="Dnevna zatvaranja", ch_gt_pxv="Dnevna zatvaranja i promet",
         ch_gt_own=" Sve ostalo na grafu (raspon, pozivi, kupnje novčanika) MemeSonarovo je mjerenje.",
         ch_app="{what}.", ch_tap=" Dodirni graf za brojke pojedinog dana.",
-        ch_vol="Dnevni promet", ch_band="Raspon",
+        ch_vol="Dnevni promet", ch_vol_app="Promet u jednom poolu", ch_band="Raspon",
         sc_h="Svaki izmjereni poziv na vremenskoj crti", sc_note="Svaka točka je jedan čisti poziv: kad je objavljen i "
              "gdje je cijena bila 24 sata kasnije. Dodirni točku za token i rezultat.",
         sc_up="viša nakon 24 h ({n})", sc_dn="niža nakon 24 h ({n})", sc_24="24 h", sc_1h="1 h",
@@ -281,7 +281,8 @@ def chart(cid, sym, series, lang):
     graf.assets() once. Never raises.
     21.12. (provjera): "note_calls": an optional sentence shown as a second note paragraph (see _druga_nota).
     26.12. (vlasnik): "app": True on a page of the application: the line under the title names no provider and no storage
-    of ours; the credit line under the chart stays (a licence duty).
+    of ours; the credit line under the chart stays (a licence duty). 28.12.: there the bars are also called what they are, the volume of one
+    pool: the panel above gives the volume of all exchanges, which is many times larger.
     14.12. (credit): "gt": True when the closes are stored GeckoTerminal daily candles (the caller knows its series).
     The line under the title then says so instead of "from our own data", says which parts are MemeSonar's own, and
     the "Data by CoinGecko API" line (ui/longtailpub.credit, the tracker's) follows the chart."""
@@ -300,7 +301,7 @@ def chart(cid, sym, series, lang):
         ser = [{"kind": "candles", "name": t["px"], "fmt": "price", "data": px}]
         vol = [(int(a), float(b)) for a, b in (tuple(x)[:2] for x in series.get("vol") or []) if b is not None and b >= 0]
         if len(vol) >= 2:
-            ser.append({"kind": "bars", "name": t["ch_vol"], "fmt": "usd", "data": vol})
+            ser.append({"kind": "bars", "name": t["ch_vol_app" if series.get("app") else "ch_vol"], "fmt": "usd", "data": vol})
         if series.get("band"):
             ser.append({"kind": "band", "name": t["ch_band"], "fmt": "price", "data": list(series["band"])})
         if series.get("marks"):

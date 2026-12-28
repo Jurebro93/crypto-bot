@@ -605,7 +605,7 @@ class MixedCoverage(Base):
         self.assertIn("$3.2M traded in 24 hours, 27 % of the market cap.", text(pg["en"]))
         self.assertIn("U 24 sata trgovano $3,2M, 27 % tržišne vrijednosti.", text(pg["hr"]))
         app = self.app(A)
-        self.assertIn("U 24 sata trgovano $3,2M, 26 % tržišne vrijednosti.", text(app))   # of the live pair's $12.1M
+        self.assertIn("Na Solani u 24 sata trgovano $3,2M, 26 % tržišne vrijednosti.", text(app))   # of the live pair's $12.1M; 28.12.: the app says where
         for page in (pg["en"], pg["hr"], app):
             t = text(page)
             for wrong in ("traded in that pool", "U tom poolu", "(that pool)", "(taj pool)", "one pool we read in 24",

@@ -16,6 +16,7 @@ from ui import midcaplist, pregledsvjeze, tokens  # noqa: E402
 from ui import redak as R  # noqa: E402
 from veliki import midcap  # noqa: E402
 from tests.test_fokus_midcap_offline import NOW, pair  # noqa: E402
+from tests.test_top20_offline import na_popis  # noqa: E402
 
 NB = R.NBSP
 
@@ -70,12 +71,15 @@ class Popis(Base):
         d = self.load(NOW + 90)
         self.assertEqual({t["mint"] for t in d["tokens"]}, {"OKAY", "MALI"})
         self.assertEqual((d["n15"], d["n2"], d["hidden"]), (1, 1, 1))
-        # 14.12. (val 2, spoji-tokeni): raspon=[] names the view (no token in a range: "Najveći"), so the default view
-        # never depends on the range data of the machine that runs the test
-        h = tokens.page({}, now=NOW + 90, d=d, raspon=[])[1]
+        # 28.12.: the screens show the 20 of a list that changes once a day; what the gate hides now is missing at once
+        na_popis(self, ("DEAD", "OKAY"), klupa=("MALI",))
+        d = midcaplist.load20(NOW + 90, self.paths)
+        self.assertEqual([t["mint"] for t in d["tokens"]], ["OKAY"])
+        h = tokens.page({}, now=NOW + 90, d=d)[1]
         self.assertIn("/token/OKAY", h)
         self.assertNotIn("/token/DEAD", h)
-        self.assertIn("Pratimo 2 tokena: 1 vrijedi 15 M $ ili više, 1 između 2 i 15 M $.", h)
+        self.assertIn('<p class="mc-ans">1 Solana meme', h)
+        self.assertIn("DEAD (1. mjesto) trenutno ne prikazujemo.", h)      # the review of 28.12.: a missing place is said, without a way to the token
         # the Pregled block "Tokeni koji se sada miču" reads the same list
         moving = pregledsvjeze.micu_se(d, NOW + 90, window_s=3600)
         self.assertNotIn("DEAD", {t["mint"] for t in moving})
@@ -128,7 +132,7 @@ class Popis(Base):
 
 class Redak(unittest.TestCase):
     def row(self, **kw):
-        t = {"mint": "MINT", "symbol": "TOK", "mcap": 30e6, "liq": 400_000, "vol24": 1_900_000, "c24": 2.0}
+        t = {"mint": "MINT", "symbol": "TOK", "mcap": 30e6, "liq": 400_000, "vol24": 1_200_000, "promet": 1_900_000, "c24": 2.0}
         t.update(kw)
         return tokens.mid_row(t)
 
@@ -137,24 +141,23 @@ class Redak(unittest.TestCase):
         return re.findall(r'<span class="mc-l[^"]*">([^<]*)</span>', h)
 
     def test_volume_is_on_the_row(self):
-        h = self.row()
-        self.assertEqual(self.cells(h), [f"1,9M{NB}$", f"400k{NB}$"])          # volume, then liquidity
-        self.assertIn(f"vol. 1,9M{NB}$", h)                                    # and under the name on a phone
-        self.assertIn("Volumen 24 h", tokens.page({}, now=NOW, d={"tokens": [dict(mint="M", symbol="T", mcap=30e6,
-                      liq=4e5, vol24=1e6, tier="15")], "n15": 1, "n2": 0}, raspon=[])[1])   # 14.12.: the view is named
+        # 28.12.: the volume is the usual day of all exchanges (kvaliteta/top20.py), not the last 24 h on the chain
+        self.assertEqual(self.cells(self.row()), [f"1,9M{NB}$", f"400k{NB}$"])          # volume, then liquidity
+        h = tokens.page({}, now=NOW, d={"tokens": [dict(mint="M", symbol="T", mcap=30e6, liq=4e5, vol24=1e6, promet=2.5e6, mjesto=1)]})[1]
+        self.assertIn("Promet na dan", h)
+        self.assertIn(f'<span class="mc-r1">promet 2,5M{NB}$ na dan</span>', h)            # and under the name on a phone
 
     def test_real_zero_reads_zero_and_missing_reads_a_dash(self):
-        self.assertEqual(self.cells(self.row(vol24=0, liq=0)), [f"0{NB}$", f"0{NB}$"])
-        self.assertEqual(self.cells(self.row(vol24=None, liq=None)), [R.DASH, R.DASH])
+        self.assertEqual(self.cells(self.row(promet=0, liq=0)), [f"0{NB}$", f"0{NB}$"])
+        self.assertEqual(self.cells(self.row(promet=None, liq=None)), [R.DASH, R.DASH])
 
     def test_fully_diluted_value_says_so(self):
         self.assertIn(f"30,0M{NB}$ FDV</span>", self.row(fdv_only=True))
         self.assertNotIn("FDV", self.row())
 
-    def test_sentence_parts_add_up(self):
-        toks = [{"mint": "A"}, {"mint": "B"}, {"mint": "C"}]                   # the third fell under 2 M $ (its grace)
-        s = tokens.answer({"tokens": toks, "n15": 1, "n2": 1, "pumped7": 0})
-        self.assertTrue(s.startswith("Pratimo 2 tokena: 1 vrijedi 15 M $ ili više, 1 između 2 i 15 M $."), s)
+    def test_the_sentence_counts_the_rows(self):
+        self.assertTrue(tokens.answer({"tokens": [{"mint": "A"}] * 19}).startswith("19 Solana meme coina s najviše stvarnog prometa i vrijednosti."))
+        self.assertEqual(tokens.answer({"tokens": []}), tokens.EMPTY)
 
 
 if __name__ == "__main__":

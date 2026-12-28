@@ -15,6 +15,9 @@ summary(M)  the overall state (calm / overheated leverage / fear and washed out 
 
 Owner rule (CLAUDE.md 27.11.): users see the result and 2-3 reasons, never our weights, thresholds or formulas. The
 cut-offs below (LV, ABS_FUND, MEME_*) stay in the code and never reach the page.
+
+28.12.: no liquidations here any more (the card with the sums per exchange, its reason and its weight in the state): how many bets
+failed and where the next ones could is what named accounts publish on X (likvidacije/, ui/likvidacije.py).
 """
 import json
 import math
@@ -177,17 +180,6 @@ def snapshot(now=None, path=None, market_path=None):
             prev = C.near(con, "hyperliquid", now - 24 * H) or {}
             M["memes"] = {k: {**v, "oi_prev": (prev.get(k) or {}).get("oi_usd")} for k, v in hl.items()
                           if k in C.MEMES}
-        if not st.get("okx_liq", {}).get("stale", True):
-            M["liq"] = C.liq_sums(con, now)
-        try:   # every exchange heard (OKX pages + the Binance / Bybit websockets, makrosit/wsliq.py)
-            lx = C.liq_multi(con, now)
-            fresh_ws = any(v > 0 for k, v in lx["cov"].items() if k != "okx")
-            if fresh_ws or "liq" in M:
-                if not fresh_ws:
-                    lx = {**lx, "cov": {k: v for k, v in lx["cov"].items() if k == "okx"}}
-                M["liqx"] = lx
-        except sqlite3.Error:
-            pass
         cb = fresh("coinbase")
         if cb:
             readings = C.daily_mean(C.field_series(con, "coinbase", ("premium",), since30))
@@ -230,15 +222,6 @@ def snapshot(now=None, path=None, market_path=None):
         kr = fresh("korel")
         if kr:
             M["korel"] = kr
-        if fresh("likv"):   # 17.12.: the liquidation heat map (makrosit/likvkarta.py), the maps themselves in kv
-            from makrosit import likvkarta
-            try:
-                M["likv"] = likvkarta.stored_map(con)
-            except sqlite3.Error:
-                pass
-        lt = C.latest(con, "likv_test")[1]   # nightly; its history never goes stale in a day
-        if lt:
-            M["likv_test"] = lt
         nv = C.latest(con, "novac")[1]       # monthly numbers: the last good reading, whatever its age
         if nv:
             M["novac"] = nv
@@ -553,43 +536,6 @@ TX["hr"]["ls"] = dict(
            "low": "Pesimizam malih tradera često je bio blizu lokalnog dna, ali pričekajte da cijena to potvrdi."},
     sub="long računa na jedan short račun (OKX)", cap="OKX, po danu · isprekidana crta je 1 : 1", even="1 : 1",
 )
-TX["en"]["liq"] = dict(
-    title="Liquidations, last 24 hours",
-    what="A liquidation is when an exchange force-closes a leveraged bet because the trader's own money ran out. We "
-         "count one large exchange (OKX, Bitcoin and Solana), so the total across all exchanges is several times "
-         "larger.",
-    size={"high": "More positions were force-closed than on most days {p}.",
-          "normal": "A usual amount of forced closings {p}.",
-          "low": "Fewer forced closings than usual {p}: a quiet day for leverage."},
-    side={"long": "Most of it hit traders betting on a rise: leveraged buyers were washed out.",
-          "short": "Most of it hit traders betting on a fall: shorts were squeezed.",
-          "both": "Both sides were hit about equally.", None: "No forced closings were counted yet."},
-    means={"long": "A big wipe-out of longs often clears the way for a bounce once the selling dries up; catching the "
-                   "exact bottom is still risky.",
-           "short": "A short squeeze pushes prices up fast, but it is forced buying, not new demand; meme pumps on such "
-                    "days often fade.",
-           "both": "Nothing special for meme coins from liquidations today."},
-    sub="OKX, Bitcoin and Solana", partial="{h} only (collection started recently)",
-    parts=("longs", "shorts"), cap="Who was force-closed", cap_days="Per day",
-)
-TX["hr"]["liq"] = dict(
-    title="Likvidacije, zadnja 24 sata",
-    what="Likvidacija je kad burza prisilno zatvori okladu s polugom jer je traderu ponestalo vlastitog novca. Brojimo "
-         "jednu veliku burzu (OKX, Bitcoin i Solana), pa je ukupni iznos na svim burzama nekoliko puta veći.",
-    size={"high": "Prisilno je zatvoreno više pozicija nego većinu dana {p}.",
-          "normal": "Uobičajena količina prisilnih zatvaranja {p}.",
-          "low": "Manje prisilnih zatvaranja nego inače {p}: miran dan za polugu."},
-    side={"long": "Većina je pogodila one koji su se kladili na rast: kupci s polugom su očišćeni.",
-          "short": "Većina je pogodila one koji su se kladili na pad: shortovi su stisnuti.",
-          "both": "Obje strane su pogođene otprilike jednako.", None: "Još nije izbrojeno nijedno prisilno zatvaranje."},
-    means={"long": "Veliko brisanje longova često otvori put odbijanju prema gore kad prodaja presuši; pogoditi točno dno "
-                   "i dalje je rizično.",
-           "short": "Short squeeze brzo gura cijenu gore, ali to je prisilna kupnja, ne nova potražnja; meme pumpe tih "
-                    "dana često izblijede.",
-           "both": "Likvidacije danas ne govore ništa posebno za meme coine."},
-    sub="OKX, Bitcoin i Solana", partial="samo {h} (prikupljanje je nedavno počelo)",
-    parts=("longovi", "shortovi"), cap="Koga je burza prisilno zatvorila", cap_days="Po danu",
-)
 TX["en"]["cbp"] = dict(
     title="Coinbase premium",
     what="The difference between Bitcoin's price on Coinbase, where many US investors and funds buy, and on Binance, "
@@ -839,7 +785,6 @@ REASON = {
            ("oi", "low"): "leveraged bets have been closed or wiped out",
            ("ls", "high"): "most small traders are betting on a rise",
            ("ls", "low"): "small traders are unusually bearish",
-           ("liq", "long"): "many leveraged buyers were force-closed in the last 24 hours",
            ("fng", "low"): "the Fear & Greed index shows fear",
            ("fng", "high"): "the Fear & Greed index shows greed",
            ("dxy", "high"): "the US dollar has strengthened",
@@ -857,7 +802,6 @@ REASON = {
            ("oi", "low"): "oklade s polugom su zatvorene ili izbrisane",
            ("ls", "high"): "većina malih tradera se kladi na rast",
            ("ls", "low"): "mali traderi su neuobičajeno pesimistični",
-           ("liq", "long"): "u zadnja 24 sata prisilno su zatvoreni mnogi kupci s polugom",
            ("fng", "low"): "indeks straha i pohlepe pokazuje strah",
            ("fng", "high"): "indeks straha i pohlepe pokazuje pohlepu",
            ("dxy", "high"): "američki dolar je ojačao",
@@ -869,7 +813,7 @@ REASON = {
 }
 # state -> [(card key, level, weight)]
 STATE_RULES = {
-    "washed": [("fng", "low", 2), ("liq", "long", 2), ("funding", "neg", 1), ("funding", "low", 1), ("oi", "low", 1),
+    "washed": [("fng", "low", 2), ("funding", "neg", 1), ("funding", "low", 1), ("oi", "low", 1),
                ("ls", "low", 1), ("fcoins", "neg", 1)],
     "overheated": [("funding", "high", 2), ("fcoins", "high", 1), ("ls", "high", 1), ("oi", "high", 1),
                    ("fng", "high", 1)],
@@ -902,6 +846,10 @@ STATE = {
                        "obveznica ili dionice idu protiv rizične imovine.",
                        "Za meme coine: kad veliki ulagači smanjuju rizik, najmanji i najrizičniji coini gube najviše.")},
 }
+# 28.12.: "washed" without a low open interest. That bets with borrowed money were closed is then nobody's measurement (the sums of liquidations that used to
+# say it are gone), a low fear index alone reaches the state: only the mood is told
+SAMO_STRAH = {"en": ("Fear in the market", "Fear dominates. That does not reliably tell where the price goes next."),
+              "hr": ("Strah na tržištu", "Vlada strah. Iz toga se ne može pouzdano reći kamo cijena ide.")}
 
 
 # ---------- cards -------------------------------------------------------------------------------------------------------
@@ -1116,38 +1064,6 @@ def card_ls(M, lang):
                  [line_chart(ls, "num2", t["cap"], ref=1.0, ref_label=t["even"])], note)
 
 
-def card_liq(M, lang):
-    lq = M.get("liq") or {}
-    h = lq.get("h24") or {}
-    hours = h.get("hours")
-    if hours is None:
-        return None
-    lo, sh = h.get("long") or 0.0, h.get("short") or 0.0
-    tot = lo + sh
-    t = TX[lang]["liq"]
-    share = lo / tot if tot else None
-    side = None if share is None else "long" if share >= 0.65 else "short" if share <= 0.35 else "both"
-    days = lq.get("days") or []
-    lv = None
-    if len(days) >= 5 and hours >= 23:
-        lv = level(sum(1 for _d, v in days if v < tot) / len(days))
-    parts = [t["side"][side]]
-    if lv:
-        parts.append(_f(t["size"][lv], p=period(span_days(days), lang)))
-    notes = []
-    if hours < 23:
-        notes.append(_f(t["partial"], h=hours_txt(max(1, int(hours)), lang)))
-    if not lv:
-        notes.append(nohist(lq.get("since"), lang, M.get("now")))
-    washed = side == "long" and lv in ("high", None) and hours >= 12
-    means = t["means"]["long" if washed else "short" if side == "short" else "both"]
-    charts = [{"t": "stack", "parts": [(t["parts"][0], lo, "long"), (t["parts"][1], sh, "short")], "fmt": "usd",
-               "cap": t["cap"]} if tot else None,
-              {"t": "cols", "pts": days[-30:], "fmt": "usd", "cap": t["cap_days"]} if len(days) >= 2 else None]
-    return _card("liq", lang, usd(tot, lang), t["sub"], lv, parts[0], " ".join(parts), means, charts,
-                 " ".join(notes), side=side, washed=washed)
-
-
 def card_cbp(M, lang):
     c = M.get("cbp") or {}
     cur = c.get("now")
@@ -1282,7 +1198,7 @@ def card_fred(M, lang, key):
                  "" if lv else nohist(s[0][0], lang, M.get("now")), **extra)
 
 
-GROUPS = (("lev", ("funding", "fcoins", "oi", "ls", "liq", "kitovi", "memes")),
+GROUPS = (("lev", ("funding", "fcoins", "oi", "ls", "kitovi", "memes")),
           ("flow", ("cbp", "stable", "dom", "zidovi")),
           ("mood", ("fng", "dvol")), ("tradfi", ("dxy", "us10y", "spx", "ff")))
 
@@ -1292,7 +1208,7 @@ GROUPS = (("lev", ("funding", "fcoins", "oi", "ls", "liq", "kitovi", "memes")),
 # The stored sources a card reads; a daily series from outside the exchanges carries its own date (card_asof).
 CARD_SRC = {"funding": ("binance", "bybit", "okx", "hyperliquid", "cg_deriv"), "fcoins": ("hyperliquid",),
             "memes": ("hyperliquid",), "oi": ("binance", "bybit", "okx", "hyperliquid", "cg_deriv"), "ls": ("okx",),
-            "liq": ("okx_liq",), "kitovi": ("hl_kitovi",), "cbp": ("coinbase",), "dom": ("cg_global",),
+            "kitovi": ("hl_kitovi",), "cbp": ("coinbase",), "dom": ("cg_global",),
             "zidovi": ("zidovi",), "dvol": ("deribit",), "stable": ("stable",)}
 ASOF = {"en": "as of {d}", "hr": "stanje {d}"}
 
@@ -1322,12 +1238,11 @@ def cards(M, lang):
     for it). Each card carries "asof" (unix time of its reading) and says the day next to its number."""
     lang = "hr" if lang == "hr" else "en"
     fns = {"funding": card_funding, "fcoins": card_fcoins, "memes": card_memes, "oi": card_oi, "ls": card_ls,
-           "liq": card_liq, "cbp": card_cbp, "dvol": card_dvol, "stable": card_stable, "fng": card_fng,
+           "cbp": card_cbp, "dvol": card_dvol, "stable": card_stable, "fng": card_fng,
            "dom": card_dom}
     fns.update({k: (lambda M, lang, k=k: card_fred(M, lang, k)) for k in FRED_KEY})
-    from makrosit import dodaci   # 5.12.: max pain, whales, walls, liquidations over every exchange
-    fns.update({"dvol": dodaci.card_dvol, "liq": dodaci.card_liq, "kitovi": dodaci.card_kitovi,
-                "zidovi": dodaci.card_zidovi})
+    from makrosit import dodaci   # 5.12.: max pain, whales, walls
+    fns.update({"dvol": dodaci.card_dvol, "kitovi": dodaci.card_kitovi, "zidovi": dodaci.card_zidovi})
     out = {}
     for k, fn in fns.items():
         try:
@@ -1346,11 +1261,7 @@ def cards(M, lang):
 
 def _hit(cs, key, lv):
     c = cs.get(key)
-    if not c:
-        return False
-    if key == "liq":
-        return lv == "long" and bool(c.get("washed"))
-    return c.get("level") == lv
+    return bool(c) and c.get("level") == lv
 
 
 def summary(M, lang, cs=None):
@@ -1370,6 +1281,8 @@ def summary(M, lang, cs=None):
     if state == "calm":   # 2-3 plain readings of the calm instead
         reasons = [cs[k]["line"] for k in ("funding", "fng", "oi", "cbp") if k in cs][:3]
     label, text, memes = STATE[lang][state]
+    if state == "washed" and not _hit(cs, "oi", "low"):
+        label, text = SAMO_STRAH[lang]
     para = []
     b = M.get("btc") or {}
     if b.get("price") and b.get("chg24") is not None:

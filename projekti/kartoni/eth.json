@@ -15,8 +15,8 @@
  "ponuda": "raste",
  "zakljucano": false,
  "od": 2015,
- "provjereno": "2026-12-27",
- "sljedeca": "2027-03-31",
+ "provjereno": "2026-12-28",
+ "sljedeca": "2027-01-27",
  "sto_radi": {
   "hr": "Ethereum je blockchain na kojem rade mnoge aplikacije, od posudbe novca do digitalnih dolara.",
   "en": "Ethereum is a blockchain that runs many apps, from lending to digital dollars."
@@ -109,6 +109,10 @@
     "hr": "Američki regulatori SEC i CFTC objavili su tumačenje po kojem je ETH digitalna roba, a ne vrijednosni papir.",
     "en": "US regulators SEC and CFTC published an interpretation under which ETH is a digital commodity, not a security."
    },
+   "kratko": {
+    "hr": "Tumačenje u SAD-u: ETH je roba, a ne vrijednosni papir",
+    "en": "US guidance: ETH is a commodity, not a security"
+   },
    "otvoreno": false,
    "stanje": {
     "hr": "vrijedi od 23. 3. 2026.; tumačenje, ne zakon",
@@ -129,6 +133,46 @@
    },
    "ulagaci": [],
    "izvor": "https://coincodex.com/ico/ethereum"
+  }
+ ],
+ "dogadaji": [
+  {
+   "datum": "2027-01-26",
+   "tocno": true,
+   "vrsta": "nadogradnja",
+   "hr": "Velika nadogradnja Glamsterdam, koja mrežu priprema za više transakcija i mijenja računanje naknada. Vlasnici ETH-a ne moraju ništa raditi; tko od njih traži da „nadograde” ETH, vara ih. Datum se još može pomaknuti.",
+   "en": "The big upgrade Glamsterdam, which prepares the network for more transactions and changes how fees are calculated. ETH holders do not have to do anything; anyone asking them to \"upgrade\" their ETH is a scammer. The date may still move.",
+   "kratko": {
+    "hr": "Velika nadogradnja Glamsterdam",
+    "en": "The big Glamsterdam upgrade"
+   },
+   "izvor": "https://pq.ethereum.org/briefs/acde251/",
+   "izdavac": "Ethereum Foundation",
+   "jos_izvori": [
+    {
+     "izvor": "https://ethereum.org/roadmap/glamsterdam/",
+     "izdavac": "ethereum.org"
+    }
+   ]
+  },
+  {
+   "datum": "2027-03",
+   "tocno": false,
+   "vrsta": "nadogradnja",
+   "hr": "Zaklada Ethereum želi do kraja ožujka uvesti i nadogradnju Hegotá, koja u mrežu ugrađuje zaštitu od kvantnih računala. Krajem prosinca 2026. datum još nije bio određen.",
+   "en": "By the end of March the Ethereum Foundation also wants the upgrade Hegotá, which builds protection against quantum computers into the network. In late December 2026 no date had been set.",
+   "kratko": {
+    "hr": "Cilj zaklade: nadogradnja Hegotá",
+    "en": "The foundation's aim: the Hegotá upgrade"
+   },
+   "izvor": "https://blog.ethereum.org/2026/12/08/pqai-2",
+   "izdavac": "Ethereum Foundation",
+   "jos_izvori": [
+    {
+     "izvor": "https://pq.ethereum.org/briefs/metafork/",
+     "izdavac": "Ethereum Foundation"
+    }
+   ]
   }
  ],
  "izvori": [

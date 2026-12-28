@@ -1,8 +1,8 @@
-"""Liquidation heat map (makrosit/likvkarta.py), money supply (makrosit/novac.py) and their page parts
-(ui/makro_likv.py), offline: the position book, the hour alignment of the open interest change, the map's shape, the
+"""The estimate of liquidations (makrosit/likvkarta.py, switched off on 28.12.: its code and its stored rows stay), money supply
+(makrosit/novac.py) and its page part (ui/makro_likv.py), offline: the switch, the position book, the hour alignment of the open interest change, the map's shape, the
 Binance archive files (parsed from in-memory zips), which files are asked for and what a missing one does, the live
 reading, the history test on a synthetic price path, the H.6 / ECB / FRED / Bitstamp parsers, the lag test on a series
-built to lead Bitcoin by one month, the correlation helpers (m2_inf, load_liq) and the page with and without data."""
+built to lead Bitcoin by one month, the correlation helper m2_inf and the page with and without data."""
 import calendar
 import io
 import json
@@ -51,6 +51,49 @@ def walk(n, seed=7, start=50000.0, t0=None):
         rows.append((t0 + i * H, oi, 1.0 + rnd.random(), o, h, lo, c))
         px = c
     return rows
+
+
+class SwitchTest(unittest.TestCase):
+    """28.12.: nobody reads the map any more, so nothing of it is asked for; "Bitcoin in a minute" keeps its open interest."""
+
+    def setUp(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        self.con = C.connect(os.path.join(tmp, "m.db"))
+        self.addCleanup(self.con.close)
+
+    def test_off_one_request_and_nothing_of_the_map(self):
+        asked, h0 = [], NOW // H * H
+
+        def js(url, *a, **k):
+            asked.append(url)
+            return [{"timestamp": (h0 - k * H) * 1000, "sumOpenInterestValue": str(5e9 + k)} for k in range(3)]
+        fns = {n: (e, d, fn, needs) for n, (e, d, fn, needs) in C.SOURCES.items() if n in ("likv", "btc_oi", "likv_test")}
+        with mock.patch.object(C, "SOURCES", fns), mock.patch.object(C, "_json", js), mock.patch.object(C, "_get", side_effect=OSError):
+            res = C.tick(self.con, now=NOW, night=True, log=None)
+            self.assertEqual(res, {"btc_oi": "ok"})
+            self.assertEqual(len(asked), 1)
+            self.assertIn("openInterestHist?symbol=BTCUSDT&period=1h", asked[0])
+            self.assertEqual(self.con.execute("SELECT COUNT(*) FROM lk_h WHERE sym = 'BTC' AND oi > 0").fetchone()[0], 3)
+            self.assertNotIn("likv", C.status(self.con, NOW))              # an off source is never "late"
+            self.assertNotIn("likv_test", C.status(self.con, NOW))
+            with mock.patch.object(C, "KARTA", True):
+                self.assertEqual([n for n in fns if not C.off(n)], ["likv", "likv_test"])
+        with self.assertRaises(ValueError):
+            L.src_oi(NOW, self.con, get=lambda _u: [])
+
+    def test_what_is_stored_stays(self):
+        alt = NOW - 90 * D
+        L.ensure(self.con)
+        L.put_oi(self.con, "BTC", [(alt // H * H, 5e9, 1.2)])
+        self.con.execute("INSERT INTO kv VALUES ('likv_karta', '{}')")
+        self.con.executemany("INSERT INTO snap VALUES (?,?,1,'{}',NULL)", [("likv", alt), ("likv_test", alt), ("okx", alt)])
+        self.con.commit()
+        with mock.patch.object(C, "SOURCES", {}):
+            C.tick(self.con, now=NOW, log=None)
+        self.assertEqual({r[0] for r in self.con.execute("SELECT src FROM snap")}, {"likv", "likv_test"})     # the others age out as before
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM lk_h").fetchone()[0], 1)
+        self.assertEqual(self.con.execute("SELECT v FROM kv WHERE k = 'likv_karta'").fetchone()[0], "{}")
 
 
 class BookTest(unittest.TestCase):
@@ -293,7 +336,7 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(set(out["coins"]), {"BTC"})
         self.assertEqual(len(out["errs"]), 2)
         self.assertEqual(out["backfill"]["files"], 0)
-        self.assertEqual(L.stored_map(con)["coins"]["BTC"]["price"], rows[-1][6])
+        self.assertEqual(json.loads(con.execute("SELECT v FROM kv WHERE k = 'likv_karta'").fetchone()[0])["coins"]["BTC"]["price"], rows[-1][6])
         t = L.src_likv_test(NOW, con)
         self.assertEqual(t["hours"], {"BTC": 400, "SOL": 0})
         empty = C.connect(os.path.join(tmp, "e.db"))
@@ -434,64 +477,13 @@ class CorrelationTest(unittest.TestCase):
         sparse = K.m2_inf({d: v for d, v in inf.items() if (d - ms[0]) // D % 30 < 5}, money)
         self.assertEqual(sparse["n"], 0)                          # months with too few days of mood do not count
 
-    def test_load_liq(self):
-        con = C.connect(":memory:")
-        self.assertEqual(K.load_liq(con), {})
-        data = {"tests": {"BTC": {"daily_imb": [[NOW // D * D - D, 0.25], [NOW // D * D, None]]}}}
-        con.execute("INSERT INTO snap VALUES ('likv_test', ?, 1, ?, NULL)", (NOW, json.dumps(data)))
-        self.assertEqual(K.load_liq(con), {NOW // D * D - D: 0.25})
-
-
 # ---------- the page ---------------------------------------------------------------------------------------------------
 
 class PageTest(unittest.TestCase):
-    def setUp(self):
-        con = sqlite3.connect(":memory:")
-        con.executescript(C.SCHEMA)
-        L.ensure(con)
-        rows = walk(800, seed=9)
-        L.put_oi(con, "BTC", [(r[0], r[1], r[2]) for r in rows])
-        L.put_k(con, "BTC", [(r[0], *r[3:]) for r in rows])
-        self.map = L.maps(con, NOW)
-        self.test = {"tests": {"BTC": L.test(rows, "BTC", b=40), "SOL": {"n": 12, "robust": False}}}
-
     def test_empty(self):
         for lang in ("en", "hr"):
-            self.assertEqual(ML.likv_html(lang, {}), "")
             self.assertEqual(ML.money_tabs(lang, {}), [])
             self.assertEqual(ML.money_lines(lang, {}), [])
-
-    def test_heat_map_section(self):
-        M = {"likv": self.map, "likv_test": self.test,
-             "kitovi": {"coins": {"BTC": {"cl_long": {"px": 45000, "dist": -0.08, "n": 4},
-                                          "cl_short": {"px": 56000, "dist": 0.1, "n": 2}}}}}
-        for lang in ("en", "hr"):
-            h = ML.likv_html(lang, M)
-            self.assertIn("id=lkv-c", h)
-            self.assertIn("id=g-likv", h)
-            self.assertEqual(h.count("<div class=lks"), 3)          # BTC only: three periods
-            self.assertEqual(h.count(" hidden>"), 2)                  # only the default view shows
-            self.assertIn("data-k='BTC|7d'>", h)
-            self.assertIn("Hyperliquid", h)
-            self.assertNotIn("data-c=SOL", h)
-            raw = h.split("<script type=application/json id=lkv-d>", 1)[1].split("</script>", 1)[0]
-            cfg = json.loads(raw)
-            self.assertEqual(cfg["k"], "BTC|7d")
-            self.assertEqual(set(cfg["d"]), {"BTC|24h", "BTC|7d", "BTC|30d"})
-            past = ML.past_lines(lang, M)
-            self.assertEqual(len(past), 2)
-            self.assertIn("n = ", past[0])
-            self.assertIn(str(L.TEST_MIN), past[1])
-
-    def test_words_match_the_colours(self):
-        """25.12.: the text said "the brighter a band" while the map and its legend go darker for more."""
-        import re
-        ramp = json.loads(re.search(r"RAMP=(\[\[.*?\]\])", ML.JS).group(1))
-        light = [sum(c) for c in ramp]
-        self.assertEqual(light, sorted(light, reverse=True))     # more = darker
-        for lang, says in (("en", "The darker a band, the more positions"),
-                           ("hr", "Što je pojas tamniji, procjena tamo stavlja više pozicija")):
-            self.assertIn(says, ML.TX[lang]["intro"])
 
     def test_money(self):
         ms = months(150)

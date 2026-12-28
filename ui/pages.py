@@ -430,11 +430,7 @@ def _wallets_hint():
         + '<p class="ms-hint adm-only" style="margin-top:4px">' + rd.h(
         f"U plusu i na novijima: u plusu na {r['min_closed']}+ zatvorenih prije reza od {r['cut_days']} dana (pola ili više "
         f"u plusu) i opet u plusu poslije njega. Kopirljiv: drži {r['min_hold_min']}+ min, do {r['max_tpd']} tradeova "
-        "dnevno, nije bot ni sniper. " + KOPIJA_NAPOMENA + "Zarada je njegova, na lancu, ne naša kopija. ") + links
-        # 14.12. (val 2, spoji-tokeni): this is the one wallet list, so the BNB Chain wallets (another address format,
-        # their own table) are one tap from it. A paragraph of its own, seen by every role: a third link in the line
-        # above would make that sentence a new segment of the English app
-        + '<p class="ms-hint" style="margin-top:4px"><a href="/bnb#novcanici">BNB Chain novčanici</a></p>')
+        "dnevno, nije bot ni sniper. " + KOPIJA_NAPOMENA + "Zarada je njegova, na lancu, ne naša kopija. ") + links)
 
 
 def _activity_rows(n=40, hours=48, now=None):
@@ -1376,6 +1372,7 @@ TOKEN_CSS = """<style>
 .tkp-v .ms-name{margin-top:2px}.tkp-v .ms-name+p{margin-top:6px}
 .tkp-go{margin:12px 0 0;padding:11px 0 0;border-top:1px solid var(--line2);font-size:15px;color:var(--mut);line-height:1.4}
 .tkp-go b{color:var(--fg);font-weight:600}
+#tkp-popis a{display:inline-flex;align-items:center;min-height:44px;margin-bottom:-8px}#tkp-popis a:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
 .tkp-btns{display:flex;gap:10px;margin:16px 0 0}
 .tkp-btn{all:unset;box-sizing:border-box;flex:1;display:block;text-align:center;border-radius:12px;padding:13px 0;font-size:17px;font-weight:600;cursor:pointer}
 .tkp-btn.p{background:var(--fg);color:#fff}.tkp-btn.s{background:var(--soft);color:var(--fg)}
@@ -1892,6 +1889,52 @@ def vrata_panel(st):
         f'</div><p>{esc(st[j])} {ZDR_T[j][10]}</p></div>' for j in ("hr", "en")) + "</div>")
 
 
+# 28.12.: the token on the list of 20 (kvaliteta/top20.py), or since when and why it is no longer there
+POP_T = {
+    "hr": dict(lbl="Popis Top 20", mj="{m}. mjesto od {n}", u="Jedan je od {n} Solana meme coina s najviše stvarnog prometa i vrijednosti. Ovo nije savjet za kupnju.",
+               bio="Više nije među {n} koje pratimo, od {d}", nije="Nije među {n} koje pratimo", blizu="Blizu je popisa, ali dvadeset ih je ispred njega.",
+               ceka="Blizu je popisa. Ulazi ako tako ostane tjedan dana.", promet="Uobičajen dnevni promet na svim burzama zajedno: {v}.",
+               solana="Ostali brojevi o prometu na ovoj stranici broje samo Solanu, pa su manji.",
+               dalje="Brojke i dalje osvježavamo, a na popis se vraća sam ako se oporavi.", mlad="Na popis može ući kad se bude trgovao dovoljno dugo.", a="Cijeli popis"),
+    "en": dict(lbl="Top 20 list", mj="Place {m} of {n}", u="It is one of the {n} Solana memecoins with the most real trading and value. This is not advice to buy.",
+               bio="No longer among the {n} we follow, since {d}", nije="Not among the {n} we follow", blizu="Close to the list, but twenty are ahead of it.",
+               ceka="Close to the list. It comes in if it stays so for a week.", promet="Usual daily trading on all exchanges together: {v}.",
+               solana="The other trading numbers on this page count only Solana, so they are smaller.",
+               dalje="We still update its numbers, and it comes back by itself if it recovers.", mlad="It can come in once it has traded long enough.", a="The whole list"),
+}
+
+
+def popis_panel(sve, mint, osvjezava, skriva=None, uz=False):
+    """The first panel of the page, both languages (CSS shows one). sve: kvaliteta/top20.mjesta(); osvjezava: do we still read its numbers; skriva: what the
+    quality gate says of a token it hides now ({"hr", "en"}); uz: one paragraph under the verdict of a token the older analysis knows."""
+    from kvaliteta import top20
+    from ui import makrosit
+    from ui.i18n import figures
+    from ui.tokens import datum
+    r, n, out, izvor = sve.get(mint) or {}, len(top20.popis(sve=sve)), "", ""
+    for i, j in enumerate(("hr", "en")):
+        t = POP_T[j]
+        if r.get("status") == top20.U20:
+            glava, tekst = t["mj"].format(m=r["mjesto"], n=n), [t["u"].format(n=n)]
+        else:
+            bio = r.get("od")
+            glava = t["bio"].format(n=n, d=datum(bio)[i]) if bio else t["nije"].format(n=n)
+            tekst = [skriva[j] if skriva else t["blizu" if n >= top20.MJESTA else "ceka"] if r.get("status") == top20.KLUPA else top20.razlog(r.get("kod"), j)]
+            if r.get("kod") == top20.MLAD:
+                tekst.append(t["mlad"])
+            elif bio and osvjezava and r.get("kod") not in (top20.PRESELIO, top20.SUMNJIV, top20.BEZ):      # those have no numbers of it we would stand behind
+                tekst.append(t["dalje"])
+        if r.get("promet") and r["status"] != top20.VAN and not (skriva or uz):      # the chart of the page draws the volume of one pool
+            v = rd.usd(r["promet"])
+            tekst.append(f"{t['promet'].format(v=figures(v) if i else v)} {t['solana']}")
+            izvor = makrosit.cg_credit("hr")
+        tekst = [esc(x) for x in (*tekst, (r.get("oprez") or ("", ""))[i]) if x]
+        out += (f'<p class="ms-hint tkx-{j}" lang={j} translate=no>{t["lbl"]}: {glava}{"" if glava.endswith(".") else "."} {" ".join(tekst)}</p>' if uz else
+                f'<div class=tkx-{j} lang={j} translate=no><div class="ms-lbl">{t["lbl"]}</div><div class="ms-name">{glava}</div>'
+                + "".join(f"<p>{x}</p>" for x in tekst) + f'<p><a href="/tokens">{t["a"]}</a></p></div>')
+    return out if uz else f'<div class="ms-panel ms-verdict tkp-v" id=tkp-popis>{out}</div>{izvor}'
+
+
 def R_dot(kind):
     from ui import redak as R
     return R.dot(kind)
@@ -1930,18 +1973,24 @@ def token(mint, qs):
     url = (pair or {}).get("url") or url
     dead = bool(st) and not st.get("has_pair") and not pair
     analysed = bool(ev or sigs or rugs)
-    try:   # 19.11.: tracked = on the midcap list (ui/midcaplist); its market cap when nothing fresher is known
+    from veliki import dodatni
+    nas = dodatni.ima(mint)   # 28.12.: one of the few tokens only the app reads; the collector does not hold it
+    try:   # 19.11.: tracked = held by the midcap collector (ui/midcaplist); its market cap when nothing fresher is known
         from ui import midcaplist
-        mci = midcaplist.mcap_now([mint], now).get(mint)
+        mput = {**midcaplist.paths(), "midcap": dodatni.db_path()} if nas else None
+        mci = midcaplist.mcap_now([mint], now, mput).get(mint)
     except Exception:  # noqa: BLE001
-        mci = None
-    tracked = bool(mci and mci[1])
+        mci = mput = None
+    tracked = bool(mci and mci[1]) and not nas
     if not sym or not name:   # 19.11.: a tracked midcap without hype / rug rows still has its symbol and name
         try:
-            msym, mname = midcaplist.info(mint)
+            msym, mname = midcaplist.info(mint, mput)
         except Exception:  # noqa: BLE001
             msym, mname = None, None
         sym, name = sym or msym, name or mname
+    from kvaliteta import top20
+    lista = top20.mjesta(now=now)
+    sym = sym or (lista.get(mint) or {}).get("simbol")      # the list knows it before anything has read the token
 
     locked = why_bad = rec_note = None
     top = None
@@ -2057,6 +2106,10 @@ def token(mint, qs):
         from kvaliteta import vrata as _vr
         vst = _vr.stanje(mint)
         vrata_kod = vst["kod"] if vst["kod"] in _vr.KODOVI else None
+    from raspon import citaj as raspon_citaj
+    na_popisu, bio = (lista.get(mint) or {}).get("status") == top20.U20, bool((lista.get(mint) or {}).get("od"))
+    popis = lambda uz=False: popis_panel(lista, mint, tracked or nas, vst if vrata_kod else None, uz)   # noqa: E731
+    rput = raspon_citaj.put(mint)      # its range: in the file of the few tokens only the app reads, else None (raspon.db)
     if analysed:
         word, kind = narrative.token_verdict(conf, mcap_now, rug["verdict"] if rug else None, locked,
                                              (top or {}).get("verdict"), h1, zone_x)
@@ -2074,23 +2127,19 @@ def token(mint, qs):
         acc = (_toc.CSS + _toc.line("pouzdanost", confidence.level(conf)[0], "Pouzdanost")
                + (_toc.line("sansa", confidence.level(sn)[0], "Šansa za skok") if svjez else ""))
         panel = (f'<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">{lbl}</div>{acc}<div class="ms-name">{esc(word)}</div>'
-                 f'<p>{esc(sentence)}</p><div class="tkp-go"><b>Za:</b> {zt} <b>Protiv:</b> {pt}</div></div>')
-    elif tracked and vrata_kod:
+                 f'<p>{esc(sentence)}</p><div class="tkp-go"><b>Za:</b> {zt} <b>Protiv:</b> {pt}</div></div>'
+                 + (popis(uz=True) if na_popisu or bio else ""))
+    elif na_popisu and vrata_kod:
         panel = vrata_panel(vst)
-    elif tracked:
-        panel = ('<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Pratimo</div><div class="ms-name">'
-                 'Na popisu midcap tokena</div><p>Pratimo ga na popisu midcap tokena (od 2 M $): vrijednost, skokovi i '
-                 'novčanici koji su kupili prije skoka su na stranici <a href="/tokens">Tokeni</a>; tržište i vanjske '
-                 'stranice su ispod.</p></div>')
+    elif na_popisu or bio or tracked or dlist:
+        panel = popis()
     elif small_untracked:
         panel = ('<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Ne pratimo</div><div class="ms-name">'
-                 'Nije u analizi</div><p>Ovaj token ne pratimo: vrijedi ispod 30.000 $ (pratimo tokene od 2 M $ naviše). '
+                 'Nije u analizi</div><p>Ovaj token ne pratimo: vrijedi ispod 30.000 $. '
                  f'Ispod su samo podaci s tržišta i poveznice.</p>{_bond_nap}</div>')
     else:
-        panel = (f'<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Bez analize</div><div class="ms-name">'
-                 f'{"Na popisu " + esc(dlist) if dlist else "Nije u analizi"}</div><p>'
-                 + (f'Token je na popisu <a href="/dugorocno">{esc(dlist)}</a>; brojke su na stranici Dugoročni.' if dlist else
-                    "Ovaj token nije ni u jednoj analizi. Tržište i vanjske stranice su ispod.") + "</p></div>")
+        panel = ('<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Bez analize</div><div class="ms-name">Nije u analizi</div><p>'
+                 "Ovaj token nije ni u jednoj analizi. Tržište i vanjske stranice su ispod.</p></div>")
     if rec_note:
         panel += R.hint(rec_note)
     try:   # 23.12.: a token that looks staged opens with what we saw, and nothing here invites to buy it
@@ -2147,7 +2196,7 @@ def token(mint, qs):
         try:
             hist = (((tview or {}).get("pd") or (None, None, {}))[2] or {}).get("hist")
             chart = tokenchart.dnevni_html(mint, sym or "", hist, now, band=None if nezdrav else lambda lang: (
-                _tsv.raspon_info(mint, lang, now=now) or {}).get("band"))
+                _tsv.raspon_info(mint, lang, now=now, path=rput) or {}).get("band"))
         except Exception as e:  # noqa: BLE001 - the page then says that there is no chart
             print(f"graf: {type(e).__name__}: {e}"[:200])
     if chart:
@@ -2165,7 +2214,7 @@ def token(mint, qs):
     from ui import tkotrgujestr as _tko
     from ui import ocjenastr as _oc
     _ok = tracked and not nezdrav and not vrata_kod and not locked and not why_bad
-    # 27.12.: its place among the tokens we follow; a project has its own page instead. The score's card says
+    # 27.12.: its place among the tokens we measure; a project has its own page instead. The score's card says
     # its place by the share of ordinary people, so the block under it does not compare the same number again
     _mj = _oc.mjesta(mint, now, _tko.mjesto(mint, now)) if _ok and not prihod and not projekt else []
     tko, tko_n = _tko.blok(mint, now, usporedba=all(x[0] != "ljudi" for x in _mj)) if _ok else ("", False)
@@ -2181,7 +2230,7 @@ def token(mint, qs):
                              mcap=(tnw or {}).get("mcap") if (tnw or {}).get("mcap_kind") != "fdv" else None, graf_ima=bool(chart), mj=_mj))
     b.append(tko)
     try:   # 8.12. (prijedlog 5): the ONE range (raspon/); both languages, no translation call
-        rsp = "" if nezdrav else _tsr.raspon_html(mint, "hr", app=True, now=now)
+        rsp = "" if nezdrav else _tsr.raspon_html(mint, "hr", app=True, now=now, path=rput)
     except Exception as e:  # noqa: BLE001 - the page never breaks over the range
         print(f"raspon: {type(e).__name__}: {e}"[:200])
         rsp = ""

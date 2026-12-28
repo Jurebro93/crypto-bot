@@ -552,13 +552,13 @@ def build(path, qs, lang="hr"):
 HEAVY = ("/pregled", "/ekipe", "/kol", "/kol/analize")
 # 25.12.: the main screens with their filters. Every one has a copy in memory and on disk (served at once, also right
 # after a deploy); the warmer rebuilds a view while somebody is looking at it, else once an hour if its data changed
-WARM = ("/pregled", "/tokens", "/tokens?t=raspon", "/tokens?t=najveci", "/tokens?t=novi", "/tokens?t=skok", "/wallets",
-        "/wallets?v=aktivnost", "/trziste", "/kol", "/dugorocno")
+WARM = ("/pregled", "/tokens", "/tokens?t=raspon", "/tokens?t=skok", "/wallets", "/wallets?v=aktivnost", "/trziste", "/kol")
 # kept the same way, not warmed: the views of Tržište are built when somebody opens them (25.12.; time ?v=makro on the server
 # before it goes to WARM: it reads the whole macro state in a process of its own)
 MAIN_VIEWS = tuple(tuple(v.partition("?")[::2]) for v in WARM + (
-    "/wallets?v=svi", "/market", *(f"/trziste?v={v}" for v in ("top30", *(("prihodi",) if PRIHODI else ()), "makro", "vijesti", "analiza"))))
-SVJEZE = ("/trziste?v=makro", "/trziste?v=vijesti", "/trziste?v=top30", *(("/trziste?v=prihodi",) if PRIHODI else ()))   # never answered older than pagecache.STALE_S
+    "/wallets?v=svi", "/market", *(f"/trziste?v={v}" for v in ("prognoza", "top30", *(("prihodi",) if PRIHODI else ()), "makro", "vijesti", "analiza"))))
+# 28.12.: "/trziste" too: Sada and Makro name the same state of the market, and a copy an hour older said another one
+SVJEZE = ("/trziste", "/trziste?v=makro", "/trziste?v=vijesti", "/trziste?v=top30", "/trziste?v=prognoza", *(("/trziste?v=prihodi",) if PRIHODI else ()))   # never answered older than pagecache.STALE_S
 WARM_IDLE_S = int(os.environ.get("UI_WARM_IDLE_S", "3600"))
 SNAPSHOT_ONLY = ("/ekipe", "/kol", "/kol/analize")   # not warmed (180 s / 30 s of CPU), their last good build is kept on disk
 # 10.11.: /kol/analize holds what /kol built before (pairs, correlations, together): same child build and snapshot
@@ -593,7 +593,7 @@ def canon(path, query):
     if path in ("/pregled", "/kol"):   # these pages read no parameter but the "show every row" switch
         pairs = [p for p in pairs if p[0] == "sve"]
     elif path == "/tokens":
-        pairs = [p for p in pairs if p[0] == "sve" or (p[0] == "t" and p[1] in tokens.TAB_KEYS)]
+        pairs = [p for p in pairs if p[0] == "sve" or (p[0] == "t" and p[1] in tokens.TAB_KEYS[1:])]   # ?t=najveci is the page itself
     elif path == "/trziste":   # 25.12.: the views; an old ?d= is the analysis
         from ui import trziste
         pairs = trziste.kanon(pairs)
@@ -1703,7 +1703,8 @@ class Handler(BaseHTTPRequestHandler):
                                           refresh=(lambda: build_in_child(view)) if main_page else None,
                                           # the token page has the buy button: at most 15 minutes old, as before.
                                           # 25.12. (review): the views of Tržište that nobody warms and notifications open
-                                          max_age=pagecache.STALE_S if path.startswith("/token/") or view in SVJEZE else None)
+                                          # 28.12.: the projects, they name a price and the days that are coming (built in 10 ms)
+                                          max_age=pagecache.STALE_S if path.startswith(("/token/", "/projekti")) or view in SVJEZE else None)
         # 25.12.: every copy below is made from this one page and carries its time (pagecache.derive): it is never
         # answered for a newer page, and its age is the age of the data, not of the copying
         ts = pagecache.served()[0]

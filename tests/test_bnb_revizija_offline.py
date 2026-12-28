@@ -356,21 +356,6 @@ class Pregled(Db):
         con.commit()
         con.close()
 
-    def test_chips(self):
-        from ui import pregledsvjeze as PS
-        self.ev("a", GOOD, "GOOD", 2.0, NOW - H)
-        self.ev("b", DOGGY, "DOGGY", 5000.0, NOW - 2 * H)                 # a bad print (peak over the cap)
-        self.ev("c", PLAIN, "PLN", 1.0, NOW - 3 * H, mcap0=5e12)          # a dust start (1000x today's market cap)
-        self.ev("d", ZEROVOL, "ZEROVOL", 1.5, NOW - 4 * H)                # the token has left the list
-        self.ev("e", addr(77), "NEWONE", 0.5, NOW - 5 * H)                # a token we never stored: kept
-        bnb = PS.bnb_pumpe(NOW, {"bnb": self.path})
-        self.assertEqual([b["symbol"] for b in bnb], ["GOOD", "NEWONE"])
-        html = PS.micu_html([], bnb, NOW)
-        self.assertIn("3,0×", html)   # +200 % is 3,0x (1 + peak_x)
-        self.assertIn("1,5×", html)
-        self.assertNotIn("2,0×", html)
-        self.assertNotIn("5000", html)
-
     def test_tile_counts_the_last_24_h(self):
         from ui import bnb_stranica as BS
         self.ev("a", GOOD, "GOOD", 2.0, NOW - H, tier="pumpa15")

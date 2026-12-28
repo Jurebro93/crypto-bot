@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tests.autopilot_staro import setUpModule, tearDownModule  # noqa: E402,F401
 
 from tests.test_stranice_fokus_offline import Base  # noqa: E402
+from tests.test_top20_offline import na_popis  # noqa: E402
 from ui import midcaplist, pocetna, redak as R  # noqa: E402
 
 H = 3600
@@ -54,10 +55,13 @@ class Skokovi(Base):
             self.jump(a, 10 + 3 * k, 42806.03)
         self.jump(b, 60, 0.7)
         self.jump(c, 90, 1.45)
-        h = pocetna.jumped_html(self.now, midcaplist.load(self.now))
+        na_popis(self, (c, a, b))                                              # 28.12.: the screens show only the 20
+        h = pocetna.jumped_html(self.now, midcaplist.load20(self.now))
         self.assertEqual(self.rows(h), [b, c])
         self.assertNotIn("4\u00a0280", h)
         self.assertEqual(self.rows(self.page({"t": "skok"})), [b, c])
+        na_popis(self, (a, b))
+        self.assertEqual(self.rows(self.page({"t": "skok"})), [b])
 
     def test_each_coin_once_with_its_biggest_jump(self):
         a, b = self.mints[:2]
@@ -68,7 +72,10 @@ class Skokovi(Base):
         d = midcaplist.load(self.now)
         self.assertEqual([(x["token"], round(x["pct"])) for x in d["pumps"]], [(b, 90), (a, 151)])
         self.assertEqual(d["pumps"][1]["t0"], best)
-        self.assertIn(R.h(R.pct(151)), self.page({"t": "skok"}))
+        na_popis(self, (a, b))
+        h = self.page({"t": "skok"})
+        self.assertIn(R.h(R.pct(151)), h)
+        self.assertIn("U zadnjih 7 dana skočila su 2 od 2 tokena koje pratimo.", h)
         self.assertEqual(d["pumped7"], 2)
         self.assertEqual(round(d["by_mint"][a]["pct"]), 70)   # on the other lists: still its newest jump
 
