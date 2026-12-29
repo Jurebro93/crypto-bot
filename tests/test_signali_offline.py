@@ -1,5 +1,6 @@
 """25.12.: signs on the chart, order book balance and volume by price (makrosit/znacajke.py, signali.py, signalpovijest.py,
 zidovi.py, ui/makro_signali.py). No network."""
+import calendar
 import json
 import math
 import os
@@ -8,6 +9,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 from unittest import mock
@@ -376,17 +378,76 @@ class Past(unittest.TestCase):
         self.assertEqual(P.judge_flow([(v, r.random()) for v in x] + [(None, 1)], r, 200)["n"], 400)
         self.assertEqual(P.judge_flow([(1, 1)] * 5, r)["v"], "few")
 
+    def test_a_verdict_must_survive_other_random_draws(self):
+        def run(first, later):
+            it = iter(later)
+            with mock.patch.object(P, "judge", side_effect=lambda *a: {"v": next(it, first)}) as j:
+                return P.steady({"v": first, "n": 9}, [], [], 72, 0), j.call_count
+        self.assertEqual(run("part", []), ({"v": "part", "n": 9}, P.AGAIN))
+        self.assertEqual(run("yes", ["yes", "part", "yes"])[0]["v"], "part")
+        self.assertEqual(run("part", ["yes", "no"]), ({"v": "no", "n": 9}, 2))
+        self.assertEqual(run("few", []), ({"v": "few", "n": 9}, 0))
+
+    def raw(self, n=1200, coins=("BTC", "A", "B", "C")):
+        """Every frame its own window, as the exchange gives it: the daily candles begin long before the hourly ones."""
+        end = D * 20100
+        return {f: {c: walk(n, i, end=end, step=step) for i, c in enumerate(coins)} for f, step in S.FRAMES.items()}
+
     def test_measure_end_to_end(self):
-        raw = {c: walk(2400, i, end=D * 20100) for i, c in enumerate(("BTC", "A", "B", "C"))}
-        out = P.measure(raw, ["BTC", "A"], ["A", "B", "C"], nb=30, log=lambda *a: None)
+        out = P.measure(self.raw(), ["BTC", "A"], ["A", "B", "C"], nb=30, log=lambda *a: None)
         self.assertEqual(len(out["cells"]), 24)
-        self.assertGreater(out["cells"]["BTC|1h|bull"]["n"], 5)
+        for f in S.FRAMES:
+            self.assertGreater(out["cells"][f"BTC|{f}|bull"]["n"], 5)
         self.assertEqual((out["held"], out["early"]), ([3, 3], ["A", "B", "C"]))
-        self.assertEqual(set(out["flow"]), {"BTC|takers", "BTC|busiest", "A|takers", "A|busiest", "memes|takers"})
+        self.assertEqual(set(out["flow"]), {"BTC|busiest", "A|busiest", "BTC|busiest4", "A|busiest4"})
+        day = {f: calendar.timegm(time.strptime(out["frames"][f]["from"], "%Y-%m-%d")) for f in S.FRAMES}
+        self.assertEqual(day["1h"], D * 20050)                 # listed long before the hourly window: no week of waiting there
+        self.assertEqual(day["1d"], D * (20100 - 1200 + 8))    # the first close and a week
+        self.assertEqual(out["tested"] + out["few"], 24)
+
+    def test_a_basket_on_candles_of_any_length(self):
+        """The change over three days is the same whether it is read on 1 h, 4 h or daily candles."""
+        hours = {c: walk(24 * 60, i, end=D * 20100) for i, c in enumerate("ABC")}
+        raw = {"1h": hours, "4h": {c: Z.aggregate(r, 4) for c, r in hours.items()}, "1d": {c: Z.aggregate(r, 24) for c, r in hours.items()}}
+        got = []
+        for f, step in S.FRAMES.items():
+            b = P.Basket(raw[f], "ABC", step, {c: 0 for c in "ABC"})
+            y = b.outcome(3 * D)
+            got.append([y[b.index(t)] for t in range(D * 20060, D * 20097, D)])
+        for a, b, c in zip(*got):
+            self.assertAlmostEqual(a, b)
+            self.assertAlmostEqual(a, c)
+
+    def test_a_new_coin_waits_and_a_stopped_one_leaves(self):
+        end, rows = D * 20100, {c: walk(24 * 60, i, end=D * 20100) for i, c in enumerate("ABCD")}
+        rows["C"] = rows["C"][24 * 30:]                         # listed 30 days ago
+        rows["D"] = rows["D"][:24 * 40]                         # stopped 20 days ago
+        born = {"A": 0, "B": 0, "C": rows["C"][0][0], "D": 0}
+        b = P.Basket(rows, "ABCD", H, born)
+        i = b.index(rows["C"][0][0] + H)
+        self.assertEqual(b.held(i + b.wait - 1), ["A", "B", "D"])
+        self.assertEqual(b.held(i + b.wait), ["A", "B", "C", "D"])
+        k = b.index(rows["D"][-1][0] + H)
+        self.assertEqual((b.held(k + 3), b.held(k + 4)), (["A", "B", "C", "D"], ["A", "B", "C"]))
+        self.assertEqual(b.day(b.n - 1), time.strftime("%Y-%m-%d", time.gmtime(end)))
+
+    def test_no_look_ahead(self):
+        """Later candles change neither the signs nor the outcomes already over."""
+        raw = self.raw(900)
+        cut = {f: {c: r[:-50] for c, r in x.items()} for f, x in raw.items()}
+        for f, step in S.FRAMES.items():
+            a, b = (P.Basket(x[f], "ABC", step) for x in (raw, cut))
+            ya, yb = a.outcome(S.AHEAD[f]), b.outcome(S.AHEAD[f])
+            h = S.AHEAD[f] // step
+            self.assertEqual(ya[:b.n - h], yb[:b.n - h])
+            sa, sb = P.signs(raw[f]["BTC"], step, a), P.signs(cut[f]["BTC"], step, b)
+            self.assertEqual({k: [i for i in v if i < b.n] for k, v in sa.items()}, sb)
 
     def test_the_committed_file(self):
         h = S.history()
-        self.assertEqual((h["tested"] + h["few"], h["yes"]), (len(h["cells"]), 0))
+        self.assertEqual((h["tested"] + h["few"], h["yes"], h["part"]), (len(h["cells"]), 0, 0))
+        self.assertEqual((set(h["frames"]), h["_iz"]), (set(S.FRAMES), ["hyperliquid"]))
+        self.assertGreaterEqual(h["frames"]["1d"]["from"], "2023-03-01")        # nothing from before the exchange's own trading
         for c, _p in S.coins(S.COINS):
             for f in S.FRAMES:
                 for k in Z.KINDS:
@@ -424,10 +485,10 @@ class Page(Base):
 
     def test_past_in_words(self):
         self.assertEqual(U.past_text("hr", "SOL", "1h", "up", HIST),
-                         "Dosad 41 put od 2022. Meme coini su u sljedeća 24 sata rasli u 44 % slučajeva, a inače rastu u 49 %. "
+                         "Dosad 41 put od siječnja 2022. Meme coini su u sljedeća 24 sata rasli u 44 % slučajeva, a inače rastu u 49 %. "
                          "Pouzdanu razliku nismo našli.")
         self.assertEqual(U.past_text("en", "SOL", "1h", "up", HIST),
-                         "Seen 41 times since 2022. Memecoins rose in 44% of the cases over the next 24 hours; usually it is 49%. "
+                         "Seen 41 times since January 2022. Memecoins rose in 44% of the cases over the next 24 hours; usually it is 49%. "
                          "We found no reliable difference.")
         for lang in ("hr", "en"):
             self.assertNotIn("%", U.past_text(lang, "SOL", "4h", "bear", HIST))      # few: no share is shown
@@ -437,6 +498,21 @@ class Page(Base):
                 for v in ("no", "part", "yes"):
                     h = {"cells": {f"BTC|{f}|up": {"n": 40, "v": v, "up": 0.5, "upu": 0.44, "from": "2022-01-05"}}}
                     self.assertIn(w if lang == "hr" else U.TX["en"]["ahead"][f], U.past_text(lang, "BTC", f, "up", h))
+
+    def test_a_rare_sign_of_a_memecoin_shows_the_four_together(self):
+        h = {"group": {"name": "2 memes", "coins": ["WIF", "BONK"]},
+             "cells": {"WIF|1h|up": {"n": 13, "v": "few", "up": 0.5, "upu": 0.48, "from": "2026-06-13"}, "WIF|1d|up": {"n": 0, "v": "few"},
+                       "SOL|1h|up": {"n": 13, "v": "few", "up": 0.5, "upu": 0.48, "from": "2026-06-13"},
+                       "WIF|4h|up": {"n": 11, "v": "few", "up": 0.6, "upu": 0.45, "from": "2024-11-13"}, "2 memes|4h|up": {"n": 20, "v": "few"},
+                       "2 memes|1d|up": {"n": 41, "v": "no", "up": 0.4, "upu": 0.42, "from": "2024-09-22"},
+                       "2 memes|1h|up": {"n": 62, "v": "no", "up": 0.5, "upu": 0.48, "from": "2026-06-12"}}}
+        self.assertEqual(U.past_text("hr", "WIF", "1h", "up", h),
+                         "Dosad samo 13 puta. Premalo da bi se išta reklo. Zato gledamo WIF i BONK zajedno. Dosad 62 puta od lipnja 2026. Meme "
+                         "coini su u sljedeća 24 sata rasli u 50 % slučajeva, a inače rastu u 48 %. Pouzdanu razliku nismo našli.")
+        self.assertIn("So we look at WIF and BONK together. Seen 62 times since June 2026.", U.past_text("en", "WIF", "1h", "up", h))
+        self.assertTrue(U.past_text("en", "WIF", "1d", "up", h).startswith(U.TX["en"]["never"] + " So we look"))
+        for c, f in (("SOL", "1h"), ("WIF", "4h")):                  # not a memecoin; the four together have too few as well
+            self.assertNotIn("%", U.past_text("en", c, f, "up", h))
 
     def test_card(self):
         for lang in ("hr", "en"):
@@ -454,10 +530,13 @@ class Page(Base):
             tx = U.TX[lang]
             self.assertIn(tx["none"] + " " + tx["rest"], text(U.card_html(lang, self.state(), None, HIST)))
             self.assertNotIn(tx["rest"], text(U.card_html(lang, self.state(), None, rest)))
-            t = text(U.card_html(lang, self.state(), None))    # the committed file
+            t, h = text(U.card_html(lang, self.state(), None)), S.history()        # the committed file
             self.assertIn(tx["rest"], t)
-            self.assertIn(f"DOGE, SHIB{tx['both']}PEOPLE", t)
-            self.assertRegex(t, r"\b27\b")
+            self.assertIn(f"{', '.join(h['early'][:-1])}{tx['both']}{h['early'][-1]}", t)
+            self.assertRegex(t, rf"\b{h['held'][1]}\b")
+            for f in S.FRAMES:
+                self.assertIn(U.since(h["frames"][f]["from"], lang), t)
+            self.assertNotRegex(t.split(tx["exp"][2][0])[1], r"Binance|OKX|Hyperliquid|\.\.")
 
     def test_no_new_sign_is_said_only_when_something_was_checked(self):
         M = self.state()
@@ -504,7 +583,8 @@ class Page(Base):
         self.run_src(net, NOW + 60)
         C._store(self.con, "zidovi", NOW + 60, {"mid": 1})
         W.save_balance(self.con, NOW + 60, {"binance": book(80, 3e6, 1e6), "okx": book(80, 3e6, 1e6)})
-        with mock.patch.object(C, "_get", side_effect=AssertionError("a page view never fetches")):
+        from tests import prekidaci
+        with mock.patch.object(C, "_get", side_effect=AssertionError("a page view never fetches")), prekidaci.sve():        # 28.12.: the old signs, whatever izvori.json says
             M = T.snapshot(NOW + 120, self.db, os.path.join(self.tmp, "none.db"))
             for lang in ("hr", "en"):
                 h = MS.body_html(lang, M, {}, None)

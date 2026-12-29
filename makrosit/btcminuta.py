@@ -1,104 +1,97 @@
 """BTC's last day in one stored report, for the card "Bitcoin in a minute" (23.12.2026., vlasnik: "Kako znati jel pumpa
 btca došla sa spota ili sa leverage"; "ovakav mini report želim vidjeti kada se prijavim u app").
 
-Source "btcminuta" of the hourly macro pass (makrosit/collect.SOURCES, right after the sources it reads). Rules only: no
-AI, nothing paid. Network: ONE request an hour (Binance spot 1 h candles with the takers' buying) and one more a day
-(daily candles for the 200-day average). The rest is what the pass has already stored:
-  open interest   lk_h (makrosit/likvkarta): stored in USD, divided by the price of that hour = BTC, so a rise of the
-                  price alone never looks like new bets
-  liquidations    liq_x (Binance, Bybit websockets) + liq_h (OKX), BTC only, per hour; a lower bound
-  funding         snap "binance", else "okx"
-  Coinbase gap    snap "coinbase"; only against its own median of the days before (its level is shifted by USDT)
+28.12.: every number comes from an exchange that lets us show it (Hyperliquid's public data), and the card says only what can be counted
+there: did new bets with borrowed money come while the price moved, were they closed, or did little change (makrosit/oklade.py). Whether
+ordinary buying carried a move it no longer says. We measured the two signs one exchange offers for that, the perpetual's premium
+against the spot index since 2023 and its trading against the ordinary pair since 2025: both named a side as often on calm days as in
+real moves, and nothing followed from them (72 looks, no confirmed one, 2 weak hints where chance gives 3 or 4).
+
+Source "btcminuta" of the hourly macro pass (makrosit/collect.SOURCES, right after "hyperliquid"). Rules only: no AI, nothing paid.
+Network: ONE request an hour (1 h candles) and one more a day (daily candles for the 200-day average). The rest is stored:
+  open bets, fee   okl (makrosit/oklade.py), in BTC, so a rise of the price alone never looks like new bets
+  who trades       tok_h (makrosit/hltok.py): who started more of the trading, from the first hour we listen
 A source that is missing or late becomes None and the card says so; nothing is filled in.
 
 24.12. (vlasnik: "Treba svaki dan gledati skok ili pad i od čega je"): the card always tells the LAST 24 HOURS. A sudden
 move that began in them is told as a move ("mv"); otherwise the whole 24 hours are ("day": up, down or calm), and "days"
-holds the last finished days and what carried each.
+holds the last finished days and what the bets did on each.
 
-build() is pure (tests): the numbers and the verdict's name, no words. The words are in ui/btcminuta.py. The past
-("what came next") comes from the committed btc_povijest.json (makrosit/btcpovijest.py, the same find_events), and by the
-kind of move from btc_vrste.json (makrosit/btcvrste.py): past() and scale(), also pure.
+build() is pure (tests): the numbers and the verdict's name, no words. The words are in ui/btcminuta.py. What came after such moves is
+counted on the same exchange (makrosit/hlpovijest.py, committed as btc_hl.json).
 
 ANALYSIS ONLY: nothing that trades reads this.
 """
 import json
 import os
 import statistics as st
+import time
+import urllib.error
 
-from makrosit import btcpovijest as P
+from makrosit import oklade as O
 
 H, D = 3600, 86400
-LOOK_H = 36            # the window of the measured history (makrosit/btcvrste.py)
+LOOK_H = 36            # hours needed before the card says anything
 DAY_H = 24             # the window of the card (24.12., vlasnik: every day, not the jump of the day before yesterday)
 DAYS = 7               # finished days in the list "day by day"
-DAY_MIN = 0.01         # a whole day that changed by less is calm (the usual day of the last year: 1.2 %)
-DAY_SPOT = 0.04        # net taker buying of a whole day that counts (half of the days of the last year have more)
-DAY_LIQ_X = 2          # forced closings of a whole day against the usual ones
-SWING_H = 12           # a move without the sudden 3 h start: at most this long from start to extreme
-MOVE_MIN = 0.03        # below this the day is calm
-SPOT_STRONG, SPOT_WEAK = 0.10, 0.04      # net taker buying as a share of the volume
-KEPT_OK, KEPT_LOW = 0.7, 0.3
+DAY_MIN = 0.01         # a whole day that changed by less is calm
+SWING_H = 12           # a move: at most this long from start to extreme
+W = 3                  # hours looked back for where a move began
+MOVE_MIN = 0.03        # below this the day has no sudden move
 GONE = 0.15            # no more than this left of the move: it is almost gone
 PAST = -0.25           # a move given back by this much more than itself: the later one is the news
-OI_UP, OI_HOT = 0.02, 0.05
 FUND_HOT, FUND_NEG = 0.0003, -0.0001     # per 8 h
-LIQ_MIN, LIQ_SIDE, LIQ_X = 10e6, 2 / 3, 4
-LIQ_BIG = ("binance", "bybit")
-PREM_DIFF = 0.0003
-FRESH = 3 * H
 HIST_MIN = 20          # fewer cases than this are never turned into a share
-KLINES = 1000
+CANDLES_D = 33         # days of hourly candles asked for
+MUCH = 2               # this many times the limit: the last step of the picture
+REST_S = 60            # the exchange refuses (429) when all our readers together asked too much in a minute: then once more after this long
 
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "btc_hl.json")
 _HIST = {"v": None}
-VRSTE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "btc_vrste.json")
-_VRSTE = {"v": None}
 
 
-def history():
+def history(mjesto=None):
     if _HIST["v"] is None:
         try:
-            with open(P.OUT) as f:
+            with open(OUT) as f:
                 _HIST["v"] = json.load(f)
         except (OSError, ValueError):
             _HIST["v"] = {}
-    return _HIST["v"]
+    from makrosit import izvori
+    return izvori.datoteka("btc_hl.json", _HIST["v"], mjesto)
 
 
-def vrste():
-    if _VRSTE["v"] is None:
-        try:
-            with open(VRSTE) as f:
-                _VRSTE["v"] = json.load(f)
-        except (OSError, ValueError):
-            _VRSTE["v"] = {}
-    return _VRSTE["v"]
+vrste = history        # {"from", "up": {"n", "up24", "up7", "with": [k, n]}, "down": ..., "usual"}; the name makrosit/zakljucak.py knows
+
+
+def counted(K, now, mv, price):
+    """Is the move the card tells one of those its past was counted by (makrosit/hlpovijest.events: a finished 4 h candle that closed MOVE_MIN or more from the open
+    12 hours before its end, the first in three days)? None: yes. Else why not: "forming" the candle that would make it one is not over, "soon" another one was less than
+    three days before, "small" no candle until the move's extreme closed that far away. That need not mean a small move: the card tells it from extreme to extreme on 1 h
+    candles, so one that took longer than 12 hours, or that only made up for a fall right before it, is "small" here too. Replayed on 4,208 hours, 1,381 of them told a
+    move: 419 are compared, 253 "soon", 72 "forming", 637 "small" (161 of these still stood 3 % or more from their start, so no text may call them small)."""
+    from makrosit import hlpovijest as P
+    by, sign, t0, t1 = {}, mv["sign"], K[mv["s"]][0], K[mv["e"]][0] + H
+    for r in K:
+        if r[0] + H <= now:
+            by.setdefault(r[0] // P.CAN * P.CAN, []).append(r)
+    rows = [(t, x[0][1], max(r[2] for r in x), min(r[3] for r in x), x[-1][4]) for t, x in sorted(by.items()) if len(x) == P.CAN // H]
+    hit = [i for i in range(P.N - 1, len(rows)) if rows[i][0] + P.CAN > t0 and rows[i][0] < t1 and rows[i][0] - rows[i - P.N + 1][0] == (P.N - 1) * P.CAN
+           and sign * (rows[i][4] / rows[i - P.N + 1][1] - 1) >= P.STEP]
+    if hit:
+        return None if set(hit) & set(P.events(rows, sign)) else "soon"
+    run = int(now) // P.CAN * P.CAN                              # the candle that is not over yet
+    first = next((r[1] for r in rows if r[0] == run - (P.N - 1) * P.CAN), None)
+    return "forming" if run < t1 and first and sign * (price / first - 1) >= P.STEP else "small"
 
 
 def past(d, v=None):
-    """The past of moves of the SAME kind, or None on a calm day / without the file:
-    {"kind", "base", "n", "up24", "up7", "alt24", "alt7", "few", "with": [k, n], "differs", "from"}.
-    base: "big" = sudden moves of this kind, "wide" = the smaller ones counted too, "all" = every sudden move, because
-    this kind has under HIST_MIN cases ("few": how many). kind None: no past of this kind can be told (forced closings
-    were not recorded, so "squeeze" is compared with moves in which bets were being closed; mixed because of them has
-    no past at all)."""
+    """What followed every sudden move in this direction, or None on a day without one / without the file / for a move of another kind than the counted ones (d["why"]):
+    {"n", "up24", "up7", "usual": {...}, "from"}. Not split by what the bets did: that has no past yet."""
     mv = d.get("mv")
-    v = vrste() if v is None else v
-    x = v.get("up" if mv["sign"] > 0 else "down") if mv else None
-    if not x:
-        return None
-    k, om = d["kind"], (d.get("oi") or {}).get("move")
-    if k == "squeeze" or (k == "unclear" and om is not None and om <= -OI_UP):
-        k = "closing"
-    elif k == "nodata" or (k == "mixed" and (om is None or om < OI_UP)):
-        k = None
-    out = {"kind": k, "few": None, "with": x["with"], "differs": x["differs"], "from": v["from"][:4]}
-    for base in ("big", "wide") if k else ():
-        if x[base][k]["n"] >= HIST_MIN:
-            return {**out, "base": base, **x[base][k]}
-    return {**out, "base": "all", "few": x["wide"][k]["n"] if k else None, **x["big"]["all"]}
-
-
-STEP = {"leverage": 1, "squeeze": 2, "closing": 2, "mixed": 3, "spot": 5}
+    v = history(d.get("_mjesto")) if v is None else v
+    x = v.get("up" if mv["sign"] > 0 else "down") if mv and v and not d.get("why") else None
+    return {"n": x["n"], "up24": x["up24"], "up7": x["up7"], "usual": v["usual"], "from": v["from"][:4]} if x else None
 
 
 def sign_of(d):
@@ -107,28 +100,23 @@ def sign_of(d):
 
 
 def scale(d):
-    """(step, word) for the picture "leverage ... spot": step 1 (leverage) to 5 (spot), None when it cannot be told; word:
-    the verdict's name, on a calm day what carried its 24 hours ("spot_up", "spot_dn", either
-    with "_big" when it is strong, "lev", "both", "none")."""
-    if d["kind"] != "calm":
-        return STEP.get(d["kind"]), d["kind"]
-    s, oi = d["spot"], d.get("oi")
-    lev = bool(oi and oi["now"] >= OI_UP)
-    if s["size"] == "none":
-        return (2, "lev") if lev else (None, "none")
-    if lev:
-        return 3, "both"
-    w = "spot_up" if s["btc"] > 0 else "spot_dn"
-    return (5, w + "_big") if s["size"] == "strong" else (4, w)
+    """(step, word) for the picture "bets closed ... new bets": step 1 to 5 (3: nothing unusual), None without a reading; word: what
+    the bets did ("leverage" new ones came, "closing", "flat", "usual", "nodata"), also on a calm day."""
+    b = d.get("bets") or {}
+    k = b.get("kind") or "nodata"
+    if k == "nodata":
+        return None, k
+    far = abs(b["chg"]) >= MUCH * b["lim"]
+    return {"flat": 3, "usual": 3, "leverage": 5 if far else 4, "closing": 1 if far else 2}[k], k
 
 
-def parse_klines(rows):
-    """[(hour, o, h, l, c, volume, taker buy volume)] ascending."""
+def parse_candles(rows):
+    """[(hour, o, h, l, c, volume)] ascending."""
     out = {}
     for r in rows or []:
         try:
-            v = (int(r[0]) // 1000, *(float(r[i]) for i in (1, 2, 3, 4, 5, 9)))
-        except (TypeError, ValueError, IndexError):
+            v = (int(r["t"]) // 1000, *(float(r[k]) for k in "ohlcv"))
+        except (TypeError, ValueError, KeyError):
             continue
         if min(v[1:5]) > 0:
             out[v[0]] = v
@@ -165,7 +153,7 @@ def _swing(K, lo, frm, signs=(1, -1)):
             e = _ext(K, s, s + SWING_H, sign)
             x = _size(K, s, e, sign)
             if (best is None or x > best[0]) and not any(
-                    _size(K, k, e, sign) > 1.1 * x for k in range(max(0, s - 2 * P.W), min(s, lo))):
+                    _size(K, k, e, sign) > 1.1 * x for k in range(max(0, s - 2 * W), min(s, lo))):
                 best = (x, sign, s)
     if best is None or best[0] < MOVE_MIN * K[best[2]][1]:
         return None
@@ -175,18 +163,11 @@ def _swing(K, lo, frm, signs=(1, -1)):
     return x, sign, _trim(K, s, _ext(K, s, s + SWING_H, sign), sign)
 
 
-def _live_event(done, s, w, sign):
-    """The hour in which the move s..w became a sudden one (the history's definition, without its 72 h rule)."""
-    return next((i for i in range(s, min(w + P.W, len(done))) if P.sudden(done, i, sign)), None)
-
-
-def find_move(K, now, look=LOOK_H):
-    """The move the card tells, or None on a calm day: {"sign", "s" start, "w" the extreme within SWING_H hours of the
-    start (what carried the move is measured over s..w), "e" the extreme until now (only the price line and the past),
-    "ev" the hour it became sudden or None}. It is the largest move of the last `look` hours, unless a later one the
-    other way is larger or went well past its start. A move merely given back stays, and the card says so first."""
-    done = [r for r in K if r[0] + H <= now]
-    lo = max(0, next((i for i, r in enumerate(K) if r[0] > now - look * H), len(K)) - P.W + 1)
+def find_move(K, now, look=DAY_H):
+    """The move the card tells, or None on a calm day: {"sign", "s" start, "e" its extreme until now, "w" the extreme within SWING_H hours of the start (by
+    which it was found)}. It is the largest move of the last `look` hours, unless a later one the other way is larger or went well past its start. A move
+    merely given back stays. Whatever is said about the move is counted over s..e, the hours the card tells: in 315 of 1,381 replayed hours it went on after "w"."""
+    lo = max(0, next((i for i, r in enumerate(K) if r[0] > now - look * H), len(K)) - W + 1)
     cur, frm, signs = None, lo, (1, -1)
     while True:
         b = _swing(K, lo, frm, signs)
@@ -194,305 +175,139 @@ def find_move(K, now, look=LOOK_H):
             return cur
         _x, sign, s = b
         w, e = _ext(K, s, s + SWING_H, sign), _ext(K, s, len(K), sign)
-        new = {"sign": sign, "s": s, "w": w, "e": e, "ev": _live_event(done, s, w, sign)}
         if cur:
             base = K[cur["s"]][1]
             ext = K[cur["e"]][2 if cur["sign"] > 0 else 3]
             kept = (K[-1][4] - base) / (ext - base)
             if kept > PAST and _size(K, s, e, sign) <= 1.1 * abs(ext - base):
                 return cur
-        cur, frm, signs = new, e + 1, (-sign,)
+        cur, frm, signs = {"sign": sign, "s": s, "w": w, "e": e}, e + 1, (-sign,)
 
 
-def _flow(rows):
-    """(net taker buying in BTC, its share of the volume, in USD)."""
-    vol = sum(r[5] for r in rows)
-    net = sum(2 * r[6] - r[5] for r in rows)
-    usd = sum((2 * r[6] - r[5]) * r[4] for r in rows)
-    return net, (net / vol if vol else None), usd
-
-
-def _at(pts, t, within=2 * H):
-    """The value nearest to t among {ts: value}, at most `within` away."""
-    k = min(pts, key=lambda x: abs(x - t), default=None)
-    return pts[k] if k is not None and abs(k - t) <= within else None
-
-
-def _oi(oi, t0, t1, now):
-    """Change of the open interest in BTC: over the move (t0..t1; None until the reading at or after t1 is stored, so
-    the verdict does not flip on a half-measured move) and from before it until now; None without fresh rows."""
-    last = max(oi, default=None)
-    a = _at(oi, t0, H)
-    if last is None or a is None or now - last > FRESH:
-        return None
-    b = _at(oi, t1, H) if last >= t1 else None
-    return {"move": b / a - 1 if b else None, "now": oi[last] / a - 1}
-
-
-def _liq(liq, t0, t1):
-    """Forced closings of the hours t0..t1 (hour starts, t1 included). liq: {"h": {hour: {exchange: (long, short)}},
-    "seen": {hour: set of the exchanges heard}}. Only the exchanges heard in most of these hours count, and "usual" is
-    built from the same ones. "partial": neither of the two big ones was heard, so a small sum proves nothing."""
-    hours = range(t0, t1 + 1, H)
-    seen, rows = liq.get("seen") or {}, liq.get("h") or {}
-    heard = {x for x in (*LIQ_BIG, "okx") if sum(x in seen.get(h, ()) for h in hours) * 2 > len(hours)}
-    if not heard:
-        return None
-
-    def total(hs, side):
-        return sum(v[side] for h in hs for x, v in rows.get(h, {}).items() if x in heard)
-    past = [h for h in range(t0 - 7 * D, t0, H) if heard <= set(seen.get(h, ()))]
-    lo, sh = total(hours, 0), total(hours, 1)
-
-    def times(x, usual):
-        return x / len(hours) / (usual / len(past)) if len(past) >= 48 and usual else None
-    ul, us = total(past, 0), total(past, 1)
-    return {"long": lo, "short": sh, "times": times(lo + sh, ul + us), "times_long": times(lo, ul),
-            "times_short": times(sh, us), "partial": not heard & set(LIQ_BIG)}
-
-
-def _judge_liq(lq, sign, much=LIQ_X):
-    """Adds "size" (few / some / much), of the side that pushes the price or of both on a calm day, and "forced": much
-    AND mostly that side. None instead of "few" when only the small exchange was heard."""
-    if not lq:
-        return None
-    tot = lq["long"] + lq["short"]
-    side, times = ((lq["short"], lq["times_short"]) if sign > 0 else (lq["long"], lq["times_long"]) if sign < 0
-                   else (tot, lq["times"]))
-    big, odd = side >= LIQ_MIN, times is None or times >= much
-    size = "much" if big and odd else "some" if big or (odd and times is not None) else "few"
-    if lq["partial"] and size != "much":
-        return None
-    return {**lq, "size": size, "forced": size == "much" and (not sign or side / tot >= LIQ_SIDE)}
-
-
-def _prem(prem, t0, t1):
-    """The Coinbase gap during t0..t1 minus its own median of the three days before."""
-    during = [v for t, v in prem if t0 <= t <= t1 + H]
-    norm = [v for t, v in prem if t0 - 3 * D <= t < t0]
-    if not during or len(norm) < 24:
-        return None
-    return sum(during) / len(during) - st.median(norm)
-
-
-def _verdict(sign, spot, oi, liq):
-    s = spot * sign >= SPOT_STRONG
-    lev = bool(oi and oi["move"] is not None and oi["move"] >= OI_UP)
-    sq = bool(liq and liq["forced"])
-    waits = bool(oi and oi["move"] is None)      # the reading after the extreme comes with the next hour
-    if liq is None and (oi is None or (waits and not s)):
-        return "nodata"
-    if s:
-        return "mixed" if sq or lev else "spot"
-    if sq:
-        return "squeeze"
-    if lev:
-        return "leverage"
-    return "nodata" if waits else "unclear"
-
-
-def _whole(rows, sign, oi, liq):
-    """What carried a whole day, by the day's own limits: spot, leverage (new bets), squeeze (forced), closing (bets were
-    closed, nobody was seen to be forced), mixed, unclear or nodata."""
-    if oi is None and liq is None:
-        return "nodata"
-    s = (_flow(rows)[1] or 0) * sign >= DAY_SPOT
-    sq, chg = bool(liq and liq["forced"]), oi["now"] if oi else 0
-    if s:
-        return "mixed" if sq or chg >= OI_UP else "spot"
-    return "squeeze" if sq else "leverage" if chg >= OI_UP else "closing" if chg <= -OI_UP else "unclear"
-
-
-def day_row(rows, oi, liq):
-    """One day of the list: {"t", "chg", "sign", "kind", "sq", "turn"}. The day's sudden part tells what carried it when
-    it has one (the same limits as the card), else the whole day. turn: a calm day that went far and came back."""
-    t0, t1 = rows[0][0], rows[-1][0]
-    o, end = rows[0][1], t1 + H
-    chg = rows[-1][4] / o - 1
+def day_row(rows, pts, now):
+    """One day of the list: {"t", "chg", "sign", "kind", "turn"}. turn: a calm day that went far and came back."""
+    o, chg = rows[0][1], rows[-1][4] / rows[0][1] - 1
     sign = (chg > 0) - (chg < 0) if abs(chg) >= DAY_MIN else 0
-    out = {"t": t0, "chg": chg, "sign": sign, "kind": "calm", "sq": False, "turn": 0}
-    if not sign:
-        up, dn = max(r[2] for r in rows) / o - 1, 1 - min(r[3] for r in rows) / o
-        out["turn"] = 0 if max(up, dn) < MOVE_MIN else 1 if up >= dn else -1
-        return out
-    known = {t: v for t, v in oi.items() if t <= end}
-    b = _swing(rows, 0, 0, (sign,))
-    if b:
-        s = b[2]
-        w = _ext(rows, s, s + SWING_H, sign)
-        lq = _judge_liq(_liq(liq, rows[s][0], rows[w][0]), sign)
-        k = _verdict(sign, _flow(rows[s:w + 1])[1] or 0, _oi(known, rows[s][0], rows[w][0] + H, end), lq)
-        if k not in ("unclear", "nodata"):
-            return {**out, "kind": k, "sq": bool(lq and lq["forced"])}
-    lq = _judge_liq(_liq(liq, t0, t1), sign, DAY_LIQ_X)
-    return {**out, "kind": _whole(rows, sign, _oi(known, t0, end, end), lq), "sq": bool(lq and lq["forced"])}
+    out = {"t": rows[0][0], "chg": chg, "sign": sign, "kind": "calm", "turn": 0}
+    if sign:
+        end = rows[-1][0] + H
+        return {**out, "kind": (O.verdict(pts, rows[0][0], min(end, now), min(now, end + H), whole=end <= now) or {}).get("kind", "nodata")}
+    up, dn = max(r[2] for r in rows) / o - 1, 1 - min(r[3] for r in rows) / o
+    out["turn"] = 0 if max(up, dn) < MOVE_MIN else 1 if up >= dn else -1
+    return out
 
 
-def day_rows(K, oi, liq):
+def day_rows(K, pts, now):
     """The last DAYS finished UTC days and today so far (from its third hour), the newest first. "part": today."""
     by = {}
     for r in K:
         by.setdefault(r[0] // D, []).append(r)
     last = K[-1][0] // D
-    out = [{**day_row(by[last], oi, liq), "part": True}] if len(by[last]) >= 3 else []
-    return out + [{**day_row(by[k], oi, liq), "part": False} for k in range(last - 1, last - 1 - DAYS, -1) if len(by.get(k, ())) == 24]
+    out = [{**day_row(by[last], pts, now), "part": True}] if len(by[last]) >= 3 else []
+    return out + [{**day_row(by[k], pts, now), "part": False} for k in range(last - 1, last - 1 - DAYS, -1) if len(by.get(k, ())) == 24]
 
 
-def _hist(mv, K, now, price):
-    """(the measured past of moves like this one, at the measured age at or below the real one; or None, why not:
-    "forming" its sudden hour is not over, "soon" another one was less than 72 h before, "slow" not sudden)."""
-    i, sign = mv["ev"], mv["sign"]
-    if i is None:
-        n = len(K) - 1
-        return None, "forming" if K[n][0] + H > now and mv["s"] <= n < mv["w"] + P.W and P.sudden(K, n, sign) else "slow"
-    if i not in P.find_events([r for r in K if r[0] + H <= now], sign):
-        return None, "soon"
-    age = P.age_key(max(0, int((now - K[i][0]) // H) - 1))      # finished hours since the event's hour
-    x = ((history().get("up" if sign > 0 else "down") or {}).get("ages") or {}).get(str(age))
-    if not x:
-        return None, "none"
-    s = i - P.W + 1                                             # start and extreme exactly as the history counts them
-    base, ext = K[s][1], K[_ext(K, s, len(K), sign)][2 if sign > 0 else 3]
-    kept = (price - base) / (ext - base)
-    t = P.third(kept) if kept > 0 else None
-    return {"age": age, "n": x["n"], "up24": x["up24"], "up7": x["up7"], "third": t,
-            "first": x["thirds"][t] if t is not None else None,
-            "usual": history().get("usual"), "from": (history().get("from") or "")[:4]}, None
-
-
-def build(K, now, oi=None, liq=None, fund=None, prem=None, ma200=None):
-    """The report from what was known at `now`. K: parse_klines rows; oi: {hour: BTC}; liq: see _liq; fund: the last
-    funding per 8 h or None; prem: [(ts, gap)]; ma200: the 200-day average or None. Later rows are never read."""
+def build(K, now, pts=None, scope="one", since=None, fund=None, who=None, ma200=None):
+    """The report from what was known at `now`. K: parse_candles rows; pts: {ts: open bets}, scope: "one" exchange or "all"
+    (oklade.points); since: the first reading ever stored; fund: the last fee per 8 h or None; who: a function (first hour, end) -> hltok.who_between() or None; ma200: the
+    200-day average or None. Later rows are never read."""
+    now = int(now)
     K = [r for r in K if r[0] <= now]
     if len(K) < LOOK_H + 24 or now - K[-1][0] > 2 * H:
         raise ValueError("nema svježih svijeća")
-    oi = {t: v for t, v in (oi or {}).items() if t <= now}
-    prem = [(t, v) for t, v in prem or [] if t <= now]
-    price = K[-1][4]
-    mv = find_move(K, now, DAY_H)
-    out = {"ts": int(now), "price": price, "ma200": ma200,
-           "fund": fund, "pts": [[r[0], r[4]] for r in K if r[0] > now - DAY_H * H],
-           "chg24": price / K[-(24 if now - K[-1][0] >= H / 2 else 25)][1] - 1, "days": day_rows(K, oi, liq or {})}
+    pts = O.sure({t: v for t, v in (pts or {}).items() if t <= now}, max(r[2] for r in K[-2:]) / min(r[3] for r in K[-2:]) - 1 >= MOVE_MIN)
+    price, back = K[-1][4], 24 if now - K[-1][0] >= H / 2 else 25
+    mv = find_move(K, now)
+    lo, hi = min(K[-back:], key=lambda r: r[3]), max(K[-back:], key=lambda r: r[2])
+    out = {"ts": now, "price": price, "ma200": ma200, "fund": fund, "scope": scope, "since": since, "pts": [[r[0], r[4]] for r in K if r[0] > now - DAY_H * H],
+           "chg24": price / K[-back][1] - 1, "days": day_rows(K, pts, now),
+           "lo24": [lo[0], lo[3]], "hi24": [hi[0], hi[2]]}          # 29.12. (ui/danas.py): the hour and the price of both ends of chg24's hours; the closes in "pts" miss them
     rng = [max(r[2] for r in K[i - 24:i]) / min(r[3] for r in K[i - 24:i]) - 1
            for i in range(len(K), max(24, len(K) - 30 * 24), -24)]
     out["range"], out["range_n"] = st.median(rng), len(rng)
-    sign = mv["sign"] if mv else 0
-    # without one the last 24 hours, from the hour's start nearest to 24 hours ago
-    s, w = (mv["s"], mv["w"]) if mv else (len(K) - (24 if now - K[-1][0] >= H / 2 else 25), len(K) - 1)
-    t0, t1 = K[s][0], K[w][0]
-    net, share, usd = _flow(K[s:w + 1])
-    share = share or 0.0
-    out["spot"] = {"btc": net, "usd": usd, "share": share,
-                   "size": "strong" if abs(share) >= SPOT_STRONG else "weak" if abs(share) >= SPOT_WEAK else "none"}
-    out["oi"] = _oi(oi, t0, t1 + H, now)
-    out["prem"] = None
-    d = _prem(prem, t0, t1)
-    if d is not None:
-        out["prem"] = "up" if d >= PREM_DIFF else "down" if d <= -PREM_DIFF else "same"
-    lq = _liq(liq or {}, t0, t1)
-    if not mv:       # no sudden move: the whole 24 hours, up, down or calm
-        chg = price / K[s][1] - 1
-        sign = (chg > 0) - (chg < 0) if abs(chg) >= DAY_MIN else 0
-        out["liq"] = _judge_liq(lq, 0, DAY_LIQ_X)
-        side = _judge_liq(lq, sign, DAY_LIQ_X) if sign else None
-        out["day"] = {"sign": sign, "chg": chg, "p0": K[s][1], "t0": t0, "forced": bool(side and side["forced"])}
-        out.update(kind=_whole(K[s:], sign, out["oi"], side) if sign else "calm", mv=None, kept=None, hist=None, why=None, past=None)
-        return out
-    out["liq"] = lq = _judge_liq(lq, sign)
-    e = mv["e"]
-    ext = K[e][2] if sign > 0 else K[e][3]
-    out["mv"] = {"sign": sign, "t0": t0, "p0": K[s][1], "t1": K[e][0], "p1": ext, "pct": ext / K[s][1] - 1,
-                 "kept": (price - K[s][1]) / (ext - K[s][1])}
-    out["kind"] = _verdict(sign, share, out["oi"], lq)
-    out["kept"] = None
-    if w < len(K) - 1 and share * sign >= SPOT_WEAK:
-        out["kept"] = 1 + _flow(K[w + 1:])[0] / net
-    out["hist"], out["why"] = _hist(mv, K, now, price)
-    out["past"] = past(out)
+    s, e = (mv["s"], mv["e"]) if mv else (len(K) - back, len(K) - 1)
+    t0, t1 = K[s][0], min(K[e][0] + H, now)
+    chg = price / K[s][1] - 1
+    sign = mv["sign"] if mv else (chg > 0) - (chg < 0) if abs(chg) >= DAY_MIN else 0
+    out["bets"] = O.verdict(pts, t0, t1, now)
+    out["kind"] = (out["bets"] or {}).get("kind", "nodata") if sign else "calm"
+    out["who"] = who(t0, t1 // H * H) if who else None
+    out["mv"] = out["day"] = None
+    if mv:
+        ext = K[mv["e"]][2 if sign > 0 else 3]
+        out["mv"] = {"sign": sign, "t0": t0, "p0": K[s][1], "t1": K[mv["e"]][0], "p1": ext, "pct": ext / K[s][1] - 1,
+                     "kept": (price - K[s][1]) / (ext - K[s][1])}
+    else:
+        out["day"] = {"sign": sign, "chg": chg, "p0": K[s][1], "t0": t0}
+    out["why"] = counted(K, now, mv, price) if mv else None
+    out["hist"] = past(out)
     return out
 
 
 # ---------- the stored sources ------------------------------------------------------------------------------------------
 
-def read_oi(con, K, now):
-    """{hour: open interest in BTC}: the stored USD value / the price at that hour's start."""
-    px = {r[0]: r[1] for r in K}
-    try:
-        rows = con.execute("SELECT hour, oi FROM lk_h WHERE sym='BTC' AND oi > 0 AND hour BETWEEN ? AND ?",
-                           (int(now - (DAYS + 2) * D), int(now))).fetchall()
-    except Exception:  # noqa: BLE001 - no table yet
-        return {}
-    return {h: v / px[h] for h, v in rows if px.get(h)}
-
-
-def read_liq(con, now):
-    """BTC's forced closings per hour and exchange, and which exchanges were heard in each hour (see _liq)."""
-    since = int(now - 10 * D)
-    rows, seen = {}, {}
-    for h, lo, sh in con.execute("SELECT hour, long_usd, short_usd FROM liq_h WHERE inst='BTC-USDT' AND hour "
-                                 "BETWEEN ? AND ?", (since, int(now))):
-        rows.setdefault(h, {})["okx"] = (lo or 0, sh or 0)
-    try:
-        for h, ex, lo, sh in con.execute("SELECT hour, ex, long_usd, short_usd FROM liq_x WHERE coin='BTC' AND hour "
-                                         "BETWEEN ? AND ?", (since, int(now))):
-            rows.setdefault(h, {})[ex] = (lo or 0, sh or 0)
-        for h, ex, sec in con.execute("SELECT hour, ex, secs FROM liq_cov WHERE hour BETWEEN ? AND ?", (since, int(now))):
-            if (sec or 0) >= min(1800, (now - h) / 2):
-                seen.setdefault(h, set()).add(ex)
-    except Exception:  # noqa: BLE001 - the websocket tables are optional
-        pass
-    for (t,) in con.execute("SELECT ts FROM snap WHERE src='okx_liq' AND ok=1 AND ts BETWEEN ? AND ?",
-                            (since, int(now) + H)):
-        for k in (0, 1):      # a pass reads everything since the one before it: its hour and the one before are covered
-            seen.setdefault(t // H * H - k * H, set()).add("okx")
-    return {"h": rows, "seen": seen}
-
-
-def read_funding(con, now):
+def candles(interval, start, now):
+    """Bitcoin's candles from `start` on. Refused (429), it is asked once more after a rest: this is the first card of the app, and the next pass is an hour away. Any
+    other failure is left to that pass, like everywhere in the collector."""
     from makrosit import collect as C
-    for src in ("binance", "okx"):
-        _ts, d = C.before(con, src, now, FRESH)
-        v = ((d or {}).get("funding") or {}).get("BTC")
-        if v is not None:
-            return v
-    return None
+    body = {"type": "candleSnapshot", "req": {"coin": "BTC", "interval": interval, "startTime": int(start) * 1000, "endTime": int(now) * 1000}}
+    try:
+        got = C._json(C.HL, body=body)
+    except urllib.error.HTTPError as e:
+        if e.code != 429:
+            raise
+        time.sleep(REST_S)
+        got = C._json(C.HL, body=body)
+    return parse_candles(got)
 
 
 def ma200(con, now):
     """The mean of the last 200 finished daily closes; read once a UTC day (kv), a failure keeps yesterday's."""
-    from makrosit import collect as C
     day = int(now) // D
-    r = con.execute("SELECT v FROM kv WHERE k='btc_ma200'").fetchone()
+    r = con.execute("SELECT v FROM kv WHERE k='btc_ma200_hl'").fetchone()
     old = json.loads(r[0]) if r else None
     if old and old[0] == day:
         return old[1]
     try:
-        rows = C._json(f"{C.BNS}/klines?symbol=BTCUSDT&interval=1d&limit=201")
-        cl = [float(x[4]) for x in rows if int(x[0]) // 1000 // D < day][-200:]
+        cl = [r[4] for r in candles("1d", (day - 201) * D, now) if r[0] // D < day][-200:]
         if len(cl) == 200:
             v = sum(cl) / 200
-            con.execute("INSERT OR REPLACE INTO kv VALUES ('btc_ma200', ?)", (json.dumps([day, v]),))
+            con.execute("INSERT OR REPLACE INTO kv VALUES ('btc_ma200_hl', ?)", (json.dumps([day, v]),))
             return v
-    except Exception:  # noqa: BLE001 - the row "long trend" is then grey (or yesterday's average)
-        pass
+    except Exception as e:  # noqa: BLE001 - the row "long trend" is then grey (or yesterday's average)
+        print(f"btcminuta: prosjek 200 dana: {type(e).__name__} {getattr(e, 'code', '')}".rstrip(), flush=True)
     return old[1] if old and day - old[0] <= 3 else None
 
 
 def src_btcminuta(now, con):
-    from makrosit import collect as C
-    K = parse_klines(C._json(f"{C.BNS}/klines?symbol=BTCUSDT&interval=1h&limit={KLINES}"))
-    return build(K, now, oi=read_oi(con, K, now), liq=read_liq(con, now), fund=read_funding(con, now),
-                 prem=C.field_series(con, "coinbase", ("premium",), now - 6 * D), ma200=ma200(con, now))
+    from makrosit import hltok, izvori
+    now = int(now)
+    O.save_hl(con)          # first: open bets have no other past, so they are kept even when the candles do not answer
+    K = candles("1h", now - CANDLES_D * D, now)
+    rest = {"since": O.since(con), "fund": O.funding(con, "BTC", now), "ma200": ma200(con, now), "who": lambda a, b: hltok.who_between(con, "BTC", a, b)}
+
+    def made(wide):
+        pts, scope = O.points(con, "BTC", now, wide=wide)
+        return build(K, now, pts=pts, scope=scope, **rest)
+    out = made(all(izvori.smije(("coingecko",), m) for m in izvori.MJESTA))          # one row serves every place: switched off in one of them, one exchange speaks
+    if out["scope"] == "all" and not scale(out)[0]:          # their list did not answer this hour: the one exchange we read ourselves may still know, and the card says that it is one
+        one = made(False)
+        out = one if scale(one)[0] else out
+    out["_iz"] = ["hyperliquid"] + (["coingecko"] if out["scope"] == "all" else [])          # makrosit/izvori.py: whose numbers this row is made of
+    return out
 
 
-def load(path=None):
-    """The newest stored report, or None (the pages; read-only, no network)."""
+def load(path=None, mjesto="javno", kad=None):
+    """The newest stored report as this place may read it (makrosit/izvori), or None (the pages; read-only, no network). kad: the one nearest to that moment, at most an
+    hour away."""
     from makrosit import collect as C
+    from makrosit import izvori
     con = C.ro(path)
     if con is None:
         return None
     try:
-        return C.latest(con, "btcminuta")[1]
+        d = izvori.procisti("btcminuta", C.near(con, "btcminuta", kad, H) if kad else C.latest(con, "btcminuta")[1], mjesto)
+        return {**d, "_mjesto": mjesto} if d else None
     except Exception:  # noqa: BLE001 - an unreadable database never takes a page down
         return None
     finally:

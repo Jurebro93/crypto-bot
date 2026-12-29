@@ -182,7 +182,7 @@ def _okx(C, n, now):
 
 def src_sol_cvd(now, con):
     """One hourly pass. A market that fails does not lose the other one's hours."""
-    from makrosit import collect as C
+    from makrosit import collect as C, izvori
     ensure(con)
     errs = []
     for market, url in (("spot", f"{C.BNS}/klines"), ("perp", f"{C.FAPI}/fapi/v1/klines")):
@@ -191,7 +191,7 @@ def src_sol_cvd(now, con):
             _save(con, market, "binance", parse_klines(C._json(f"{url}?symbol=SOLUSDT&interval=1h&limit={n}"), now), now)
         except Exception as e:  # noqa: BLE001 - the other market is still worth reading
             errs.append(f"{market}: {C._err(e)}")
-            if market == "perp":
+            if market == "perp" and izvori.dohvat(("okx",)):
                 try:
                     _save(con, "perp", "okx", _okx(C, _missing(con, "perp", "okx", now), now), now)
                 except Exception as e2:  # noqa: BLE001

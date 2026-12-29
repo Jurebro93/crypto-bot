@@ -20,6 +20,7 @@ from kvaliteta import zdravlje  # noqa: E402
 from league import copy as lcopy, roles, store as lstore  # noqa: E402
 from makroinf import mood, store as mstore  # noqa: E402
 from makrosit import collect, kitovi, zakljucak  # noqa: E402
+from tests import prekidaci  # noqa: E402
 from ui import novo as novo_ui, xsvjeze  # noqa: E402
 from upozorenja import centar as C, izvori as I, store as S  # noqa: E402
 from veliki import midcap  # noqa: E402
@@ -102,13 +103,14 @@ class Baza(unittest.TestCase):
         self.ms.execute("INSERT OR REPLACE INTO snap VALUES (?,?,1,?,NULL)", (src, int(ts), json.dumps(data)))
         self.ms.commit()
 
-    def btc(self, ts, pct, kind="spot", t1=None, t0=None, kept=1.0):
+    def btc(self, ts, pct, kind="leverage", t1=None, t0=None, kept=1.0, **kw):
         t1 = ts - H if t1 is None else t1
-        self.snap("btcminuta", ts, {"kind": kind, "mv": {"sign": 1 if pct > 0 else -1, "pct": pct, "t1": t1, "kept": kept,
-                                                          "t0": t1 - 4 * H if t0 is None else t0}})
+        chg = {"leverage": .05, "closing": -.05, "usual": .015, "flat": .002}.get(kind)
+        self.snap("btcminuta", ts, {"_iz": ["hyperliquid"], "kind": kind, "bets": {"kind": kind, "chg": chg, "now": chg, "lim": .02} if chg else None,
+                                    "mv": {"sign": 1 if pct > 0 else -1, "pct": pct, "t1": t1, "kept": kept, "t0": t1 - 4 * H if t0 is None else t0}, **kw})
 
     def zk(self, ts, lean, sure="weak"):
-        self.ms.execute("INSERT INTO zk (ts, src, lean, data) VALUES (?,?,?,?)", (int(ts), "ai", lean, json.dumps({"sure": sure})))
+        self.ms.execute("INSERT INTO zk (ts, src, lean, data) VALUES (?,?,?,?)", (int(ts), "ai", lean, json.dumps({"sure": sure, "_iz": ["hyperliquid"]})))
         self.ms.commit()
 
     def kit(self, ts, poz, acc=("a", "b")):
@@ -182,8 +184,8 @@ class Trziste(Baza):
         self.btc(NOW, 0.052)
         self.prolaz()
         r = self.vidi()[0]
-        self.assertEqual(r["hr"], "Bitcoin je naglo porastao 5,2\u00a0% u 5 sati, najviše zbog prave kupnje.")
-        self.assertEqual(r["en"], "Bitcoin jumped 5.2% in 5 hours, mostly from real buying.")
+        self.assertEqual(r["hr"], "Bitcoin je naglo porastao 5,2\u00a0% u 5 sati, a s njim su na jednoj velikoj burzi rasle i oklade s posuđenim novcem.")
+        self.assertEqual(r["en"], "Bitcoin jumped 5.2% in 5 hours, and bets with borrowed money on one large exchange grew with it.")
 
     def test_just_under_the_limit_or_too_old_is_nothing(self):
         self.btc(NOW, 0.0399)
@@ -195,12 +197,12 @@ class Trziste(Baza):
     def test_a_move_that_grows_and_shifts_its_start_stays_one_row(self):
         for i, pct in enumerate((0.045, 0.06, 0.055)):
             t = NOW + i * H
-            self.btc(t, -pct, kind=("nodata", "squeeze", "squeeze")[i], t0=NOW - (5 - i) * H)
+            self.btc(t, -pct, kind=("nodata", "closing", "closing")[i], t0=NOW - (5 - i) * H)
             self.prolaz(t, restart=True)
         rows = self.vidi(now=NOW + 3 * H)
         self.assertEqual(len(rows), 1)
         self.assertIn("pao 6\u00a0%", rows[0]["hr"])
-        self.assertIn("morali prodavati", rows[0]["hr"])
+        self.assertIn("dok su se na jednoj velikoj burzi zatvarale oklade s posuđenim novcem", rows[0]["hr"])
         self.assertEqual(rows[0]["ts"], NOW)                                 # no new ring
 
     def test_conclusion_only_when_the_direction_really_changes(self):
@@ -247,11 +249,47 @@ class Trziste(Baza):
         self.btc(NOW + H, 0.05, t1=NOW - H, kept=0.1)
         self.prolaz(NOW + H)
         r = self.vidi(now=NOW + H)
-        self.assertEqual(ids(r), ["Bitcoin je naglo porastao 5\u00a0% u 5 sati, najviše zbog prave kupnje, ali više od pola toga već se vratilo."])
-        self.assertEqual(r[0]["en"], "Bitcoin jumped 5% in 5 hours, mostly from real buying, but more than half of it is already undone.")
+        self.assertEqual(ids(r), ["Bitcoin je naglo porastao 5\u00a0% u 5 sati (više od pola već se vratilo), a s njim su na jednoj velikoj burzi rasle i oklade s posuđenim novcem."])
+        self.assertEqual(r[0]["en"], "Bitcoin jumped 5% in 5 hours (more than half is already undone), and bets with borrowed money on one large exchange grew with it.")
         self.btc(NOW + 2 * H, -0.05, kind="nodata", t1=NOW + H, t0=NOW - 11 * H)
         k = I.btc(NOW + 2 * H)["kand"][0]
         self.assertEqual((k["hr"], k["en"]), ("Bitcoin je pao 5\u00a0% u 13 sati.", "Bitcoin fell 5% in 13 hours."))
+
+    def test_hardly_changed_is_said_only_when_it_hardly_did(self):
+        """28.12. (check): +4 % where 2 % is usual was "the number of bets hardly changed". And it is the bets that are measured, not how many there are."""
+        for kind, hr, en in (("flat", "a oklade s posuđenim novcem na jednoj velikoj burzi jedva su se promijenile.", "while bets with borrowed money on one large exchange hardly changed."),
+                             ("usual", "a oklade s posuđenim novcem na jednoj velikoj burzi mijenjale su se kao i inače.", "while bets with borrowed money on one large exchange changed as they usually do.")):
+            for pct in (.05, -.05):
+                self.btc(NOW, pct, kind)
+                k = I.btc(NOW)["kand"][0]
+                self.assertTrue(k["hr"].endswith(hr) and k["en"].endswith(en), k)
+        for x in I.UZROK.values():
+            self.assertNotRegex(" ".join(x), r"\bbroj|\bnumber")
+
+    def test_the_report_of_the_code_before_gives_no_cause(self):
+        """28.12. (check): until the first pass after the deploy the newest report is the old one. Its "leverage" was read on other exchanges, the card does not take it, and the bell did."""
+        prekidaci.staro(self)            # that row says nothing of its sources: with the old exchanges switched off (izvori.json) the bell does not see it at all
+        for kind in ("leverage", "closing", "spot"):
+            self.snap("btcminuta", NOW, {"kind": kind, "oi": {"move": .06, "now": .06}, "mv": {"sign": 1, "pct": .05, "t0": NOW - 5 * H, "t1": NOW - H, "kept": 1.0}})
+            k = I.btc(NOW)["kand"][0]
+            self.assertEqual((k["hr"], k["en"]), ("Bitcoin je naglo porastao 5\u00a0% u 5 sati.", "Bitcoin jumped 5% in 5 hours."))
+
+    def test_what_we_no_longer_claim_leaves_the_page(self):
+        """28.12. (check): "mostly from real buying" stayed on the list for up to three days after the code that wrote it was gone. The row itself is kept."""
+        def stara(x, ts):
+            self.con.execute("INSERT INTO upoz_vijest (ts, dan, kat, vrsta, user, kljuc, skupina, n, hr, en, href, data, istek) VALUES (?,?,'trziste','btc','',?,'btc:up',1,"
+                             "'Bitcoin je naglo porastao, najviše zbog prave kupnje.','x','/pregled',?,?)", (ts, C.dan(ts), f"btc:up:{ts}:spot:{x}", json.dumps({"x": x}), ts + 3 * D))
+            self.con.commit()
+        stara(5.0, NOW - D - H)
+        self.assertEqual(len(self.vidi()), 1)
+        self.prolaz()                                                        # nothing new happened: it goes all the same
+        self.assertEqual(self.vidi(), [])
+        stara(7.0, NOW - 2 * H)                                              # of today, and larger than the move of now: it would have kept its sentence
+        self.btc(NOW, .05)
+        self.prolaz()
+        self.assertEqual(ids(self.vidi()), ["Bitcoin je naglo porastao 5\u00a0% u 5 sati, a s njim su na jednoj velikoj burzi rasle i oklade s posuđenim novcem."])
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM upoz_vijest WHERE vrsta='btc'").fetchone()[0], 3)
+        self.assertEqual(self.prolaz(NOW + 600), [])                         # once, and never a row of today's code
 
 
 class Veliki(Baza):
@@ -267,25 +305,25 @@ class Veliki(Baza):
 
     def test_opened(self):
         self.assertEqual(self.dva([], [("a", "ETH", 34_700_000)]), [
-            "Jedan od najvećih računa na Hyperliquidu otvorio je long na Ethereum od oko 35 milijuna dolara, znači kladi se na rast."])
+            "Jedan od najvećih računa na jednoj velikoj burzi otvorio je long na Ethereum od oko 35 milijuna dolara, znači kladi se na rast."])
 
     def test_turned_around(self):
         self.assertEqual(self.dva([("a", "BTC", -30_000_000)], [("a", "BTC", 21_000_000)]), [
-            "Jedan od najvećih računa na Hyperliquidu promijenio je stranu na Bitcoinu: prije se kladio na pad, a sada drži long od oko 21 milijun dolara."])
+            "Jedan od najvećih računa na jednoj velikoj burzi promijenio je stranu na Bitcoinu: prije se kladio na pad, a sada drži long od oko 21 milijun dolara."])
 
     def test_closed(self):
         self.assertEqual(self.dva([("a", "SOL", -12_000_000)], []), [
-            "Jedan od najvećih računa na Hyperliquidu zatvorio je short na Solanu od oko 12 milijuna dolara, znači više se ne kladi na pad."])
+            "Jedan od najvećih računa na jednoj velikoj burzi zatvorio je short na Solanu od oko 12 milijuna dolara, znači više se ne kladi na pad."])
 
     def test_a_position_that_only_grew_is_not_opened(self):
         self.assertEqual(self.dva([("a", "BTC", 4_900_000)], [("a", "BTC", 21_000_000)]), [
-            "Jedan od najvećih računa na Hyperliquidu jako je povećao long na Bitcoin, sada na oko 21 milijun dolara, znači kladi se na rast."])
+            "Jedan od najvećih računa na jednoj velikoj burzi jako je povećao long na Bitcoin, sada na oko 21 milijun dolara, znači kladi se na rast."])
 
     def test_opened_and_closed_in_one_day_says_both(self):
         for h, poz in ((-12, []), (-6, [("a", "BTC", 30_000_000)]), (0, [])):
             self.kit(NOW + h * H, poz)
             self.prolaz(NOW + h * H)
-        self.assertEqual(ids(self.vidi()), ["Jedan od najvećih računa na Hyperliquidu otvorio je pa unutar jednog dana zatvorio long na "
+        self.assertEqual(ids(self.vidi()), ["Jedan od najvećih računa na jednoj velikoj burzi otvorio je pa unutar jednog dana zatvorio long na "
                                             "Bitcoin od oko 30 milijuna dolara."])
 
     def test_an_answer_without_positions_data_is_an_account_not_read(self):
@@ -594,6 +632,7 @@ class Zdravlje(unittest.TestCase):
 class Nalazi(Baza):
     def setUp(self):
         super().setUp()
+        prekidaci.staro(self)                                               # the rows below do not say whose numbers they are, so the switch takes them for old ones
         self.sjeme()
 
     def noc(self, i, *concl):
@@ -619,8 +658,8 @@ class Nalazi(Baza):
             self.assertEqual(self.vidi(), [])
             self.snap("odbijanje", NOW + i, {"coins": {"BTC": {"feats": {"fund": {"robust": True, "rho": -0.2}, "vol": {"robust": False}}}}})
             self.prolaz(NOW + i)
-        self.assertEqual(ids(self.vidi()), ["Novi provjereni nalaz: nakon većeg pada Bitcoin se rjeđe odbije prema gore kad se više ljudi "
-                                            "kladi na rast."])
+        self.assertEqual(ids(self.vidi()), ["Novi provjereni nalaz: nakon većeg pada Bitcoin se rjeđe odbije prema gore kad je naknada za "
+                                            "oklade na rast viša."])
 
     def test_an_influencer_three_runs_in_a_row(self):
         S.kv_put(self.con, C.NIZ, {"ts": 1, "n": {}})
@@ -845,8 +884,9 @@ class Tekst(Baza):
     UPOZ = "1"
 
     def svi(self):
+        prekidaci.staro(self)                                               # every sentence, also those of the sources that leave
         out = []
-        for kind in ("spot", "leverage", "squeeze", "closing", "mixed", "nodata"):
+        for kind in ("spot", "leverage", "squeeze", "closing", "mixed", "flat", "usual", "nodata"):
             for pct in (0.05, -0.05):
                 self.btc(NOW, pct, kind)
                 out += I.btc(NOW)["kand"]
@@ -906,6 +946,20 @@ class Tekst(Baza):
             self.assertNotRegex(k["en"], "[čćžšđČĆŽŠĐ]")
             self.assertIsNone(roles.deny_get(k["href"].split("#")[0], "osnovni"), k["href"])
             self.assertIn(k["kat"], C.KATEGORIJE)
+
+    def test_one_exchange_is_said_and_never_named(self):
+        """28.12.: a sentence that leaves the page has no line under it that says how far the count reaches, so it says it itself; the app names no exchange."""
+        svi = self.svi()
+        for k in svi:
+            self.assertNotRegex(k["hr"] + k["en"], r"(?i)hyperliquid|binance|bybit|okx|coinbase|kraken|deribit")
+            if k["vrsta"] == "kit":
+                self.assertEqual((k["hr"].count("na jednoj velikoj burzi"), k["en"].count("on one large exchange")), (1, 1), k["hr"])
+        for kind in ("leverage", "closing", "flat", "usual"):
+            for pct in (0.05, -0.05):
+                for scope, n in (("one", 1), (None, 1), ("all", 0)):
+                    self.btc(NOW, pct, kind, scope=scope)
+                    k = I.btc(NOW)["kand"][0]
+                    self.assertEqual((k["hr"].count("na jednoj velikoj burzi"), k["en"].count("on one large exchange")), (n, n), k["hr"])
 
 
 if __name__ == "__main__":

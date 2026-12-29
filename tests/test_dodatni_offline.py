@@ -98,7 +98,8 @@ class Odvojeno(Base):
 
 class SamoEkrani(unittest.TestCase):
     """Who may read the list and its extra databases: the screens of the app, their own jobs, and nothing that trades, scores, learns or is public."""
-    POPIS = {"kvaliteta/top20.py", "veliki/dodatni.py", "ui/midcaplist.py", "ui/tokens.py", "ui/pages.py", "ui/search.py", "run_sched.py", "critic/deep.py"}
+    POPIS = {"kvaliteta/top20.py", "veliki/dodatni.py", "ui/midcaplist.py", "ui/tokens.py", "ui/pages.py", "ui/search.py", "run_sched.py", "critic/deep.py",
+             "ui/danas.py"}      # 28.12.: the new first screen counts how many of the 20 rose yesterday
     LOAD20 = {"ui/midcaplist.py", "ui/tokens.py", "ui/pocetna.py", "ui/pregledsvjeze.py", "makrosit/zakljucak.py", "veliki/dodatni.py"}
     DODATNI = {"veliki/dodatni.py", "veliki/midcap.py", "kvaliteta/top20.py", "ui/midcaplist.py", "ui/tokens.py", "ui/pages.py", "ui/search.py", "ui/tokenstranica.py",
                "raspon/posao.py", "raspon/store.py", "raspon/citaj.py", "upozorenja/raspon.py", "upozorenja/likvidnost.py"}

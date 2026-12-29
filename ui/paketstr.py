@@ -109,7 +109,7 @@ T = {
         capture=" In a check of {h} watched {hours} since {d} ({g} {grads}), {p} of the graduations the source list "
                 "showed a week later were not in our live record.",
         hours=("hour", "hours", "hours"),
-        lower=G.LOWER_BOUND, lower_0=G.LOWER_BOUND_0, months_gen=G.MONTHS_EN,
+        lower=G.LOWER_BOUND, lower_0=G.LOWER_BOUND_0, months_gen=G.MONTHS_EN, lower_random=G.LOWER_RANDOM,
         unknown="The creator is unknown for {a} {tokens} and the first buyers for {b}. Those fields are empty, not "
                 "guessed.",
         tokens=("token", "tokens", "tokens"),
@@ -164,6 +164,8 @@ T = {
               "mali dio svih bondanja, pa su ti brojevi donja granica.",
         lower_0="Brojevi o ranijim tokenima pokrivaju samo tokene iz ove datoteke. Datoteka sadrži mali dio svih "
                 "bondanja, pa su ti brojevi donja granica.",
+        lower_random=" Za razdoblje {kad} datoteka počiva na slučajnom uzorku novih bondanja, {dio}, izabranom po adresi, pa su "
+                     "i ondje ti brojevi donja granica.",
         months_gen=("siječnja", "veljače", "ožujka", "travnja", "svibnja", "lipnja", "srpnja", "kolovoza", "rujna",
                     "listopada", "studenoga", "prosinca"),
         unknown="Kreator nije poznat za {a} {tokens}, a prvi kupci za {b}. Ta su polja prazna, ne nagađamo.",
@@ -225,7 +227,8 @@ def lower_text(c, lang):
     t, day = T[lang], c.get("tracked_since")
     if not day:
         return t["lower_0"]
-    return t["lower"].format(month=f"{t['months_gen'][int(day[5:7]) - 1]} {day[:4]}")
+    return (t["lower"].format(month=f"{t['months_gen'][int(day[5:7]) - 1]} {day[:4]}")
+            + G.lower_random(t["lower_random"], c, lang, lambda ts: G._day(ts) if lang == "en" else day_text(G._day(ts), lang)))
 
 
 def dec(x, lang):

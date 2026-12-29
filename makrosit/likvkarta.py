@@ -32,8 +32,7 @@ ANALYSIS ONLY: nothing here feeds an entry, an exit, the demo or real money; the
 
 28.12.2026.: OFF. The pages no longer show the estimate, nor anything that came from it (the correlation row, the sign of the
 bounces, the reason in the conclusion); they show what named accounts publish on X (likvidacije/). Collected again only with
-MAKRO_LIKV_KARTA=1 (collect.KARTA). What is stored stays: lk_h, lk_files, the last maps in kv and the rows of the test. Only
-src_oi() still runs: BTC's open interest by the hour, for "Bitcoin in a minute" (makrosit/btcminuta.py).
+MAKRO_LIKV_KARTA=1 (collect.KARTA). What is stored stays: lk_h, lk_files, the last maps in kv and the rows of the test.
 """
 import bisect
 import calendar
@@ -494,17 +493,6 @@ def tests(con, b=1000):
 
 
 # ---------- the collector's sources ------------------------------------------------------------------------------------
-
-def src_oi(now, con, get=None):
-    """Hourly, one request: BTC's open interest (table lk_h), all that is still read of this module while the map is off."""
-    ensure(con)
-    pts = [p for p in _oi(get or C._json, SYMS["BTC"]) if p[1]]
-    if not pts:
-        raise ValueError("prazno")
-    put_oi(con, "BTC", pts)
-    con.commit()
-    return {"n": len(pts), "hour": pts[-1][0]}
-
 
 def src_likv(now, con):
     """Hourly: the live hours, then up to FILES_PER_PASS archive files, then the maps (stored in kv "likv_karta"; the

@@ -290,7 +290,7 @@ class Izvor:
     on Solana, None = it has only another network}."""
 
     def __init__(self, prosli):
-        self.prosli, self.pitano, self.kvar, self.pola, self.now, self.burze, self.adrese = prosli, [], None, 1.0, NOW, {}, {}
+        self.prosli, self.pitano, self.kvar, self.pola, self.now, self.burze, self.adrese, self.cudno = prosli, [], None, 1.0, NOW, {}, {}, None
 
     def __call__(self, url, params=None, ttl=0, timeout=30, retries=None, konacno=()):
         put = url.replace(T.CG, "")
@@ -310,10 +310,14 @@ class Izvor:
         i = put.split("/")[2]
         if i not in self.prosli:
             raise urllib.error.HTTPError(url, 404, "nema", {}, None)
-        if put.endswith("/tickers"):
+        if put.count("/") == 2:                       # 28.12.: the coin itself, with the 100 largest of its trading places in the answer
+            if params != {"localization": "false", "tickers": "true", "market_data": "false"}:
+                raise AssertionError(params)
+            if self.cudno is not None:
+                return self.cudno
             z = self.burze.get(i, 0.9)
             z = z if isinstance(z, list) else [("gate", 1e5 * z), ("neka_burza", 1e5 * (1 - z)), ("binance", 9e9)]
-            return {"tickers": [{"market": {"identifier": a}, "converted_volume": {"usd": v}} for a, v in z] + [{"market": {"identifier": "druga"}, "converted_volume": {"usd": 9e9}, "is_stale": True}]}
+            return {"id": i, "symbol": i, "tickers": [{"market": {"identifier": a}, "converted_volume": {"usd": v}} for a, v in z] + [{"market": {"identifier": "druga"}, "converted_volume": {"usd": 9e9}, "is_stale": True}]}
         r = {k: v for k, v in self.prosli[i].items() if dan - 99 <= k <= dan}
         d = {p: [[(k + 1) * D * 1000, v[j]] for k, v in sorted(r.items())] for j, p in enumerate(("total_volumes", "market_caps", "prices"))}
         return {p: x + [[self.now * 1000 + 777, 1e12]] for p, x in d.items()}            # the point of this moment, which is no finished day
@@ -384,7 +388,8 @@ class Posao(unittest.TestCase):
         self.assertEqual(len(svi), len(set(svi)))
         self.assertEqual(sum(x.endswith("/market_chart") for x in svi), 25)
         self.assertEqual(svi[1:3], ["/coins/t01/market_chart", "/coins/t02/market_chart"])       # the 20 first
-        self.assertEqual(sum(x.endswith("/tickers") for x in svi), 24)                            # the 20 and the bench only
+        self.assertEqual(sum(x.count("/") == 2 and x not in ("/coins/markets", "/coins/list") for x in svi), 24)       # the 20 and the bench only
+        self.assertFalse([x for x in svi if x.endswith("/tickers")])                              # needs a higher plan from 20 January 2027
         self.assertEqual(self.simboli(), IMENA[:20])
         for k in range(1, 7):
             self.dalje(k)
@@ -579,10 +584,31 @@ class Posao(unittest.TestCase):
         self.do_kraja()
         self.cg.burze["t03"] = []
         tjedan = self.dani(1, 6) and self.dani(7, 9, (0, 3, 6, 9))                   # the week after the first readings
-        self.assertEqual([p.count("/coins/t03/tickers") for p in tjedan], [1, 1, 1])
-        self.assertEqual(sum(p.count("/coins/t04/tickers") for p in tjedan), 1)
+        self.assertEqual([p.count("/coins/t03") for p in tjedan], [1, 1, 1])
+        self.assertEqual(sum(p.count("/coins/t04") for p in tjedan), 1)
         self.assertEqual(self.sql("top20", "SELECT COUNT(udio), COUNT(*) FROM potvrda WHERE mint=?", (M["T03"],)), [(1, 4)])
         self.assertIn("T03", self.simboli())
+
+    def test_two_coins_without_a_trading_place_do_not_stop_the_others(self):
+        """28.12. (check): all their places were ones that do not count (Binance, stale), and they come first in the queue every day: the others are read every week all the same."""
+        for i in ("t01", "t02"):
+            self.cg.burze[i] = [("binance", 9e9)]
+        self.do_kraja()
+        self.dani(1, 15, (0, 3, 6, 9))
+        redova = dict(self.sql("top20", "SELECT mint, COUNT(udio) FROM potvrda GROUP BY mint"))
+        self.assertEqual({redova[M[i]] for i in IMENA[2:24]}, {3})
+        self.assertEqual((redova[M["T01"]], redova[M["T02"]]), (0, 0))
+
+    def test_no_reading_of_the_exchanges_is_said_and_does_not_spend_the_day(self):
+        """28.12.: without that reading nobody new comes in, so it has to be seen in the log; and a new form of the answer is asked for once a day and coin, not at every look."""
+        for cudno, rijec in (({"id": "x"}, "KeyError 'tickers'"), ({"id": "x", "tickers": None}, "TypeError"), ([], "TypeError")):
+            self.setUp()
+            self.cg.cudno = cudno
+            svi = [x for h in range(8) for x in self.prolaz(NOW + 3 * H * h)]
+            self.assertEqual({svi.count(f"/coins/{i.lower()}") for i in IMENA[:24]}, {1})
+            self.assertIn(rijec, " ".join(self.log))
+            self.assertRegex(" ".join(self.log), r"burze: čekalo \d+")
+            self.assertEqual(self.sql("top20", "SELECT COUNT(udio) FROM potvrda"), [(0,)])
 
     def test_the_gate_hides_it_and_it_leaves(self):
         self.do_kraja()

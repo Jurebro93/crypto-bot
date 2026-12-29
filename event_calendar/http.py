@@ -127,6 +127,16 @@ CG_NEVER = ("svjedodzba",)
 # the hour, and what the tracker leaves goes to the others after TRACKER_IDLE_H hours, unless the tracker was refused
 # in the last hour (then all it is behind waits for it). A refused tracker call is not made at all: never the free
 # GeckoTerminal (cg_take_strict).
+# 28.12. (vlasnik: "20% resursa"): the tracker gets cheaper in this order, never the other way round:
+#   1. longtail/config.json "uzorak" 0.10, live: every graduation is still counted, a random tenth is asked for its price;
+#   2. eight days later, when the week of the last ones followed in full is over: CG_TRACKER_DAY=250 and CG_MEME_UDIO=0.2, set in the
+#      last hour before 00:00 UTC (midnight to 01:00 in Zagreb, so before the night jobs). By day the tracker has already spent more
+#      than that and then asks for nothing until 00:00 UTC, which would be hours of late first prices. 250 is measured, with 45
+#      followed a day (longtail/README.md); on 200 their hourly paths fall behind.
+# With a small budget and no sample, the prices left out would be those of the tokens that fell at once (their first price comes
+# from a minute candle; simulated for 200 calls: 1,106 of 1,315 new tokens without one), and survival would look too good. So a
+# budget too small for the followed part is refused (_manje: under 200 for a tenth, any smaller one while every graduation is
+# followed): the old one stays, and the tracker's hourly line says so.
 CG_TRACKER = "bondanja"
 CG_TRACKER_DAY = 1000
 TRACKER_IDLE_H = 2              # hours of its part that wait for a tracker that is not asking
@@ -398,9 +408,29 @@ def _cg_blank(day):
     return {"day": day, "n": 0, "jobs": {}, "free": {}, "e429": {}, "last429": 0, "hold": 0, "late": 0, "prev": {}}
 
 
+def _manje(name, full):
+    """A budget of the env that may be smaller than `full`: refused, so `full`, when it is less than twice the followed part of the
+    graduations (see CG_TRACKER): a followed one takes two calls at least, its first look and its first six hours, and a small sample
+    needs the readings of a large one. Measured: 200 for a tenth, and no first price was missing. 0 is no small budget but a stop:
+    nothing is read then, so nothing is left out by its result."""
+    x = _env_f(name, full)
+    if 0 < x < full:
+        from longtail import kljuc
+        if x < 2 * full * kljuc.uzorak():
+            return full
+    return x
+
+
+def _odbijeno():
+    """What _manje refuses now, for the log; "" as a rule."""
+    ime = [f"{n}={os.environ[n]}" for n, full in (("CG_TRACKER_DAY", CG_TRACKER_DAY), ("CG_MEME_UDIO", CG_MEME_UDIO))
+           if _manje(n, full) != _env_f(n, full)]
+    return f"; {' and '.join(ime)} refused: too little for the graduations followed (longtail/config.json uzorak), the old budget stays" if ime else ""
+
+
 def cg_udio():
     """The part of the day's budget that all jobs outside MAKRO_POSLOVI may spend together (1: no part of their own)."""
-    x = _env_f("CG_MEME_UDIO", CG_MEME_UDIO)
+    x = _manje("CG_MEME_UDIO", CG_MEME_UDIO)
     return x if 0 <= x <= CG_MEME_UDIO or x == 1 else CG_MEME_UDIO
 
 
@@ -520,7 +550,7 @@ def cg_allow(st, job, now, cap=None, night=None):
 
 def cg_tracker_cap(cap):
     """The tracker's hard part of the day: CG_TRACKER_DAY calls (the env may only lower it), at most a third of cap."""
-    return int(max(0, min(CG_TRACKER_DAY, _env_f("CG_TRACKER_DAY", CG_TRACKER_DAY), cap / 3)))
+    return int(max(0, min(CG_TRACKER_DAY, _manje("CG_TRACKER_DAY", CG_TRACKER_DAY), cap / 3)))
 
 
 def _tracker_runs(st, now):
@@ -604,6 +634,12 @@ def cg_tracker_room(now=None):
     return st, cap, ok
 
 
+def cg_tracker_free(now=None):
+    """How many more calls the tracker's own line of this hour has for it (for its plan; it refuses nothing)."""
+    now = now or _now()
+    return _tracker_line(cg_tracker_cap(cg_cap(now)), now) - (_cg_read(now).get("jobs") or {}).get(CG_TRACKER, 0)
+
+
 def cg_tracker_part(st, cap, now):
     """What the tracker can expect this whole day, for its own plan (it refuses nothing): its part, less when the live
     jobs' calls so far and the day before's pace for the rest of the day (half the budget when unknown) leave less."""
@@ -620,7 +656,7 @@ def cg_tracker_line(now=None):
     ok, why = cg_tracker_allow(st, now, cap)
     return (f"own key today: tracker {st['jobs'].get(CG_TRACKER, 0)} of {cg_tracker_cap(cap)}, all jobs {st['n']} of "
             f"{cap}, live jobs {_prio_n(st)} (day before: {'?' if prev is None else prev})"
-            + ("" if ok else f"; now refused: {why}"))
+            + ("" if ok else f"; now refused: {why}") + _odbijeno())
 
 
 def cg_night_cap(cap=None):

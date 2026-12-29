@@ -48,18 +48,33 @@ def fetch_btc_hourly(hours=48):
 
 
 def collect(con, now=None, eth=None, btc_h=None):
-    """Store ETH daily and BTC hourly prices (fetched unless given), then today's state. Returns the state row."""
+    """Store ETH daily and BTC hourly prices (fetched unless given), then today's state. Returns the state row.
+    28.12.: both sources are read side by side (market/cijene.cijena_h); the tables a decision reads get the one izvori.json names, and when that one
+    brought nothing they stay as they were, exactly as before."""
+    from makrosit import izvori
+    from market import cijene
     ensure(con)
     now = int(now or time.time())
+    dano, novo = eth is not None or btc_h is not None, cijene.novo()
     try:
-        con.executemany("INSERT OR REPLACE INTO eth VALUES (?,?)", [(t // D * D, p) for t, p in (eth if eth is not None else fetch_eth())])
-    except Exception as e:  # noqa: BLE001
-        print(f"makro eth: {type(e).__name__}: {e}")
-    try:
-        con.executemany("INSERT OR REPLACE INTO btc_h VALUES (?,?)", [(t // 3600 * 3600, p) for t, p in (btc_h if btc_h is not None else fetch_btc_hourly())])
-        con.execute("DELETE FROM btc_h WHERE ts < ?", (now - 14 * D,))
-    except Exception as e:  # noqa: BLE001
-        print(f"makro btc_h: {type(e).__name__}: {e}")
+        if not dano and izvori.dohvat(("coingecko",)):
+            cijene.prolaz(con, now)
+    except Exception as e:  # noqa: BLE001 - the new source never costs the old one its hour
+        print(f"cijene: {type(e).__name__}: {e}")
+    stari = dano or izvori.dohvat(("llama",))
+    for ime, fn in (("eth", lambda: eth if eth is not None else fetch_eth()), ("btc_h", lambda: btc_h if btc_h is not None else fetch_btc_hourly())):
+        try:
+            red = fn() if stari else []
+            if ime == "btc_h" and not dano:
+                cijene.ensure(con)
+                cijene.upisi(con, "btc", "llama", red)
+            if novo and not dano:
+                red = cijene.dani(con, "eth", "cg", now, 120) if ime == "eth" else cijene.niz(con, "btc", "cg", now - 48 * 3600)
+            k = D if ime == "eth" else 3600
+            con.executemany(f"INSERT OR REPLACE INTO {ime} VALUES (?,?)", [(t // k * k, p) for t, p in red])
+        except Exception as e:  # noqa: BLE001
+            print(f"makro {ime}: {type(e).__name__}: {e}")
+    con.execute("DELETE FROM btc_h WHERE ts < ?", (now - 14 * D,))
     r = compute(con, now)
     if r:
         con.execute("INSERT OR REPLACE INTO makro VALUES (?,?,?,?,?)",

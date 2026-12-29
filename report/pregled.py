@@ -247,11 +247,29 @@ def _share(rows, now, cp):
 def _gap_hours(con, start, end, now):
     """Hours of the week in which the collector wrote no new pool of ANY launchpad (21.12., review 0-T-D6: an hour
     with only letsbonk pools is not a gap). One read on the index pools_created. Pools younger than a day are left
-    out, as everywhere here (the job never meets one)."""
+    out, as everywhere here (the job never meets one). A graduation outside the random sample shows that it ran."""
     seen = {r[0] for r in con.execute(
         "SELECT DISTINCT CAST((created_ts - ?) / 3600 AS INTEGER) FROM pools WHERE created_ts >= ? AND created_ts < ? "
         "AND created_ts <= ?", (int(start), int(start), int(end), int(now) - DAY)).fetchall()}
+    seen |= {int((ts - start) // H) for ts in _outside(con, start, end) if ts <= now - DAY}
     return sum(1 for h in range(int((end - start) // H)) if h not in seen)
+
+
+def _outside(con, start, end):
+    """The creation times of the week's graduations outside the tracker's random sample: counted, their price not
+    followed (longtail/vlastiti.py). [] in a week in which every one was followed."""
+    from longtail import lt2
+    return [r[0] for r in lt2._rows(con, "SELECT created_ts FROM own_new WHERE state = 'izvan' AND created_ts >= ? AND "
+                                         "created_ts < ?", (int(start), int(end)))]
+
+
+def _part_of(con, start, end):
+    """{"part": [from, to]} of the tracker's random sample in the week in which it began or ended; {} for a week followed in
+    full and for one that is a sample all of it (longtail/lt2.uzorak)."""
+    from longtail import lt2
+    uz = lt2.uzorak(con, start, end)
+    a, b = (max(start, uz[0]["since_ts"]), min(end, uz[-1].get("until_ts", end))) if uz else (start, end)
+    return {} if (a, b) == (start, end) else {"part": [a, b]}
 
 
 def grad(con, start, end, now, stop=None, count=None, rows=None):
@@ -265,6 +283,9 @@ def grad(con, start, end, now, stop=None, count=None, rows=None):
         return out, rows
     live = _live(rows)
     out["live"] = len(live)
+    outside = _outside(con, start, end)
+    if outside:       # 28.12.: the numbers are those of a random sample of this many graduations
+        out.update(_part_of(con, start, end), all=len(rows) + len(outside))
     s, n, why, retry = _share(live, now, 24)
     if s is not None:
         out["p24"], out["n24"] = s, n
@@ -295,7 +316,7 @@ def prev(con, start, now, stop=None, count=None):
         out["why"].append(why)
         out["done"] = not retry
         return out
-    out.update(ok=True, p7=s, n7=n)
+    out.update(_part_of(con, e1, e2), ok=True, p7=s, n7=n)
     return out
 
 
@@ -556,11 +577,18 @@ T = {
         "grad_n": "We tracked {n} pump.fun {tok} that graduated (left pump.fun's launch curve and started trading "
                   "freely) between {d1} and {d2}. Our list misses many graduations, and we cannot say the missing "
                   "ones behave the same.",
+        "grad_uz": "Between {d1} and {d2}, {N} pump.fun tokens graduated (left pump.fun's launch curve and started trading "
+                   "freely). We count all of them and follow the price of a random sample, {n} {tok}. An address decides who "
+                   "is in it, never how the token does.",
+        "grad_part": "Between {d1} and {d2}, {N} pump.fun tokens graduated (left pump.fun's launch curve and started trading "
+                     "freely). We count all of them. We follow the price of every one, but from {a} to {b} only of a random "
+                     "sample: {n} {tok} in all. An address decides who is in the sample, never how the token does.",
         "grad_down": "Our collection was down for part of that week.",
         "grad_24": "One day later {p24} of {n24} tokens were still alive (only tokens we saw from their first hour).",
         "grad_7": "From the week before ({e1} to {e2}), {p7} of {n7} tokens were still alive after seven days.",
         "grad_alive": "Alive means the token still trades and has not lost almost all of its price.",
         "rug_h": "Worst rug of the week",
+        "rug_h_uz": "Worst rug of the week among the tokens we followed",
         "rug_n": "{k} of the {m} tokens we could check {fell} and did not recover within "
                  "those six hours.",
         "rug_named": "The biggest: {name}, graduated {date} at {hh}:00 UTC. It was worth about ${x} just before the "
@@ -589,11 +617,16 @@ T = {
         "grad_h": "Nakon bondanja",
         "grad_n": "Pratili smo {n} pump.fun {tok} u tjednu od {d1} do {d2}. Naš popis propusti mnogo "
                   "bondanja i ne možemo reći da se propušteni tokeni ponašaju isto.",
+        "grad_uz": "Od {d1} do {d2} bondalo je {N} pump.fun tokena. Brojimo ih sve, a cijenu pratimo na slučajnom "
+                   "uzorku: {n} {tok}. Tko je u uzorku, odlučuje adresa, nikad to kako token prolazi.",
+        "grad_part": "Od {d1} do {d2} bondalo je {N} pump.fun tokena. Brojimo ih sve. Cijenu pratimo za svaki, a od {a} do {b} "
+                     "samo za slučajan uzorak: ukupno {n} {tok}. Tko je u uzorku, odlučuje adresa, nikad to kako token prolazi.",
         "grad_down": "Naše skupljanje dio tog tjedna nije radilo.",
         "grad_24": "Dan kasnije još je živjelo {p24} od {n24} tokena (samo tokeni koje smo vidjeli od prvog sata).",
         "grad_7": "Od tokena iz tjedna prije ({e1} do {e2}) nakon sedam dana živjelo je {p7} od {n7}.",
         "grad_alive": "Živ znači da se tokenom još trguje i da nije izgubio gotovo svu cijenu.",
         "rug_h": "Najgori rug tjedna",
+        "rug_h_uz": "Najgori rug tjedna među tokenima koje smo pratili",
         "rug_n": "Od {m} tokena koje smo mogli provjeriti, {k} {fell} unutar "
                  "tih šest sati.",
         "rug_named": "Najveći: {name}, bondao {date} u {hh}:00 UTC. Vrijedio je oko {x} $ tik prije pada, {min} "
@@ -710,7 +743,13 @@ def _grad_lines(d, t, lang, d1, d2):
     if not g.get("ok") or not g.get("n"):
         return []
     # the sentence puts its own full stop after the last day; a Croatian date already ends with one (review 0-T-D4)
-    out = [t["grad_n"].format(n=_num(g["n"], lang), tok=_w("tok", g["n"], lang), d1=d1, d2=d2.rstrip("."))]
+    if g.get("all"):
+        tok = _pl(g["n"], lang, ("token", "tokens", "tokens") if lang == "en" else ("token", "tokena", "tokena"))
+        a, b = g.get("part") or (d["start"], d["end"])
+        out = [t["grad_part" if g.get("part") else "grad_uz"].format(
+            N=_num(g["all"], lang), n=_num(g["n"], lang), tok=tok, d1=d1, d2=d2, a=_date(a, lang), b=_date(b - 1, lang))]
+    else:
+        out = [t["grad_n"].format(n=_num(g["n"], lang), tok=_w("tok", g["n"], lang), d1=d1, d2=d2.rstrip("."))]
     if g.get("down"):
         out.append(t["grad_down"])
     shown = False
@@ -772,7 +811,7 @@ def text(d, lang="en", names=False):
     t = T[lang]
     d1, d2 = _span(d["start"], d["end"], lang)
     parts = [t["intro"].format(d1=d1, d2=d2)]
-    for head, lines in (("grad_h", _grad_lines(d, t, lang, d1, d2)), ("rug_h", _rug_lines(d, t, lang, names)),
+    for head, lines in (("grad_h", _grad_lines(d, t, lang, d1, d2)), ("rug_h_uz" if (d["blocks"].get("grad") or {}).get("all") else "rug_h", _rug_lines(d, t, lang, names)),
                         ("kol_h", _kol_lines(d, t, lang, names, d2))):
         if lines:
             parts.append(t[head] + "\n" + "\n".join(lines))

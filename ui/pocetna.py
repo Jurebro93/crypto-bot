@@ -1232,7 +1232,7 @@ def trziste_blok(now=None, m=None):
     "" without it (fewer than 3 fresh market cards). m: test seam."""
     from ui import naslovnica as N, redak as R, vijestistr
     if m is None:
-        m = N.prvi_trziste(now)
+        m = N.prvi_trziste(now, "app")
     if not m:
         return ""
     parts = []
@@ -1259,7 +1259,7 @@ SVE_CSS = ("<style>.pg-sve{margin:26px 0 0;border:0;padding:0}.pg-sve>summary{di
 
 def btc_blok(now=None):
     """23.12. (vlasnik: "ovakav mini report želim vidjeti kada se prijavim u app"): the first card, for every role; in it,
-    right under "spot or leverage?", the conclusion from all the data (ui/zakljucak.py, "želim da AI iz svih podataka koje
+    right under the answer about the open bets, the conclusion from all the data (ui/zakljucak.py, "želim da AI iz svih podataka koje
     imamo na početnom ekranu donese nekakav zaključak"), so a phone shows both without scrolling. Only in the app."""
     from ui import btcminuta, zakljucak
     return btcminuta.app_html(now=now, after=_safe("zaključak", lambda: zakljucak.parts(now=now)))

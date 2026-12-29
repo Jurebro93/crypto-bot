@@ -108,6 +108,39 @@ own, five times smaller plan (`longtail/kljuc.py` chooses, `longtail/vlastiti.py
 * stopped: older history, the coverage check, holder counts, the full trades of the first 30 minutes, new letsbonk and
   bags graduations.
 
+### A random sample instead of every graduation (`own_key.uzorak`, off: 1.0)
+
+With `uzorak` 0.10 in `longtail/config.json` the tracker still counts every pump.fun graduation, but follows the price of
+about one in ten, so a quarter of the calls is enough:
+
+* who is in is decided by a hash of the pool address when Solana's list shows the graduation (`vlastiti.rank`), before
+  anyone knows how the token will do, and never again. One outside gets the state `izvan` in `own_new` and is never asked
+  for; the graduations from before that day are read to the end of their week, all of them;
+* from that day on a percentage is that of the sample, with its count. The pages, `data.json` (key `sample`: the periods
+  with their part, how many counted and followed), the line beside the CSV, the sample list, the data package and the
+  weekly text say so. "Found per day", the coverage and the number of a wallet's launches still count every graduation,
+  because the list and the creators are free; first buyers are read for the followed ones only, and the texts say that too;
+* a followed one counts from its graduation, not from the age of our first look (`entry_h` 0, as for the pools of a
+  complete on-chain day): the list it was drawn from is whole, so nobody is missing for having died before we looked;
+* every change of `uzorak` is kept in the database (kv `own:uzorak`), and it counts from the moment it is written down.
+  Whoever tells a day, a week or a record asks for that time only (`lt2.uzorak`): the day of the change is told as it was,
+  and back at 1.0 the pages say from when to when it was a sample;
+* the token check knows from the list that such a token graduated and when, reads its price from the public API and never
+  with the paid key, and says that the tracker does not follow it;
+* how sure a percentage is, with 450 graduations a day and so about 45 followed (95 of 100 times within): a month (about
+  1,350) 2.6 points either way for one hour, 2.0 for one day, 0.9 for seven days; a week (about 315) 5.5, 4.2 and 1.8;
+* the order: first `uzorak`, and only eight days later the smaller budget, in the last hour before 00:00 UTC.
+  `event_calendar/http.py` (CG_TRACKER) holds the order with its reason and refuses a budget that is too small for the part
+  that is followed;
+* the smaller budget is 250 calls a day, 96 of them kept for the readings. Measured on two made-up markets with a full past
+  before the change, for 14 days: every first price found, 6 of 7 first looks within three minutes, the shares after 6
+  hours and after a day within 0.4 points of the right ones (after one hour 1 to 4 too high while a token is younger than
+  a week, about as today), every planned 7-day path read. On 200 a fifth of those paths falls behind in two weeks; 300
+  changes no share;
+* the hourly paths of the full days before the sample are read with what is left, for weeks (the tracker's hourly log line
+  says how many wait). The hash decides which come first, so what is not read makes the charts of those days thinner, not
+  wrong.
+
 ## What's new since 1 Dec
 
 Everything below was added for the hackathon on top of the collector (all of it from 1 December 2026 on):

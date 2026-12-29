@@ -754,6 +754,9 @@ class Odvojeno(unittest.TestCase):
     """Nothing that trades, scores or notifies reads any of this."""
     SMIJE = {"run_sched.py", "critic/deep.py", "scripts/seed_prognoza.py", "ui/prognozastr.py", "ui/trziste.py", "ui/projektistr.py",
              "ui/danstr.py",      # 28.12.: the block beside it on the same page takes names and words from there, no range
+             "ui/danas.py",       # 28.12.: the new first screen shows Bitcoin's range of seven days as this page does
+             "ui/nauceno.py",     # 29.12.: our record in the new look, in which weeks the price ended inside that range
+             "ui/coini.py",       # 29.12.: the new page of a coin shows the coin's own
              "zapisnik/posao.py"}      # 28.12.: the ledger copies the ranges that were shown; nothing that trades reads the ledger either (its own test)
 
     def test_the_repository(self):

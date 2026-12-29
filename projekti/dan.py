@@ -159,8 +159,8 @@ def _vrsta(r, s, b, m, sirina, u, us, market, vecina, cesto):
 
 def coin(T, id, i=None):
     """{"dan", "btc", "srednji", "n", "svi", "vecina": the way most of the other coins went, 0 when split, "market": the "vrsta" of trziste(), "vrsta", "px": its
-    change} and, None for "premalo", {"s", "svoje": with Bitcoin and its own, "inace": its usual own part, "jos": on so many of the "dana" days before the own
-    part was at least as large, "udio": the share of its movement that goes with Bitcoin}."""
+    change} and, None for "premalo", {"s", "svoje": with Bitcoin and its own, "inace": its usual own part, "obicno": its usual change, "jos": on so many of the
+    "dana" days before the own part was at least as large, "udio": the share of its movement that goes with Bitcoin}."""
     if not T or id not in T["s"]:
         return None
     r, s, btc, m = T["r"][id], T["s"][id], T["r"][BTC], T["m"]
@@ -169,7 +169,7 @@ def coin(T, id, i=None):
     if not t:
         return None
     out = {**{k: t[k] for k in ("dan", "btc", "srednji", "n", "svi")}, "vecina": _vecina(t["svi"], id), "market": t["vrsta"], "vrsta": "premalo", "px": r[i],
-           **dict.fromkeys(("s", "svoje", "inace", "jos", "dana", "udio"))}
+           **dict.fromkeys(("s", "svoje", "inace", "obicno", "jos", "dana", "udio"))}
     svoje = _manje(r, s)
     u, us = _uobicajeno(r, i), _uobicajeno(svoje, i)
     if None in (t["vrsta"], s[i], u, us):
@@ -180,5 +180,5 @@ def coin(T, id, i=None):
     sredina = sum(x for x, _y in godina) / len(godina)
     ukupno = sum((x - sredina) ** 2 for x, _y in godina)
     return {**out, "vrsta": _vrsta(r[i], s[i], btc[i], m[i], T["sirina"][i], u, us, t["vrsta"], out["vecina"], jos / len(prije)), "s": s[i], "svoje": svoje[i],
-            "inace": us, "jos": jos, "dana": len(prije),
+            "inace": us, "obicno": u, "jos": jos, "dana": len(prije),
             "udio": max(0.0, 1 - sum(y * y for _x, y in godina) / ukupno) if ukupno else None}

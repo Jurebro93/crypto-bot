@@ -425,8 +425,10 @@ def need_backfill(con, now):
 
 def btc_closes(days, now=None, fetch=None):
     """[(day, close)] BTC daily closes (DefiLlama, free): the price at a UTC midnight closes the day before."""
-    from market import sources
-    return sources.daily_closes("bitcoin", days, now, fetch=fetch)
+    from market import cijene, sources
+    # 28.12.: the daily series the projects read, always whole: it costs nothing, and on the day of the change it writes over every day the old source gave
+    red = cijene.zatvaranja("btc", 6000, now) if fetch is None and cijene.novo() else []
+    return red or cijene.stari(lambda n: sources.daily_closes("bitcoin", n, now, fetch=fetch), days)
 
 
 def update(con, now, fetch=None, log=print):

@@ -1,5 +1,7 @@
 """The view "Vijesti i datumi" of /trziste (?v=vijesti; 25.12.2026.): what comes next and important news are open; news by coin,
 how it all connects and what we checked are closed. Data: makrosit/vijesti.py, stored rows only, no request.
+28.12.: the past is measured on whole days (scripts/seed_vijesti_povijest.py), so nothing here speaks of the first hour after a release.
+A sentence that says "we found nothing" is printed only while the file says so too (_nema): a confirmed finding needs words of its own.
 
 page_html() gives two finished copies, Croatian and English (ui/makrosit.app_frame). Every block fails alone.
 Only past measurements with their number of cases, never a forecast. Titles are written by strangers: escaped, and linked
@@ -13,6 +15,7 @@ from makrosit import vijesti as V
 from makrosit.tumac import num, pct
 from ui.btcminuta import _local, plural, when
 from ui.html import esc
+from ui.makro_signali import since
 
 H, D = 3600, 86400
 OPEN_COINS = ("BTC", "ETH", "SOL", "XRP", "DOGE")
@@ -45,100 +48,118 @@ T = {
   "lead": "Što sada pokreće Bitcoin i druge velike valute i što to znači za memecoine. Ovo nije financijski savjet.",
   "days": ("ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota", "nedjelja"),
   "next_h": "Što slijedi",
-  "fed": "Odluka američke središnje banke (Fed) o kamati", "cpi": "Objava inflacije u SAD-u",
+  "fed": "Odluka američke središnje banke (Fed) o kamati", "cpi": "Objava inflacije u SAD-u", "posao": "Objava o zaposlenosti u SAD-u",
   "today": "danas u {t}", "tomorrow": ", sutra", "in": ", za {n} {d}", "d": ("dan", "dana", "dana"), "was": "bilo je {d} u {t}",
   "was_d": ("danas", "jučer"),
-  "why_fed": "Zašto je važno: u prvom satu nakon takve odluke Bitcoin se dosad pomaknuo prosječno {a}, a u istom satu običnog dana "
-             "{b}. Nekad gore, nekad dolje: rastao je {k} od {n} puta.",
-  "why_cpi": "U prvom satu nakon objave Bitcoin se dosad pomaknuo prosječno {a}, a običnog dana {b}. Rastao je {k} od {n} puta.",
+  "why": ("Takav dan dosad nije bio jasno drukčiji od običnog: cijena Bitcoina najčešće se kretala unutar {a}, a običnog dana unutar {b} "
+          "({n} {w} od {y}).",
+          "Takav dan dosad je bio {j} od običnog: cijena Bitcoina najčešće se kretala unutar {a}, a običnog dana unutar {b} "
+          "({n} {w} od {y}). To može i prestati."), "why_j": ("mirniji", "nemirniji"),
+  "whole": "Gledali smo cijele dane (po UTC-u), pa se kratak pomak odmah nakon objave ovdje ne vidi.",
   "next_f": "Smjer se iz ovoga ne može znati. Datumi se mogu promijeniti.", "plan": "Službeni raspored: {k}",
-  "plan_k": {"fed": "Fed", "cpi": "inflacija"},
+  "plan_k": {"fed": "Fed", "cpi": "inflacija", "posao": "zaposlenost"}, "i": " i ",
   "moved": "Fed je objavio promjenu rasporeda. Datum provjeri na poveznici.",
   "news_h": "Važne vijesti", "news_s": "Samo službene objave, zadnjih 30 dana. Naslovi su na engleskom.",
   "news_0": "U zadnjih 30 dana nema važnih službenih objava o kriptu.",
   "late": "Zadnja provjera vijesti: {t}.", "late_of": "Zadnja provjera vijesti ({s}): {t}.",
   "gone": "Vijesti trenutačno ne stižu. Zadnja provjera: {t}.",
   "never": "Vijesti se još skupljaju.",
-  "past_fed": "Nakon {n} odluke Feda (dignuta, spuštena ili ista kamata) Bitcoin je 24 sata poslije bio viši {k} puta. To nije dovoljno "
-              "da se zna smjer.",
-  "past_carine": "Nakon {n} takvih odluka Bitcoin je na kraju sljedećeg dana bio viši nego na kraju dana odluke {k} puta. To nije "
-                 "dovoljno da se zna smjer.",
+  "past": {"fed": "Izbrojili smo {n} {w} Feda (dignuta, spuštena ili ista kamata) od {y}", "carine": "Izbrojili smo {n} {w} od {y}"},
+  "past_w": {"fed": ("odluku", "odluke", "odluka"), "carine": ("takvu odluku", "takve odluke", "takvih odluka")},
+  "past_k": "Nakon {k} od njih Bitcoin je na kraju sljedećeg dana bio viši nego na kraju dana odluke. To nije dovoljno da se zna smjer.",
   "ecb": "Besplatno i na stranici ECB-a.",
   "media_h": "Iz medija", "media_f": "Popis vijesti:",
   "coin_h": "Vijesti po valuti", "coin_s": "Službene objave zadnjih 90 dana.",
   "coin_n": ("vijest", "vijesti", "vijesti"), "coin_0": "nema službenih vijesti", "rest": "Ostale valute ({n})",
-  "coin_p": "U prvom satu nakon odluke Feda: prosječno {a}, običnog dana {b} ({n} {w}). Nakon inflacije u SAD-u: {c}, običnog dana "
-            "{d} ({m} {v}).", "w": ("odluka", "odluke", "odluka"), "v": ("objava", "objave", "objava"),
+  "coin_y": "Uz valutu piše i koliko se cijena kretala na dan velikih objava, od {y}, za mlađe valute kraće. Razlike prema običnom danu većinom su "
+            "male, a među toliko valuta neka ispadne veća i slučajno.",
+  "coin_p": "Na dan odluke Feda cijena se najčešće kretala unutar {a}, a običnog dana unutar {b} ({n} {w}). Na dan objave inflacije u SAD-u "
+            "unutar {c}, a običnog dana unutar {d} ({m} {v}). Na dan objave o zaposlenosti u SAD-u unutar {e}, a običnog dana unutar {f} "
+            "({k} {z}).", "w": ("odluka", "odluke", "odluka"), "v": ("objava", "objave", "objava"),
   "size": "To je veličina pomaka, ne smjer.", "few": "Premalo podataka o ovoj valuti.",
   "how_h": "Kako je sve povezano",
-  "how": ("Velike odluke pomaknu cijelo tržište. U prvom satu nakon odluke Feda Bitcoin se dosad pomaknuo prosječno {a}, a običnog "
-          "dana {b}.",
-          "Druge velike valute pomaknule su se slično: prosječno {c}, a običnog dana {d}.",
-          "I memecoini s velikih burzi: Dogecoin {e}, a običnog dana {f}. Male nove tokene nismo ovako mjerili."),
+  "how": {"zajedno": "Velike valute kreću se zajedno. Kad je Bitcoin naglo skočio ili pao, gotovo uvijek su išle s njim: {k} od {n} puta od {y}",
+          "vise": "Većina velikih valuta miče se više od Bitcoina. Običnog dana cijena Bitcoina najčešće se kreće unutar {b}, drugih velikih "
+                  "valuta unutar {o}, a memecoina Dogecoina unutar {m} (od {y}). Za male nove tokene to ne mora vrijediti.",
+          "datumi": "Veliki datumi dosad nisu donosili jasno drukčije dane. Na dan odluke Feda cijena Bitcoina najčešće se kretala unutar {a} "
+                    "(običnog dana {b}), na dan objave inflacije u SAD-u unutar {c} (običnog dana {d}), a na dan objave o zaposlenosti u "
+                    "SAD-u unutar {e} (običnog dana {f})."},
   "links": ("Znakovi i brojke tržišta", "Memecoini koje pratimo", "Launchpadi"),
   "chk_h": "Pomažu li vijesti pogoditi cijenu? Nismo našli da pomažu.",
-  "chk": "Pregledali smo {n} događaja od {a}. do {b}: kamate, inflaciju, carine, ratove, slomove, krađe, izbore, zakone i fondove. "
-         "Neke smo popise slagali ručno, pa neki događaj možda nedostaje. Nijedna skupina nije pouzdano pokazala ide li cijena gore "
-         "ili dolje.",
-  "chk_1": "Bitcoin je 24 sata nakon objave bio viši:",
-  "chk_2": "Za ostale događaje znamo samo dan. Zato smo usporedili kraj sljedećeg dana s krajem dana događaja. Bitcoin je bio viši:",
-  "chk_g": {"fed": "Fed", "cpi": "inflacija", "carine": "carine", "ratovi": "ratovi", "slomovi": "slomovi kripto firmi i stablecoina",
+  "chk": "Pregledali smo {n} događaja od {a} do {b}: kamate, inflaciju, zaposlenost, carine, ratove, slomove, krađe, izbore, zakone i fondove. "
+         "Neke smo popise slagali ručno, pa neki događaj možda nedostaje. Nijedna skupina s dovoljno događaja nije pouzdano pokazala ide li "
+         "cijena gore ili dolje.",
+  "chk_1": "Usporedili smo kraj sljedećeg dana s krajem dana događaja. Bitcoin je bio viši:",
+  "chk_u": "Inače je dan poslije viši {u} od 100 puta.",
+  "chk_g": {"fed": "Fed", "cpi": "inflacija", "posao": "zaposlenost", "carine": "carine", "ratovi": "ratovi", "slomovi": "slomovi kripto firmi i stablecoina",
             "krade": "velike krađe"}, "of": "{k} od {n}",
-  "chk_few": "Izbora, novih fondova i zakona ima premalo za zaključak.",
-  "chk_many": "Puno vijesti o Bitcoinu obično dođe na dan velikog pomaka ili dan poslije. Smjer nisu pokazale.",
-  "chk_end": "To ne znači da vijesti nemaju utjecaj. Manji pomaci u ovoliko slučajeva se ne vide. Nismo imali podatak što je tržište "
+  "chk_few": "Premalo podataka za zaključak: {x}, izbori, novi fondovi i zakoni.",
+  "chk_many": "Ni dani s puno vijesti o Bitcoinu nisu pokazali smjer: nakon {n} {w} cijena je sljedećeg dana bila viša {k} {p}.",
+  "many_w": ("takvog dana", "takva dana", "takvih dana"), "times": ("put", "puta", "puta"),
+  "looks": "Napravili smo {n} {w}; uz toliko njih neka ispadne drukčija i slučajno. Dan ovdje završava u ponoć po UTC-u, a tada je u Hrvatskoj 1 sat (ljeti 2).",
+  "looks_w": ("usporedbu", "usporedbe", "usporedbi"),
+  "chk_end": "To ne znači da vijesti nemaju utjecaj. Gledali smo cijele dane, pa se kratki i manji pomaci ne vide, a nismo gledali ni što je tržište "
              "očekivalo. Mjerenje prošlosti, nije financijski savjet.",
-  "line": "Sljedeće: {x}, {t}.", "line_k": {"fed": "odluka Feda o kamati", "cpi": "objava inflacije u SAD-u"},
+  "line": "Sljedeće: {x}, {t}.", "line_k": {"fed": "odluka Feda o kamati", "cpi": "objava inflacije u SAD-u", "posao": "objava o zaposlenosti u SAD-u"},
   "link": "Kripto tržište"},
  "en": {
   "lead": "What moves Bitcoin and the other large coins now, and what it means for memecoins. This is not financial advice.",
   "next_h": "What comes next",
-  "fed": "US central bank (Fed) rate decision", "cpi": "US inflation release",
+  "fed": "US central bank (Fed) rate decision", "cpi": "US inflation release", "posao": "US jobs report",
   "today": "today at {t}", "tomorrow": ", tomorrow", "in": ", in {n} {d}", "d": ("day", "days", "days"), "was": "was {d} at {t}",
   "was_d": ("today", "yesterday"),
-  "why_fed": "Why it matters: in the first hour after such a decision Bitcoin moved {a} on average in the past, against {b} in the "
-             "same hour on an ordinary day. Sometimes up, sometimes down: it rose {k} times out of {n}.",
-  "why_cpi": "In the first hour after the release Bitcoin moved {a} on average in the past, against {b} on an ordinary day. It rose "
-             "{k} times out of {n}.",
+  "why": ("So far such a day was not clearly different from an ordinary one: Bitcoin's price typically moved within {a}, on an ordinary day "
+          "within {b} ({n} {w} since {y}).",
+          "So far such a day was {j} than an ordinary one: Bitcoin's price typically moved within {a}, on an ordinary day within {b} "
+          "({n} {w} since {y}). That can stop."), "why_j": ("calmer", "wilder"),
+  "whole": "We looked at whole days (UTC), so a short move right after the release does not show here.",
   "next_f": "This does not tell the direction. Dates can change.", "plan": "Official schedule: {k}",
-  "plan_k": {"fed": "Fed", "cpi": "inflation"},
+  "plan_k": {"fed": "Fed", "cpi": "inflation", "posao": "jobs"}, "i": " and ",
   "moved": "The Fed announced a change of its schedule. Check the date at the link.",
   "news_h": "Important news", "news_s": "Official announcements only, last 30 days.",
   "news_0": "No important official announcements about crypto in the last 30 days.",
   "late": "News last checked: {t}.", "late_of": "News last checked ({s}): {t}.",
   "gone": "News is not arriving right now. Last checked: {t}.",
   "never": "News is still being collected.",
-  "past_fed": "After {n} Fed decisions (rate raised, cut or unchanged) Bitcoin was higher 24 hours later {k} times. That is not enough to "
-              "know the direction.",
-  "past_carine": "After {n} such decisions Bitcoin was higher at the end of the next day than at the end of the day of the decision {k} "
-                 "times. That is not enough to know the direction.",
+  "past": {"fed": "We counted {n} Fed {w} (rate raised, cut or unchanged) since {y}.", "carine": "We counted {n} such {w} since {y}."},
+  "past_w": {"fed": ("decision", "decisions", "decisions"), "carine": ("decision", "decisions", "decisions")},
+  "past_k": "After {k} of them Bitcoin was higher at the end of the next day than at the end of the day of the decision. That is not enough to "
+            "know the direction.",
   "ecb": "Also free on the ECB's website.",
   "media_h": "In the media", "media_f": "List of news:",
   "coin_h": "News by coin", "coin_s": "Official announcements of the last 90 days.",
   "coin_n": ("news item", "news items", "news items"), "coin_0": "no official news", "rest": "Other coins ({n})",
-  "coin_p": "In the first hour after a Fed decision: {a} on average, {b} on an ordinary day ({n} {w}). After US inflation: {c}, {d} on "
-            "an ordinary day ({m} {v}).", "w": ("decision", "decisions", "decisions"), "v": ("release", "releases", "releases"),
+  "coin_y": "Each coin also says how far its price moved on the days of big releases, since {y}, for younger coins less. The differences from an "
+            "ordinary day are mostly small, and among so many coins one comes out larger by chance.",
+  "coin_p": "On the day of a Fed decision the price typically moved within {a}, on an ordinary day within {b} ({n} {w}). On the day of US "
+            "inflation within {c}, on an ordinary day within {d} ({m} {v}). On the day of the US jobs report within {e}, on an ordinary day "
+            "within {f} ({k} {z}).", "w": ("decision", "decisions", "decisions"),
+  "v": ("release", "releases", "releases"),
   "size": "This is the size of the move, not its direction.", "few": "Too little data for this coin.",
   "how_h": "How it all connects",
-  "how": ("Big decisions moved the whole market. In the first hour after a Fed decision Bitcoin moved {a} on average, against {b} on an "
-          "ordinary day.",
-          "Other large coins moved in a similar way: {c} on average, against {d} on an ordinary day.",
-          "So did memecoins on large exchanges: Dogecoin {e}, against {f} on an ordinary day. We have not measured small new tokens "
-          "this way."),
+  "how": {"zajedno": "Large coins move together. When Bitcoin suddenly jumped or fell, they almost always went the same way: {k} of {n} times since {y}.",
+          "vise": "Most large coins move more than Bitcoin. On an ordinary day Bitcoin's price typically moves within {b}, that of the other "
+                  "large coins within {o} and that of the memecoin Dogecoin within {m} (since {y}). For small new tokens this need not hold.",
+          "datumi": "Big dates have not brought clearly different days so far. On the day of a Fed decision Bitcoin's price typically moved within "
+                    "{a} ({b} on an ordinary day), on the day of US inflation within {c} ({d} on an ordinary day), on the day of the US jobs "
+                    "report within {e} ({f} on an ordinary day)."},
   "links": ("Market signs and numbers", "Memecoins we track", "Launchpads"),
   "chk_h": "Does news help to guess the price? We did not find that it does.",
-  "chk": "We looked at {n} events from {a} to {b}: rates, inflation, tariffs, wars, collapses, thefts, elections, laws and funds. "
-         "We made some of the lists by hand, so an event may be missing. No group reliably showed whether the price goes up or down.",
-  "chk_1": "Bitcoin was higher 24 hours after the release:",
-  "chk_2": "For the other events we know only the day. So we compared the end of the next day with the end of the day of the event. "
-           "Bitcoin was higher:",
-  "chk_g": {"fed": "Fed", "cpi": "inflation", "carine": "tariffs", "ratovi": "wars",
+  "chk": "We looked at {n} events from {a} to {b}: rates, inflation, jobs, tariffs, wars, collapses, thefts, elections, laws and funds. "
+         "We made some of the lists by hand, so an event may be missing. No group with enough events reliably showed whether the price goes up "
+         "or down.",
+  "chk_1": "We compared the end of the next day with the end of the day of the event. Bitcoin was higher:",
+  "chk_u": "Usually it is higher a day later {u} times out of 100.",
+  "chk_g": {"fed": "Fed", "cpi": "inflation", "posao": "jobs", "carine": "tariffs", "ratovi": "wars",
             "slomovi": "collapses of crypto companies and stablecoins", "krade": "large thefts"}, "of": "{k} of {n}",
-  "chk_few": "There are too few elections, new funds and laws for a conclusion.",
-  "chk_many": "A lot of news about Bitcoin usually comes on the day of a big move or the day after. It did not show the direction.",
-  "chk_end": "This does not mean news has no effect. Smaller moves cannot be seen in this many cases. We had no data on what the market "
-             "expected. A measurement of the past, not financial advice.",
-  "line": "Next: {x}, {t}.", "line_k": {"fed": "Fed rate decision", "cpi": "US inflation release"},
+  "chk_few": "Too little data for a conclusion: {x}, elections, new funds and laws.",
+  "chk_many": "Days with a lot of news about Bitcoin did not show the direction either: after {n} {w} the price was higher the next day {k} {p}.",
+  "many_w": ("such day", "such days", "such days"), "times": ("time", "times", "times"),
+  "looks": "We made {n} {w}; among that many one can come out different by chance. A day here ends at midnight UTC.",
+  "looks_w": ("comparison", "comparisons", "comparisons"),
+  "chk_end": "This does not mean news has no effect. We looked at whole days, so short and smaller moves do not show, and we did not look at what the "
+             "market expected. A measurement of the past, not financial advice.",
+  "line": "Next: {x}, {t}.", "line_k": {"fed": "Fed rate decision", "cpi": "US inflation release", "posao": "US jobs report"},
   "link": "Crypto market"},
 }
 
@@ -170,36 +191,51 @@ def _date_words(ts, now, lang):
     return full_when(ts, lang) + (t["tomorrow"] if days == 1 else t["in"].format(n=days, d=plural(days, t["d"], lang)))
 
 
+def _nema(*xs):
+    """True while none of these measurements is a confirmed finding: only then "we found nothing" may be printed."""
+    return all((x or {}).get("v") != "potvrdeno" for x in xs)
+
+
 def next_html(con, lang, now):
-    t, rows, urls = T[lang], [], {}
+    t, rows, plan, h, told = T[lang], [], {}, V.povijest(), False
     dates = V.sljedeci(now)
     if not any(r["ts"] > now for r in dates):
         return ""
     moved = con is not None and V.raspored_mijenjan(con)
     for r in dates:
         k, why = r["vrsta"], ""
-        urls[k] = r["url"]
+        plan.setdefault(r["url"], {})[t["plan_k"][k]] = 1          # one schedule can hold two kinds
         if r["ts"] > now:
-            x = V.povijest()["valute"]["BTC"][k]
-            why = t["why_" + k].format(a=_p(x["pomak"], lang), b=_p(x["obican"], lang), k=x["gore"], n=x["n"])
-            why = (f"<small><strong>{esc(t['moved'])}</strong></small>" if k == "fed" and moved else "") + f"<small>{esc(why)}</small>"
+            x = ((h.get("valute") or {}).get("BTC") or {}).get(k)
+            if x:
+                told = True
+                w = plural(x["n"], t["w" if k == "fed" else "v"], lang)
+                why = t["why"][not _nema(x)].format(j=t["why_j"][2 * x["vise"] > x["n"]], a=_p(x["pomak"], lang), b=_p(x["obican"], lang), n=x["n"], w=w, y=since(h["od"], lang))
+                why = f"<small>{esc(why)}</small>"
+            why = (f"<small><strong>{esc(t['moved'])}</strong></small>" if k == "fed" and moved else "") + why
         rows.append(f"<li><b>{esc(t[k])}</b><p class=vj-w>{esc(_date_words(r['ts'], now, lang))}</p>{why}</li>")
-    links = "".join(_ext(u, esc(t["plan"].format(k=t["plan_k"][k]))) for k, u in urls.items())
+    links = "".join(_ext(u, esc(t["plan"].format(k=t["i"].join(ks)))) for u, ks in plan.items())
     return (f"<section class=vj><h2 class=nosec>{esc(t['next_h'])}</h2><ul class=vj-r>{''.join(rows)}</ul>"
-            f"<p class=vj-s>{esc(t['next_f'])}</p><div class=vj-l>{links}</div></section>")
+            f"<p class=vj-s>{esc(t['whole'] + ' ' if told else '')}{esc(t['next_f'])}</p><div class=vj-l>{links}</div></section>")
 
 
 def _past(kat, lang):
     """What was measured after similar events, only for the two kinds with enough cases."""
     k = "fed" if kat.startswith("fed_odluka") else "carine" if kat == "carine" else None
-    if not k:
+    t, h = T[lang], V.povijest()
+    x = (h.get("skupine") or {}).get(k) or {}
+    if x.get("gore") is None or not _nema(x):
         return ""
-    x = V.povijest()["skupine"][k]
-    return f"<small>{esc(T[lang]['past_' + k].format(n=x['n'], k=x['gore']))}</small>"
+    s = t["past"][k].format(n=x["n"], w=plural(x["n"], t["past_w"][k], lang), y=since(h["od"], lang))
+    return f"<small>{esc(s)} {esc(t['past_k'].format(k=x['gore']))}</small>"
 
 
-def item_html(it, lang):
-    own = V.recenica(it, lang)
+def item_html(it, lang, told=None):
+    """told: the kinds whose past already stands in this list, so the same sentence is not under every tariff."""
+    own, past = V.recenica(it, lang), _past(it["kat"], lang)
+    if told is not None:
+        past = "" if past in told else past
+        told.add(past)
     if it["dan"]:                     # only the day is known: that day, whatever the reader's time zone
         d = dt.datetime.fromtimestamp(it["ts"], dt.timezone.utc)
         at = f"{d.day}.{d.month}." if lang == "hr" else f"{d:%b} {d.day}"
@@ -208,7 +244,7 @@ def item_html(it, lang):
     return ("<li>" + (f"<b>{esc(own)}</b>" if own else "")
             + _ext(it["url"], f"<span>{esc(it['naslov'])}</span>", "vj-t", "en")
             + f"<small>{esc(V.izvor(it['src'], it['url'], lang))} · {esc(at)}"
-            + (f" · {esc(T[lang]['ecb'])}" if it["src"] == "ecb" else "") + f"</small>{_past(it['kat'], lang)}</li>")
+            + (f" · {esc(T[lang]['ecb'])}" if it["src"] == "ecb" else "") + f"</small>{past}</li>")
 
 
 def _checked(con, lang, now):
@@ -230,7 +266,8 @@ def news_html(con, lang, now):
     t = T[lang]
     note, gone = _checked(con, lang, now)
     its = [] if gone else V.vazne(con, now)
-    body = ("" if gone else f"<ul class=vj-r>{''.join(item_html(i, lang) for i in its)}</ul>" if its
+    told = set()
+    body = ("" if gone else f"<ul class=vj-r>{''.join(item_html(i, lang, told) for i in its)}</ul>" if its
             else f"<p>{esc(t['news_0'])}</p>")
     media = V.mediji(con, now)
     if media:
@@ -241,54 +278,80 @@ def news_html(con, lang, now):
 
 
 def coins_html(con, lang, now):
-    t, news, past = T[lang], V.po_coinu(con, now), V.povijest()["valute"]
+    t, news, h = T[lang], V.po_coinu(con, now), V.povijest()
+    past = h.get("valute")
     if _checked(con, lang, now)[1]:
         return ""                     # "no official news" would not be true while nothing arrives
 
     def row(s):
-        its, x = news.get(s) or [], past.get(s)
+        its, x = news.get(s) or [], (past or {}).get(s)
         n = f"{len(its)} {plural(len(its), t['coin_n'], lang)}" if its else t["coin_0"]
         if x:
-            f, c = x["fed"], x["cpi"]
+            f, c, z = x["fed"], x["cpi"], x["posao"]
             told = t["coin_p"].format(a=_p(f["pomak"], lang), b=_p(f["obican"], lang), n=f["n"], w=plural(f["n"], t["w"], lang),
-                                      c=_p(c["pomak"], lang), d=_p(c["obican"], lang), m=c["n"], v=plural(c["n"], t["v"], lang))
+                                      c=_p(c["pomak"], lang), d=_p(c["obican"], lang), m=c["n"], v=plural(c["n"], t["v"], lang),
+                                      e=_p(z["pomak"], lang), f=_p(z["obican"], lang), k=z["n"], z=plural(z["n"], t["v"], lang))
             told = f"<p>{esc(told)}</p><p class=vj-s>{esc(t['size'])}</p>"
         else:
-            told = f"<p>{esc(t['few'])}</p>"
+            told = f"<p>{esc(t['few'])}</p>" if past else ""
         lis = "".join(item_html(i, lang) for i in its[:3])
         return (f"<details><summary><strong>{esc(V.NAMES[s])}</strong> <span>· {esc(n)}</span></summary><div class=vj-in>"
                 + (f"<ul class=vj-r>{lis}</ul>" if lis else "") + told + "</div></details>")
     rest = [s for s in V.NAMES if s not in OPEN_COINS]
-    return (f"<section class=vj><h2 class=nosec>{esc(t['coin_h'])}</h2><p class=vj-s>{esc(t['coin_s'])}</p>"
+    size = f"<p class=vj-s>{esc(t['coin_y'].format(y=since(h['od'], lang)))}</p>" if past else ""
+    return (f"<section class=vj><h2 class=nosec>{esc(t['coin_h'])}</h2><p class=vj-s>{esc(t['coin_s'])}</p>{size}"
             + "".join(row(s) for s in OPEN_COINS)
             + f"<details><summary>{esc(t['rest'].format(n=len(rest)))}</summary><div class=vj-in>{''.join(row(s) for s in rest)}</div>"
             "</details></section>")
 
 
+def _how(h, lang):
+    """The sentences of "how it all connects", each only while its own numbers say so."""
+    from makrosit import btcminuta
+    t, out, v = T[lang]["how"], [], h.get("valute") or {}
+    b, d, o = v.get("BTC") or {}, v.get("DOGE") or {}, h.get("velike") or {}
+    past = btcminuta.history("app")           # the count of the card "Bitcoin in a minute", so the app has one
+    w = [(past.get(k) or {}).get("with") for k in ("up", "down")]
+    if all(w) and sum(x[0] for x in w) >= .9 * sum(x[1] for x in w):
+        out.append(t["zajedno"].format(k=sum(x[0] for x in w), n=sum(x[1] for x in w), y=since(past["from"], lang)))
+    calm = [x["fed"]["obican"] for c, x in v.items() if c != "BTC"]
+    if b and d and o and sum(x > b["fed"]["obican"] for x in calm) > .7 * len(calm):
+        out.append(t["vise"].format(b=_p(b["fed"]["obican"], lang), o=_p(o["fed"]["obican"], lang), m=_p(d["fed"]["obican"], lang), y=since(h["od"], lang)))
+    if b and _nema(*b.values()):
+        out.append(t["datumi"].format(**{k: _p(x, lang) for k, x in zip("abcdef", (b[v][i] for v in ("fed", "cpi", "posao") for i in ("pomak", "obican")))}))
+    return out
+
+
 def how_html(con, lang, now):
-    t, h = T[lang], V.povijest()
-    b, o, d = h["valute"]["BTC"]["fed"], h["druge"]["fed"], h["valute"]["DOGE"]["fed"]
-    x = {k: _p(v, lang) for k, v in zip("abcdef", (b["pomak"], b["obican"], o["pomak"], o["obican"], d["pomak"], d["obican"]))}
+    t, says = T[lang], _how(V.povijest(), lang)
+    if not says:
+        return ""
     links = "".join(f'<a href="{u}">{esc(n)}</a>' for u, n in zip(("/trziste?v=makro", "/tokens", "/market"), t["links"]))
-    return (f"<section class=vj><h2 class=nosec>{esc(t['how_h'])}</h2><ol>{''.join(f'<li>{esc(s.format(**x))}</li>' for s in t['how'])}"
+    return (f"<section class=vj><h2 class=nosec>{esc(t['how_h'])}</h2><ol>{''.join(f'<li>{esc(s)}</li>' for s in says)}"
             f"</ol><div class=vj-l>{links}</div></section>")
 
 
 def checked_html(con, lang, now):
     t, h = T[lang], V.povijest()
-    end = dt.date.fromisoformat(h["do"])
+    if not h or not _nema(*h["skupine"].values()):
+        return ""
+    end, many = dt.date.fromisoformat(h["do"]), (h.get("puno") or {}).get("smjer") or {}
     until = f"{end.day}.{end.month}.{end.year}." if lang == "hr" else f"{end.day} {end:%b %Y}"
-
-    def counts(hour_known):
-        return "<ul>" + "".join(
-            f"<li>{esc(name)}: {esc(t['of'].format(k=h['skupine'][g]['gore'], n=h['skupine'][g]['n']))}</li>"
-            for g, name in t["chk_g"].items() if (g in ("fed", "cpi")) == hour_known) + "</ul>"
+    enough = {g: x for g, x in h["skupine"].items() if x.get("gore") is not None}
+    few = ", ".join(f"{t['chk_g'][g]} ({x['n']})" for g, x in h["skupine"].items() if g not in enough)
+    told = "".join(f"<li>{esc(t['chk_g'][g])}: {esc(t['of'].format(k=x['gore'], n=x['n']))}</li>" for g, x in enough.items())
+    says = [t["chk_u"].format(u=round(100 * h["inace"])), t["chk_few"].format(x=few)]
+    if many.get("gore") is not None and _nema(many):
+        says.append(t["chk_many"].format(n=many["n"], w=plural(many["n"], t["many_w"], lang), k=many["gore"], p=plural(many["gore"], t["times"], lang)))
+        # the terms of GDELT ask for its name and a link wherever its data is used (gdeltproject.org/about.html)
+        gdelt = f"<p class=vj-s>{_ext(GDELT_HOME, 'GDELT Project')}</p>"
+    else:
+        gdelt = ""
+    n = h["provjera"] + (h.get("puno") or {}).get("provjera", 0)          # every one that was made, also those the page does not tell
+    says.append(t["looks"].format(n=n, w=plural(n, t["looks_w"], lang)))
     return (f"<section class='vj vj-f'><details><summary><strong>{esc(t['chk_h'])}</strong></summary><div class=vj-in>"
-            f"<p>{esc(t['chk'].format(n=num(h['dogadaja'], lang), a=h['od'][:4], b=until.rstrip('.') if lang == 'hr' else until))}</p>"
-            f"<p>{esc(t['chk_1'])}</p>{counts(True)}<p>{esc(t['chk_2'])}</p>{counts(False)}<p>{esc(t['chk_few'])}</p>"
-            f"<p>{esc(t['chk_many'])}</p><p>{esc(t['chk_end'])}</p>"
-            # the terms of GDELT ask for its name and a link wherever its data is used (gdeltproject.org/about.html)
-            f"<p class=vj-s>{_ext(GDELT_HOME, 'GDELT Project')}</p></div></details></section>")
+            f"<p>{esc(t['chk'].format(n=num(h['dogadaja'], lang), a=since(h['od'], lang), b=until))}</p><p>{esc(t['chk_1'])}</p><ul>{told}</ul>"
+            f"{''.join(f'<p>{esc(x)}</p>' for x in says)}<p>{esc(t['chk_end'])}</p>{gdelt}</div></details></section>")
 
 
 def _one(fn, con, lang, now):

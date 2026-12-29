@@ -1,0 +1,41 @@
+{
+ "_iz": [
+  "hyperliquid"
+ ],
+ "od": "2024-09-30",
+ "do": "2026-12-28",
+ "provjera": 9,
+ "kako": "every 4 h: bets opened at the traded volume, distances to the forced closing of 470 real positions, half-life 3 days; which of the two largest piles is touched first within 72 h",
+ "coini": {
+  "BTC": {
+   "n": 2330,
+   "trenutaka": 4915,
+   "prva": 0.486,
+   "slucajno": 0.491,
+   "dotaknuta": 0.24,
+   "razina": "nema",
+   "veza24": -0.0217,
+   "veza72": -0.0551
+  },
+  "ETH": {
+   "n": 2113,
+   "trenutaka": 4915,
+   "prva": 0.513,
+   "slucajno": 0.513,
+   "dotaknuta": 0.229,
+   "razina": "nema",
+   "veza24": -0.0266,
+   "veza72": -0.0678
+  },
+  "SOL": {
+   "n": 2002,
+   "trenutaka": 4915,
+   "prva": 0.533,
+   "slucajno": 0.521,
+   "dotaknuta": 0.224,
+   "razina": "nema",
+   "veza24": -0.0139,
+   "veza72": -0.0373
+  }
+ }
+}

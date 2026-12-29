@@ -1003,6 +1003,9 @@ def listing_of(ctx, mint, symbol):
     without its network steps)."""
     h = ctx.con("holderi")
     cg = (_kv_json(h, "kv", f"cg:{mint}") or {}).get("ex")
+    from makrosit import izvori
+    if izvori.novo("burze"):        # 28.12.: only what the app's own CoinGecko plan says of the contract; an exchange's own list is not ours to show. What it does not name we do not deny.
+        return [{"ex": _ex_name(ex), "st": "da", "src": "cg"} for ex in sorted(cg or [])]
     sym = str(symbol or "").strip().upper()   # holderi/burze._sym: the lists keep symbols as the exchanges write them
     out = []
     for ex, lst in ctx.lists().items():

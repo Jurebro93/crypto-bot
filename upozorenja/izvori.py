@@ -75,8 +75,10 @@ def _kol():
     return store.DB
 
 
-def _snap(src, n):
-    """The newest n good rows of a source of makro_sit.db: [(ts, data)], newest first."""
+def _snap(src, n, mjesto="obavijesti"):
+    """The newest n good rows of a source of makro_sit.db: [(ts, data)], newest first; 28.12.: as this place may read them, none when one of
+    them may not be read."""
+    from makrosit import izvori
     con = _ro(_ms())
     if con is None:
         return []
@@ -84,7 +86,13 @@ def _snap(src, n):
         rows = con.execute("SELECT ts, data FROM snap WHERE src=? AND ok=1 ORDER BY ts DESC LIMIT ?", (src, n)).fetchall()
     finally:
         con.close()
-    return [(t, json.loads(d)) for t, d in rows]
+    rows = [(t, izvori.procisti(src, json.loads(d), mjesto)) for t, d in rows]
+    return rows if all(d for _t, d in rows) else []
+
+
+def _izv():
+    from makrosit import izvori
+    return izvori
 
 
 def _objave(vrsta):
@@ -137,40 +145,42 @@ def kand(vrsta, kat, kljuc, skupina, ts, hr, en, href, user="", **data):
 
 # ---------- Bitcoin and the market --------------------------------------------------------------------------------------
 
-UZROK = {("spot", 1): (", najviše zbog prave kupnje", ", mostly from real buying"),
-         ("spot", -1): (", najviše zbog prave prodaje", ", mostly from real selling"),
-         ("leverage", 1): (", najviše zbog oklada posuđenim novcem", ", mostly from bets with borrowed money"),
-         ("squeeze", 1): (", jer su oni koji su se kladili na pad morali kupovati", ", as people betting on a fall had to buy"),
-         ("squeeze", -1): (", jer su oni koji su se kladili na rast morali prodavati",
-                           ", as people betting on a rise had to sell"),
-         ("closing", 1): (", dok su se oklade zatvarale", ", while bets were being closed")}
-UZROK[("leverage", -1)], UZROK[("closing", -1)] = UZROK[("leverage", 1)], UZROK[("closing", 1)]
+# {g}: where the bets are counted, " na jednoj velikoj burzi" while one exchange speaks for all of them
+UZROK = {("leverage", 1): (", a s njim su{g} rasle i oklade s posuđenim novcem", ", and bets with borrowed money{g} grew with it"),
+         ("leverage", -1): (", a{g} bilo je sve više oklada s posuđenim novcem", ", while there were more and more bets with borrowed money{g}"),
+         ("closing", 1): (", dok su se{g} zatvarale oklade s posuđenim novcem", ", while bets with borrowed money{g} were being closed"),
+         ("flat", 1): (", a oklade s posuđenim novcem{g} jedva su se promijenile", ", while bets with borrowed money{g} hardly changed"),
+         ("usual", 1): (", a oklade s posuđenim novcem{g} mijenjale su se kao i inače", ", while bets with borrowed money{g} changed as they usually do")}
+UZROK.update({(k, -1): UZROK[k, 1] for k in ("closing", "flat", "usual")})
+JEDNA = (" na jednoj velikoj burzi", " on one large exchange")
 
 
 def btc(now):
-    """A sudden move and what carried it (makrosit/btcminuta). The key has the hour of the extreme and the cause, not the
+    """A sudden move and what the bets with borrowed money did during it (makrosit/btcminuta). The key has the hour of the extreme and the cause, not the
     start: the start shifts from hour to hour."""
+    from makrosit import btcminuta as B
     rows = _snap("btcminuta", 1)
     if not rows:
         return None
     d = rows[0][1]
-    mv = d.get("mv")
+    mv, kind = d.get("mv"), B.scale(d)[1]            # as the card reads it: a report of the code before 28.12. meant something else by the same names
     if not mv or abs(mv["pct"]) < BTC_PCT or now - (mv["t1"] + H) > BTC_SVJEZE:
         return {"kand": []}
     zn, sati = 1 if mv["sign"] > 0 else -1, max(1, round((mv["t1"] - mv["t0"]) / H) + 1)
     x = round(100 * abs(mv["pct"]), 1)
-    zhr, zen = UZROK.get((d.get("kind"), zn), ("", ""))
+    gdje = JEDNA if (d.get("scope") or "one") == "one" else ("", "")            # the bets are counted on one exchange until the others have enough days (makrosit/oklade.points)
+    zhr, zen = (x.format(g=g) for x, g in zip(UZROK.get((kind, zn), ("", "")), gdje))
     broj, naglo = f"{x:g}", sati <= BTC_NAGLO_H
     vraceno = mv.get("kept") is not None and mv["kept"] < 0.5
-    if vraceno:
-        zhr, zen = zhr + ", ali više od pola toga već se vratilo", zen + ", but more than half of it is already undone"
+    if vraceno:                                                   # beside the price it speaks of, never after the bets
+        zhr, zen = " (više od pola već se vratilo)" + zhr, " (more than half is already undone)" + zen
     hr = (f"Bitcoin je {'naglo ' if naglo else ''}{'porastao' if zn > 0 else 'pao'} {broj.replace('.', ',')}\u00a0% u {sati} "
           f"{oblik(sati, 'sat', 'sata', 'sati')}{zhr}.")
     en = (f"Bitcoin {('jumped' if zn > 0 else 'dropped') if naglo else 'rose' if zn > 0 else 'fell'} {broj}% in {sati} "
           f"hour{'' if sati == 1 else 's'}{zen}.")
     s = "up" if zn > 0 else "down"
-    return {"kand": [kand("btc", "trziste", f"btc:{s}:{int(mv['t1'])}:{d.get('kind')}:{x}{':v' if vraceno else ''}", f"btc:{s}", mv["t1"] + H, hr, en,
-                          "/pregled", x=x)]}
+    return {"kand": [kand("btc", "trziste", f"btc:{s}:{int(mv['t1'])}:{kind}:{x}{':v' if vraceno else ''}", f"btc:{s}", mv["t1"] + H, hr, en,
+                          "/pregled", x=x, iz=list(_izv().od("btcminuta", d)))]}
 
 
 def zak_zig():
@@ -187,6 +197,8 @@ def zak(now):
         rows = con.execute("SELECT ts, lean, data FROM zk ORDER BY ts DESC LIMIT 2").fetchall()
     finally:
         con.close()
+    from makrosit import izvori
+    rows = [r for r in rows if izvori.smije(izvori.od("zakljucak", json.loads(r[2] or "{}")), "obavijesti")]
     if not rows or rows[0][1] not in ("up", "down"):
         return None if not rows else {"kand": [], "ceka": True}
     ts, lean, data = rows[0]
@@ -195,12 +207,15 @@ def zak(now):
     g = lean == "up"
     return {"kand": [kand("zak", "trziste", f"zak:{int(ts)}", "zak", ts,
                           f"Naš zaključak za Bitcoin se promijenio: sada više znakova pokazuje prema {'gore' if g else 'dolje'}.",
-                          f"Our Bitcoin conclusion changed: more signs now point {'up' if g else 'down'}.", "/pregled", lean=lean)]}
+                          f"Our Bitcoin conclusion changed: more signs now point {'up' if g else 'down'}.", "/pregled", lean=lean,
+                          iz=list(izvori.od("zakljucak", json.loads(data or "{}"))))]}
 
 
 # ---------- big players -------------------------------------------------------------------------------------------------
 
 STRANA = {True: ("long", "rast", "rise"), False: ("short", "pad", "fall")}
+RACUN = ("Jedan od najvećih računa" + JEDNA[0], "One of the largest accounts" + JEDNA[1])      # 28.12.: the app does not name the exchange
+
 
 def kit_zig():
     from makrosit import kitovi
@@ -235,24 +250,24 @@ def kit(now):
                 st, r_hr, r_en = STRANA[s > 0]
                 if b * s > 0:                          # it had a smaller one on the same side
                     sto = "raste"
-                    hr = f"Jedan od najvećih računa na Hyperliquidu jako je povećao {st} na {u_hr[0]}, sada na oko {m}, znači kladi se na {r_hr}."
-                    en = f"One of the largest Hyperliquid accounts greatly increased its {u_en} {st} to about ${n} million, a bet on a {r_en}."
+                    hr = f"{RACUN[0]} jako je povećao {st} na {u_hr[0]}, sada na oko {m}, znači kladi se na {r_hr}."
+                    en = f"{RACUN[1]} greatly increased its {u_en} {st} to about ${n} million, a bet on a {r_en}."
                 else:
                     sto = "otvara"
-                    hr = f"Jedan od najvećih računa na Hyperliquidu otvorio je {st} na {u_hr[0]} od oko {m}, znači kladi se na {r_hr}."
-                    en = f"One of the largest Hyperliquid accounts opened a {u_en} {st} of about ${n} million, a bet on a {r_en}."
+                    hr = f"{RACUN[0]} otvorio je {st} na {u_hr[0]} od oko {m}, znači kladi se na {r_hr}."
+                    en = f"{RACUN[1]} opened a {u_en} {st} of about ${n} million, a bet on a {r_en}."
             elif abs(s) >= prag and b * s < 0:
                 n, m = _mil(abs(s))
                 sto, st, (_x, pr_hr, pr_en) = "okreće", STRANA[s > 0][0], STRANA[s < 0]
-                hr = (f"Jedan od najvećih računa na Hyperliquidu promijenio je stranu na {u_hr[1]}: prije se kladio na {pr_hr}, a sada "
+                hr = (f"{RACUN[0]} promijenio je stranu na {u_hr[1]}: prije se kladio na {pr_hr}, a sada "
                       f"drži {st} od oko {m}.")
-                en = (f"One of the largest Hyperliquid accounts switched sides on {u_en}: it was betting on a {pr_en} and now "
+                en = (f"{RACUN[1]} switched sides on {u_en}: it was betting on a {pr_en} and now "
                       f"holds a {st} of about ${n} million.")
             elif abs(b) >= prag and not s:
                 n, m = _mil(abs(b))
                 sto, (st, r_hr, r_en) = "zatvara", STRANA[b > 0]
-                hr = f"Jedan od najvećih računa na Hyperliquidu zatvorio je {st} na {u_hr[0]} od oko {m}, znači više se ne kladi na {r_hr}."
-                en = f"One of the largest Hyperliquid accounts closed its {u_en} {st} of about ${n} million, so it no longer bets on a {r_en}."
+                hr = f"{RACUN[0]} zatvorio je {st} na {u_hr[0]} od oko {m}, znači više se ne kladi na {r_hr}."
+                en = f"{RACUN[1]} closed its {u_en} {st} of about ${n} million, so it no longer bets on a {r_en}."
             else:
                 continue
             out.append(kand("kit", "veliki", f"kit:{a}:{c}:{int(zadnja['ts'])}", f"kit:{a}:{c}", zadnja["ts"], hr, en,
@@ -262,17 +277,17 @@ def kit(now):
 
 def kit_tekst(star, k):
     """(hr, en) of a row after one more change of the same account on the same coin within a day: how it stands now."""
-    d, a = k["data"], "Jedan od najvećih računa na Hyperliquidu"
+    d, a = k["data"], RACUN[0]
     c, b, (_n, m) = MJ[d["coin"]][0], IME_EN[d["coin"]], _mil(d["m"] * 1e6)
     st, r_hr, r_en = STRANA[d["st"] == "long"]
     if d["sto"] == "zatvara":
         if star["n"] == 1 and star["data"].get("sto") == "otvara" and star["data"].get("st") == st:
             return (f"{a} otvorio je pa unutar jednog dana zatvorio {st} na {c} od oko {m}.",
-                    f"One of the largest Hyperliquid accounts opened and within a day closed a {b} {st} of about ${d['m']} million.")
+                    f"{RACUN[1]} opened and within a day closed a {b} {st} of about ${d['m']} million.")
         return (f"{a} više je puta unutar jednog dana mijenjao okladu na {c}, a sada ju je zatvorio.",
-                f"One of the largest Hyperliquid accounts changed its {b} bet several times within a day and has now closed it.")
+                f"{RACUN[1]} changed its {b} bet several times within a day and has now closed it.")
     return (f"{a} više je puta unutar jednog dana mijenjao okladu na {c}, a sada drži {st} od oko {m}, znači kladi se na {r_hr}.",
-            f"One of the largest Hyperliquid accounts changed its {b} bet several times within a day and now holds a {st} of about "
+            f"{RACUN[1]} changed its {b} bet several times within a day and now holds a {st} of about "
             f"${d['m']} million, a bet on a {r_en}.")
 
 
@@ -429,12 +444,12 @@ def promjena_tekst(tko):
 
 # the series of makrosit/korelacije in everyday words; a pair with a series that is not here gives no notification
 KOR_HR = {"inf": "kad su makro influenceri optimističniji", "inf_w": "kad su točniji makro influenceri optimističniji",
-          "fng": "kad je na tržištu više pohlepe nego straha", "fund": "kad se više ljudi kladi na rast Bitcoina",
+          "fng": "kad je na tržištu više pohlepe nego straha", "fund": "kad je naknada za oklade na rast Bitcoina viša",
           "oi": "kad raste broj otvorenih oklada na Bitcoin", "stable": "kad raste količina digitalnih dolara",
           "dxy": "kad dolar jača", "exvol": "kad se na velikim burzama više trguje",
           "memevol": "kad se na meme platformama više trguje"}
 KOR_EN = {"inf": "when macro influencers are more optimistic", "inf_w": "when the more accurate macro influencers are more "
-          "optimistic", "fng": "when the market shows more greed than fear", "fund": "when more people bet on Bitcoin rising",
+          "optimistic", "fng": "when the market shows more greed than fear", "fund": "when the fee for bets on a rise of Bitcoin is higher",
           "oi": "when open bets on Bitcoin grow", "stable": "when the amount of digital dollars grows",
           "dxy": "when the dollar gets stronger", "exvol": "when the big exchanges trade more",
           "memevol": "when the meme platforms trade more"}
@@ -475,12 +490,12 @@ def korel(now):
             hr, en = (f"{w[r]}, {_smjer(KOR_UCINAK[c][i], sign)}" for i, w in enumerate((KOR_HR, KOR_EN)))
         ts = _iz_objava("makro", now, rows[0][0]) if key == "contra" or key.split("|")[0] in ("inf", "inf_w") else rows[0][0]
         out.append(kand("nalaz", "nalazi", f"nal:korel:{key}:{sign}", None, ts, f"Novi provjereni nalaz: {hr}.",
-                        f"New checked finding: {en}.", MAKRO + "#g-kor"))
+                        f"New checked finding: {en}.", MAKRO + "#g-kor", iz=_izv().od_veze(key, rows[0][1])))
     return {"kand": out, "zivi": {"nal:korel:": {f"nal:korel:{k}:{s}" for k, s in noci[0]}}}
 
 
 # what a HIGHER value of the sign means (makrosit/odbijanje: "dd" is negative, so higher = a smaller fall)
-ZNAK = {"fund": ("kad se više ljudi kladi na rast", "when more people bet on a rise"),
+ZNAK = {"fund": ("kad je naknada za oklade na rast viša", "when the fee for bets on a rise is higher"),       # 28.12.: a fee was read, nobody counted people
         "vol": ("kad se trguje više nego inače", "when trading is busier than usual"),
         "fng": ("kad je na tržištu manje straha", "when there is less fear in the market"),
         "dd": ("kad je pad manji", "when the fall is smaller"),
@@ -499,7 +514,7 @@ def odbijanje(now):
                 _iz_objava("makro", now, rows[0][0]) if f == "inf" else rows[0][0],
                 f"Novi provjereni nalaz: nakon većeg pada {IME_HR[c]} se {'češće' if z > 0 else 'rjeđe'} odbije prema gore {ZNAK[f][0]}.",
                 f"New checked finding: after a bigger fall {IME_EN[c]} bounces back {'more' if z > 0 else 'less'} often {ZNAK[f][1]}.",
-                MAKRO + "#g-odb")
+                MAKRO + "#g-odb", iz=list(_izv().od("odbijanje", rows[0][1])))
            for c, f, z in sorted(set.intersection(*noci)) if f in ZNAK and c in IME_HR]
     return {"kand": out, "zivi": {"nal:odb:": {f"nal:odb:{c}:{f}:{z}" for c, f, z in noci[0]}}}
 

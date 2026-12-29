@@ -51,7 +51,7 @@ def baze(d):
             (market, "DB", o["MARKET_DB"]), (nas, "DB", o["NASTOKEN_DB"]), (coins, "DB", o["PUBLIC_DB"])]
 
 
-def btc_pomak(d, now, vrsta="spot", smjer=1, kept=0.8):
+def btc_pomak(d, now, vrsta="leverage", smjer=1, kept=0.8):
     """Bitcoin's last move as makrosit/btcminuta stores it."""
     import sqlite3
 
@@ -62,7 +62,7 @@ def btc_pomak(d, now, vrsta="spot", smjer=1, kept=0.8):
     con.executescript(collect.SCHEMA)
     t1 = int(now) // H * H - 3 * H
     con.execute("INSERT OR REPLACE INTO snap VALUES ('btcminuta', ?, 1, ?, NULL)", (int(now) - 600, json.dumps(
-        {"ts": int(now) - 600, "kind": vrsta, "oi": {"move": 0.06 if vrsta == "leverage" else 0.0},
+        {"ts": int(now) - 600, "_iz": ["hyperliquid"], "kind": vrsta, "scope": "one", "why": None, "bets": {"kind": vrsta, "chg": 0.06, "now": 0.06, "lim": 0.02},
          "mv": {"sign": smjer, "t0": t1 - 2 * H, "p0": p0, "t1": t1, "p1": p1, "pct": p1 / p0 - 1, "kept": kept}})))
     con.commit()
     con.close()

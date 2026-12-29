@@ -1,5 +1,5 @@
 """silom.db as the pages read it, and what they say of it. No network, never raises, opens the file read-only; posao.py is the only writer. Sums only: no account and
-no address, anywhere. While the switch is off (config.json) the reader answers as if nothing were stored.
+no address, anywhere. While the switch is off (config.json) the reader answers as if nothing were stored, but to who asks for the preview of the new look.
 
     sila_h   one row a coin and hour (sat = its start, UTC): $ of the bets on a rise (rast) and on a fall (pad) the exchange closed by force, closings, accounts;
              promet = all trading of that hour in $ and px = its last price, both from the exchange's own hourly candles. Those go back 5,000 hours, so before 3 June
@@ -66,6 +66,12 @@ def udio(r):
     return 100 * (r["rast"] + r["pad"]) / r["promet"] if r["promet"] else None
 
 
+def vrh(sati):
+    """The hour with the most $ closed by force, of those whose trading we know, None without one: every sentence about a single hour speaks of this one. A night hour with
+    little trading can have a higher share with far fewer bets, so no sentence calls it the worst (ui/silomstr.py)."""
+    return max((r for r in sati if r["udio"] is not None), key=lambda r: r["rast"] + r["pad"], default=None)
+
+
 def slozi(sati, prije=None):
     """What the hours of a coin say, the oldest first (prije: the last price before them). {} without an hour whose trading we know, else
         sati         the same hours, each with its move (pomak; None after an hour we do not have) and its forced part (udio)
@@ -94,15 +100,14 @@ def slozi(sati, prije=None):
 
 
 def prozor(v, ispred=0):
-    """The days the page draws, from midnight to midnight of a clock that is `ispred` seconds ahead of UTC: {"sati": their hours, "vrh": the one with the most closed by force,
+    """The days the page draws, from midnight to midnight of a clock that is `ispred` seconds ahead of UTC: {"sati": their hours, "vrh": vrh() of them,
     "par": two of them, in time order, whose price fell the same while one had a far larger forced part, or None}."""
     od = v["prvi"] * D - ispred
     sati = [r for r in v["sati"] if od <= r["sat"] < od + PROZOR * D]
-    znani = [r for r in sati if r["udio"] is not None]
-    padovi = sorted((r for r in znani if (r["pomak"] or 0) <= -PAD), key=lambda r: r["pomak"])
+    padovi = sorted((r for r in sati if r["udio"] is not None and (r["pomak"] or 0) <= -PAD), key=lambda r: r["pomak"])
     par = next(([a, b] for j, b in enumerate(padovi) for a in padovi[:j] if b["pomak"] / a["pomak"] >= 1 - JEDNAKO
                 and max(a["udio"], b["udio"]) >= max(VELIK_SAT, RAZLICITO * min(a["udio"], b["udio"]))), None)          # of all such pairs the one with the largest falls
-    return {"sati": sati, "vrh": max(znani, key=lambda r: r["rast"] + r["pad"], default=None), "par": sorted(par, key=lambda r: r["sat"]) if par else None}
+    return {"sati": sati, "vrh": vrh(sati), "par": sorted(par, key=lambda r: r["sat"]) if par else None}
 
 
 # ---------- reading -----------------------------------------------------------------------------------------------------
@@ -124,10 +129,10 @@ def _procitaj(path):
         con.close()
 
 
-def citaj(path=None):
-    """slozi() of Bitcoin's last DANA days that are stored and "slika", the newest picture of the open bets ({"dan", "px", "koraci"}) or None. {} while the switch is off or
-    nothing is stored. Do not change what comes back: one copy serves every page until the file changes."""
-    if not prikaz():
+def citaj(path=None, pregled=False):
+    """slozi() of Bitcoin's last DANA days that are stored and "slika", the newest picture of the open bets ({"dan", "px", "koraci"}) or None. {} while the switch is off (pregled:
+    for the preview's one reader it is on) or nothing is stored. Do not change what comes back: one copy serves every page until the file changes."""
+    if not (pregled or prikaz()):
         return {}
     path, stanje = path or db_path(), []
     for f in (path, path + "-wal"):

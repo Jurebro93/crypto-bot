@@ -182,8 +182,11 @@ def stored_balance(con):
 
 
 def src_zidovi(now, con=None):
+    from makrosit import izvori
     books, errs = {}, []
     for ex, url in URLS.items():
+        if not izvori.dohvat((izvori.BURZE[ex],)):
+            continue
         try:
             books[ex] = parse_book(ex, C._json(url))
         except Exception as e:  # noqa: BLE001 - one exchange failing leaves the others
@@ -193,7 +196,8 @@ def src_zidovi(now, con=None):
         raise ValueError("; ".join(errs)[:100] or "prazne knjige")
     if con is not None:
         try:
-            books["hyperliquid"] = hl_book(out["mid"])
+            if izvori.dohvat(("hyperliquid",)):
+                books["hyperliquid"] = hl_book(out["mid"])
         except Exception as e:  # noqa: BLE001
             errs.append(f"hyperliquid {C._err(e)}")
         try:

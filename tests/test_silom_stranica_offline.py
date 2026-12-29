@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import sqlite3
 import sys
 import unittest
 from html import unescape
@@ -35,8 +36,8 @@ class Strana(Baza):
         return recenica.replace("\u00a0", " "), html
 
     def prve(self, h):
-        """The first sentence of every card."""
-        return [rijeci(x).strip() for x in re.findall(r"<p class=zns-1>(.*?)</p>", h)]
+        """What every card says first: the conclusion of the first one, the sentence of the second."""
+        return [rijeci(re.sub("</?b>", "", a or b)).strip() for a, b in re.findall(r"<h3 class=zns-h>(.*?)</h3>|<p class=zns-1>(.*?)</p>", h)]
 
     def iskljuci(self):
         with open(self.prekidac, "w") as x:
@@ -48,19 +49,19 @@ class Kartice(Strana):
         r, h = self.red()
         t = rijeci(h)
         self.assertEqual(r, "Padne li Bitcoin 5 %, na jednoj velikoj burzi propale bi oklade na rast vrijedne 58 mil. $. Poraste li 5 %, propale bi oklade na pad vrijedne 69 mil. $.")
-        self.assertEqual(self.prve(h), ["U najgorem satu, 3. prosinca, svaki 7. dolar trgovanja Bitcoinom na toj burzi bio je propala oklada.", r])
-        for x in ("Koliko je oklada propalo na jednoj velikoj burzi", "Tri dana zaredom s najviše propalih oklada u mjesecu do 20. prosinca", "262 mil. $ u jednom satu",
+        self.assertEqual(self.prve(h), ["U jednom satu svaki 7. dolar bio je propala oklada.", r])                          # 29.12.: the conclusion first and short, as in the drawing
+        for x in ("Koliko je oklada propalo na jednoj velikoj burzi", "Bilo je to 3. prosinca, u trgovanju Bitcoinom na jednoj velikoj burzi. Kad cijena ode predaleko protiv oklade", "Tri dana zaredom s najviše propalih oklada u mjesecu do 20. prosinca. Najviši stupac je taj sat.", "262 mil. $ u jednom satu",
                   "3. 12. od 10 do 11 h: propalo 262 mil. $, 14 od 100 dolara trgovanja, cijena −5,1 %.", "3. 12. od 10 do 11 h: −5,1 % propale oklade: 14 od 100 dolara trgovanja",
                   "5. 12. od 13 do 14 h: −5,0 % propale oklade: samo 4 od 100 dolara; ostalo", "U običnom satu na propale oklade otpada manje od pola dolara od 100.",
                   "Jučer je na jednoj velikoj burzi propalo 48 mil. $ oklada na rast i 13 mil. $ oklada na pad Bitcoina. Običan dan je oko 60 mil. $.",
-                  "Gdje bi propale sljedeće oklade na jednoj burzi", "Stanje 20. prosinca, pri cijeni od 47.032 $. Pokazuje tko je izložen, a ne kamo ide cijena.", "Od 10 do 11 % niže: 55 mil. $, 459 računa. Jedan sam drži 45 mil. $.",
+                  "Ovo je samo jedna burza, na svima zajedno ih je više.", "Gdje bi propale sljedeće oklade", "Stanje 20. prosinca, pri cijeni od 47.032 $. Pokazuje tko je izložen, a ne kamo ide cijena.", "Od 10 do 11 % niže: 55 mil. $, 459 računa. Jedan sam drži 45 mil. $.",
                   "3. 12. −10,3 % 491 89 3,5", "padne 10 % 99 mil. $ 3.963", "poraste 10 % 118 mil. $ 4.225"):
             self.assertIn(x, t)
         r, h = self.red("en")
         t = rijeci(h)
         self.assertEqual(r, "If Bitcoin falls 5%, bets on a rise worth $58M would fail on one large exchange. If it rises 5%, bets on a fall worth $69M would fail.")
-        self.assertEqual(self.prve(h), ["In the worst hour, on December 3, one dollar in 7 of Bitcoin trading on that exchange was a failed bet.", r])
-        for x in ("How many bets failed on one large exchange", "The three days in a row with the most failed bets in the month to December 20", "Dec 3, 09:00 to 10:00 UTC: −5.1% failed bets: 14 of 100 dollars",
+        self.assertEqual(self.prve(h), ["In a single hour one dollar in 7 was a failed bet.", r])
+        for x in ("How many bets failed on one large exchange", "That was on December 3, in Bitcoin trading on one large exchange.", "The three days in a row with the most failed bets in the month to December 20. The highest bar is that hour.", "Dec 3, 09:00 to 10:00 UTC: −5.1% failed bets: 14 of 100 dollars",
                   "Dec 5, 12:00 to 13:00 UTC: −5.0% failed bets: only 4 of 100", "Yesterday $48M of bets on a rise and $13M of bets on a fall of Bitcoin failed on one large exchange.", "As of December 20, at a price of $47,032."):
             self.assertIn(x, t)
 
@@ -78,12 +79,12 @@ class Kartice(Strana):
                 h = self.red(lang, now)[1]
                 self.assertNotRegex(rijeci(h) + " ".join(" ".join(x) for x in self.natpisi(h)), ZABRANJENO)
                 for k in re.findall(r"(?s)<section class=zns>.*?</section>", h):
-                    self.assertRegex(k, r"^<section class=zns><h3>[^<]+</h3><p class=zns-1>")             # a sentence before every picture
+                    self.assertRegex(k, r"^<section class=zns><h3(?: class=zns-h)?>[^<]+</h3><p")             # a sentence before every picture
                     self.assertLess(k.index("<svg"), k.index("<details class=zns-b>"))
                     self.assertNotIn("<table", k[:k.index("<details class=zns-b>")])                     # the numbers are closed
                 self.assertEqual(nalazi("/trziste", tekst(h)), [])                                       # no supplier, price or setting
                 self.assertNotIn("Hydromancer", h)                                                       # the credit has its own place
-                iznosi = [p for p in re.findall(r"<p(?: class=zns-1)?>(.*?)</p>", h) if "$" in p and "47" not in p]
+                iznosi = [p for p in re.findall(r"<p class=zns-[1s]>(.*?)</p>", h) if "$" in p and "47" not in p]
                 self.assertEqual((len(iznosi), [p for p in iznosi if ("na jednoj velikoj burzi" if lang == "hr" else "on one large exchange") not in p]), (2, []))      # money of bets always says whose
                 x = Uravnotezen(re.sub(r"(<(?:line|rect|circle)\b[^>]*?) ?/>", r"\1/>", h))
                 self.assertEqual((x.red, x.lose, x.id), ([], [], []))
@@ -98,8 +99,22 @@ class Kartice(Strana):
             self.assertIn("Stanje 20.\u00a0prosinca", h)
         self.assertEqual(recenica, "Da je Bitcoin 20. prosinca pao 5 %, na jednoj velikoj burzi propale bi oklade na rast vrijedne 58 mil. $. Da je porastao 5 %, propale bi oklade na pad vrijedne 69 mil. $.")
         self.assertIn("Gdje bi oklade propale 20.\u00a0prosinca", h)
-        self.assertIn("Zadnji dan, 20. prosinca: na jednoj velikoj burzi propalo je 48 mil. $ oklada na rast i 13 mil. $ oklada na pad Bitcoina.", rijeci(h))
+        zadnji = "Zadnji dan, 20. prosinca: na jednoj velikoj burzi propalo je 48 mil. $ oklada na rast i 13 mil. $ oklada na pad Bitcoina."
+        self.assertNotIn(zadnji, rijeci(h[:h.index("<details")]))                               # 29.12.: a day that is not yesterday stands with the numbers
+        self.assertIn(zadnji, rijeci(h))
+        self.assertIn("Jučer je na jednoj velikoj burzi propalo 48 mil. $", rijeci((x := self.red()[1])[:x.index("<details")]))
         self.assertTrue(self.prve(self.red("en", dan(28))[1])[1].startswith("Had Bitcoin fallen 5% on December 20, bets on a rise worth $58M would have failed on one large exchange."))
+        # and so are its numbers: 5 % below the price of the 28th is another price than 5 % below that of the 20th
+        for lang, tada, sad in (("hr", ("Da je Bitcoin 20. 12. Propalo bi Računa pao 5 % 58 mil. $ 2.411 pao 10 %", "porastao 5 % 69 mil. $ 3.091", "459 računa. Jedan sam držao je 45 mil. $.", "Pokazuje tko je tada bio izložen, a ne"),
+                                 ("Ako Bitcoin Propalo bi Računa padne 5 % 58 mil. $ 2.411 padne 10 %", "poraste 5 % 69 mil. $ 3.091", "459 računa. Jedan sam drži 45 mil. $.", "Pokazuje tko je izložen, a ne")),
+                                ("en", ("Had Bitcoin on Dec 20 Would have failed Accounts fallen 5% $58M 2,411 fallen 10%", "risen 5% $69M 3,091", "459 accounts. One of them alone held $45M.", "It shows who was exposed then, not"),
+                                 ("If Bitcoin Would fail Accounts falls 5% $58M 2,411 falls 10%", "rises 5% $69M 3,091", "459 accounts. One of them alone holds $45M.", "It shows who is exposed, not"))):
+            for now, ima, nema in ((dan(28), tada, sad), (SADA, sad, tada)):
+                h = self.red(lang, now)[1]
+                druga = h[h.rindex("<section class=zns>"):]
+                t = rijeci(druga) + " ".join(self.natpisi(druga)[0]).replace("\u00a0", " ")
+                self.assertEqual([x for x in ima if x not in t] + [x for x in nema if x in t], [], (lang, now))
+                self.assertIn(f"aria-label='{ {'hr': 'Oklade na Bitcoin 20.', 'en': 'Bets on Bitcoin on December'}[lang]}\u00a0", druga)
         # today's price is no longer the one in the picture: from 2 % on one of the two amounts can be far off (at 2 to 3 % in 28 of 50 hours since June, further away in all 110)
         for sada, danas in ((47032 * .981, True), (47032 * .979, False), (47032 * 1.019, True), (47032 * 1.021, False)):
             r, h = self.red(v={**self.v, "sada": sada})
@@ -109,7 +124,7 @@ class Kartice(Strana):
         for sada, kartica in ((dan(20) + P.DANA * D, 2), (dan(21) + P.DANA * D, 1), (dan(21) + 360 * D, 1)):         # after a month it says nothing of the open bets
             r, h = self.red(now=sada)
             self.assertEqual((r, len(self.prve(h))), ("", kartica))
-        self.assertIn("U najgorem satu, 3. prosinca, svaki 7. dolar", self.prve(h)[0])                                       # a year later: still its date
+        self.assertIn("Bilo je to 3. prosinca, u trgovanju", rijeci(h))                                                      # a year later: still its date
 
     def natpisi(self, h):
         return [json.loads(unescape(x)) for x in re.findall(r"data-t='([^']*)'", h)]
@@ -171,10 +186,11 @@ class Kartice(Strana):
     def test_a_quiet_month_says_so(self):
         v = {**P.slozi([dict(r, rast=r["rast"] / 5, pad=r["pad"] / 5) for r in self.v["sati"]]), "slika": None}
         r, h = self.red(v=v)
-        self.assertEqual((r, self.prve(h)), ("", ["U najgorem satu, 3. prosinca, na propale oklade otpalo je 3 od 100 dolara trgovanja Bitcoinom na toj burzi."]))
+        self.assertEqual((r, self.prve(h)), ("", ["Ni u satu s najviše propalih oklada nije ih propalo mnogo."]))
+        self.assertIn("3. 12. od 10 do 11 h: propalo 52 mil. $, 3 od 100 dolara trgovanja, cijena −5,1 %.", rijeci(h))
         self.assertNotIn("Dva jednaka pada", h)
-        for u, hr in ((.3, "otpalo je manje od 1 od 100"), (4.6, "otpalo je 5 od 100"), (5, "svaki 20. dolar"), (33, "svaki 3. dolar")):
-            self.assertIn(hr, S._najgori("hr", {"sat": dan(3, 9), "udio": u}))
+        for u, drugi, hr in ((.3, 1, "Ni u satu s najviše"), (4.9, 4.9, "Ni u satu s najviše"), (5, 0, "svaki 20.\u00a0dolar"), (33, 0, "svaki 3.\u00a0dolar"), (2, 5, "svaki 50.\u00a0dolar")):
+            self.assertIn(hr, S._naj("hr", [{"udio": u}, {"udio": drugi}, {"udio": None}], {"udio": u}))          # "few" only when no hour of the month was a large one
         for o, hr in ((.2, "manje od pola dolara od 100."), (.49, "manje od pola dolara"), (.51, "manje od 1 dolara od 100."), (.99, "manje od 1 dolara"), (1.2, "oko 1 od 100 dolara."), (4.6, "oko 5 od 100 dolara.")):
             self.assertIn("U običnom satu na propale oklade otpada " + hr, self.red(v={**self.v, "obican": o})[1])
         prazno = dict(self.v["slika"], koraci=[k for k in self.v["slika"]["koraci"] if k["korak"] != 3])
@@ -208,18 +224,62 @@ class Kartice(Strana):
         sati = [dict(r, rast=0, pad=0) for r in self.v["sati"] if dan(10, -1) <= r["sat"] < dan(13)]
         sati[0]["rast"] = sati[0]["promet"] / 5                              # 23 h UTC on the 9th: the first hour of the 10th in Zagreb, outside the three days in English
         sati[1]["rast"] = sati[1]["promet"] / 50
-        for lang, x in (("hr", "U najgorem satu, 10. prosinca, svaki 5. dolar"), ("en", "on December 10, failed bets were 2 of 100 dollars")):
+        for lang, x, kada in (("hr", "U jednom satu svaki 5. dolar", "Bilo je to 10. prosinca"), ("en", "In a single hour one dollar in 50 was", "That was on December 10")):
             h = self.red(lang, v={**P.slozi(sati), "prvi": dan(10) // D, "slika": None})[1]
             self.assertIn(x, self.prve(h)[0])
+            self.assertIn(kada, rijeci(h))
 
     def test_the_home_page_speaks_only_after_a_large_hour(self):
-        self.assertIn("svaki 12. dolar", S.danas("hr", self.v, SADA))
-        self.assertEqual(S.danas("hr", {**self.v, "sati": [dict(r, udio=4.9) for r in self.v["sati"]]}, SADA), "")
-        v = P.slozi([r for r in self.v["sati"] if r["sat"] < dan(4)])
-        self.assertEqual(S.danas("hr", v, dan(4, 13)).replace("\u00a0", " "),
-                         "Jučer je na jednoj velikoj burzi propalo 491 mil. $ oklada na rast i 89 mil. $ oklada na pad Bitcoina. U najgorem satu to je bio svaki 7. dolar trgovanja.")
-        self.assertIn("one dollar in 7", S.danas("en", v, dan(4, 13)))
-        self.assertEqual((S.danas("hr", v, dan(5, 13)), S.danas("hr", {}, SADA)), ("", ""))
+        self.assertIn("svaki 12.\u00a0dolar", S.danas("hr", self.v, "2026-12-20"))
+        self.assertEqual(S.danas("hr", {**self.v, "sati": [dict(r, udio=4.9) for r in self.v["sati"]]}, "2026-12-20"), "")
+        self.assertEqual(S.danas("hr", self.v, "2026-12-03").replace("\u00a0", " "),
+                         "Jučer je na jednoj velikoj burzi propalo <b>491 mil. $</b> oklada na rast i <b>89 mil. $</b> oklada na pad Bitcoina. Običan dan je oko 60 mil. $. U jednom satu svaki "
+                         "7. dolar trgovanja bio je propala oklada, a u običnom manje od pola dolara od 100.")
+        self.assertIn("A usual day has about $60M. In a single hour one dollar in 7 of all trading was a failed bet, in a usual hour less than half a dollar of 100.", S.danas("en", self.v, "2026-12-03"))
+        self.assertEqual([S.danas("hr", v, dan) for v, dan in ((self.v, "2026-12-21"), (self.v, "2026-11-30"), ({}, "2026-12-03"))], [""] * 3)       # not stored yet, a quiet day, off
+
+
+    def test_a_day_with_less_than_usual_is_no_news(self):
+        """29.12.: 12, 13 and 19 December had a large hour each, and fewer failed bets than a usual day (60 M$)."""
+        sat = {d: max(r["udio"] for r in self.v["sati"] if P.dan_od(r["sat"]) == d) for d in ("2026-12-12", "2026-12-13", "2026-12-19", "2026-12-20")}
+        self.assertGreater(min(sat.values()), P.VELIK_SAT)
+        self.assertEqual([d for d in sat if S.danas("hr", self.v, d)], ["2026-12-20"])                    # 61 M$
+        ima = [x["dan"] for x in self.v["dani"] if S.danas("hr", self.v, x["dan"])]
+        self.assertEqual((len(ima), [x["dan"] for x in self.v["dani"] if x["dan"] in ima and x["rast"] + x["pad"] < self.v["obican_dan"]]), (11, []))      # of thirty; it was twenty
+
+    def test_one_hour_for_the_card_and_the_first_screen(self):
+        """29.12.: of the worst hour there were two, one by dollars and one by its part of the trading. Now it is the one with the most dollars in both places, and no sentence
+        about a part calls it the worst."""
+        for lang in ("hr", "en"):
+            self.assertNotRegex(" ".join(x if isinstance(x, str) else " ".join(x) for x in S.TX[lang].values()), r"(?i)\bnajgor|\bworst\b")
+        # a night hour with little trading has the higher part, 40 of 100, with fewer dollars: 14 December as a made-up extreme
+        sati = [dict(r, rast=4e6, pad=0, promet=1e7) if r["sat"] == dan(4, 3) else dict(r) for r in self.v["sati"]]
+        v = {**P.slozi(sati), "slika": None}
+        for lang, broj in (("hr", r"svaki (\d+)\."), ("en", r"one dollar in (\d+)")):
+            self.assertEqual(re.findall(broj, self.red(lang, v=v)[1].partition("</h3>")[0].replace("\u00a0", " ")), ["7"])
+            self.assertEqual(re.findall(broj, S.danas(lang, v, "2026-12-04")), ["8"])                     # 213 of the 635 M$ of that day, not the 4 M$ at night
+        # every day of the past as yesterday, with the thirty days behind it: whatever the first screen tells is never larger than what the card shows
+        with sqlite3.connect(self.db) as con:
+            con.row_factory = sqlite3.Row
+            svi = [dict(r) for r in con.execute("SELECT * FROM sila_h WHERE coin='BTC' AND promet IS NOT NULL ORDER BY sat")]
+        con.close()
+        usd, govori, isti = lambda r: r["rast"] + r["pad"], 0, 0   # noqa: E731
+        for d in range(dan(20) // D - 150, dan(21) // D, 3):
+            v = {**P.slozi([dict(r) for r in svi if d - P.DANA < r["sat"] // D <= d]), "slika": None}
+            w, jucer = S._tri_dana("hr", v), [r for r in v["sati"] if r["sat"] // D == d]
+            naslov = S._naj("hr", v["sati"], w["vrh"])
+            self.assertEqual(naslov, S.TX["hr"]["svaki"].format(n=round(w["vrh"]["promet"] / usd(w["vrh"]))))
+            self.assertEqual(usd(w["vrh"]), max(usd(r) for r in w["sati"]))                                # "the highest bar is that hour"
+            x = S.danas("hr", v, P.dan_od(d * D))
+            if x:
+                r = max(jucer, key=usd)
+                govori += 1
+                self.assertIn(f"svaki {round(r['promet'] / usd(r))}.\u00a0dolar", x)
+                if r in w["sati"] and usd(r) == usd(w["vrh"]):
+                    isti += 1
+                    self.assertEqual(re.findall(r"svaki (\d+)", x), re.findall(r"svaki (\d+)", naslov))
+        self.assertGreater(govori, 8)
+        self.assertGreater(isti, 0)
 
 
 class Redak(Strana):
@@ -246,13 +306,17 @@ class Redak(Strana):
             self.assertEqual(trzisteapp._likv(lang, {"likvidacije": self.x}, {}), (L.red(lang, self.x), L.html(lang, self.x)))
         self.assertGreater(len(sa), len(bez) + 40000)
 
-    def test_measured_first_then_the_posts_untouched(self):
-        html = self.makro()
+    def test_measured_first_then_the_posts(self):
+        """The posts as they are without us, and one line more (29.12.): their largest day is the 5th, in our own numbers the 5th is the smallest of the three."""
+        html, kaze = self.makro(), {"hr": "Objave broje zadnja 24 sata, a ne dan od ponoći: najveći im dan može biti drugi nego gore.",
+                                    "en": "Posts count the last 24 hours, not a day from midnight: their largest day can differ from the one above."}
         for lang, strana in zip(("hr", "en"), re.split(r'(?=<div class="ms ms-app-en")', html)):
             red = strana[strana.index("<details class=mk-z id=g-likv>"):]
             red = red[:red.index('id=g-lev')]
-            objave = L.html(lang, self.x).replace(" id=g-likv", "", 1)
+            objave = L.html(lang, self.x, nase=True).replace(" id=g-likv", "", 1)
             self.assertIn(objave, red)
+            self.assertEqual(objave.replace(f"<p class=lq-2>{kaze[lang]}</p>", "", 1), L.html(lang, self.x).replace(" id=g-likv", "", 1))
+            self.assertRegex(rijeci(objave), rf"(?:najviše ih je propalo 5\. prosinca|biggest day was December 5): [^:]*?\. .*{re.escape(kaze[lang])} (?:Zadnjih|Last) 30")        # right under the sentence that names it
             self.assertLess(red.index("<section class=zns>"), red.index(objave))
             self.assertEqual(rijeci(red[red.index("<small>"):red.index("</summary>")]).strip(), self.red(lang)[0])       # the row answers with what was measured, and only with that
             self.assertEqual(strana.count("id=g-likv"), 1)
@@ -267,6 +331,29 @@ class Redak(Strana):
             self.assertTrue(objave)
             self.assertIn(f"{ime} {'Padne li Bitcoin 5 %' if danas else objave}", t)
             self.assertEqual("Da je Bitcoin 20. prosinca pao 5 %" in t, not danas)
+
+    def test_the_closed_row_never_names_another_largest_day(self):
+        """29.12.: the posts say that most failed on 5 December, our own table that it was the 4th. Over our cards the row tells the newest figure of the posts; without them, and on
+        the public page, their sentence is as it was. The levels, when there are some, come first in both."""
+        bez = objave_x(LP.cinjenice(path="/nema"), {"BTC": [], "ETH": []}, LP.citano([]))                 # no price, so no levels
+        ime, naj = trzisteapp.T["hr"]["rows"]["likv"], "Po objavama na X-u najviše ih je propalo 5. prosinca"
+        for x, cijena, ima in ((bez, 40000.0, "Po objavama na X-u u 12 sati do danas u 8:31 propale su oklade vrijedne barem 200 milijuna dolara."), (bez, 46400.0, "Padne li Bitcoin 5 %"),
+                               (self.x, 40000.0, "Računi na X-u pišu da bi na")):
+            self.M.update(likvidacije=x, btc={"price": cijena, "chg24": -.01})
+            t = rijeci(self.makro())
+            self.assertIn(f"{ime} {ima}", t)
+            self.assertEqual(t.count(naj), 1)                                                            # in the chart of the posts alone, with the reason under it
+        with sqlite3.connect(self.db) as con:                                                            # before the first price our count waits: nothing there names another day
+            con.execute("UPDATE sila_h SET px=NULL")
+        con.close()
+        self.M["likvidacije"] = bez
+        t = rijeci(self.makro())
+        self.assertIn(f"{ime} {naj}", t)
+        self.assertIn("Da je Bitcoin 20. prosinca pao 5 %", t)
+        self.assertNotIn(L.TX["hr"]["uz_nase"], t)
+        self.iskljuci()
+        self.M["likvidacije"] = bez
+        self.assertIn(f"{ime} {naj}", rijeci(self.makro()))
 
     def test_the_licence_s_credit_stands_once_at_the_foot(self):
         for strana in re.split(r'(?=<div class="ms ms-app-en")', self.makro()):

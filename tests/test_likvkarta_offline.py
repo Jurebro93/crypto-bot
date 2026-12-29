@@ -54,7 +54,7 @@ def walk(n, seed=7, start=50000.0, t0=None):
 
 
 class SwitchTest(unittest.TestCase):
-    """28.12.: nobody reads the map any more, so nothing of it is asked for; "Bitcoin in a minute" keeps its open interest."""
+    """28.12.: nobody reads the map any more, so nothing of it is asked for."""
 
     def setUp(self):
         tmp = tempfile.mkdtemp()
@@ -62,25 +62,16 @@ class SwitchTest(unittest.TestCase):
         self.con = C.connect(os.path.join(tmp, "m.db"))
         self.addCleanup(self.con.close)
 
-    def test_off_one_request_and_nothing_of_the_map(self):
-        asked, h0 = [], NOW // H * H
-
-        def js(url, *a, **k):
-            asked.append(url)
-            return [{"timestamp": (h0 - k * H) * 1000, "sumOpenInterestValue": str(5e9 + k)} for k in range(3)]
-        fns = {n: (e, d, fn, needs) for n, (e, d, fn, needs) in C.SOURCES.items() if n in ("likv", "btc_oi", "likv_test")}
-        with mock.patch.object(C, "SOURCES", fns), mock.patch.object(C, "_json", js), mock.patch.object(C, "_get", side_effect=OSError):
-            res = C.tick(self.con, now=NOW, night=True, log=None)
-            self.assertEqual(res, {"btc_oi": "ok"})
-            self.assertEqual(len(asked), 1)
-            self.assertIn("openInterestHist?symbol=BTCUSDT&period=1h", asked[0])
-            self.assertEqual(self.con.execute("SELECT COUNT(*) FROM lk_h WHERE sym = 'BTC' AND oi > 0").fetchone()[0], 3)
+    def test_off_nothing_of_the_map_is_asked(self):
+        asked = []
+        fns = {n: v for n, v in C.SOURCES.items() if n in ("likv", "likv_test")}
+        with mock.patch.object(C, "SOURCES", fns), mock.patch.object(C, "_json", lambda url, *a, **k: asked.append(url)), mock.patch.object(C, "_get", side_effect=OSError):
+            self.assertEqual(C.tick(self.con, now=NOW, night=True, log=None), {})
+            self.assertEqual(asked, [])
             self.assertNotIn("likv", C.status(self.con, NOW))              # an off source is never "late"
             self.assertNotIn("likv_test", C.status(self.con, NOW))
             with mock.patch.object(C, "KARTA", True):
                 self.assertEqual([n for n in fns if not C.off(n)], ["likv", "likv_test"])
-        with self.assertRaises(ValueError):
-            L.src_oi(NOW, self.con, get=lambda _u: [])
 
     def test_what_is_stored_stays(self):
         alt = NOW - 90 * D

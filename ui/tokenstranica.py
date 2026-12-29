@@ -104,6 +104,7 @@ L = {
         auth_off="revoked ✓", auth_on="active ⚠",
         ex_h="Exchange wallets", lst_h="Listing status by exchange",
         lst_note="From the exchanges' own public market lists and CoinGecko, refreshed daily.",
+        lst_note_cg="Exchanges where this token is traded, refreshed daily. It may also be traded on others.",
         lcols=("Exchange", "Status", "Source"),
         st={"da": "listed", "nesigurno": "same symbol, contract not confirmed", "ne": "not listed",
             "nepoznato": "unknown (list not available)"},
@@ -200,6 +201,7 @@ L = {
         auth_off="ukinuta ✓", auth_on="aktivna ⚠",
         ex_h="Novčanici burzi", lst_h="Status po burzama",
         lst_note="Iz javnih lista tržišta samih burzi i CoinGecka, osvježava se svaki dan.",
+        lst_note_cg="Burze na kojima se ovim tokenom trguje, osvježava se svaki dan. Moguće je da se trguje i na drugima.",
         lcols=("Burza", "Status", "Izvor"),
         st={"da": "listan", "nesigurno": "isti simbol, ugovor nepotvrđen", "ne": "nije listan",
             "nepoznato": "nepoznato (lista nedostupna)"},
@@ -668,7 +670,7 @@ def holders_html(d, lang, top=False, app=False):
     if lst:
         rws = [(esc(x["ex"]), f"<b>{t['st'][x['st']]}</b>" if x["st"] == "da" else t["st"][x["st"]],
                 *(() if app else (t["src"][x["src"]].format(ex=esc(x["ex"])) if x.get("src") else "–",))) for x in lst]
-        out.append(f"<h3 style='margin:16px 0 6px'>{t['lst_h']}</h3><p class=mut>{t['lst_note']}</p>"
+        out.append(f"<h3 style='margin:16px 0 6px'>{t['lst_h']}</h3><p class=mut>{t['lst_note_cg' if all(x.get('src') == 'cg' for x in lst) else 'lst_note']}</p>"
                    + _table(t["lcols"][:2] if app else t["lcols"], rws, 9))
     if h.get("cg_cex"):
         names = (": " + ", ".join(esc(x) for x in h.get("cg_major") or [])) if h.get("cg_major") else ""
@@ -778,6 +780,10 @@ def _grad_row(mint):
                     # 10.12. (Helius plan): the tracker's choice of read (a complete trades read, else the first 30
                     # minutes read from Solana, early30), so the card and the tracker show the same share
                     row["top5_buy_share"] = LT.top5_of(con, row["pool"])
+                else:
+                    from ui import bondanjeui
+                    van = bondanjeui.izvan(con, mint)
+                    row = {"izvan": van} if van else None
             finally:
                 con.close()
     except Exception:  # noqa: BLE001 - no tracker database or an older one: no card
@@ -792,11 +798,16 @@ def graduation_html(mint, lang):
     """The "Graduation" card for a token the survival tracker followed ("" otherwise): the result and two or three
     reasons in plain words (owner's rule: no weights, thresholds or formulas)."""
     lang = "en" if lang == "en" else "hr"
-    r = _grad_row(mint)
-    if not r or not r.get("launchpad") or not r.get("created_ts"):
-        return ""
+    r = _grad_row(mint) or {}
     from ui import longtailpub as LT
     t, P = GRAD_T[lang], _P()
+    if r.get("izvan"):      # 28.12.: a graduation outside the random sample: counted, its price not followed
+        from ui import bondanjeui
+        kad, sto = bondanjeui.izvan_recenice(r["izvan"], lang)
+        return (f"<h2 class=s id=bondanje>{t['h']}</h2><div class=tpo><p><b>{kad}</b></p><p>{sto}</p>"
+                f"<p><a href={LT.PUB[lang]}>{t['link']}</a></p></div>")
+    if not r.get("launchpad") or not r.get("created_ts"):
+        return ""
     try:
         data, _state = LT.summary()
     except Exception:  # noqa: BLE001

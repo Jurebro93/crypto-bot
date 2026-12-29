@@ -39,15 +39,19 @@ Sources (all free, keyless; every one independent: one failing source never stop
     cg_vol       CoinGecko /exchanges/<id>/volume_chart?days=90 for Binance, Coinbase, OKX, Bybit spot (4 calls)
     novac        17.12.: US M2 (Federal Reserve H.6), euro area M3 (ECB), Bitcoin monthly closes (Bitstamp) and the
                  lag test (makrosit/novac.py; 8 requests, a weekly try of CoinGecko's total market value chart)
-    odbijanje    18.12.: when BTC and ETH bounced after a fall, since 2021 (makrosit/odbijanje.py: Binance daily
-                 candles and funding, alternative.me; the first run reads about 145 small archive files)
+    odbijanje    18.12.: when BTC and ETH bounced after a fall, since April 2023 (makrosit/odbijanje.py: Hyperliquid
+                 daily candles and funding, alternative.me; 5 requests, for the first five nights up to 33)
+    hl_svijece   28.12.: keeps the candles the measured past is made of (makrosit/hlsvijece.py): at most 13 requests,
+                 after the first 14 nights about 7; files next to this database, never deleted
     korel        the correlations (makrosit/korelacije.py): local data only, ~10 s of CPU, stored as one row
-  hourly         btc_oi: 28.12. BTC's open interest by the hour (makrosit/likvkarta.src_oi, one Binance request), for btcminuta
+  hourly         btcminuta: 23.12. "Bitcoin in a minute" (makrosit/btcminuta.py): BTC's last move and what the bets with
+                 borrowed money did; one request (Hyperliquid 1 h candles) plus one a day (daily candles); it also keeps
+                 every open interest reading of "hyperliquid" for good (makrosit/oklade.py, table okl)
+  hourly         cg_perp: 28.12. open interest, funding and basis of BTC, ETH and SOL per exchange (makrosit/oklade.py): one
+                 CoinGecko call, 24 a day
   OFF            likv, likv_test: 17.12.-28.12. the map of estimated liquidations (makrosit/likvkarta.py: 6 requests an hour,
                  up to 120 files of Binance's archive a pass, a nightly history test). The pages show what accounts publish
                  on X instead (likvidacije/). Its stored rows stay (no pruning); MAKRO_LIKV_KARTA=1 collects again
-  hourly         btcminuta: 23.12. "Bitcoin in a minute" (makrosit/btcminuta.py): what carried BTC's last move; one
-                 request (Binance spot 1 h candles) plus one a day (daily candles); the rest is already stored
   hourly         signali: 25.12. trend and RSI signs of the coins in MAKRO_SIG_COINS and volume by price
                  (makrosit/signali.py): Binance spot candles, 6 to 18 requests a pass for 6 coins, 186 a day
   hourly         vijesti: 25.12. official news (makrosit/vijesti.py): Fed, SEC, CFTC, White House, ECB, Federal Register;
@@ -102,6 +106,8 @@ FAPI = "https://fapi.binance.com"
 BYBIT = "https://api.bybit.com/v5/market/tickers"
 OKX = "https://www.okx.com/api/v5"
 HL = "https://api.hyperliquid.xyz/info"
+HL_OBJE = 2         # its openInterest adds up both sides of every bet ("sum of absolute position sizes" in its documentation; counted on 28.12.2026.: 50,123 BTC in the answer, 23,856 on each
+                    # side), the other exchanges count a bet once. What is stored stays as the exchange gives it; whoever shows it or puts it beside others divides
 CB = "https://api.exchange.coinbase.com/products/BTC-USD"
 BNS = "https://data-api.binance.vision/api/v3"
 CG = "https://api.coingecko.com/api/v3"
@@ -240,6 +246,31 @@ def _longtail_count():
 CG_CALLS = {"n": 0}
 
 
+def _male():
+    from makrosit import male
+    return male
+
+
+def _top30cg():
+    from makrosit import top30cg
+    return top30cg
+
+
+def _hlsignali():
+    from makrosit import hlsignali
+    return hlsignali
+
+
+def _knjiga():
+    from makrosit import hlknjiga
+    return hlknjiga
+
+
+def _burze():
+    from makrosit import cgburze
+    return cgburze
+
+
 def _likv():
     from makrosit import likvkarta
     return likvkarta
@@ -255,6 +286,11 @@ def _cvd():
     return cvd
 
 
+def _oklade():
+    from makrosit import oklade
+    return oklade
+
+
 def _zaklj():
     from makrosit import zakljucak
     return zakljucak
@@ -268,6 +304,11 @@ def _novac():
 def _odb():
     from makrosit import odbijanje
     return odbijanje
+
+
+def _hls():
+    from makrosit import hlsvijece
+    return hlsvijece
 
 
 def cg(path):
@@ -738,7 +779,10 @@ def src_fred(now, con=None, clock=time.monotonic):
             return max(1, min(cap, rest))
         return to
 
+    from makrosit import izvori
     for s in FRED:
+        if not izvori.dohvat(izvori.FRED[s]):
+            continue
         why = []
         tries = []
         if fred_on:
@@ -995,8 +1039,9 @@ def src_povijest(now):
     settlements = 30 days), openInterestHist x2 and globalLongShortAccountRatio x1 (period 1d, limit 30), Hyperliquid
     fundingHistory x16 (BTC, ETH, SOL and the meme perps; ~20 days each), Coinbase + Binance spot daily candles x2
     (the Coinbase premium per day). Each part on its own: a blocked host (Binance from the US) leaves the others."""
+    from makrosit import izvori
     out, errs = {"bn_fund": {}, "bn_oi": {}, "bn_ls": [], "hl_fund": {}, "cbp": []}, []
-    for c in MAJORS:
+    for c in MAJORS if izvori.dohvat(("binance",)) else ():
         try:
             rows = _json(f"{FAPI}/fapi/v1/fundingRate?symbol={c}USDT&limit=90")
             out["bn_fund"][c] = daily_mean((_ms(r["fundingTime"]), _f(r.get("fundingRate"))) for r in rows)
@@ -1013,13 +1058,13 @@ def src_povijest(now):
             out["bn_ls"] = _bn_ls(30)
         except Exception as e:  # noqa: BLE001
             errs.append(f"binance ls {_err(e)}")
-    for c in MAJORS + MEMES:
+    for c in MAJORS + MEMES if izvori.dohvat(("hyperliquid",)) else ():
         try:
             out["hl_fund"][c] = _hl_fund_hist(c, now)
         except Exception as e:  # noqa: BLE001
             errs.append(f"hyperliquid {c} {_err(e)}")
     try:
-        out["cbp"] = cb_daily(now)
+        out["cbp"] = cb_daily(now) if izvori.dohvat(("coinbase", "binance")) else []
     except Exception as e:  # noqa: BLE001
         errs.append(f"coinbase {_err(e)}")
     if not (out["bn_fund"] or out["hl_fund"] or out["cbp"]):
@@ -1038,6 +1083,7 @@ KITOVI_EVERY_H = 6
 SOURCES = {
     "binance": (H, False, src_binance, False),
     "bybit": (H, False, src_bybit, False),
+    "cg_perp": (H, False, lambda now, con: _burze().src_cg_perp(now, con), True),     # 28.12.: funding and open interest from the app's own plan
     "okx": (H, False, src_okx, False),
     "okx_liq": (H, False, src_okx_liq, True),
     "hyperliquid": (H, False, src_hyperliquid, False),
@@ -1049,23 +1095,27 @@ SOURCES = {
     "stable": (D, True, src_stable, False),
     "deribit": (D, True, src_deribit, False),
     "hl_kitovi": (KITOVI_EVERY_H * H, False, src_hl_kitovi, True),   # whales on Hyperliquid (makrosit/kitovi.py)
+    "top30cg": (H, False, lambda now, con: _top30cg().src_top30cg(now, con), True),   # 28.12.: the 30 largest from CoinGecko's daily closes (makrosit/top30cg.py)
+    "male": (H, False, lambda now, con: _male().src_male(now, con), True),            # 28.12.: four small cards (makrosit/male.py)
+    "signali_hl": (H, False, lambda now, con: _hlsignali().src_signali_hl(now, con), True),      # 28.12.: signs and volume by price (makrosit/hlsignali.py)
+    "knjiga": (H, False, lambda now, con: _knjiga().src_knjiga(now, con), True),      # 28.12.: orders near the price on Hyperliquid, three coins (makrosit/hlknjiga.py)
     "zidovi": (H, False, src_zidovi, True),             # SOL order-book walls and balance (makrosit/zidovi.py)
     "signali": (H, False, src_signali, True),           # signs on the chart, volume by price (makrosit/signali.py)
     "top30": (H, False, src_top30, True),               # the 30 largest coins, daily candles (makrosit/top30.py)
     "cg_vol": (D, True, src_cg_vol, False),             # big exchanges' spot volume (CoinGecko, 4 calls a day)
     "likv": (H, False, lambda now, con: _likv().src_likv(now, con), True),         # liquidation map (17.12.; KARTA)
-    "btc_oi": (H, False, lambda now, con: _likv().src_oi(now, con), True),         # BTC's open interest for btcminuta (28.12.)
     "btcminuta": (H, False, lambda now, con: _btcm().src_btcminuta(now, con), True),   # BTC's day in one report (23.12.)
     "novac": (D, True, lambda now, con: _novac().src_novac(now, con), True),       # M2 / M3 / BTC months (17.12.)
     "zakljucak": (H, False, lambda now, con: _zaklj().src_zakljucak(now, con), True),   # up or down, and why (23.12.)
     "vijesti": (H, False, src_vijesti, True),           # official news, titles and links (makrosit/vijesti.py)
     "likv_test": (D, True, lambda now, con: _likv().src_likv_test(now, con), True),  # the map's history test (KARTA)
     "odbijanje": (D, True, lambda now, con: _odb().src_odbijanje(now, con), True),  # BTC / ETH bounces (18.12.)
+    "hl_svijece": (D, True, lambda now, con: _hls().src_hl_svijece(now, con), True),   # keeps the candles of the measured past (28.12.)
     "korel": (D, True, src_korel, True),                # correlations, nightly (makrosit/korelacije.py), last
     "povijest": (None, False, src_povijest, False),   # one-off backfill (due(): once, a failure retried later)
 }
 FALLBACK = {"cg_deriv": (H, src_cg_deriv)}
-EVERY = {**{k: v[0] for k, v in SOURCES.items() if v[0]}, "cg_deriv": H}
+EVERY = {**{k: v[0] for k, v in SOURCES.items() if v[0]}, "cg_deriv": H, "hl_karta": H}      # hl_karta: a job of its own (makrosit/likvhl.py)
 # 8.12.: a FAILED read of these is tried again this soon, not after the whole interval, so one bad pass of a six-hour
 # source does not leave its card without data for half a day (a failed whale pass is at most ~10 requests)
 RETRY = {"hl_kitovi": H}
@@ -1074,7 +1124,7 @@ MARGIN = 600   # an hourly pass a few minutes early still counts as due
 
 def off(src):
     """A source that is not collected now: neither due nor late."""
-    return src in ("likv", "likv_test") if not KARTA else src == "btc_oi"       # the map reads the open interest itself
+    return src in ("likv", "likv_test") and not KARTA
 
 
 def _last(con, src, ok_only=False):
@@ -1125,6 +1175,7 @@ def _err(e):
 def tick(con=None, now=None, night=None, only=None, log=print):
     """One pass: every due source (or only those named), each on its own; the CoinGecko fallback when binance or bybit
     failed now. Returns {src: "ok" / error}."""
+    from makrosit import izvori
     own = con is None
     con = con or connect()
     now = int(now or time.time())
@@ -1134,6 +1185,8 @@ def tick(con=None, now=None, night=None, only=None, log=print):
             if only and name not in only:
                 continue
             if not only and (off(name) or not due(con, name, now, night)):
+                continue
+            if not izvori.dohvat(izvori.PITA.get(name, ())):       # 28.12.: switched off in izvori.json: no request, no row
                 continue
             try:
                 data = fn(now, con) if needs else fn(now)

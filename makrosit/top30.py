@@ -49,7 +49,7 @@ COPY = re.compile(r"\b(gold|fund|wrapped|(re)?staked|staking|bridged|treasury|t-
 _HIST = {"v": None}
 
 
-def history():
+def history(mjesto=None):
     """What memecoins did after strong moves, {} without the file."""
     if _HIST["v"] is None:
         try:
@@ -57,7 +57,8 @@ def history():
                 _HIST["v"] = json.load(f)
         except (OSError, ValueError):
             _HIST["v"] = {}
-    return _HIST["v"]
+    from makrosit import izvori
+    return izvori.datoteka("top30_povijest.json", _HIST["v"], mjesto)
 
 
 # ---------- the list ---------------------------------------------------------------------------------------------------
@@ -142,20 +143,21 @@ def _stopped(con, now, empty):
 
 # ---------- numbers ----------------------------------------------------------------------------------------------------
 
-def _funding(con, now, rows):
+def _funding(con, now, rows, cijena=None, kljuc="top_fund"):
     """{coin: mean funding of a day} over the last passes, from the answer the source "hyperliquid" got in this pass."""
     from makrosit import collect as C
-    hist = [x for x in _load(con, "top_fund") or [] if now - 26 * H < x[0] < now]
+    hist = [x for x in _load(con, kljuc) or [] if now - 26 * H < x[0] < now]
     if C.HL_ALL.get("ts") == now:
         f, one = C.HL_ALL["f"], {}
         for c in rows:
             for name, k in ((c["s"], 1), ("k" + c["s"], 1000)):
                 v, mark = f.get(name) or (None, None)
-                last = con.execute("SELECT c FROM si_k WHERE sym=? AND tf='1d' ORDER BY ts DESC LIMIT 1", (c["s"],)).fetchone()
-                if v is not None and mark and last and 0.5 < mark / k / last[0] < 2:       # the same coin
+                last = (cijena.get(c["s"], 0),) if cijena is not None else \
+                    con.execute("SELECT c FROM si_k WHERE sym=? AND tf='1d' ORDER BY ts DESC LIMIT 1", (c["s"],)).fetchone()
+                if v is not None and mark and last and last[0] and 0.5 < mark / k / last[0] < 2:       # the same coin
                     one[c["s"]] = v
         hist = (hist + [[now, one]])[-FUND_N:]
-        _put(con, "top_fund", hist)
+        _put(con, kljuc, hist)
     out = {}
     for c in rows:
         xs = [x[1][c["s"]] for x in hist if c["s"] in x[1]]

@@ -10,6 +10,7 @@ process that ends and gives its memory back; this process only keeps the clock. 
   usage   run_usage.py tick     every USAGE_EVERY_MIN minutes (default 15); light (no heavy lock, 9.11.)
   makrosit run_makro.py tick    every MAKRO_SIT_EVERY_MIN minutes (default 60): macro situation sources; light
   makrosit_ws run_makro.py ws   always on (restarted when it exits): Binance / Bybit liquidation websockets; light
+  makrosit_tok run_makro.py tok always on (restarted when it exits): who starts the trades, hourly sums; light
   trziste run_market.py trziste every TRZISTE_EVERY_MIN minutes (default 360): market timeline vs tokens, analysis only
   web     run_web.py daily      once a day at 02:00 Zagreb time (WEB_DAILY_HOUR): public tables fresh + site log row; light
   events  run_events.py tick    every EVENTS_EVERY_MIN minutes (default 5): events.db sync, feed health, stale requests; light
@@ -35,12 +36,14 @@ process that ends and gives its memory back; this process only keeps the clock. 
                                 how often such ranges held; our own prices only, no network; light
   zapisnik zapisnik/posao.py prolaz  every 60 min a look: copies what other jobs have said about the market, with the moment it was
                                 said and the moment it came in, and judges it when its day has come; no network; light
+  ucenje  ucenje/posao.py prolaz     every 30 min a look: once an hour the open bets and the market's odds, once a day the hours that are over and what
+                                each day was made of, on Mondays the links, the signs and the diary; one free interface, unseen; light
   top20   kvaliteta/top20.py prolaz  every 3 h a look: the 20 memecoins of the app; one CoinGecko call a day and about 30
                                 once a week; light
   likvidacije likvidacije/posao.py prolaz  every 2 h a look, one pass a day from 08:00 Zagreb (a second only when Bitcoin moved 4 %): what
                                 big accounts on X wrote about liquidations, about 2 cents a pass from the X budget; light
   silom   silom/posao.py prolaz      every 3 h a look, one day's files from 12:00 UTC on: bets the exchange closed by force; light;
-                                only while silom/config.json is on (off as shipped)
+                                only while silom/config.json is on (off as shipped) or the owner has the preview of the new look
   ocjena  kvaliteta/ocjena.py prolaz  once a day at 06:20 Zagreb (first right after a start): the quality score; light
   tkotrguje kvaliteta/tkotrguje.py prolaz  once a day at 06:40 Zagreb (first right after a start): who trades a token; light
   lanac   lanac/posao.py prolaz      once a day at 10:25 Zagreb (first right after a start, never 01-06): projects on the chain; light
@@ -403,6 +406,14 @@ JOBS = [
     # 5.12. (vlasnik: likvidacije s više burzi): Binance and Bybit publish liquidations only on websockets; one small
     # listener keeps only hourly sums (makrosit/wsliq.py; ~25 MB, well under 1 % CPU); MAKRO_WS=0 keeps it off
     ("makrosit_ws", forever, (["run_makro.py", "ws"], "MAKRO_WS")),
+    # 28.12.: the accounts with the largest open bets on Hyperliquid (makrosit/likvhl.py): about 240 small requests an hour, once a night half an hour of
+    # choosing them; a process of its own so the hourly macro pass does not wait for it. Light, no lock
+    ("makrosit_racuni", every, (["run_makro.py", "racuni"], float(os.environ.get("MAKRO_RACUNI_EVERY_MIN", "60")), True)),
+    # 28.12.: while the old and the new sources are both read: their numbers next to each other in the log, once a day, stored rows only (makrosit/usporedba.py)
+    ("makrosit_usporedba", every, (["run_makro.py", "usporedba"], float(os.environ.get("MAKRO_USPOREDBA_EVERY_MIN", "1440")), True)),
+    # 28.12.: who starts more of the trading, buyers or sellers (makrosit/hltok.py): one listener keeps one row an hour and
+    # coin (measured: 23 MB, 0.06 % of one CPU, 3 kB/s); MAKRO_TOK=0 keeps it off
+    ("makrosit_tok", forever, (["run_makro.py", "tok"], "MAKRO_TOK")),
     # 20.11. (vlasnik: BTC, Fear & Greed i volumen meme platformi uz skokove i padove tokena; market/trziste.py): analysis
     # only, local databases + one free DefiLlama call (the first run backfills: up to 6 free calls); light, nice 10
     ("trziste", every, (["run_market.py", "trziste"], float(os.environ.get("TRZISTE_EVERY_MIN", "360")), True)),
@@ -561,6 +572,12 @@ VAL2 = [
     # week with a fingerprint in the log. No network, no AI; a look takes a quarter of a second. Writes only zapisnik.db; no page and nothing that
     # trades reads it.
     ("zapisnik", every, (["zapisnik/posao.py", "prolaz"], 60.0, True), "zapisnik/posao.py"),
+    # 28.12. (vlasnik: "da alat konstantno uči iz povijesnih podataka što je utjecalo na promjenu smjera i na kretanje"; ucenje/posao.py): the open interface of
+    # one exchange, no key, at most one request a second: about 17 small ones once an hour, 65 more after midnight UTC, and 60 a look for about the first day while
+    # the past is filled in. A look every 30 minutes, so that an hour which failed once is read at the second try; one with nothing to do ends in a moment. About 20 s
+    # of processor and 100 MB once, when the past is in, then under 2 s a night; no heavy lock, no AI. Writes only ucenje.db; one page
+    # (ui/nauceno.py) and nothing that trades reads it.
+    ("ucenje", every, (["ucenje/posao.py", "prolaz"], 30.0, True), "ucenje/posao.py"),
     # 28.12. (vlasnik: "strogo filtrirati da ostane top 20 meme coinova"; kvaliteta/top20.py): the short list of the app. A look every
     # 3 hours asks CoinGecko only for what is due: one call a day, one list of ids and about 30 calls about the exchanges once a week, about
     # 35 once at the start (at most 15 a look). A look with nothing to ask takes a second. Writes only top20.db.
@@ -584,13 +601,14 @@ VAL2 = [
 
 
 def _ugasen(name):
-    """28.12.: two packages have a switch of their own, off as shipped (prihodi/config.json, silom/config.json): off = no job at all."""
+    """28.12.: two packages have a switch of their own, off as shipped (prihodi/config.json, silom/config.json): off = no job at all. 29.12.: the second one works also for the
+    preview of the new look (ui/ekran.json)."""
     if name == "prihodi":
         import prihodi
         return not prihodi.ukljuceno()
     if name == "silom":
         import silom
-        return not silom.prikaz()
+        return not silom.radi()
     return False
 
 

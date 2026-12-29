@@ -17,12 +17,12 @@ H2 = re.compile(r"(?s)<h2\b[^>]*>.*?</h2>")
 T = {
     "hr": dict(
         date="Sljedeći važan datum", date_a="Vijesti i datumi", why="Zašto se tržište kreće",
-        why_t="Znakovi na grafu, tko gura cijenu, posuđeni novac.", why_a="Makro",
+        why_t="Znakovi na grafu, kupci i prodavači, posuđeni novac.", why_a="Makro",
         top_0="Popis 30 najvećih valuta još se skuplja. U međuvremenu pogledaj tokene koje pratimo.",
         top_a="Top 20 meme coina koje pratimo",
         now="Tržište sada:", tap="Dodirni redak za brojke i objašnjenje.", none="Podaci se još skupljaju.",
         more="Objašnjenja i pitanja",
-        rows=dict(znakovi="Znakovi na grafu", gura="Tko gura cijenu", likv="Gdje bi pukle posuđene oklade",
+        rows=dict(znakovi="Znakovi na grafu", gura="Kupci i prodavači", likv="Gdje bi propale posuđene oklade",
                   lev="Posuđeni novac (leverage)", kitovi="Veliki igrači (kitovi)", flow="Ulazi li novac", mood="Raspoloženje",
                   tradfi="Dolar i burze", odb="Kad se cijena odbila nakon pada", kor="Što se s čim poklapa"),
         books={"buy": "Na svim burzama koje pratimo sada je više naloga za kupnju Solane nego za prodaju.",
@@ -30,12 +30,12 @@ T = {
                "even": "Ni kupci ni prodavači Solane sada nemaju jasnu prednost na svim burzama."}),
     "en": dict(
         date="Next big date", date_a="News and dates", why="Why the market moves",
-        why_t="Signs on the chart, who pushes the price, borrowed money.", why_a="Macro",
+        why_t="Signs on the chart, buyers and sellers, borrowed money.", why_a="Macro",
         top_0="The list of the 30 largest coins is still being collected. Meanwhile, see the tokens we track.",
         top_a="The top 20 memecoins we follow",
         now="The market now:", tap="Tap a row for the numbers and an explanation.", none="Data is still being collected.",
         more="Explanations and questions",
-        rows=dict(znakovi="Signs on the chart", gura="Who pushes the price", likv="Where borrowed bets would break",
+        rows=dict(znakovi="Signs on the chart", gura="Buyers and sellers", likv="Where bets with borrowed money would fail",
                   lev="Borrowed money (leverage)", kitovi="Big players (whales)", flow="Is money coming in", mood="Mood",
                   tradfi="The dollar and stock markets", odb="When the price bounced after a fall", kor="What moves together"),
         books={"buy": "On all the exchanges we follow there are more orders to buy Solana than to sell it right now.",
@@ -83,15 +83,17 @@ def sada(now=None):
     """{lang: (HTML between the state card and the chart, "")} for ui/makrosit.app_block: what carried Bitcoin's last move,
     the next big date and the way to Makro."""
     from makrosit import btcminuta as B
-    from ui import btcminuta, vijestistr
-    now, d = now or time.time(), _safe("spot ili leverage", B.load, None)
+    from ui import btcminuta, vijestistr, xpisestr
+    now, d = now or time.time(), _safe("spot ili leverage", lambda: B.load(mjesto="app"), None)
     out = {}
     for lang in ("hr", "en"):
         t = T[lang]
         spot = _safe("spot ili leverage", lambda: btcminuta.spot_html(lang, d, now))
         date = _safe("sljedeći datum", lambda: vijestistr.next_line(lang, now))
+        pise = _safe("što pišu na X-u", lambda: xpisestr.sada(lang))
         out[lang] = ((f"<section class='bm sd-s'>{spot}</section>" if spot else "")
                      + (_row("/trziste?v=vijesti", t["date"], date, t["date_a"]) if date else "")
+                     + (_row(MAKRO + "#g-cije", xpisestr.T[lang]["naslov"], pise, t["why_a"]) if pise else "")
                      + _row(MAKRO, t["why"], t["why_t"], t["why_a"]), "")
     return out
 
@@ -104,12 +106,12 @@ def css_sada():
 # ---------- the 30 largest coins ---------------------------------------------------------------------------------------
 
 def _top30_stanje(now):
-    from makrosit import collect, top30 as T3
+    from makrosit import collect, top30cg
 
     def read():
         con = collect.ro()
         try:
-            return T3.stored(con, now) if con else None
+            return top30cg.za_mjesto(con, now, "app") if con else None
         finally:
             if con:
                 con.close()
@@ -119,7 +121,7 @@ def _top30_stanje(now):
 def top30(now=None):
     """The table alone: one stored row (makrosit/top30.stored), never the whole macro reading."""
     from ui import makro_top30, makrosit, prihodistr
-    M = {"now": int(now or time.time())}
+    M = {"now": int(now or time.time()), "mjesto": "app"}
     M["top30"] = _top30_stanje(M["now"])
     dod = _safe("prihodi", lambda: prihodistr.top30_dodatak(M["now"]), {})      # 27.12.: income, only in the app
     from ui import projektistr
@@ -173,15 +175,32 @@ def _znakovi(lang, M, cs):
 
 
 def _gura(lang, M, cs):
-    from ui import makro_signali as S
+    from ui import makro_signali as S, makro_tok
     side = S.tilt((M.get("knjige") or {}).get("ex") or {})
-    return T[lang]["books"].get(side) or S.top_line(lang, M), S.flow_html(lang, M)
+    tok = makro_tok.said(lang, M.get("tok"))
+    if M.get("knjiga"):                                      # 28.12. (makrosit/hlknjiga.py)
+        return tok or S.knjiga_txt(lang, M["knjiga"]) or S.top_line(lang, M), S.flow_html(lang, M)
+    return tok or T[lang]["books"].get(side) or S.top_line(lang, M), S.flow_html(lang, M)
 
 
-def _likv(lang, M, cs):
-    from ui import likvidacije as L, silomstr as F      # 28.12.: what big accounts publish on X, and above it what was measured (off: silom/config.json)
-    v, (red, karte) = L.podaci_za(M), _safe("oklade na silu", lambda: F.redak(lang, F.podaci_za(M)), ("", ""))
-    return red or L.red(lang, v), karte + L.html(lang, v)
+def _likv(lang, M, cs, pregled=False):
+    """Each under its own heading: the two charts of what accounts on X write of the whole market, between them (above them on a wide screen) how many accounts write whose bets
+    failed, and at the bottom what we read ourselves of the largest bets of one exchange. No sentence speaks of two of them. The row's line comes from today's data first: the
+    charts, else the ladder, else what is older; it never names the largest day of the posts over our own count, whose days are others. pregled: silom/ speaks here also while it
+    is off for everybody else."""
+    from ui import likvidacije as L, makro_hrpe as R, silomstr as F, xpisestr as X
+    v, (coin, x) = L.podaci_za(M), R.prvi(M)
+    red, karte = _safe("oklade na silu", lambda: F.redak(lang, F.podaci_za(M, pregled)), ("", ""))      # 28.12.: what was measured (silom/, off until its config says so) stands first
+    if karte:                                              # it says itself where the next bets fail: one question, one answer, so the ladder and its line stay out
+        x = None
+    pise, blok = _safe("što pišu na X-u", lambda: (X.redak(lang)[0], X.blok(lang, iznos=False, fondovi=False, naslov=True)), ("", ""))
+    nase = "<h3 class=zns-h>" in karte                     # our own count of the days stands there (it waits for a price)
+    objave, lj, ima = L.red(lang, v, najveci=not nase), R.zakljucak(lang, coin, x) if x else "", L.kaze(v)
+    red = red or (objave if ima and not v["staro"] else "") or lj or (objave if ima else "") or pise or objave
+    grafovi = L.html(lang, v, cije=blok, nase=nase)        # begins with what a failed bet is
+    if not grafovi and (blok or x):
+        grafovi = f"<p class=gp>{esc(L.TX[lang]['sto_je'])}</p>{blok}"
+    return red, karte + grafovi + (R.html(lang, M, "g-hrpe", u_retku=True, uvod=False) if x else "")
 
 
 def _odb(lang, M, cs):
@@ -206,9 +225,17 @@ def _group(g):
     return fn
 
 
+def _flow(lang, M, cs):
+    """"Is money coming in": what accounts on X write about the US Bitcoin funds answers first, when two of them wrote the same; the row's line says whose words they are."""
+    from ui import xpisestr
+    line, block = _group("flow")(lang, M, cs)
+    prva, fond = _safe("fondovi", lambda: (xpisestr.fond_red(lang), xpisestr.fond_blok(lang)), ("", ""))
+    return prva or line, fond + block
+
+
 # (row, its anchor: the one the public page gives the same block, how it is made)
 REDOVI = (("znakovi", "g-znak", _znakovi), ("gura", "g-gura", _gura), ("likv", "g-likv", _likv), ("lev", "g-lev", _group("lev")),
-          ("kitovi", "kitovi", lambda lang, M, cs: _cards(lang, M, cs, ("kitovi",))), ("flow", "g-flow", _group("flow")),
+          ("kitovi", "kitovi", lambda lang, M, cs: _cards(lang, M, cs, ("kitovi",))), ("flow", "g-flow", _flow),
           ("mood", "g-mood", _group("mood")), ("tradfi", "g-tradfi", _group("tradfi")), ("odb", "g-odb", _odb), ("kor", "g-kor", _kor))
 
 
@@ -224,11 +251,19 @@ def _redak(lang, key, anchor, fn, M, cs):
             + f"</summary><div class=mk-b>{block}</div></details>")
 
 
+def likv_pregled(lang, px=None):
+    """29.12.: the row about failed bets with the cards of silom/, for the one reader of the preview (ui/danas.py puts it into his copy of the finished page); "" while silom/ has
+    nothing. px: Bitcoin's price now."""
+    from ui import makrosit as U
+    red = _redak(lang, "likv", "g-likv", lambda lang, M, cs: _likv(lang, M, cs, True), {"mjesto": "app", "btc": {"price": px}}, {})
+    return U.bez_izvora(red, lang) if "<section class=zns>" in red else ""
+
+
 def makro(data=None):
     """data: as for ui/makrosit.page (tests pass their own)."""
     from makrosit import tumac
     from ui import makrosit as U, silomstr
-    d = _safe("makro", tumac.load, {}) if data is None else data
+    d = _safe("makro", lambda: tumac.load(mjesto="app"), {}) if data is None else data
     M, out = d.get("M") or {}, {}
     for lang in ("hr", "en"):
         t, (cs, sm) = T[lang], d.get(lang) or ({}, None)
@@ -236,4 +271,5 @@ def makro(data=None):
                      + "".join(_redak(lang, k, a, fn, M, cs) for k, a, fn in REDOVI)
                      # the explanations and the questions stay on the public page on purpose
                      + f"<p class=sd-a><a href={U.PAGE[lang]}#g-edu>{esc(t['more'])} →</a></p>" + _safe("potpis", lambda: silomstr.potpis(lang, silomstr.podaci_za(M))))
-    return U.app_frame(out) + f"<style>{CSS}</style><script>{JS}</script>"
+    from ui import xpisestr
+    return U.app_frame(out) + f"<style>{CSS}{xpisestr.CSS}</style><script>{JS}</script>"

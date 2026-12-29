@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS own_sig (sig TEXT PRIMARY KEY, ts INTEGER, tries INTE
 CREATE TABLE IF NOT EXISTS own_new (pool TEXT PRIMARY KEY, token TEXT, sig TEXT, created_ts INTEGER, found_ts INTEGER,
   sol REAL, state TEXT, tries INTEGER, next_ts INTEGER);
 CREATE INDEX IF NOT EXISTS own_new_state ON own_new(state, next_ts);
+CREATE INDEX IF NOT EXISTS own_new_token ON own_new(token);
 """
 PAGE, PAGE_GAP = 100, 1000     # signatures a page: every minute / after a gap
 PAGES_MAX = 12                 # about eight days of signatures
@@ -117,9 +118,10 @@ def _sol(tx, pool):
     return None
 
 
-def read(con, n, now, log=print):
+def read(con, n, now, log=print, state=lambda m: "wait"):
     """Reads waiting transactions, newest first (a first price reading cannot wait, an old gap can). Returns how many
-    new graduations were noted."""
+    new graduations were noted. state(migration): what a new one is written down as (vlastiti: 'izvan' outside the
+    sample)."""
     got, done = [], []
     for sig, ts, tries in con.execute("SELECT sig, ts, tries FROM own_sig WHERE next_ts <= ? ORDER BY ts DESC LIMIT 60",
                                       (int(now),)).fetchall():
@@ -146,9 +148,9 @@ def read(con, n, now, log=print):
         return 0          # not checked: their signatures stay, the next pass reads them again
     new = 0
     for m in ok:
-        state = "wait" if m["token"].endswith(SUFFIX) else "other"
         new += con.execute("INSERT OR IGNORE INTO own_new VALUES (?,?,?,?,?,?,?,0,0)",
-                           (m["pool"], m["token"], m["sig"], m["created_ts"], int(now), m["sol"], state)).rowcount
+                           (m["pool"], m["token"], m["sig"], m["created_ts"], int(now), m["sol"],
+                            state(m) if m["token"].endswith(SUFFIX) else "other")).rowcount
     con.executemany("DELETE FROM own_sig WHERE sig=?", done)
     con.commit()
     return new

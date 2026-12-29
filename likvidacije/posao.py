@@ -4,7 +4,8 @@
     python3 likvidacije/posao.py stanje              what the pages would show
     python3 likvidacije/posao.py nanovo              after a change of citaj.py: the stored posts are read again, nothing is asked or paid
 
-Every look freshens the two prices first (osvjezi_cijene: CoinGecko, no money, about 20 calls a day of the app's plan).
+Every look checks the two prices first (osvjezi_cijene): the pages read the hours the app buys anyway (podaci.kupljene), so it asks nobody; only when those stand still, two
+calls of the app's CoinGecko plan.
 Due: once a Zagreb day from `sat` on, never 01-06; once more the same day only when Bitcoin moved by drugi_prolaz_pomak in 24 hours. A failed pass is tried again
 later, at most pokusaja_dnevno times a day.
 A pass: three searches over the fixed list of accounts (racuni.json), the newest posts first, at most objava_po_upitu each, through the app's one way to pay for X
@@ -36,10 +37,15 @@ CIJENA = 0.0004                              # USD a post (hype/apify.json unit_
 # ---------- is it time --------------------------------------------------------------------------------------------------
 
 def osvjezi_cijene(now, cfg, log=print):
-    """Bring the hourly closes of Bitcoin and Ether (makroinf.db, px) up to now through the app's CoinGecko plan: two calls when the newest is older than
-    cijena_h. makroinf/prices.py reads them about once a day, which is enough for its own work but not for a price beside the ladder and for "reached"."""
+    """When the newest price of Bitcoin or Ether is older than cijena_h: bring the hourly closes (makroinf.db, px) up to now with two calls of the app's CoinGecko plan.
+    makroinf/prices.py reads them about once a day, which is enough for its own work but not for a price beside the ladder and for "reached". Mostly nothing is asked: the
+    prices the app has bought (podaci.kupljene) are among those the pages read."""
     from event_calendar import http
     from makroinf import store
+    # the hour before this one is still the last reading when this one's minute has not come yet; its stamp is then up to two hours old, the price itself is not
+    kup = P.kupljene(now - 2 * H + 1)
+    if len(kup) == len(P.COINI) and all(kup.values()):
+        return
     staro = {c: (now - p[-1][0]) / D if p else 90 for c, p in P.cijene(now).items()}
     if max(staro.values()) * 24 < cfg["cijena_h"]:
         return

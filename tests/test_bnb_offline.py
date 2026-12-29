@@ -16,6 +16,17 @@ sys.path.insert(0, ROOT)
 from bnb import chain, izvor, klasa, pogled, prati, pumpe, run, store, swaps  # noqa: E402
 from bnb import rpc as brpc  # noqa: E402
 from bnb.keccak import topic  # noqa: E402
+from tests import prekidaci  # noqa: E402
+
+def setUpModule():
+    """28.12.: these tests speak of the blocks as they were before a word of makrosit/izvori.json was flipped; the new ones have tests of their own. So they do not run with the real file."""
+    global _STANJE
+    _STANJE = prekidaci.sve(novo=("signali",))
+    _STANJE.start()
+
+
+def tearDownModule():
+    _STANJE.stop()
 
 FIX = os.path.join(ROOT, "tests", "fixtures", "bnb")
 USDT = "0x55d398326f99059ff775485246999027b3197955"

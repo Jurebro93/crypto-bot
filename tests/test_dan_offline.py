@@ -557,6 +557,22 @@ class Stranica(Baza):
         self.sql("DELETE FROM serija WHERE id=? AND dan>?", KARTE[5], iso(2))                                # one that has been silent for days is not waited for
         self.assertEqual(len(S.opisi(NOW)), 29)
 
+    def test_the_coins_of_the_macro_page_are_none_of_them(self):
+        """The same job stores the prices of the 30 largest coins that have no card of ours, under "cg:<id>" (serija.dodatni). They have no name and no page here: not a
+        dot, not a word and not a number of a project's page comes from them, and the ledger does not wait for them."""
+        n = hod(dana=200)
+        self.upisi(n)
+        prije, zapis = {(i, j): self.str(i, j) for i in ("eth", "zec") for j in ("hr", "en")}, S.opisi(NOW)
+        for i, zadnje in (("cg:monero", .092), ("cg:dogecoin", -.31)):
+            self.upisi({i: [(d, p * (1 + zadnje * (d == iso(0)))) for d, p in n["sol"]]})
+        self.upisi({"cg:litecoin": n["sol"][:-1]})                                                           # and one that still waits for the price of yesterday
+        self.assertEqual(len(self.sql("SELECT DISTINCT id FROM serija")), 34)
+        S._K["v"] = (None, None)
+        self.assertEqual(set(serija.cijene(NOW)), {"btc", *KARTE})
+        self.assertEqual({k: self.str(*k) for k in prije}, prije)
+        self.assertIn("Srednji od 30 velikih coina", tekst(prije["eth", "hr"]))
+        self.assertEqual((S.opisi(NOW), len(zapis)), (zapis, 30))
+
     def test_no_day_no_block(self):
         self.assertIsNone(self.blok())                                                                       # no prices at all: the page stands without it
         self.upisi(hod(dana=200))
@@ -650,7 +666,7 @@ class Spremno(Baza):
                                                                        {"hr": "s tržištem, jače", "en": "with the market, more"}])
         self.assertTrue(all(len(x) < 24 for v in r.values() for x in v.values()))
         self.assertEqual({v: S.TX["hr"]["rijec"][v].format(**S._s_kim(dan(v, market="ostali"), S.TX["hr"], "rijec_s")) for v in S.TX["hr"]["rijec"]},
-                         {"obican": "običan dan", "trziste": "s Bitcoinom", "oboje": "s drugima, slabije", "drugi": "kao i drugi", "sam": "svojim putem"})
+                         {"obican": "običan dan", "trziste": "s Bitcoinom", "oboje": "s drugima, slabije", "drugi": "kao i drugi", "podijeljeni": "drukčije od Bitcoina", "sam": "svojim putem"})
 
     def test_the_rows_for_the_ledger(self):
         """A sentence is asked for again and again; the ledger keeps the first (its own tests), and until the source corrects something it is the same one."""
@@ -669,7 +685,7 @@ class Spremno(Baza):
 
 class Odvojeno(unittest.TestCase):
     def test_who_reads_it(self):
-        """Only the page of a project. Nothing that trades, scores or notifies, no public page, and not yet the first screen or the 30 largest coins."""
+        """The page of a project and the new look (ui/danas.py, ui/coini.py, their sentence makrosit/stanje.py). Nothing that trades, scores or notifies, no public page."""
         citac = re.compile(r"(?m)^\s*(?:from|import)\b[^\n]*\bdanstr\b|\bdanstr\.(?!py\b)\w|^\s*from projekti import [^\n]*\bdan\b|^\s*(?:from|import) projekti\.dan\b")
         tko = set()
         for d, dirs, fs in os.walk(ROOT):
@@ -679,7 +695,7 @@ class Odvojeno(unittest.TestCase):
                     with open(os.path.join(d, f), encoding="utf-8", errors="ignore") as x:
                         if citac.search(x.read()):
                             tko.add(os.path.relpath(os.path.join(d, f), ROOT))
-        self.assertEqual(tko, {"ui/danstr.py", "ui/projektistr.py"})
+        self.assertEqual(tko, {"ui/danstr.py", "ui/projektistr.py", "ui/danas.py", "ui/coini.py", "makrosit/stanje.py"})
         with open(os.path.join(ROOT, "ui", "projektistr.py"), encoding="utf-8") as f:
             self.assertEqual(re.findall(r"danstr[.\w]*", f.read()), ["danstr", "danstr.blok"])
 

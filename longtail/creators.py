@@ -75,13 +75,21 @@ def _data(acc):
 
 
 def curve_due(con, now=None, limit=KEYS):
-    """pump.fun tokens of graduations at least 10 minutes old without a 'curve' row, newest first."""
+    """pump.fun tokens of graduations at least 10 minutes old without a 'curve' row, newest first; also the graduations
+    outside the tracker's random sample (own_new 'izvan', longtail/vlastiti.py), so that a wallet's launches are counted
+    in full: the read is free."""
     now = time.time() if now is None else now
-    return [r[0] for r in con.execute(
-        f"SELECT p.token, MAX(p.created_ts) AS c FROM pools p WHERE p.launchpad = 'pump.fun' AND p.token LIKE '%pump' "
-        f"AND {GRAD} AND p.created_ts <= ? AND NOT EXISTS (SELECT 1 FROM creators c WHERE c.token = p.token AND "
-        "c.src = 'curve') GROUP BY p.token ORDER BY c DESC, p.token LIMIT ?",
-        (int(now - MIN_AGE_S), int(limit))).fetchall()]
+    todo = ("p.token LIKE '%pump' AND p.created_ts <= ? AND NOT EXISTS (SELECT 1 FROM creators c WHERE c.token = p.token "
+            "AND c.src = 'curve') GROUP BY p.token ORDER BY c DESC, p.token LIMIT ?")
+    out = []
+    for src in (f"pools p WHERE p.launchpad = 'pump.fun' AND {GRAD} AND ", "own_new p WHERE p.state = 'izvan' AND "):
+        try:
+            out += [r[0] for r in con.execute("SELECT p.token, MAX(p.created_ts) AS c FROM " + src + todo,
+                                              (int(now - MIN_AGE_S), int(limit) - len(out))).fetchall()]
+        except sqlite3.OperationalError as e:
+            if "own_new" not in str(e):      # no such table: the tracker has not run on the own key here
+                raise
+    return out
 
 
 def curve_pass(con, rpc_, now=None, max_calls=10):

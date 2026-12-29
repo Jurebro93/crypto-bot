@@ -587,6 +587,7 @@ class Udio(unittest.TestCase):
             self.assertEqual(ostali, [True, False])                                               # 183 fewer: the tracker is that far behind its own line (583)
             self.assertEqual(http.cg_tracker_part(st(makro=makro, veliki=600, bondanja=100), cap, now), 700)      # 1,500 less 600 so far and half of yesterday's 400
 
+    @mock.patch("longtail.kljuc.uzorak", lambda: 0.1)       # while the tracker follows every graduation a lower part is refused (tests/test_uzorak_offline.py)
     def test_the_setting_only_lowers_it_and_one_switches_it_off(self):
         for x, y in (("0.2", .2), ("0", 0), ("0.5", .5), ("0.7", .5), ("1", 1), ("2", .5), ("-1", .5), ("abc", .5), ("", .5), ("nan", .5)):
             os.environ["CG_MEME_UDIO"] = x

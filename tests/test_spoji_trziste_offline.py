@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from makrosit import dodaci  # noqa: E402
 from makrosit import tumac  # noqa: E402
 from market import store  # noqa: E402
+from tests import prekidaci  # noqa: E402
 from tests import test_makrosit_offline as TM  # noqa: E402
 from tests import test_makrosit_trziste_offline as TT  # noqa: E402
 from tests import test_marketpub_offline as TP  # noqa: E402
@@ -77,9 +78,12 @@ GOLD_MARKET = {
 # answer of the questions and one sentence on how the correlations are measured. The new section is left out of the digest.
 # The same day, after the review of that change: in the source line and in that answer the accounts are no longer "big", the answer speaks of
 # its own section, and "leverage washed out" is said only with a low open interest (here it is only fear). Nothing else moved.
+# 29.12. (vlasnik: "ti podaci su nam važni i želimo ih prikazati"): recorded again with the old sources, line by line beside the page before
+# it. Changed: whose fee it is and what is usual, "large accounts" and "bets" in place of whales and longs, the days of a fall counted since
+# spring 2023, the ratio of accounts and the price on the American exchange without what they "often" mean, four answers of the questions.
 GOLD_MAKRO = {
-    "en": "5b67fa7e7dae8d4084fb379d33b0f0bf09f2b4749947116f6c008633b5247a49",
-    "hr": "24d7d44b3cfcd17618039574d8f5b43de2ca02072606ae70efc7044f4d7efcd1",
+    "en": "3c2f3f64fd267c038e2216e4c30ba7e78a4bcdebd0adee211091fb3934dd33c8",
+    "hr": "bb73b7b2ad6b12231a90513e6ca39844f55b934adfa85fa14055a2f5013d2db0",
 }
 # 26.12. (vlasnik: "Ne treba niko znati izvor"): recorded again, only the supplier's name left the third reason and two column tips
 GOLD_APP_MARKET = "26f1a0cf24dba39db346b832e42cc7c981bb15812d8df8e233492ce9b7cacf96"
@@ -185,6 +189,10 @@ class Golden(Frozen, MakroData):
         self.assertEqual(got, GOLD_EMBED, "\nnew digests:\n" + json.dumps(got, indent=4))
 
     def test_macro_body_is_byte_identical(self):
+        with prekidaci.sve():                  # 28.12.: whatever makrosit/izvori.json says today
+            self._macro_body()
+
+    def _macro_body(self):
         d = self.makro()
         got = {}
         for lang in ("en", "hr"):
@@ -220,6 +228,7 @@ class AppBlock(Frozen, MakroData):
 
     def test_both_language_copies_with_their_own_chart(self):
         from ui import graf
+        prekidaci.staro(self)                          # its third sentence (longs per short) leaves with the exchanges
         html = U.app_block(self.data())
         for lang in ("hr", "en"):
             t = U.T[lang]

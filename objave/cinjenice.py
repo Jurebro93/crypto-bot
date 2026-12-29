@@ -227,10 +227,11 @@ def bondanje(now):
     for day in P.listing()[:2]:
         d = P.load(os.path.join(P.folder(), day + ".json"))
         g, p = ((d or {}).get("blocks") or {}).get("grad") or {}, ((d or {}).get("blocks") or {}).get("prev") or {}
-        if not d or not g.get("ok") or g.get("p24") is None or not g.get("n24") or not 0 <= now - d["end"] <= 10 * D:
+        # 28.12.: no draft of the week in which the tracker's random sample began or ended: one post cannot explain a mixed number
+        if not d or not g.get("ok") or g.get("p24") is None or not g.get("n24") or g.get("part") or not 0 <= now - d["end"] <= 10 * D:
             continue
-        x = {"od": d["start"], "do": d["end"] - D, "n": g["n24"], "p": g["p24"]}
-        if p.get("ok") and p.get("p7") is not None and p.get("n7"):
+        x = {"od": d["start"], "do": d["end"] - D, "n": g["n24"], "p": g["p24"], **({"uz": 1} if g.get("all") else {})}
+        if p.get("ok") and p.get("p7") is not None and p.get("n7") and not p.get("part"):
             x.update(n7=p["n7"], p7=p["p7"])
         return [_kand("bondanje", f"bond:{day}", x, d["end"] + 10 * D)]
     return []
@@ -284,20 +285,20 @@ def namjesteni(now):
 # ---------- Bitcoin ----------------------------------------------------------------------------------------------------------
 
 def bitcoin(now):
-    """A sudden move and what carried it (makrosit/btcminuta), with what followed earlier moves like it."""
+    """A sudden move and what the bets with borrowed money did during it (makrosit/btcminuta), with what followed earlier moves."""
     from makrosit import btcminuta as B
-    rows = I._snap("btcminuta", 1)
+    rows = I._snap("btcminuta", 1, "objave")
     if not rows or now - rows[0][0] > 3 * H:
         return []
     d = rows[0][1]
-    mv, zn = d.get("mv"), B.sign_of(d)
-    if not mv or abs(mv["pct"]) < I.BTC_PCT or (d["kind"], zn) not in I.UZROK:
+    mv, zn, kind = d.get("mv"), B.sign_of(d), B.scale(d)[1]          # the kind as the card reads it: a report of the code before 28.12. meant something else by the same names
+    if not mv or abs(mv["pct"]) < I.BTC_PCT or (kind, zn) not in I.UZROK:
         return []
     p = B.past(d)
-    if not p or not p.get("n") or p["n"] < B.HIST_MIN:
+    if not p or p["n"] < B.HIST_MIN:
         return []
     return [_kand("bitcoin", f"btc:{zn}", {"pct": mv["pct"], "h": max(1, round((mv["t1"] - mv["t0"]) / H) + 1), "p0": mv["p0"], "p1": mv["p1"],
-                                           "t0": mv["t0"], "kraj": mv["t1"] + H, "kind": d["kind"], "kao": p["kind"], "osnova": p["base"], "od": p["from"], "n": p["n"], "k": p["up24"],
+                                           "t0": mv["t0"], "kraj": min(mv["t1"] + H, d["ts"]), "kind": kind, "jedna": (d.get("scope") or "one") == "one", "od": p["from"], "n": p["n"], "k": p["up24"],
                                            "vraceno": mv.get("kept") is not None and mv["kept"] < 0.5},
                   mv["t1"] + D, abs(mv["pct"]))]
 
@@ -311,7 +312,10 @@ def _strana(v):
 
 def raspolozenje(now):
     """Days of fear or greed in a row (alternative.me, stored daily since 2018) against every earlier stretch of the same side."""
+    from makrosit import izvori
     from market import store
+    if not izvori.smije(("altme", *izvori.cijene()), "objave"):      # the index and Bitcoin's price beside it
+        return []
     v = {int(t) // D: x for t, x in _q(store.DB, "SELECT day, value FROM fng WHERE day <= ?", (int(now),)) if x is not None}
     if not v or int(now) // D - max(v) > 1:
         return []

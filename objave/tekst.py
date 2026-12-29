@@ -23,14 +23,8 @@ ZNAK_HR = {"namjesteno": "trgovanje izgleda namješteno", "bez_kupaca": "gotovo 
 ZNAK_EN = {"namjesteno": "trading that looks staged", "bez_kupaca": "almost no ordinary buyers", "u_rukama": "a few wallets holding almost everything",
            "povezani": "top holders that look connected", "malo_trgovaca": "a few wallets making most of the trades",
            "po_vlasniku": "too few holders for the value", "malo_kupaca": "few ordinary buyers"}
-UZROK_HR = {("spot", 1): "stvarna kupnja", ("spot", -1): "stvarna prodaja", "leverage": "oklade posuđenim novcem", "squeeze": "prisilno zatvaranje oklada",
-            "closing": "zatvaranje oklada"}
-UZROK_EN = {("spot", 1): "real buying", ("spot", -1): "real selling", "leverage": "bets with borrowed money", "squeeze": "bets closed by force",
-            "closing": "bets being closed"}
-
-
-def _u(r, kind, zn):
-    return r.get((kind, zn)) or r[kind]
+UZROK_HR = {"leverage": "stizale su nove", "closing": "zatvarale su se", "flat": "gotovo iste", "usual": "kao i inače"}
+UZROK_EN = {"leverage": "new ones came", "closing": "being closed", "flat": "hardly changed", "usual": "as usual"}
 
 
 def _pomak(x, lang):
@@ -79,7 +73,7 @@ def _hr(v, d):
              f"Dan kasnije živo: {_pct(d['p'], 'hr')}.")
         if d.get("n7"):
             s += f" Iz tjedna prije ({n(d['n7'])}) nakon 7 dana živo: {_pct(d['p7'], 'hr')}."
-        return s + " Brojimo i mrtve. Živ = još se trguje i nije izgubio gotovo svu cijenu. Ne vidimo sva bondanja."
+        return s + " Brojimo i mrtve. Živ = još se trguje i nije izgubio gotovo svu cijenu. " + ("Slučajan uzorak." if d.get("uz") else "Ne vidimo sva bondanja.")
     if v == "novcanici":
         return (f"{n(d['n'])} {_pl(d['n'], 'hr', ('novčanik', 'novčanika', 'novčanika'))} s našeg popisa u jednom danu prvi put {_pl(d['n'], 'hr', ('kupio je', 'kupila su', 'kupilo je'))} "
                 f"{d['sim']}. To ne govori kamo ide cijena. Ranije kupnje s popisa od {_date(d['od'], 'hr')} (isti token u danu je jedna): {n(d['m'])}, u plusu nakon troškova {n(d['k'])}. "
@@ -89,12 +83,9 @@ def _hr(v, d):
                 f"Najčešći znak ({n(d['kk'])}): {ZNAK_HR[d['kod']]}. To je procjena iz podataka, ne dokaz, i samo za tokene koje pratimo.")
     if v == "bitcoin":
         zn = 1 if d["pct"] > 0 else -1
-        osn = {"big": "Raniji nagli pomaci iste vrste", "wide": "Raniji pomaci iste vrste", "all": "Raniji nagli pomaci u istom smjeru"}[d["osnova"]]
-        if d["kind"] == "squeeze" and d["osnova"] != "all":       # nobody recorded back then who was forced: another kind, so it is named
-            osn = {"closing": "Raniji pomaci uz zatvaranje oklada"}[d["kao"]]
-        return (f"Bitcoin {'+' if zn > 0 else '−'}{_pct(abs(d['pct']), 'hr')} u {d['h']} h, do {_sat(d['kraj'], 'hr')}: {_num(d['p0'], 'hr')} → {_num(d['p1'], 'hr')} $. Što ga je nosilo: "
-                f"{_u(UZROK_HR, d['kind'], zn)}.{' Više od pola već se vratilo.' if d['vraceno'] else ''} {osn} od {d['od']}.: {n(d['n'])}, dan kasnije viši u {n(d['k'])}. "
-                f"To je prošlost, ne prognoza.")
+        return (f"Bitcoin {'+' if zn > 0 else '−'}{_pct(abs(d['pct']), 'hr')} u {d['h']} h, do {_sat(d['kraj'], 'hr')}: {_num(d['p0'], 'hr')} → {_num(d['p1'], 'hr')} $"
+                f"{', više od pola već vraćeno' if d['vraceno'] else ''}. Oklade s posuđenim novcem{' na jednoj burzi' if d.get('jedna', True) else ''}: {UZROK_HR[d['kind']]}. "
+                f"Raniji {'skokovi' if zn > 0 else 'padovi'} od barem 3 % u pola dana (od {d['od']}.): {n(d['n'])}, dan kasnije viši u {n(d['k'])}. Nije prognoza.")
     if v == "raspolozenje":
         return (f"Indeks straha i pohlepe: {d['v']} od 100. {'Strah' if d['s'] == 'strah' else 'Pohlepa'} traje {n(d['n'])} {_pl(d['n'], 'hr', ('dan', 'dana', 'dana'))} zaredom. "
                 f"Od {d['od']}. bilo je {n(d['m'])} ranijih nizova, barem ovoliko dugih {n(d['k'])}. Bitcoin u ovom nizu: {_pomak(d['px'], 'hr')}. Izvor: alternative.me.")
@@ -114,7 +105,7 @@ def _en(v, d):
              f"Alive a day later: {_pct(d['p'], 'en')}.")
         if d.get("n7"):
             s += f" From the week before ({n(d['n7'])}), alive after 7 days: {_pct(d['p7'], 'en')}."
-        return s + " Dead ones count. Alive = still trades, price not near zero. We miss some graduations."
+        return s + " Dead ones count. Alive = still trades, price not near zero. " + ("A random sample." if d.get("uz") else "We miss some graduations.")
     if v == "novcanici":
         return (f"{n(d['n'])} wallets on our list bought {d['sim']} for the first time within one day. That does not say where the price goes. Earlier "
                 f"buys from the list since {_date(d['od'], 'en')} (one per token a day): {n(d['m'])}, in profit after costs {n(d['k'])}. A vanished price is a loss.")
@@ -123,12 +114,9 @@ def _en(v, d):
                 f"This is an estimate from data, not proof, and only for tokens we follow.")
     if v == "bitcoin":
         zn = 1 if d["pct"] > 0 else -1
-        osn = {"big": "earlier sudden moves of this kind", "wide": "earlier moves of this kind", "all": "earlier sudden moves in this direction"}[d["osnova"]]
-        if d["kind"] == "squeeze" and d["osnova"] != "all":
-            osn = {"closing": "earlier moves with bets being closed"}[d["kao"]]
-        return (f"Bitcoin {'+' if zn > 0 else '−'}{_pct(abs(d['pct']), 'en')} in {d['h']} h, by {_sat(d['kraj'], 'en')}: ${_num(d['p0'], 'en')} → ${_num(d['p1'], 'en')}. What carried it: "
-                f"{_u(UZROK_EN, d['kind'], zn)}.{' More than half is already undone.' if d['vraceno'] else ''} After {n(d['n'])} {osn} since {d['od']}, it was higher a day later "
-                f"in {n(d['k'])}. Not a forecast.")
+        return (f"Bitcoin {'+' if zn > 0 else '−'}{_pct(abs(d['pct']), 'en')} in {d['h']} h, by {_sat(d['kraj'], 'en')}: ${_num(d['p0'], 'en')} → ${_num(d['p1'], 'en')}"
+                f"{', more than half already undone' if d['vraceno'] else ''}. Bets with borrowed money{' on one exchange' if d.get('jedna', True) else ''}: {UZROK_EN[d['kind']]}. "
+                f"After {n(d['n'])} earlier {'jumps' if zn > 0 else 'falls'} of 3%+ in 12 h (since {d['od']}): higher a day later in {n(d['k'])}. Not a forecast.")
     if v == "raspolozenje":
         return (f"Fear and Greed Index: {d['v']} of 100. {'Fear' if d['s'] == 'strah' else 'Greed'} for {n(d['n'])} days in a row. Since {d['od']} there were {n(d['m'])} earlier "
                 f"stretches, {n(d['k'])} at least this long. Bitcoin during this one: {_pomak(d['px'], 'en')}. Source: alternative.me.")

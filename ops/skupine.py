@@ -18,7 +18,7 @@ import time
 
 GRUPE = {
     # big coins and the macro picture; those that ask CoinGecko are event_calendar/http.MAKRO_POSLOVI
-    "makro": """makro makroinf projekti prihodi likvidacije cijene prognoza lanac zapisnik silom citaj x_makro""",
+    "makro": """makro makroinf projekti prihodi likvidacije cijene prognoza lanac zapisnik ucenje silom citaj x_makro""",
     # memecoins: collecting, measuring, wallets, influencers, the demo and its learning, what their pages are made of
     "meme": """veliki velikipovijest midcap bnb kol minute dugo holderi hype learn masovno range momentum scan skener top topcheck top20 graf
         bondanja valovi provjera svjedodzba tjedan longtail hkanaliza paket backfill_calls kolfill tokenstatus tg wallets solfill groupdisc precall

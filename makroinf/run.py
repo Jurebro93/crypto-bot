@@ -30,7 +30,7 @@ import json
 import time
 
 from makroinf import (classify, deleted, discover, fetch, index, mood, prices, quality, racuni, report, rules, score,
-                      store, teme, xapi)
+                      store, teme, xapi, xpise)
 
 D = 86400
 
@@ -279,6 +279,10 @@ def _krug(now, log, cfg, get, call, path, budget_s, refresh_prices):
             # the daily fetch first (the day's posts of every active account; only those not fetched in 20 h, the
             # most regular first), then the deletion checks, both under the daily cap
             out["dnevno"] = fetch.incremental(con, c, now, get, log, deadline)
+            try:   # 28.12.: what the accounts write about lost bets and the US Bitcoin funds: rules, no AI, no request
+                out["pise"] = bool(xpise.run(con, now, out["dnevno"].get("left") or 0, log))
+            except Exception as e:  # noqa: BLE001 - a sentence never takes the round down
+                log(store.PREFIX + f"što pišu na X-u: {type(e).__name__}: {e}"[:200])
             if _due(con, "deleted_ts", c["deleted_every_s"], now) and time.time() < deadline and not xapi.ugasen():
                 out["brisanja"] = deleted.check(con, c, now, get, log)
                 store.kv(con, "deleted_ts", str(now))
@@ -429,6 +433,10 @@ def _noc(now, log, path, call, gap_h):
             log(store.PREFIX + f"noćni izračun već odrađen prije {(now - last) / 3600:.1f} h, preskačem")
             return None
         s = full(con, now, log, call)
+        try:
+            xpise.povijest(con, now, log)       # once: the days of 16.11. to 18.12.
+        except Exception as e:  # noqa: BLE001
+            log(store.PREFIX + f"što pišu na X-u, povijest: {type(e).__name__}: {e}"[:200])
         store.kv(con, "noc_ts", str(now))
         con.commit()
         for ln in report.lines(con, now):

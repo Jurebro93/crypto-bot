@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from makrosit import collect, top30  # noqa: E402
-from tests import test_spoji_trziste_offline as TS, test_zapis_stranice_offline as Z  # noqa: E402
+from tests import prekidaci, test_spoji_trziste_offline as TS, test_zapis_stranice_offline as Z  # noqa: E402
 from ui import btcminuta, makrosit, trzisteapp  # noqa: E402
 
 # suppliers, prices, credits, and the names of settings, databases and files
@@ -203,8 +203,14 @@ class Stranice(unittest.TestCase):
 class Pogledi(TS.MakroData):
     """The shared blocks of the macro page: the application's copy without a source, the public one with every word."""
 
+    # 28.12.: these speak of the blocks as they were before a word of makrosit/izvori.json was flipped: the walls of six exchanges (the new order book is one exchange, named on the public
+    # page only), no credit on Sada (with the new sources its sentence about funding is CoinGecko's and brings one), the older table of 30
+    STARO = ("test_order_walls_say_no_reading_place", "test_sada", "test_top30")
+
     def setUp(self):
         super().setUp()
+        if self._testMethodName in self.STARO:
+            prekidaci.staro(self)
         d = self.makro()
         self.data = {"M": d["en"][0], "en": d["en"][1:], "hr": d["hr"][1:]}
 
@@ -243,12 +249,14 @@ class Pogledi(TS.MakroData):
 
     def test_the_public_page_keeps_its_sources(self):
         for lang, w in (("hr", "Izvori: "), ("en", "Sources: ")):
-            html = makrosit.body_html(lang, self.data["M"], *self.data[lang])
+            with prekidaci.sve():
+                html = makrosit.body_html(lang, self.data["M"], *self.data[lang])
             self.assertIn(w + "Binance, Bybit, OKX, Hyperliquid", html)
             self.assertIn("Federal Reserve", html)
             self.assertGreater(html.count("Data by CoinGecko API"), 1)
         for lang in ("hr", "en"):                                                    # each block prints its line only there
-            self.assertIn(btcminuta.T[lang]["src"], btcminuta.how_html(btcminuta.T[lang]))
+            for scope, x in btcminuta.T[lang]["src"].items():
+                self.assertIn(x, btcminuta.how_html(btcminuta.T[lang], scope=scope))
             self.assertEqual(nalazi("/pregled", btcminuta.how_html(btcminuta.T[lang], True)), [])
 
 
@@ -256,6 +264,7 @@ class Token(Z.Base):
     """The token page of a tracked coin: its sections are shared with the public coin page."""
 
     def test_page(self):
+        prekidaci.staro(self)                          # "nije listan" is said only with the exchanges' own lists
         self.put(Z.A, Z.troll_like())
         self.refresh()
         app = tekst(self.app(Z.A))
@@ -296,11 +305,12 @@ class Kod(unittest.TestCase):
                    ("pages", "Helius kredita", "an adm-only line; the wallet's own number is left out of its page"),
                    ("bogatije", "GeckoTerminal", "the public coin page; the app's chart passes app=True"),
                    ("makrosit", "", "the public macro page; bez_izvora() cuts it for the app (class Pogledi)"),
-                   ("btcminuta", "Izvori: Binance", "the public page's line; the card of the app prints src_app"),
-                   ("btcminuta", "Sources: Binance", "the same"),
+                   ("btcminuta", "Izvor: Hyperliquid", "the public page's line; the card of the app prints none"),
+                   ("btcminuta", "Izvori: Hyperliquid", "the same"), ("btcminuta", "Source: Hyperliquid", "the same"),
+                   ("btcminuta", "Sources: Hyperliquid", "the same"),
                    ("makro_likv", "Izvori: Binance", "the public page's line, cut by bez_izvora()"),
-                   ("makro_likv", "Sources: Binance", "the same"), ("makro_odb", "Izvori: Binance", "the same"),
-                   ("makro_odb", "Sources: Binance", "the same"), ("makro_signali", "Izvor: javni podaci", "the same"),
+                   ("makro_likv", "Sources: Binance", "the same"), ("makro_odb", "Izvori: Hyperliquid", "the same"),
+                   ("makro_odb", "Sources: Hyperliquid", "the same"), ("makro_signali", "Izvor: javni podaci", "the same"),
                    ("makro_signali", "Source: public data", "the same"),
                    ("labels", "", "names of tables and settings on the admins' pages"),
                    ("i18n", "", "instructions to the translator"),

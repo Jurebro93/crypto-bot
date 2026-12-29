@@ -4,8 +4,8 @@
   - "Market now": one line each for Solana DEX volume, Bitcoin funding, the betting ratio and new-token survival,
     then ONE chart (ui/graf) with four tabs: Solana volume, funding, fear and greed, new tokens;
   - the static charts without axes (line, cols, xcols, dual) are not drawn any more: each is one line with its numbers;
-  - the Hyperliquid whale card stays right after the chart, outside "More", byte for byte as before (fixture made by
-    the code before this change: tests/fixtures/makro/kitovi_card_*.html);
+  - the Hyperliquid whale card stays right after the chart, outside "More", byte for byte as in the fixture (made by
+    the code before this change, its words renewed on 28.12.: tests/fixtures/makro/kitovi_card_*.html);
   - the headline facts of the Solana market pages (season index, launchpads, launchpad and DEX volume, best time) sit
     inside "More";
   - the survival sentence reads the tracker's own summary: the Graduation Survival 2 block when it gives a number,
@@ -34,6 +34,17 @@ from tests.test_marketpub_offline import _kol, _market  # noqa: E402
 from ui import longtailpub, marketpub  # noqa: E402
 from ui import makro_likv  # noqa: E402
 from ui import makrosit as U  # noqa: E402
+from tests import prekidaci  # noqa: E402
+
+def setUpModule():
+    """28.12.: these tests speak of the blocks as they were before a word of makrosit/izvori.json was flipped; the new ones have tests of their own. So they do not run with the real file."""
+    global _STANJE
+    _STANJE = prekidaci.sve(novo=("signali",))
+    _STANJE.start()
+
+
+def tearDownModule():
+    _STANJE.stop()
 
 MONEY = 2   # 17.12.: the M2 and M3 tabs (makrosit/novac.py), present whenever the money supply row is
 

@@ -64,7 +64,7 @@ def burza(body):
 
 
 class Baza(unittest.TestCase):
-    """The switch on, an empty folder, no keys and no network."""
+    """The switch on and no preview of the new look (tests/test_nasilu_offline.py has that one), an empty folder, no keys and no network."""
 
     def setUp(self):
         t = tempfile.TemporaryDirectory()
@@ -75,7 +75,7 @@ class Baza(unittest.TestCase):
             f.write('{"prikaz": true}')
         os.mkdir(os.path.join(self.d, "tmp"))
         for p in (mock.patch.dict(os.environ, {"SILOM_DB": self.db, "SILOM_CONFIG": self.prekidac}), mock.patch.object(heavy, "LOCK", os.path.join(self.d, "brava")),
-                  mock.patch("makrosit.collect._json", side_effect=AssertionError("network")),
+                  mock.patch("makrosit.collect._json", side_effect=AssertionError("network")), mock.patch("ui.ekran.nacin", return_value="nitko"),
                   mock.patch.object(tempfile, "tempdir", os.path.join(self.d, "tmp"))):      # what the job downloads lands here, and must be gone afterwards
             p.start()
             self.addCleanup(p.stop)
@@ -683,7 +683,9 @@ class Parquet(Baza):
 # ---------- apart from everything that trades ---------------------------------------------------------------------------------
 
 class Odvojeno(unittest.TestCase):
-    SMIJE = {"run_sched.py", "critic/deep.py", "ui/silomstr.py", "ui/trzisteapp.py"}
+    SMIJE = {"run_sched.py", "critic/deep.py", "ui/silomstr.py", "ui/trzisteapp.py",
+             "ui/danas.py",           # 29.12.: the first screen of the new look, through ui/silomstr.py
+             "ucenje/posao.py"}      # 28.12.: the learning tool puts a day's share of forced closings beside its own numbers; nobody sees it and nothing that trades reads it (its own test)
 
     def test_the_repository(self):
         citac = re.compile(r"\b(?:from|import) silom\b|silom\.db|SILOM_DB|silom/posao\.py|\bsilomstr\b")
@@ -718,12 +720,12 @@ class Odvojeno(unittest.TestCase):
 
     def test_the_schedule_and_the_switch(self):
         self.assertEqual([e for e in run_sched.VAL2 if e[0] == "silom"], [("silom", run_sched.every, (["silom/posao.py", "prolaz"], 180.0, True), "silom/posao.py")])
-        for da in (False, True):
-            with mock.patch.object(silom, "prikaz", return_value=da):
-                self.assertEqual("silom" in [j[0] for j in run_sched.val2_jobs()], da)
+        for da, rijec, radi in ((False, "nitko", False), (False, "svi", False), (False, "pregled", True), (True, "nitko", True)):       # 29.12.: also for the preview's one reader
+            with mock.patch.object(silom, "prikaz", return_value=da), mock.patch("ui.ekran.nacin", return_value=rijec):
+                self.assertEqual("silom" in [j[0] for j in run_sched.val2_jobs()], radi, (da, rijec))
         with open(os.path.join(ROOT, "silom", "config.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"prikaz": False})                              # shipped off: it waits for the owner's word
-        self.assertNotIn("silom", [j[0] for j in run_sched.JOBS])
+        self.assertEqual("silom" in [j[0] for j in run_sched.JOBS], silom.radi())
 
 
 if __name__ == "__main__":

@@ -158,7 +158,8 @@ class Baza(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.d, True)
         self.db, self.pdb, self.fdb, self.mdb, self.idb = (os.path.join(self.d, x) for x in ("zapisnik.db", "projekti.db", "prognoza.db", "makro_sit.db", "makroinf.db"))
         for p in (mock.patch.dict(os.environ, {"ZAPISNIK_DB": self.db, "PROJEKTI_DB": self.pdb, "PROGNOZA_DB": self.fdb, "MAKROINF_DB": self.idb}),
-                  mock.patch.object(C, "DB", self.mdb)):
+                  mock.patch.object(C, "DB", self.mdb),
+                  mock.patch("ui.ekran.nacin", return_value="nitko")):      # 28.12.: today's home page, with the direction; the new one: tests/test_ekran_offline.py
             p.start()
             self.addCleanup(p.stop)
         self.log = []
@@ -425,7 +426,7 @@ class Smjer(Baza):
         """One conclusion as the macro pass writes it itself."""
         from tests.test_zakljucak_offline import CASES
         with contextlib.closing(C.connect(self.mdb)) as con:
-            C._store(con, "btcminuta", NOW, {**CASES["spot"](), "ts": NOW})
+            C._store(con, "btcminuta", NOW, {**CASES["leverage"](), "ts": NOW})
             with mock.patch.object(Z, "home", return_value={}), mock.patch.object(Z, "METER", False), mock.patch.dict(os.environ, {"ZAKLJUCAK_AI_USD_DAY": "0"}):
                 self.assertEqual(C.tick(con, NOW, only=["zakljucak"], log=None), {"zakljucak": "ok"})
         z = Z.load(self.mdb)
@@ -443,7 +444,7 @@ class Smjer(Baza):
         f = {"id": "x", "hr": "Činjenica.", "en": "A fact.", "c_hr": "je tako", "c_en": "it is so"}
         for lean, znak in (("up", "Moglo bi gore"), ("down", "Moglo bi dolje")):
             z = {"ts": NOW, "src": "rules", **Z.text(lean, "weak", [f], [f], (1, 1))}
-            with mock.patch.object(BM, "load", return_value={**CASES["spot"](), "ts": NOW}), mock.patch.object(Z, "load", return_value=z), mock.patch("builtins.print"):
+            with mock.patch.object(BM, "load", return_value={**CASES["leverage"](), "ts": NOW}), mock.patch.object(Z, "load", return_value=z), mock.patch("builtins.print"):
                 self.assertEqual(J.SMJER_VIDLJIV_DO is None, znak in pocetna.page({}, now=NOW)[1],
                                  "the change that takes the direction off the home page gives zapisnik/posao.SMJER_VIDLJIV_DO the moment it goes live")
 
@@ -675,6 +676,12 @@ class Sazetak(unittest.TestCase):
         self.assertEqual((s["promasaj"]["coin"], s["promasaj"]["kad"] // D * D, round(s["promasaj"]["izvan"], 3)), ("c3", self.OD + 49 * D, -.333))      # 60 against 90; 120 against 110 is less
         self.assertAlmostEqual(s["sansa"][0], .16, 1)
 
+    def test_a_coin_that_missed_a_morning_does_not_go_on_weeks_of_its_own(self):
+        """Said every morning about the next seven days, by two coins. Ether missed the first one: counted from its own second morning, every week would be two cases."""
+        k = {"lo": 100.0, "osnova": .5}
+        self.pisi([("smjer7", c, self.OD + i * D + H, self.OD + (i + 7) * D, 101.0, k) for i in range(28) for c in ("btc", "eth") if (i, c) != (0, "eth")])
+        self.assertEqual((self.s()["smjer7"]["razdoblja"], self.s()["smjer7"]["n"]), (4, 7))
+
     def test_the_worst_miss_above_the_end(self):
         self.pisi([("raspon7", "btc", self.OD, self.OD + 7 * D, 121.0, {"lo": 90.0, "hi": 110.0, "osnova": .8, "p": .8}),
                    ("smjer7", "btc", self.OD, self.OD + 7 * D, 150.0, {"hi": 100.0, "osnova": .4})])
@@ -746,6 +753,32 @@ class Posao(Baza):
         self.assertIn("zapisnik, smjerovi: DatabaseError", " ".join(self.log[2:]))
         self.assertEqual(len(self.redovi("smjer_novcic")), 1)
 
+    def test_a_source_that_cannot_be_read_does_not_stop_the_verdicts_of_the_others(self):
+        """One damaged database, and nothing in the ledger was judged any more, the ranges people see among it."""
+        from ucenje import podaci as UP
+        rok, udb = DAN * D, os.path.join(self.d, "ucenje.db")
+        with contextlib.closing(sqlite3.connect(self.db)) as c, c:
+            c.executescript(P.SCHEMA)
+            for vrsta, izvor in (("smjer_novcic", None), ("ucenje1_udio", f"BTC/{DAN - 1}"), ("ucenje1_sredina", f"BTC/{DAN - 1}")):
+                self.assertTrue(P.upisi(c, vrsta, "btc", rok - D + 60, "1", 0, rok=rok, p=.5, lo=1.0, osnova=.5, izvor_id=izvor))
+        self.dani({d: 100.0 + d % 3 for d in range(DAN - 500, DAN + 1)})
+        with open(udb, "wb") as f:
+            f.write(b"nije baza" * 500)
+        ishodi = lambda: dict(self.sql("SELECT vrsta, ishod FROM tvrdnja WHERE rok=?", rok))  # noqa: E731
+        with mock.patch.dict(os.environ, {"UCENJE_DB": udb}):
+            self.prolaz()
+            self.assertEqual(ishodi(), {"smjer_novcic": 100.0 + (DAN - 1) % 3, "ucenje1_udio": None, "ucenje1_sredina": None})
+            self.assertIn("ishoda 1, ishodi za ucenje nisu čitljivi: DatabaseError", self.log[-1])
+            os.remove(udb)
+            with contextlib.closing(sqlite3.connect(udb)) as c, c:
+                c.executescript(UP.SCHEMA)
+                c.execute("INSERT INTO dan VALUES ('BTC', ?, 7.0, 0)", (DAN - 2,))
+            self.prolaz(NOW + H)
+            self.assertIsNone(ishodi()["ucenje1_udio"])                          # the close of that day is not here: the one before it does not take its place
+            self.sql("INSERT INTO dan VALUES ('BTC', ?, 8.0, 0)", DAN - 1, db=udb)
+            self.prolaz(NOW + 2 * H)
+        self.assertEqual((ishodi()["ucenje1_udio"], ishodi()["ucenje1_sredina"]), (8.0, 8.0))
+
     def test_a_locked_ledger_loses_nothing(self):
         self.dani({d: 100.0 + d % 3 for d in range(DAN - 500, DAN + 1)})
         self.sati({NOW - i * H: 100.0 + i for i in range(200)})
@@ -802,7 +835,8 @@ class Odvojeno(unittest.TestCase):
                     with open(os.path.join(d, f), encoding="utf-8", errors="ignore") as x:
                         if citac.search(x.read()):
                             tko.add(p)
-        self.assertEqual(tko, {"run_sched.py", "critic/deep.py"})
+        # 28.12.: the learning tool writes its estimates through the ledger's own rule, reads how many have their result, and nothing that trades reads it either (its own test)
+        self.assertEqual(tko, {"run_sched.py", "critic/deep.py", "ucenje/smjer.py", "ucenje/podaci.py", "ucenje/posao.py", "ucenje/dnevnik.py"})
 
     def test_the_critic_may_not_open_it(self):
         from critic import deep

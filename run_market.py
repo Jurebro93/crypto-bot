@@ -12,6 +12,7 @@ Sources are free and keyless (DefiLlama), so nothing is counted in usage.db. Dat
 import argparse
 import datetime as dt
 import os
+import sqlite3
 import sys
 import time
 
@@ -42,8 +43,11 @@ def cmd_collect(a):
     days = 0
     if hist:
         days = collect.daily(con, sources.overview(history=True))
-        collect.prices(con, sources.sol_prices(collect.KEEP_DAYS if newest == 0 else 30))
-        for name, fn in (("btc", lambda: collect.btc(con, sources.btc_prices(collect.KEEP_DAYS if newest == 0 else 30))),
+        n_d = collect.KEEP_DAYS if newest == 0 else 30
+        from market import cijene
+        novo = cijene.novo()             # 28.12.: the prices from the app's own plan once izvori.json says so (market/cijene.py)
+        collect.prices(con, (cijene.zatvaranja("sol", 6000) if novo else None) or cijene.stari(sources.sol_prices, n_d))
+        for name, fn in (("btc", lambda: collect.btc(con, cijene.dani(con, "btc", "cg", time.time(), n_d) if novo else sources.btc_prices(n_d))),
                          ("fng", lambda: collect.fng(con, sources.fear_greed(0 if newest == 0 else 30)))):
             try:   # audit 4.11. §15: BTC and Fear & Greed, free; a failure never stops the volume collection
                 fn()
@@ -94,6 +98,15 @@ def cmd_report(a):
     con.close()
 
 
+def cmd_usporedba(a):
+    """28.12. (market/usporedba.py): may the demo's Bitcoin price change its source? Reads what is stored, writes nothing."""
+    from league import store as lstore
+    from market import usporedba
+    from veliki import store as vstore
+    lcon = sqlite3.connect(f"file:{lstore.DB}?mode=ro", uri=True, timeout=10) if os.path.exists(lstore.DB) else None
+    usporedba.ispis(usporedba.usporedi(store.ro(), vstore.ro(), lcon, dana=a.dana))
+
+
 def cmd_trziste(a):
     """20.11. (market/trziste.py): the market timeline against the tokens, jumps and drops and the existing trades;
     analysis only. Local databases plus one free DefiLlama call (the first run: up to 6 free calls, the backfill).
@@ -118,9 +131,11 @@ def main(argv=None):
     t = sub.add_parser("trziste")
     t.add_argument("--offline", action="store_true", help="no network: only the stored data")
     t.add_argument("--no-council", action="store_true", help="never submit the council proposal")
+    u = sub.add_parser("usporedba")
+    u.add_argument("--dana", type=int, default=7)
     a = p.parse_args(argv)
     try:
-        {"collect": cmd_collect, "loop": cmd_loop, "report": cmd_report, "trziste": cmd_trziste}[a.cmd](a)
+        {"usporedba": cmd_usporedba, "collect": cmd_collect, "loop": cmd_loop, "report": cmd_report, "trziste": cmd_trziste}[a.cmd](a)
     finally:
         if a.cmd == "collect":   # 25.12. (vlasnik): names and icons of the tokens on the wallet pages (imenik/); never raises
             from imenik import posao

@@ -122,7 +122,8 @@ class Http(UST.Http):
         self.assertEqual(self.get("/obavijesti", "Jure")[:2], (302, "/racun"))
         self.assertNotIn("class=zv", H.page("t", "x", "/novo"))
 
-    def test_english_needs_no_translation(self):
+    @mock.patch("ui.ekran.nacin", return_value="nitko")      # 28.12.: the menu's words below are those of today's look, whoever sees the new one (ui/ekran.json)
+    def test_english_needs_no_translation(self, _nacin):
         with mock.patch.object(i18n, "_queue", side_effect=UST.boom):
             b = self.get("/obavijesti", "Ana", lang="en")[2]
         t = UST.text(b[b.index('<div class="ms-page obv"'):b.index("</main>")])

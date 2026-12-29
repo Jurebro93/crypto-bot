@@ -46,6 +46,7 @@ T = {
              "wallet for each token is common.",
         cr_note="We count only graduations we tracked (since 20 March 2025), and we did not see every one. Tokens "
                 "that never left the launchpad are not counted. Earlier tokens are shown as known today.",
+        cr_izvan="Outside our random sample, so we do not follow their price: {k}.",      # 28.12. (longtail/vlastiti.py)
         cr_read=" Creator wallet as read on {d}.",
         fb_h="First buyers after graduation",
         fb_k="First buyers we counted: {k}.",
@@ -63,6 +64,7 @@ T = {
         fb_note="These are the first buyers after graduation, not long-term holders; service addresses are left out. "
                 "The numbers say what happened to those tokens, not what the wallets earned. An earlier token counts "
                 "only if its first week had ended before this token graduated.",
+        fb_uz=" Of the tokens that graduated {kad} only a random sample is in this record.",
         asof="Graduation data as of {d}.", method="How we measure graduations →",
         tile_cr="Creator, earlier tokens: {d} of {o} died within a day (usual for those months: about {e} of {o})",
         tile_cr_n="Creator: earlier graduations in our data: {n}",
@@ -90,6 +92,7 @@ T = {
              "novčanik za svaki token je uobičajen.",
         cr_note="Brojimo samo bondanja koja smo pratili (od 20. ožujka 2025.), a nismo vidjeli svako. Tokeni koji "
                 "nisu napustili launchpad nisu ubrojeni. Raniji tokeni prikazani su kako ih znamo danas.",
+        cr_izvan="Izvan našeg slučajnog uzorka, pa im cijenu ne pratimo: {k}.",
         cr_read=" Novčanik kreatora očitan {d}",          # a Croatian date ends with its own full stop
         fb_h="Prvi kupci nakon bondanja",
         fb_k="Prvi kupci koje smo brojili: {k}.",
@@ -107,6 +110,7 @@ T = {
         fb_note="To su prvi kupci nakon bondanja, ne dugoročni holderi; servisne adrese su izostavljene. Brojevi "
                 "govore što se dogodilo s tim tokenima, ne koliko su novčanici zaradili. Raniji token se broji samo "
                 "ako mu je prvi tjedan završio prije bondanja ovog tokena.",
+        fb_uz=" Od tokena koji su bondali {kad} u toj je povijesti samo slučajan uzorak.",
         asof="Podaci o bondanju na dan {d}", method="Kako mjerimo bondanja →",
         tile_cr="Kreator, raniji tokeni: umrlo unutar dana {d} od {o} (uobičajeno za te mjesece: oko {e} od {o})",
         tile_cr_n="Kreator: ranija bondanja u našim podacima: {n}",
@@ -159,7 +163,7 @@ def kreator_recenice(cr, lang, nula=True):
         return [], ""
     t = T[lang]
     out = []
-    n = int(cr.get("n") or 0)
+    n, izvan = int(cr.get("n") or 0), int(cr.get("izvan") or 0)
     if n <= 0:
         if not nula:
             return [], ""
@@ -172,15 +176,25 @@ def kreator_recenice(cr, lang, nula=True):
             out.append(t["cr_n1"].format(n=_n(n, lang), d1=_d(d1 or d2, lang)))
         else:
             out.append(t["cr_n1"].format(n=_n(n, lang), d1="").replace(" ()", ""))
+        if izvan:       # counted, not followed: they are never read, so they are not missing below either
+            out.append(t["cr_izvan"].format(k=_n(izvan, lang)))
         if _usporedba_cr(cr):
             out.append(t["cr_24"].format(d=_n(cr["died_24h"], lang), o=_n(cr["old_24h"], lang),
                                          e=_n(cr["expected_died_24h"], lang)))
         if cr.get("old_7d", 0) >= izracun.MIN_USPOREDBA:
             out.append(t["cr_7"].format(a=_n(cr["alive_7d"], lang), o7=_n(cr["old_7d"], lang)))
-        if cr.get("citano") is not None and cr["citano"] != n:
-            out.append(t["cr_part"].format(r=_n(cr["citano"], lang), n=_n(n, lang)))
+        if cr.get("citano") is not None and cr["citano"] != n - izvan:
+            out.append(t["cr_part"].format(r=_n(cr["citano"], lang), n=_n(n - izvan, lang)))
     note = t["cr_note"] + (t["cr_read"].format(d=_d(cr["read_ts"], lang)) if cr.get("read_ts") else "")
+    if izvan:
+        note = note.replace("we tracked", "we found").replace("koja smo pratili", "koja smo našli")
     return out, note
+
+
+def _uz(r, lang):
+    """The sentence of a record in which only a random sample of the tokens of some time is (28.12., longtail/lt2.uzorak), or ""."""
+    from longtail import lt2
+    return T[lang]["fb_uz"].format(kad=lt2.kada(r["uz"], lang, _d)) if r.get("uz") else ""
 
 
 def kupci_recenice(fb, lang, nula=True):
@@ -212,7 +226,7 @@ def kupci_recenice(fb, lang, nula=True):
                                           De=_n(fb["exp_dead"], lang), Xe=_n(fb["exp_x2"], lang)))
     elif nula:
         out.append(t["fb_none"])
-    return out, t["fb_note"]
+    return out, t["fb_note"] + _uz(fb, lang)
 
 
 def plocica_recenice(javno, lang):
@@ -394,7 +408,7 @@ def novcanik_redak(wallet):
             kratko[j] = T[j]["nov"].format(
                 n=_n(r["n"], j), d1=_d(r["d1"], j), d2=_d(r["d2"], j), x=_n(r["x2"], j), d=_n(r["dead"], j),
                 N=_n(r["base_n"], j), bx=LT._of100(r["base_x2"] / r["base_n"], j),
-                bd=LT._of100(r["base_dead"] / r["base_n"], j))
+                bd=LT._of100(r["base_dead"] / r["base_n"], j)) + _uz(r, j)
 
         def par(hr, en):
             return (f"<span class=pkw-hr lang=hr translate=no>{hr}</span>"

@@ -447,12 +447,12 @@ def prvi_pozivi(now=None, path=None):
     return out or None
 
 
-def prvi_trziste(now=None):
+def prvi_trziste(now=None, mjesto="javno"):
     """{lang: {"state", "label", "text", "reasons", "color"}}: the market state of the macro page (makrosit/tumac.load,
     the same summary its first card shows) with the first sentence of its text and up to two of its reasons. None with
     fewer than 3 fresh cards (tumac leaves stale sources out)."""
     from makrosit import tumac
-    d = tumac.load(now)
+    d = tumac.load(now, mjesto)
     out = {}
     for lang in ("en", "hr"):
         sm = (d.get(lang) or ({}, None))[1]

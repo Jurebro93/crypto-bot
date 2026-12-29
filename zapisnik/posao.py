@@ -10,10 +10,12 @@ claim with the time it was said, and judges it when its day has come. A look wit
          smjer24, smjer7     every conclusion of the home page (zk in makro_sit.db) since 23 December 2026, about Bitcoin. The macro pass stored each one at
                              its own moment, before anybody knew the outcome, so these may be taken over later too
          smjer_novcic        from 1 January 2027, once a day
+         ucenje1_, ucenje7_  what the learning tool (ucenje/smjer.py) says every morning about the next day and the next seven of Bitcoin and Ether, each way of guessing a
+                             kind of its own; nobody sees it. A morning that this job missed stays empty
     3  the results
 
-Prices: only the closes the app reads from CoinGecko, by the day (projekti/serija) and by the hour (makroinf.db, through likvidacije/podaci). The price and the
-score that zk stores itself are Binance's, and nothing new may be measured on those: they are not read.
+Prices: only the closes the app reads from CoinGecko, by the day (projekti/serija) and by the hour (makroinf.db, through likvidacije/podaci); for ucenje1_ and ucenje7_ the closes
+of the learning tool, from which the claim started. The price and the score that zk stores itself are Binance's, and nothing new may be measured on those: they are not read.
 A claim whose prices are not here yet waits for the next look. A step that breaks says so in the log and the others go on.
 
     python3 zapisnik/posao.py prolaz
@@ -35,17 +37,18 @@ from likvidacije import podaci as LP   # noqa: E402
 from makrosit import collect as C   # noqa: E402
 from prognoza import podaci as FP, raspon as R   # noqa: E402
 from projekti import serija   # noqa: E402
+from ucenje import podaci as UP, smjer   # noqa: E402
 from zapisnik import podaci as P   # noqa: E402
+from zapisnik.podaci import udio_rasta   # noqa: E402
 
 D = 86400
 NULTI = dt.date(1970, 1, 1).toordinal()
 BTC = serija.BTC["id"]
 SMJER = {"smjer24": 1, "smjer7": 7}      # days until it is judged
 SMJER_OD = 1797984000                    # 23.12.2026., the day the conclusion was first stored; an older row could only be a replay
-SMJER_VIDLJIV_DO = None                  # the moment (UTC, in seconds) from which the home page shows no direction any more; None: it still shows one
+SMJER_VIDLJIV_DO = None                  # the moment (UTC, in seconds) from which the home page shows no direction any more; None: it shows one until ui/ekran.json says "svi"
 NOVCIC_OD = 1798761600                   # 1.1.2027.
 RUPA = 2 * 3600                          # an hourly close later than this is not the price of the moment
-GODINA, NAJMANJE = 365, 180              # the usual share: that of the last year, from at least half of it
 
 
 def _redci(path, sql, args=()):
@@ -57,12 +60,6 @@ def _redci(path, sql, args=()):
         return con.execute(sql, args).fetchall()
     finally:
         con.close()
-
-
-def udio_rasta(dani, dan, h):
-    """How often (0 to 1) the price was higher than h days before, over the year that ended with the day `dan`. dani: {day number: close}."""
-    x = [dani[d] > dani[d - h] for d in range(dan - GODINA + 1, dan + 1) if d in dani and d - h in dani]
-    return round(sum(x) / len(x), 4) if len(x) >= NAJMANJE else None
 
 
 def _cijena(sati, t):
@@ -111,6 +108,7 @@ def rasponi(con, _now, _sati, _dani):
 
 def smjerovi(con, now, sati, dani):
     """The conclusions stored since the last copied one, each as two claims: a day and a week later."""
+    from ui import ekran                               # the new first screen has none of them
     zadnji = con.execute("SELECT MAX(kad) FROM tvrdnja WHERE vrsta='smjer24'").fetchone()[0] or SMJER_OD - 1
     redovi, novo = _redci(C.DB, "SELECT ts, src, model, lean, data FROM zk WHERE ts>? ORDER BY ts", (zadnji,)), []
     for ts, src, model, lean, data in redovi:
@@ -121,7 +119,7 @@ def smjerovi(con, now, sati, dani):
         for vrsta, h in SMJER.items():
             u = udjeli[vrsta]        # "even", or an hour without a price: it says nothing that could be judged and is only kept
             lo, hi, osnova = {"up": (px, None, u), "down": (None, px, round(1 - u, 4))}.get(px and lean, (None, None, None))
-            novo.append(P.redak(vrsta, BTC, ts, f"{src}/{model}" if model else src, int(SMJER_VIDLJIV_DO is None or ts < SMJER_VIDLJIV_DO),
+            novo.append(P.redak(vrsta, BTC, ts, f"{src}/{model}" if model else src, int(ts < SMJER_VIDLJIV_DO if SMJER_VIDLJIV_DO else ekran.nacin() != "svi"),
                                 hr=tekst.get("conclusion_hr"), en=tekst.get("conclusion_en"), rok=ts + h * D, lo=lo, hi=hi, osnova=osnova, izvor_id=str(ts)))
     con.executemany(P.UPIS, novo)
     n = len(novo) // len(SMJER)
@@ -139,23 +137,33 @@ def novcic(con, now, _sati, dani):
     return "smjer_novcic 1"
 
 
+def ucenje(con, now, _sati, _dani):
+    """The estimates of this morning that nobody sees."""
+    n = smjer.zapisi(con, now)
+    return f"ucenje {n}" if n else ""
+
+
 def _ishod(vrsta, rok, izvor_id, sati, dani):
     """The price on the day of a claim, None while it is not known. For a range the one its own job wrote: one verdict in the app, not two."""
-    if vrsta.startswith("raspon"):
-        r = _redci(FP.db_path(), "SELECT ishod FROM zapis WHERE dan=? AND id=? AND h=?", izvor_id.split("/"))
+    izvor = {"raspon": (FP.db_path(), "SELECT ishod FROM zapis WHERE dan=? AND id=? AND h=?"), "ucenje": (UP.db_path(), "SELECT px FROM dan WHERE coin=? AND dan=?")}.get(vrsta[:6])
+    if izvor:
+        r = _redci(*izvor, izvor_id.split("/"))
         return r[0][0] if r else None
     return _cijena(sati, rok) if vrsta in SMJER else dani.get(rok // D - 1) if vrsta == "smjer_novcic" else None
 
 
 def ocijeni(con, now, sati, dani):
-    """The price of the day for every claim that has come due. One whose price is not here yet waits."""
-    novo = []
+    """The price of the day for every claim that has come due. One whose price is not here yet waits, and so do those whose source cannot be read; the others do not wait with them."""
+    novo, lose = [], {}
     for i, vrsta, rok, lo, hi, izvor_id in con.execute("SELECT id, vrsta, rok, lo, hi, izvor_id FROM tvrdnja WHERE ocijenjeno IS NULL AND rok<=?", (now,)).fetchall():
-        x = _ishod(vrsta, rok, izvor_id, sati, dani)
+        try:
+            x = None if vrsta[:6] in lose else _ishod(vrsta, rok, izvor_id, sati, dani)
+        except sqlite3.Error as e:
+            x, lose[vrsta[:6]] = None, type(e).__name__
         if x is not None:
             novo.append((x, _tocno(x, lo, hi), now, i))
     con.executemany("UPDATE tvrdnja SET ishod=?, tocno=?, ocijenjeno=? WHERE id=?", novo)
-    return f"ishoda {len(novo)}" if novo else ""
+    return ", ".join([f"ishoda {len(novo)}"] * bool(novo) + [f"ishodi za {k} nisu čitljivi: {e}" for k, e in lose.items()])
 
 
 def prolaz(now=None, path=None, log=print):
@@ -166,7 +174,7 @@ def prolaz(now=None, path=None, log=print):
     con = sqlite3.connect(path or P.db_path(), timeout=30)
     try:
         con.executescript(P.SCHEMA)
-        for korak in (otisak, rasponi, smjerovi, novcic, ocijeni):
+        for korak in (otisak, rasponi, smjerovi, novcic, ucenje, ocijeni):
             try:
                 with con:
                     red.append(korak(con, now, sati, dani))

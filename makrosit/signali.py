@@ -22,6 +22,7 @@ import json
 import os
 import re
 import urllib.error
+from typing import NamedTuple
 
 from makrosit import znacajke as Z
 
@@ -46,6 +47,19 @@ CREATE TABLE IF NOT EXISTS si_ob (ts INTEGER, ex TEXT, band INTEGER, bid REAL, a
 """
 
 
+class Skup(NamedTuple):
+    """Where one exchange's candles, signs and state live. Never mixed: a sign is a sign of the candles it was found in."""
+    svijece: str
+    znakovi: str
+    oznaka: str
+    stanje: str
+    kupci: bool          # does a candle say who started the trades
+
+
+STARO = Skup("si_k", "si_s", "si_mark", "si_stanje", True)
+HL = Skup("hl_k", "hl_s", "hl_mark", "hl_stanje", False)          # 28.12.: makrosit/hlsignali.py
+
+
 def coins(txt=None):
     """[(name, pair)] from the config, in its order, each once."""
     txt = os.environ.get("MAKRO_SIG_COINS") if txt is None else txt
@@ -57,7 +71,7 @@ def coins(txt=None):
     return list(out.items())
 
 
-def history():
+def history(mjesto=None):
     """The measured past, {} without the file."""
     if _HIST["v"] is None:
         try:
@@ -65,7 +79,11 @@ def history():
                 _HIST["v"] = json.load(f)
         except (OSError, ValueError):
             _HIST["v"] = {}
-    return _HIST["v"]
+    from makrosit import izvori
+    # 28.12.: what a sign meant is told only by a past measured on the candles it was found in: the old file for the old signs, Hyperliquid's for the new ones
+    if (izvori.od("signali_povijest.json", _HIST["v"]) == ("hyperliquid",)) != izvori.novo("signali"):
+        return {}
+    return izvori.datoteka("signali_povijest.json", _HIST["v"], mjesto)
 
 
 def _get(con, k):
@@ -73,8 +91,9 @@ def _get(con, k):
     return r[0] if r else None
 
 
-def _candles(con, sym, tf, n=LOAD):
-    return con.execute("SELECT ts,o,h,l,c,qv,tbq FROM si_k WHERE sym=? AND tf=? ORDER BY ts DESC LIMIT ?",
+def _candles(con, sym, tf, n=LOAD, t=STARO):
+    # without the takers' part it is half of the volume, which moves nothing in znacajke; what would be made of it is left out in _profile
+    return con.execute(f"SELECT ts,o,h,l,c,qv,{'tbq' if t.kupci else 'qv/2'} FROM {t.svijece} WHERE sym=? AND tf=? ORDER BY ts DESC LIMIT ?",
                        (sym, tf, n)).fetchall()[::-1]
 
 
@@ -118,25 +137,25 @@ def _fetch(con, now, pairs, frames=FRAMES, empty=None):
     return asked, good, errs
 
 
-def _find(con, pairs, frames=FRAMES):
+def _find(con, pairs, frames=FRAMES, t=STARO):
     """New signs of every series that grew. How many were added."""
     n = 0
     for name, _pair in pairs:
         for tf, step in frames.items():
-            key = f"si_mark:{name}:{tf}"
-            last = con.execute("SELECT MAX(ts) FROM si_k WHERE sym=? AND tf=?", (name, tf)).fetchone()[0]
+            key = f"{t.oznaka}:{name}:{tf}"
+            last = con.execute(f"SELECT MAX(ts) FROM {t.svijece} WHERE sym=? AND tf=?", (name, tf)).fetchone()[0]
             mark = int(_get(con, key) or 0)
             if last is None or last + step <= mark:
                 continue
-            new = [(name, tf, k, t, p) for k, t, p in Z.signals(_candles(con, name, tf), step) if t > mark]
-            con.executemany("INSERT OR IGNORE INTO si_s VALUES (?,?,?,?,?)", new)
+            new = [(name, tf, k, ts, p) for k, ts, p in Z.signals(_candles(con, name, tf, t=t), step) if ts > mark]
+            con.executemany(f"INSERT OR IGNORE INTO {t.znakovi} VALUES (?,?,?,?,?)", new)
             con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (key, str(last + step)))
             con.commit()
             n += len(new)
     return n
 
 
-def _profile(rows, now):
+def _profile(rows, now, kupci=True):
     """The page's volume by price of the last 7 days, None with missing hours or a coin that no longer trades."""
     rows = [r for r in rows if r[0] >= now // H * H - PROF_H * H]
     if len(rows) < 0.9 * PROF_H or rows[-1][0] + H < now - LATE:
@@ -144,31 +163,33 @@ def _profile(rows, now):
     p = Z.profile(rows)
     if not p:
         return None
+    if not kupci:
+        return {"lo": p["lo"], "hi": p["hi"], "v": [round(x) for x in p["v"]], "n": None, "top": Z.busiest(p), "px": rows[-1][4], "at": rows[-1][0] + H, "net7": None, "net1": None}
     return {"lo": p["lo"], "hi": p["hi"], "v": [round(x) for x in p["v"]], "n": [round(x) for x in p["n"]],
             "top": Z.busiest(p), "px": rows[-1][4], "at": rows[-1][0] + H, "net7": Z.taker_net(rows),
             "net1": Z.taker_net([r for r in rows if r[0] >= rows[-1][0] - 23 * H])}
 
 
-def state(con, now, pairs):
+def state(con, now, pairs, t=STARO):
     """What the page needs, from stored rows only."""
     out = {"ts": now, "coins": [], "sig": [], "prof": {}}
     for name, _pair in pairs:
         tf = {}
         for f, step in FRAMES.items():
-            rows = _candles(con, name, f)
+            rows = _candles(con, name, f, t=t)
             if not rows:
                 continue
             c = [r[4] for r in rows]
             tf[f] = {"side": Z.mean_side(c, len(c) - 1), "at": rows[-1][0] + step}
             if f == "1h" and name != "BTC":
-                p = _profile(rows, now)
+                p = _profile(rows, now, t.kupci)
                 if p:
                     out["prof"][name] = p
         out["coins"].append({"s": name, "tf": tf})
-        for f, k, t, px in con.execute("SELECT tf, kind, ts, price FROM si_s WHERE sym=? AND ts>?",
-                                       (name, now - max(AHEAD.values()))):
-            if t > now - AHEAD[f]:
-                out["sig"].append({"s": name, "tf": f, "k": k, "ts": t, "px": px})
+        for f, k, ts, px in con.execute(f"SELECT tf, kind, ts, price FROM {t.znakovi} WHERE sym=? AND ts>?",
+                                        (name, now - max(AHEAD.values()))):
+            if ts > now - AHEAD[f]:
+                out["sig"].append({"s": name, "tf": f, "k": k, "ts": ts, "px": px})
     out["sig"].sort(key=lambda x: -x["ts"])
     return out
 
@@ -188,9 +209,9 @@ def src_signali(now, con):
     return out
 
 
-def stored(con):
+def stored(con, t=STARO):
     """The state for the page, None before the first pass."""
-    v = _get(con, "si_stanje")
+    v = _get(con, t.stanje)
     return json.loads(v) if v else None
 
 

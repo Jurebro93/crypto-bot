@@ -120,19 +120,43 @@ def _svi_izvori(con, now, rok):
     return out, True
 
 
+# 28.12.: the sources of rows written before they carried them themselves (data "iz")
+STARI_IZVORI = {"btc": ("binance", "bybit", "okx", "coinbase"), "zak": ("binance",), "nal:korel": ("okx", "binance", "llama"), "nal:odb": ("binance",)}
+
+
+def _ugaseni(con, now):
+    """The visible rows that stand on a source switched off for notifications (makrosit/izvori): off the page, never deleted."""
+    from makrosit import izvori as IZ
+    out = []
+    for i, vrsta, kljuc, data in con.execute("SELECT id, vrsta, kljuc, data FROM upoz_vijest WHERE istek > ? AND vrsta IN ('btc', 'zak', 'nalaz')",
+                                             (now,)).fetchall():
+        iz = json.loads(data or "{}").get("iz") or STARI_IZVORI.get(vrsta) or STARI_IZVORI.get(":".join(kljuc.split(":")[:2]))
+        if iz and not IZ.smije(iz, "obavijesti"):
+            out.append(("kraj", i, now))
+    return out
+
+
+def _povuceni(con, now):
+    """28.12.: a row about Bitcoin from before this day (it carries no "iz") says what drove the price, "mostly from real buying". We no longer claim that, so it does not stay
+    for its three days: off the page with the first pass, never deleted. A move that is still fresh comes back in today's words."""
+    return [("kraj", i, now) for i, data in con.execute("SELECT id, data FROM upoz_vijest WHERE istek > ? AND vrsta='btc'", (now,)).fetchall()
+            if not json.loads(data or "{}").get("iz")]
+
+
 def pripremi(con, now, rok=None):
     """(plan, did every source get its turn). plan: [("novi", row) | ("spoji", id, fields) | ("kraj", id, istek) | ("kv", k, v)]."""
+    ugaseni = _ugaseni(con, now) + _povuceni(con, now)
     nadeno, cijelo = _svi_izvori(con, now, rok)
     izvori._ROK["t"] = None
     if not nadeno:
-        return [], cijelo
+        return ugaseni, cijelo
     sjeme = store.kv_get(con, SJEME, {}) or {}
     danas = dan(now)
     broj = collections.Counter()
     for user, vrsta, n in con.execute("SELECT user, vrsta, COUNT(*) FROM upoz_vijest WHERE dan = ? AND istek > 0 "
                                       "GROUP BY user, vrsta", (danas,)):
         broj[user.lower(), vrsta] = n
-    plan, novi_redovi, novo_sjeme = [], {}, dict(sjeme)
+    plan, novi_redovi, novo_sjeme = list(ugaseni), {}, dict(sjeme)
     for ime, r, zig in nadeno:
         prvi, ceka = ime not in sjeme, bool(r.get("ceka"))
         odgodeno = False

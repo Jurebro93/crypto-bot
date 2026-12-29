@@ -1,453 +1,56 @@
 {
- "od": "2018-01-12",
+ "_iz": ["hyperliquid"],
+ "source": "Hyperliquid, candles of its perpetual contracts, its own trades only",
+ "od": "2023-02-27",
  "do": "2026-12-17",
- "dogadaja": 337,
+ "dogadaja": 203,
+ "provjera": 13,
+ "inace": 0.502,
  "skupine": {
-  "fed": {
-   "n": 73,
-   "gore": 34
-  },
-  "cpi": {
-   "n": 107,
-   "gore": 56
-  },
-  "carine": {
-   "n": 59,
-   "gore": 25
-  },
-  "ratovi": {
-   "n": 28,
-   "gore": 12
-  },
-  "slomovi": {
-   "n": 14,
-   "gore": 9
-  },
-  "krade": {
-   "n": 10,
-   "gore": 4
-  }
+  "fed": {"n": 31, "gore": 15, "v": "nema"},
+  "cpi": {"n": 45, "gore": 27, "v": "nema"},
+  "posao": {"n": 45, "gore": 20, "v": "nema"},
+  "carine": {"n": 37, "gore": 15, "v": "nema"},
+  "ratovi": {"n": 17},
+  "slomovi": {"n": 3},
+  "krade": {"n": 4}
  },
- "druge": {
-  "fed": {
-   "n": 71,
-   "pomak": 1.2,
-   "obican": 0.6,
-   "gore": 46
-  },
-  "cpi": {
-   "n": 103,
-   "pomak": 1.4,
-   "obican": 0.7,
-   "gore": 57
-  }
+ "puno": {
+  "n": 52,
+  "provjera": 4,
+  "smjer": {"n": 52, "gore": 27, "v": "nema"},
+  "prije": {"n": 52, "pomak": 3.8, "obican": 2.9, "vise": 31, "v": "nema"},
+  "isti": {"n": 52, "pomak": 3.8, "obican": 2.9, "vise": 34, "v": "naznaka"},
+  "poslije": {"n": 52, "pomak": 3.4, "obican": 3.6, "vise": 28, "v": "nema"}
+ },
+ "velike": {
+  "fed": {"n": 31, "pomak": 6.0, "obican": 6.0, "vise": 16, "v": "nema"},
+  "cpi": {"n": 44, "pomak": 6.2, "obican": 6.0, "vise": 29, "v": "naznaka"},
+  "posao": {"n": 44, "pomak": 6.1, "obican": 6.0, "vise": 23, "v": "nema"}
  },
  "valute": {
-  "AAVE": {
-   "fed": {
-    "n": 50,
-    "pomak": 1.6,
-    "obican": 0.8,
-    "gore": 33
-   },
-   "cpi": {
-    "n": 73,
-    "pomak": 2.2,
-    "obican": 0.9,
-    "gore": 44
-   }
-  },
-  "ADA": {
-   "fed": {
-    "n": 71,
-    "pomak": 1.4,
-    "obican": 0.7,
-    "gore": 41
-   },
-   "cpi": {
-    "n": 103,
-    "pomak": 1.6,
-    "obican": 0.8,
-    "gore": 53
-   }
-  },
-  "ALGO": {
-   "fed": {
-    "n": 61,
-    "pomak": 1.8,
-    "obican": 0.8,
-    "gore": 41
-   },
-   "cpi": {
-    "n": 89,
-    "pomak": 1.7,
-    "obican": 0.9,
-    "gore": 48
-   }
-  },
-  "AVAX": {
-   "fed": {
-    "n": 50,
-    "pomak": 1.9,
-    "obican": 0.8,
-    "gore": 35
-   },
-   "cpi": {
-    "n": 74,
-    "pomak": 2.2,
-    "obican": 0.9,
-    "gore": 39
-   }
-  },
-  "BCH": {
-   "fed": {
-    "n": 58,
-    "pomak": 1.2,
-    "obican": 0.6,
-    "gore": 34
-   },
-   "cpi": {
-    "n": 84,
-    "pomak": 1.5,
-    "obican": 0.7,
-    "gore": 49
-   }
-  },
-  "BNB": {
-   "fed": {
-    "n": 73,
-    "pomak": 0.9,
-    "obican": 0.5,
-    "gore": 45
-   },
-   "cpi": {
-    "n": 107,
-    "pomak": 1.2,
-    "obican": 0.7,
-    "gore": 54
-   }
-  },
-  "BTC": {
-   "fed": {
-    "n": 73,
-    "pomak": 1.1,
-    "obican": 0.4,
-    "gore": 40
-   },
-   "cpi": {
-    "n": 107,
-    "pomak": 1.0,
-    "obican": 0.5,
-    "gore": 60
-   }
-  },
-  "DOGE": {
-   "fed": {
-    "n": 61,
-    "pomak": 1.3,
-    "obican": 0.7,
-    "gore": 40
-   },
-   "cpi": {
-    "n": 89,
-    "pomak": 1.5,
-    "obican": 0.8,
-    "gore": 48
-   }
-  },
-  "DOT": {
-   "fed": {
-    "n": 51,
-    "pomak": 1.6,
-    "obican": 0.7,
-    "gore": 35
-   },
-   "cpi": {
-    "n": 75,
-    "pomak": 1.9,
-    "obican": 0.8,
-    "gore": 41
-   }
-  },
-  "ENA": {
-   "fed": {
-    "n": 22,
-    "pomak": 1.6,
-    "obican": 1.0,
-    "gore": 13
-   },
-   "cpi": {
-    "n": 32,
-    "pomak": 2.1,
-    "obican": 1.1,
-    "gore": 18
-   }
-  },
-  "ETC": {
-   "fed": {
-    "n": 70,
-    "pomak": 1.2,
-    "obican": 0.6,
-    "gore": 50
-   },
-   "cpi": {
-    "n": 102,
-    "pomak": 1.4,
-    "obican": 0.7,
-    "gore": 54
-   }
-  },
-  "ETH": {
-   "fed": {
-    "n": 73,
-    "pomak": 1.2,
-    "obican": 0.6,
-    "gore": 40
-   },
-   "cpi": {
-    "n": 107,
-    "pomak": 1.4,
-    "obican": 0.6,
-    "gore": 56
-   }
-  },
-  "HBAR": {
-   "fed": {
-    "n": 59,
-    "pomak": 1.7,
-    "obican": 0.8,
-    "gore": 44
-   },
-   "cpi": {
-    "n": 86,
-    "pomak": 1.6,
-    "obican": 0.9,
-    "gore": 48
-   }
-  },
-  "ICP": {
-   "fed": {
-    "n": 45,
-    "pomak": 1.6,
-    "obican": 0.8,
-    "gore": 31
-   },
-   "cpi": {
-    "n": 67,
-    "pomak": 1.9,
-    "obican": 0.9,
-    "gore": 38
-   }
-  },
-  "LINK": {
-   "fed": {
-    "n": 65,
-    "pomak": 1.7,
-    "obican": 0.8,
-    "gore": 47
-   },
-   "cpi": {
-    "n": 94,
-    "pomak": 1.9,
-    "obican": 0.9,
-    "gore": 50
-   }
-  },
-  "LTC": {
-   "fed": {
-    "n": 73,
-    "pomak": 1.1,
-    "obican": 0.6,
-    "gore": 44
-   },
-   "cpi": {
-    "n": 107,
-    "pomak": 1.3,
-    "obican": 0.7,
-    "gore": 57
-   }
-  },
-  "NEAR": {
-   "fed": {
-    "n": 50,
-    "pomak": 1.8,
-    "obican": 0.9,
-    "gore": 32
-   },
-   "cpi": {
-    "n": 73,
-    "pomak": 2.5,
-    "obican": 1.0,
-    "gore": 48
-   }
-  },
-  "PEPE": {
-   "fed": {
-    "n": 29,
-    "pomak": 1.8,
-    "obican": 0.9,
-    "gore": 14
-   },
-   "cpi": {
-    "n": 43,
-    "pomak": 1.9,
-    "obican": 1.0,
-    "gore": 23
-   }
-  },
-  "QNT": {
-   "fed": {
-    "n": 43,
-    "pomak": 1.6,
-    "obican": 0.7,
-    "gore": 24
-   },
-   "cpi": {
-    "n": 64,
-    "pomak": 1.7,
-    "obican": 0.8,
-    "gore": 37
-   }
-  },
-  "SHIB": {
-   "fed": {
-    "n": 45,
-    "pomak": 1.3,
-    "obican": 0.7,
-    "gore": 25
-   },
-   "cpi": {
-    "n": 67,
-    "pomak": 1.9,
-    "obican": 0.8,
-    "gore": 35
-   }
-  },
-  "SOL": {
-   "fed": {
-    "n": 51,
-    "pomak": 1.6,
-    "obican": 0.8,
-    "gore": 31
-   },
-   "cpi": {
-    "n": 76,
-    "pomak": 2.2,
-    "obican": 0.9,
-    "gore": 45
-   }
-  },
-  "SUI": {
-   "fed": {
-    "n": 30,
-    "pomak": 1.6,
-    "obican": 0.8,
-    "gore": 17
-   },
-   "cpi": {
-    "n": 43,
-    "pomak": 1.8,
-    "obican": 0.8,
-    "gore": 29
-   }
-  },
-  "TAO": {
-   "fed": {
-    "n": 22,
-    "pomak": 1.5,
-    "obican": 0.9,
-    "gore": 11
-   },
-   "cpi": {
-    "n": 31,
-    "pomak": 1.9,
-    "obican": 0.9,
-    "gore": 21
-   }
-  },
-  "TRX": {
-   "fed": {
-    "n": 70,
-    "pomak": 0.8,
-    "obican": 0.5,
-    "gore": 38
-   },
-   "cpi": {
-    "n": 102,
-    "pomak": 0.8,
-    "obican": 0.6,
-    "gore": 52
-   }
-  },
-  "UNI": {
-   "fed": {
-    "n": 50,
-    "pomak": 1.9,
-    "obican": 0.7,
-    "gore": 34
-   },
-   "cpi": {
-    "n": 74,
-    "pomak": 1.9,
-    "obican": 0.9,
-    "gore": 39
-   }
-  },
-  "XLM": {
-   "fed": {
-    "n": 70,
-    "pomak": 1.2,
-    "obican": 0.7,
-    "gore": 40
-   },
-   "cpi": {
-    "n": 102,
-    "pomak": 1.2,
-    "obican": 0.7,
-    "gore": 57
-   }
-  },
-  "XMR": {
-   "fed": {
-    "n": 41,
-    "pomak": 1.1,
-    "obican": 0.6,
-    "gore": 29
-   },
-   "cpi": {
-    "n": 59,
-    "pomak": 1.1,
-    "obican": 0.7,
-    "gore": 25
-   }
-  },
-  "XRP": {
-   "fed": {
-    "n": 70,
-    "pomak": 1.2,
-    "obican": 0.6,
-    "gore": 42
-   },
-   "cpi": {
-    "n": 103,
-    "pomak": 1.4,
-    "obican": 0.7,
-    "gore": 56
-   }
-  },
-  "ZEC": {
-   "fed": {
-    "n": 63,
-    "pomak": 1.4,
-    "obican": 0.8,
-    "gore": 37
-   },
-   "cpi": {
-    "n": 92,
-    "pomak": 1.4,
-    "obican": 0.9,
-    "gore": 49
-   }
-  }
+  "AAVE": {"fed": {"n": 28, "pomak": 7.9, "obican": 6.7, "vise": 20}, "cpi": {"n": 40, "pomak": 8.3, "obican": 6.7, "vise": 29}, "posao": {"n": 40, "pomak": 6.7, "obican": 6.5, "vise": 19}},
+  "ADA": {"fed": {"n": 26, "pomak": 6.6, "obican": 6.3, "vise": 13}, "cpi": {"n": 37, "pomak": 6.8, "obican": 6.2, "vise": 22}, "posao": {"n": 37, "pomak": 7.1, "obican": 6.3, "vise": 22}},
+  "AVAX": {"fed": {"n": 31, "pomak": 6.1, "obican": 6.4, "vise": 16}, "cpi": {"n": 45, "pomak": 6.4, "obican": 6.4, "vise": 27}, "posao": {"n": 45, "pomak": 6.6, "obican": 6.4, "vise": 22}},
+  "BCH": {"fed": {"n": 28, "pomak": 5.5, "obican": 5.4, "vise": 15}, "cpi": {"n": 41, "pomak": 6.5, "obican": 5.2, "vise": 26}, "posao": {"n": 41, "pomak": 6.2, "obican": 5.3, "vise": 26}},
+  "BNB": {"fed": {"n": 31, "pomak": 3.5, "obican": 3.5, "vise": 17}, "cpi": {"n": 45, "pomak": 4.3, "obican": 3.5, "vise": 26}, "posao": {"n": 45, "pomak": 3.2, "obican": 3.6, "vise": 22}},
+  "BTC": {"fed": {"n": 31, "pomak": 4.0, "obican": 3.7, "vise": 17, "v": "nema"}, "cpi": {"n": 45, "pomak": 4.4, "obican": 3.7, "vise": 27, "v": "nema"}, "posao": {"n": 45, "pomak": 3.9, "obican": 3.7, "vise": 27, "v": "nema"}},
+  "DOGE": {"fed": {"n": 30, "pomak": 5.8, "obican": 6.0, "vise": 16, "v": "nema"}, "cpi": {"n": 44, "pomak": 5.8, "obican": 6.0, "vise": 26, "v": "nema"}, "posao": {"n": 44, "pomak": 5.7, "obican": 5.9, "vise": 23, "v": "nema"}},
+  "DOT": {"fed": {"n": 27, "pomak": 5.9, "obican": 5.9, "vise": 12}, "cpi": {"n": 39, "pomak": 6.9, "obican": 5.8, "vise": 21}, "posao": {"n": 38, "pomak": 5.5, "obican": 5.9, "vise": 18}},
+  "ENA": {"fed": {"n": 22, "pomak": 10.6, "obican": 10.0, "vise": 13}, "cpi": {"n": 32, "pomak": 11.1, "obican": 10.3, "vise": 18}, "posao": {"n": 32, "pomak": 12.1, "obican": 10.3, "vise": 19}},
+  "ETC": {"fed": {"n": 24, "pomak": 5.2, "obican": 5.1, "vise": 13}, "cpi": {"n": 34, "pomak": 6.0, "obican": 5.1, "vise": 19}, "posao": {"n": 34, "pomak": 6.7, "obican": 5.1, "vise": 20}},
+  "ETH": {"fed": {"n": 31, "pomak": 4.9, "obican": 4.8, "vise": 15}, "cpi": {"n": 45, "pomak": 5.4, "obican": 4.7, "vise": 29}, "posao": {"n": 45, "pomak": 4.7, "obican": 4.6, "vise": 25}},
+  "HBAR": {"fed": {"n": 22, "pomak": 5.5, "obican": 6.4, "vise": 9}, "cpi": {"n": 31, "pomak": 6.4, "obican": 6.4, "vise": 17}, "posao": {"n": 31, "pomak": 6.8, "obican": 6.2, "vise": 15}},
+  "LINK": {"fed": {"n": 29, "pomak": 6.5, "obican": 6.1, "vise": 15}, "cpi": {"n": 42, "pomak": 6.5, "obican": 6.1, "vise": 23}, "posao": {"n": 42, "pomak": 6.6, "obican": 6.2, "vise": 23}},
+  "LTC": {"fed": {"n": 31, "pomak": 5.4, "obican": 4.8, "vise": 20}, "cpi": {"n": 44, "pomak": 4.8, "obican": 4.7, "vise": 22}, "posao": {"n": 44, "pomak": 4.8, "obican": 4.8, "vise": 20}},
+  "NEAR": {"fed": {"n": 25, "pomak": 7.4, "obican": 7.9, "vise": 14}, "cpi": {"n": 37, "pomak": 9.7, "obican": 8.1, "vise": 22}, "posao": {"n": 37, "pomak": 8.4, "obican": 8.0, "vise": 21}},
+  "PEPE": {"fed": {"n": 29, "pomak": 10.7, "obican": 8.7, "vise": 17}, "cpi": {"n": 43, "pomak": 8.7, "obican": 8.9, "vise": 24}, "posao": {"n": 42, "pomak": 8.4, "obican": 8.8, "vise": 21}},
+  "SHIB": {"fed": {"n": 27, "pomak": 5.6, "obican": 5.6, "vise": 14}, "cpi": {"n": 39, "pomak": 6.4, "obican": 5.7, "vise": 23}, "posao": {"n": 39, "pomak": 5.6, "obican": 5.7, "vise": 20}},
+  "SOL": {"fed": {"n": 31, "pomak": 6.7, "obican": 6.2, "vise": 18}, "cpi": {"n": 45, "pomak": 7.7, "obican": 6.2, "vise": 27}, "posao": {"n": 45, "pomak": 6.5, "obican": 6.2, "vise": 26}},
+  "SUI": {"fed": {"n": 29, "pomak": 7.9, "obican": 7.5, "vise": 13}, "cpi": {"n": 43, "pomak": 8.2, "obican": 7.6, "vise": 25}, "posao": {"n": 43, "pomak": 8.2, "obican": 7.7, "vise": 26}},
+  "TAO": {"fed": {"n": 23, "pomak": 8.1, "obican": 8.5, "vise": 12}, "cpi": {"n": 33, "pomak": 8.4, "obican": 8.6, "vise": 19}, "posao": {"n": 33, "pomak": 8.6, "obican": 8.6, "vise": 15}},
+  "TRX": {"fed": {"n": 27, "pomak": 2.3, "obican": 2.2, "vise": 14}, "cpi": {"n": 40, "pomak": 2.4, "obican": 2.2, "vise": 21}, "posao": {"n": 39, "pomak": 2.3, "obican": 2.2, "vise": 17}},
+  "UNI": {"fed": {"n": 27, "pomak": 8.2, "obican": 6.9, "vise": 18}, "cpi": {"n": 39, "pomak": 8.4, "obican": 6.9, "vise": 26}, "posao": {"n": 39, "pomak": 7.4, "obican": 7.0, "vise": 20}},
+  "XRP": {"fed": {"n": 28, "pomak": 5.3, "obican": 4.9, "vise": 18}, "cpi": {"n": 41, "pomak": 5.1, "obican": 4.8, "vise": 23}, "posao": {"n": 41, "pomak": 5.6, "obican": 4.8, "vise": 24}}
  }
 }
