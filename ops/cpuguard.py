@@ -169,6 +169,10 @@ PROCESSES = (
     # 5.12.: the liquidation websockets (makrosit/wsliq.py): always on, tiny; a pause only delays a frame (TCP buffers)
     ("makrosit-ws", "run_makro.py", ("ws",), JOBS,
      "likvidacije Binance i Bybit preko websocketa, samo satni zbrojevi (raspored, stalno)"),
+    ("makrosit-usporedba", "run_makro.py", ("usporedba",), JOBS, "stari i novi izvori makro stranice jedan uz drugi (raspored, jednom na dan)"),
+    ("makrosit-racuni", "run_makro.py", ("racuni",), JOBS, "računi s najvećim okladama na Hyperliquidu (raspored, svaki sat)"),
+    # 28.12.: the live trades (makrosit/hltok.py): always on, tiny as well
+    ("makrosit-tok", "run_makro.py", ("tok",), JOBS, "tko pokreće trgovanje, kupci ili prodavači, samo satni zbrojevi (raspored, stalno)"),
     ("makrosit", "run_makro.py", (), JOBS, "makro situacija za javnu stranicu svaki sat, besplatni izvori (raspored)"),
     ("usage", "run_usage.py", (), JOBS, "potrošnja plaćenih izvora svakih 15 min (raspored)"),
     ("corr", "run_corr.py", (), JOBS, "korelacije skupina i faktora, noću (raspored)"),

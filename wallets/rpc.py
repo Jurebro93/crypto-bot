@@ -171,8 +171,8 @@ def sol_usd_history(days=120):
     """ts -> SOL/USD of that UTC day (DefiLlama daily closes, free, cached 30 min by core http), or None when the
     day is unknown. Used for stablecoin legs instead of a fixed 150 (audit 4.11. C03)."""
     try:
-        from market import sources
-        pts = sources.sol_prices(days)
+        from market import cijene, sources
+        pts = (cijene.zatvaranja("sol", days) if cijene.novo() else None) or cijene.stari(sources.sol_prices, days)
     except Exception:  # noqa: BLE001 - offline: every leg stays "approximate"
         pts = []
     by_day = {int(t) // 86400: px for t, px in pts}

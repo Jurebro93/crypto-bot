@@ -350,12 +350,13 @@ def _read(fetch, req, timeout):
         raise _Fail(False) from None
 
 
-def _cg(fetch, path, params, timeout):
+def _cg(fetch, path, params, timeout, free=False):
+    """free: never the paid key (a token outside the tracker's random sample)."""
     from longtail import gecko as G
     g = G.Gecko()   # host and header from the environment; no call is made here
     if g.own:       # 22.12.: MemeSonar's own key: only inside its shared day budget, else the public API as without a key
         from event_calendar import http as H
-        if not H.cg_take_strict("provjera")[0]:
+        if free or not H.cg_take_strict("provjera")[0]:
             H._cg_free("provjera")
             g = G.Gecko(key="", demo=False)
     url = g.base + path + ("?" + urllib.parse.urlencode(params) if params else "")
@@ -489,6 +490,14 @@ def _db_token(con, mint, prior=True):
     return best
 
 
+def _db_outside(con, mint):
+    """The graduation of a token outside the tracker's random sample (own_new 'izvan', longtail/vlastiti.py): what Solana
+    told about it, or None. It has no price in the store."""
+    from ui import longtailpub as LT
+    r = LT._q(con, "SELECT pool, created_ts FROM own_new WHERE token=? AND state='izvan' ORDER BY created_ts", mint)
+    return {"pool": r[0][0], "created_ts": r[0][1], "launchpad": "pump.fun"} if r else None
+
+
 def _db_extra(con, pool):
     from ui import longtailpub as LT
     # 10.12. (Helius plan): the top-5 share also for an older graduation whose first 30 minutes were read from Solana
@@ -514,15 +523,15 @@ def _pts_from_candles(rows, created_ts):
     return pts, (float(rows[0][1]) if rows else None)
 
 
-def _live_cg(mint, fetch, deadline, now, calls):
+def _live_cg(mint, fetch, deadline, now, calls, free=False):
     """{"cand": graduated|on_curve|not_indexed|not_launchpad, "snap", "created", "pts", "p0"}. Raises _Fail.
-    calls["cg"] counts every request sent, also one that fails."""
+    calls["cg"] counts every request sent, also one that fails. free: see _cg."""
     from longtail import collect as C
     from longtail import gecko as G
     out = {}
     calls["cg"] += 1
     d = _cg(fetch, f"/networks/solana/tokens/{mint}/pools", {"include": "dex,base_token,quote_token"},
-            max(0.5, min(CG_TIMEOUT_S, deadline - time.monotonic())))
+            max(0.5, min(CG_TIMEOUT_S, deadline - time.monotonic())), free)
     snaps = [G.snapshot(p) for p in (d.get("data") or []) if isinstance(p, dict)]
     snaps = [s for s in snaps if s["pool"] and s["token"] == mint]
     out["token_seen"] = bool(snaps)
@@ -547,7 +556,7 @@ def _live_cg(mint, fetch, deadline, now, calls):
     calls["cg"] += 1
     try:
         c = _cg(fetch, f"/networks/solana/pools/{snap['pool']}/ohlcv/hour", params,
-                max(0.5, min(CG_TIMEOUT_S, deadline - time.monotonic())))
+                max(0.5, min(CG_TIMEOUT_S, deadline - time.monotonic())), free)
     except _Fail as e:   # the graduation is known; only its path is missing (no fate, not cached)
         out["candles_fail"] = e.brk
         return out
@@ -660,6 +669,9 @@ def _cohort_fill(res, top5, data):
     g = (data.get("launchpads") or {}).get(lp)
     if g:
         res["sample"] = {"launchpad": lp, "first_ts": g.get("first_ts"), "n": g.get("n")}
+        uz = (data.get("lt2") or {}).get("sample")      # 28.12.: when it was a random sample (longtail/lt2.uzorak)
+        if uz and lp == "pump.fun":
+            res["sample"]["random"] = uz["periods"]
     if not res.get("fate"):   # outside the tracker's graduation rule: no cohort numbers for it
         return
     fate = res["fate"]
@@ -723,7 +735,7 @@ def _history(h, pool, created):
             "stands_out": h.get("stands_out") is True, "rugs": _int(h.get("rugs")),
             "rugs_known": _int(h.get("rugs_known")), "alive_7d": _int(h.get("alive_7d")),
             "old_7d": _int(h.get("old_7d")), "first_ts": h.get("first_ts"), "last_ts": h.get("last_ts"),
-            "items": items[:CREATOR_ROWS]}
+            "items": items[:CREATOR_ROWS], **({"outside": _int(h["outside"])} if h.get("outside") else {})}
 
 
 def _may_show(m, con, who, hist):
@@ -904,6 +916,10 @@ def _first10(res, con):
                                   "after_s": max(0, int(ts) - int(created)), "prior": prior})
         out["state"] = "ok"
         out["records"] = fc is not None
+        # 28.12.: the weeks that count here began before that; a random sample when some of them did (longtail/lt2.uzorak)
+        uz = lt2.uzorak(con, 0, created - WINDOW_H * 3600) if con is not None else []
+        if uz:
+            out["random"] = uz
     finally:
         if fc is not None:
             fc.close()
@@ -1151,6 +1167,9 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
         top5, res["liq_usd"] = _db_extra(con, db["pool"])
         _fill_fate(res, db["_p0"], db["_pts"], db["fdv0"] or (db["_p0"] or 0) * 1e9, row=db)
         res["path_src"] = db["_src"] if res["path"] else None
+    outside = _db_outside(con, mint) if db is None and con is not None else None
+    if outside:     # counted, not followed: that it graduated and when is known, its price is read below, for free
+        res.update(outside, state="graduated", mint=mint, outside=True)
     need_cg = db is None and cg_part is None
     need_rpc = rpc_part is None
 
@@ -1175,7 +1194,7 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
         if need_cg:
             try:
                 try:
-                    cg_part = _live_cg(mint, fetch, deadline, now, res["calls"])
+                    cg_part = _live_cg(mint, fetch, deadline, now, res["calls"], free=bool(outside))
                     if cg_part.get("candles_fail") is not None:
                         if cg_part["candles_fail"]:
                             _brk_note("cg", False, now)
@@ -1196,7 +1215,7 @@ def _check(res, addr, by_pool, con, now, client, ua, fetch, deadline):
                            name=s["name"], created_ts=cg_part["created"], liq_usd=s["liq"])
                 _fill_fate(res, p0, cg_part.get("pts"), (p0 or 0) * 1e9)
                 res["path_src"] = "candles" if res["path"] else None   # the one ohlcv/hour call
-            else:
+            elif not outside:
                 res["state"] = cg_part["cand"]
                 if cg_part.get("token_seen"):
                     res["mint"], res["name"] = mint, cg_part.get("name")
@@ -1312,6 +1331,8 @@ T = {
         "alive_7d": "it was still alive at 7 days by the tracker's rule",
         "alive_d": "still alive after {d} days by the tracker's rule",
         "not_sample": "not yet in the tracker's sample",
+        # 28.12.: a graduation outside the random sample (longtail/vlastiti.py): counted, its price not followed
+        "outside": "outside the tracker's random sample",
         "cond": "Of {lp} graduations still alive at {age}, {parts}. Sample: {sample}.",
         "cond_part": "{p} were still alive at {to} (n = {n} still followed at {to})",
         "and": " and ",
@@ -1322,6 +1343,7 @@ T = {
         "sim168": "{p} after 7 days",
         "sample": "{lp} graduations tracked since {d}",
         "sample_nod": "{lp} graduations the tracker measured",
+        "sample_uz": ", a random sample {kad}",
         "sol": "Read from Solana now (slot {slot}): {what}{auth}.",
         # 14.12. (judge check, second round): a read that was not made in this answer says when it was made
         "sol_at": "Read from Solana at {at} UTC (slot {slot}), {ago}: {what}{auth}.",
@@ -1356,8 +1378,10 @@ T = {
         "cr_first_out": "No earlier graduation we tracked from this wallet.",
         "cr_n1": "1 earlier graduation we tracked from this wallet.",
         "cr_n": "{n} earlier graduations we tracked from this wallet.",
+        "cr_out": "Outside our random sample, so we do not follow their price: {k}.",
         "cr_died": "Died within a day: {x} of {m}{base}.",
         "cr_base": " (all graduations of the same months: about {y} of {m})",
+        "cr_base_uz": " (all followed graduations of the same months: about {y} of {m})",
         "cr_rugs": "Rug in the first 6 hours: {z} of {k} measured.",
         "cr_alive": "Alive at 7 days: {w} of {o}.",
         "cr_span": "Graduated from {a} to {b}.",
@@ -1397,6 +1421,8 @@ T = {
         "fb_lead": "The first {n} wallets that bought in the graduation pool, in order, with each one's earlier "
                    "record: graduations in our data where the same wallet was also among the first {k} buyers and "
                    "whose first week had ended before this token graduated.",
+        "fb_uz": " Of the graduations {kad} only our random sample is in these records, so a wallet can have more "
+                 "earlier tokens than the table shows.",
         "fb_th": "Wallet|First buy|Earlier tokens|Reached 2×|Died in their first week",
         "fb_hidden": "address not shown",
         "fb_sum": "{k} of these {n} wallets had {m} or more earlier tokens: for {g} of them half or more reached 2×, "
@@ -1438,6 +1464,7 @@ T = {
         "alive_7d": "po pravilu trackera bio je živ i nakon 7 dana",
         "alive_d": "po pravilu trackera živ je i nakon {d} dana",
         "not_sample": "još nije u uzorku trackera",
+        "outside": "nije u slučajnom uzorku trackera",
         "cond": "Od bondanja s launchpada {lp} koja su bila živa u dobi od {age}, {parts}. Uzorak: {sample}.",
         "cond_part": "{p} ih je bilo živo i nakon {to} (n = {n} još praćenih u dobi od {to})",
         "and": " i ",
@@ -1447,6 +1474,7 @@ T = {
         "sim168": "{p} nakon 7 dana",
         "sample": "bondanja s launchpada {lp} praćena od {d}",
         "sample_nod": "bondanja s launchpada {lp} koja je tracker izmjerio",
+        "sample_uz": ", a {kad} slučajan uzorak",
         "sol": "Pročitano sa Solane upravo sada (slot {slot}): {what}{auth}.",
         "sol_at": "Pročitano sa Solane u {at} UTC (slot {slot}), {ago}: {what}{auth}.",
         "sol_ago_s": "prije {n} s", "sol_ago_min": "prije {n} min",
@@ -1479,8 +1507,10 @@ T = {
         "cr_first_out": "Nema ranijeg bondanja ovog novčanika koje smo pratili.",
         "cr_n1": "Ranija bondanja ovog novčanika koja smo pratili: 1.",
         "cr_n": "Ranija bondanja ovog novčanika koja smo pratili: {n}.",
+        "cr_out": "Izvan našeg slučajnog uzorka, pa im cijenu ne pratimo: {k}.",
         "cr_died": "Umrlo unutar jednog dana: {x} od {m}{base}.",
         "cr_base": " (sva bondanja istih mjeseci: oko {y} od {m})",
+        "cr_base_uz": " (sva praćena bondanja istih mjeseci: oko {y} od {m})",
         "cr_rugs": "Rug u prvih 6 sati: {z} od {k} izmjerenih.",
         "cr_alive": "Živo nakon 7 dana: {w} od {o}.",
         "cr_span": "Bondala su od {a} do {b}",
@@ -1516,6 +1546,8 @@ T = {
         "fb_lead": "Prvih {n} novčanika koji su kupili u poolu nakon bondanja, redom, i ranija povijest svakog od njih: "
                    "bondanja u našim podacima u kojima je isti novčanik također bio među prvih {k} kupaca i čiji je "
                    "prvi tjedan završio prije nego što je ovaj token bondao.",
+        "fb_uz": " Iz razdoblja {kad} u toj je povijesti samo naš slučajni uzorak, pa novčanik može imati više ranijih "
+                 "tokena nego što tablica pokazuje.",
         "fb_th": "Novčanik|Prva kupnja|Raniji tokeni|Doseglo 2×|Umrlo u prvom tjednu",
         "fb_hidden": "adresa nije prikazana",
         "fb_sum": "{k} od ovih {n} novčanika ima {m} ili više ranijih tokena: kod {g} je pola ili više doseglo 2×, "
@@ -1553,12 +1585,20 @@ def _ago(h, lang):
     return LT._hours(max(h, 1 / 60), lang)
 
 
+def _kada(text, uz, lang):
+    """A sentence with the times in which only a random sample was followed ({kad}, lt2.kada); "" when there are none."""
+    if not uz:
+        return ""          # without longtail.lt2 the check answers as before it existed
+    from longtail import lt2
+    return text.format(kad=lt2.kada(uz, lang, _fmt()._date))
+
+
 def _sample(res, lang):
     LT, t = _fmt(), T[lang]
     s = res.get("sample") or {}
     lp = res.get("launchpad") or ""
     if s.get("first_ts"):   # the HR date keeps its dot ("od 15. 9. 2025."); a sentence that ends on it strips it
-        return t["sample"].format(lp=lp, d=LT._date(s["first_ts"], lang))
+        return t["sample"].format(lp=lp, d=LT._date(s["first_ts"], lang)) + _kada(t["sample_uz"], s.get("random"), lang)
     return t["sample_nod"].format(lp=lp)
 
 
@@ -1589,7 +1629,7 @@ def headline(res, lang="en"):
                     key += "_odd" if len(res.get("path") or []) >= 2 else "_odd_nc"
                 parts.append(t[key].format(now=_x(f["now_x"], lang), peak=_x(f["peak_x"], lang)))
         if not res.get("in_sample"):
-            parts.append(t["not_sample"])
+            parts.append(t["outside" if res.get("outside") else "not_sample"])
         return ", ".join(parts) + "."
     if st == "on_curve":
         sol = res.get("solana") or {}
@@ -1650,6 +1690,18 @@ def _day(ts, lang):
     return _fmt()._date(ts, lang)   # the HR date ends with a dot ("27. 3. 2026."); HR sentences ending on it add none
 
 
+def _counted(text, h):
+    """A wallet's launches "we tracked" are ones "we counted" once some of them are outside the random sample."""
+    return text.replace("we tracked", "we counted").replace("koja smo pratili", "koja smo izbrojili") if h.get("outside") else text
+
+
+def _cr_base(res, h, m, lang):
+    """How many of a wallet's m graduations would have died at the rate of the same months: of the followed ones once a random
+    part is followed."""
+    key = "cr_base_uz" if (res.get("sample") or {}).get("random") else "cr_base"
+    return T[lang][key].format(y=_about(h["expected_died_24h"], lang), m=m)
+
+
 def creator_lines(res, lang="en"):
     """The creator block as text for the page: {"who": sentence with "{w}" where the address goes (or without it),
     "wallet": the address or None, "facts": [sentences], "rows": [{"name", "pool", "text"}], "note": bool}, or None
@@ -1674,11 +1726,12 @@ def creator_lines(res, lang="en"):
         if not n:
             facts.append(t["cr_first" if res.get("in_sample") else "cr_first_out"])
         else:
-            facts.append(t["cr_n1"] if n == 1 else t["cr_n"].format(n=_num(n, lang)))
+            facts.append(_counted(t["cr_n1"] if n == 1 else t["cr_n"].format(n=_num(n, lang)), h))
+            if h.get("outside"):
+                facts.append(t["cr_out"].format(k=_num(h["outside"], lang)))
             if h["old_24h"]:
                 m = _num(h["old_24h"], lang)
-                base = t["cr_base"].format(y=_about(h["expected_died_24h"], lang), m=m) \
-                    if h["expected_died_24h"] is not None else ""
+                base = _cr_base(res, h, m, lang) if h["expected_died_24h"] is not None else ""
                 facts.append(t["cr_died"].format(x=_num(h["died_24h"], lang), m=m, base=base))
             if h["rugs_known"]:
                 facts.append(t["cr_rugs"].format(z=_num(h["rugs"], lang), k=_num(h["rugs_known"], lang)))
@@ -1736,7 +1789,8 @@ def first10_lines(res, lang="en"):
                                   p=LT._pct(HK.DEAD_PRIOR_SHARE, lang))
     else:
         summ = t["fb_sum_none"].format(n=_num(len(bs), lang), m=m)
-    return {"state": "ok", "h": t["fb_h"], "lead": t["fb_lead"].format(n=_num(len(bs), lang), k=f.get("first_n")),
+    lead = t["fb_lead"].format(n=_num(len(bs), lang), k=f.get("first_n")) + _kada(t["fb_uz"], f.get("random"), lang)
+    return {"state": "ok", "h": t["fb_h"], "lead": lead,
             "th": t["fb_th"].split("|"), "rows": rows, "sum": summ, "src": t.get(f"fb_src_{f.get('src')}", ""),
             "note": t["fb_note"]}
 
@@ -1781,6 +1835,8 @@ def similar_long_lines(res, lang="en"):
     out = {"days": days, "note": t["sl_note"] if g["days"] else None, "rug": None, "where": None, "table": []}
     if g.get("rug"):
         out["rug"] = t["sl_rug"].format(p=LT._pct(g["rug"]["share"], lang), n=_num(g["rug"]["n"], lang))
+        if (res.get("sample") or {}).get("random"):       # every one is seen, not every one followed
+            out["rug"] = out["rug"].replace("seen live", "followed live").replace("viđenih uživo", "praćenih uživo")
     w = g.get("where")
     if w:
         out["where"] = t["sl_where"].format(band=t[f"sl_b{w['top']}"], k=_num(w["bands"][w["top"]], lang),
@@ -1796,9 +1852,9 @@ def _creator_reason(res, lang):
     if not h or h.get("stands_out") is not True or not h.get("n") or not h.get("old_24h") \
             or h.get("expected_died_24h") is None:
         return None
-    t, m = T[lang], _num(h["old_24h"], lang)
-    return t["r_creator"].format(n=_num(h["n"], lang), x=_num(h["died_24h"], lang), m=m,
-                                 base=t["cr_base"].format(y=_about(h["expected_died_24h"], lang), m=m))
+    m = _num(h["old_24h"], lang)
+    return _counted(T[lang]["r_creator"], h).format(n=_num(h["n"], lang), x=_num(h["died_24h"], lang), m=m,
+                                                    base=_cr_base(res, h, m, lang))
 
 
 def reasons(res, lang="en"):

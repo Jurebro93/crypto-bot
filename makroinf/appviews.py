@@ -336,7 +336,8 @@ def overview_html():
     """The interpretation block at the top of the Makro tab (fresh)."""
     m = mood.load()
     tp = teme.load()
-    return (f"<style>{CSS}</style>{subnav('/kol#makro')}{mood_html(m)}{topics_html(tp)}{flips_html(m)}"
+    from ui import xpisestr
+    return (f"<style>{CSS}</style>{subnav('/kol#makro')}{mood_html(m)}{topics_html(tp)}{xpisestr.kol(iznos=False)}{flips_html(m)}"
             f"{assets_html(m)}{series_html(m)}")
 
 

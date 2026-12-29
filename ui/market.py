@@ -270,6 +270,9 @@ def reasons(a):
 def page(qs, now=None):
     now = now or time.time()
     head = CSS + f"<h1>{esc(H1)}</h1>"
+    from ui import marketpub
+    if not marketpub.smije("app"):          # 28.12.: the source of the volumes is switched off here (makrosit/izvori.json)
+        return TITLE, head + "<div class=empty>Ove brojke trenutačno ne prikazujemo.</div>"
     con = store.ro()
     if con is None:
         return TITLE, head + PUBLIC + EMPTY

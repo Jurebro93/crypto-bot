@@ -39,7 +39,7 @@ from ops import cpuguard, heavy  # noqa: E402
 UTC = dt.timezone.utc
 # the schedule as it is on origin/main (the names and their order must not change). 21.12.: main 680984e has two more
 # jobs than b5c0169 had (nalazi 15.12., bubblemaps 16.12.), so the old jobs are 23 and the wave-2 ones follow them
-OLD = ["exits_rb", "market", "usage", "makrosit", "makrosit_ws", "trziste", "zapis", "raspon", "web", "events",
+OLD = ["exits_rb", "market", "usage", "makrosit", "makrosit_ws", "makrosit_racuni", "makrosit_usporedba", "makrosit_tok", "trziste", "zapis", "raspon", "web", "events",
        "evreport", "trosak", "kriticar", "kriticar_dan", "kriticar_dubinski", "kriticar_trziste", "tocnost",
        "tokenstranice", "osobe", "hkanaliza", "helius", "nalazi", "bubblemaps"]
 N_OLD = len(OLD)

@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 import run_sched  # noqa: E402
+import silom  # noqa: E402
 from ops import cpuguard, drustveni, fokus  # noqa: E402
 
 NEW = [("paket", (["run_paket.py", "gradi"], 1, True, 20), "run_paket.py"),
@@ -43,13 +44,14 @@ def clean_env(**more):
 class Schedule(unittest.TestCase):
     def test_exactly_three_new_entries_follow_the_wave_two_jobs(self):
         self.assertEqual([e[0] for e in run_sched.VAL2], ["dubina", "popis"] + [n for n, *_ in NEW]
-                         + ["cekanje", "rotacija", "ocjena", "tkotrguje", "lanac", "objave", "prihodi", "projekti", "projekti_serija", "prognoza", "zapisnik", "top20", "likvidacije", "silom", "prijekupnje"])   # 25.12.: research/rotacija_kitova.py, kvaliteta/ocjena.py
+                         + ["cekanje", "rotacija", "ocjena", "tkotrguje", "lanac", "objave", "prihodi", "projekti", "projekti_serija", "prognoza", "zapisnik", "ucenje", "top20", "likvidacije", "silom", "prijekupnje"])   # 25.12.: research/rotacija_kitova.py, kvaliteta/ocjena.py
         for (name, args, need), got in zip(NEW, run_sched.VAL2[2:]):
             self.assertEqual(got, (name, run_sched.daily_local, args, need))
             self.assertIs(got[2][2], True)                                 # light: never holds a heavy lane itself
-        names = [j[0] for j in run_sched.JOBS]
-        self.assertEqual(names[-18:], ["dubina", "popis", "paket", "svjedodzba7", "tjedno", "cekanje", "rotacija",
-                                      "ocjena", "tkotrguje", "lanac", "objave", "projekti", "projekti_serija", "prognoza", "zapisnik", "top20", "likvidacije", "prijekupnje"])      # "prihodi" and "silom" are switched off as shipped
+        names, sila = [j[0] for j in run_sched.JOBS], ["silom"] * silom.radi()               # 29.12.: it works also while the owner has the preview of the new look (ui/ekran.json)
+        self.assertEqual(names[-19 - len(sila):], ["dubina", "popis", "paket", "svjedodzba7", "tjedno", "cekanje", "rotacija",
+                                                   "ocjena", "tkotrguje", "lanac", "objave", "projekti", "projekti_serija", "prognoza", "zapisnik", "ucenje", "top20", "likvidacije",
+                                                   *sila, "prijekupnje"])                    # "prihodi" is switched off as shipped
         self.assertEqual(len(names), len(set(names)))
 
     def test_an_entry_needs_its_file(self):

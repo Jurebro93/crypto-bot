@@ -1,0 +1,30 @@
+{
+ "made": "2026-12-28",
+ "from": "2024-09-16",
+ "source": "Hyperliquid, 4 h candles of the perpetuals",
+ "coins": 12,
+ "definition": "close 3 % or more from the open two 4 h candles earlier (12 h), first in 72 h; counted from the end of that candle; see makrosit/hlpovijest.py",
+ "usual": {
+  "up24": 0.511,
+  "up7": 0.4987,
+  "n": 4957
+ },
+ "up": {
+  "n": 67,
+  "up24": 33,
+  "up7": 34,
+  "with": [
+   66,
+   67
+  ]
+ },
+ "down": {
+  "n": 66,
+  "up24": 29,
+  "up7": 35,
+  "with": [
+   65,
+   66
+  ]
+ }
+}

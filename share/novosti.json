@@ -1,5 +1,19 @@
 [
  {
+  "datum": "2026-12-29",
+  "naslov": "Makro: oklade s posuđenim novcem na jednom mjestu",
+  "tekst": "„Bitcoin u minuti” sada kaže jesu li uz skok ili pad cijene stigle nove oklade s posuđenim novcem ili su se zatvarale. Zasad ih brojimo na jednoj velikoj burzi. Stranica Makro pokazuje koliko bi velikih oklada ondje propalo da cijena padne ili naraste 5, 10 ili 20 %, što o propalim okladama pišu računi na X-u, koliko naloga čeka blizu cijene i koliko se Bitcoin obično pomakne u danu. Više ne tvrdimo je li cijenu gurala obična kupnja: provjerili smo i iz dostupnih brojki to se ne vidi pouzdano. Prošlost znakova na grafu izbrojili smo ponovno. Ispravili smo i jednu grešku: na jednoj burzi svaku smo okladu brojili dvaput, pa su neki iznosi sada upola manji. Ništa od toga ne govori kamo ide cijena. Nije financijski savjet.",
+  "naslov_en": "Macro: bets with borrowed money in one place",
+  "tekst_en": "“Bitcoin in a minute” now says whether new bets with borrowed money came with a jump or a fall of the price, or were being closed. For now we count them on one large exchange. The Macro page shows how many large bets there would fail if the price fell or rose 5, 10 or 20%, what accounts on X write about failed bets, how many orders wait near the price and how much Bitcoin usually moves in a day. We no longer say whether ordinary buying pushed the price: we checked, and the available numbers do not show it reliably. We counted the past of the signs on the chart again. We also fixed a mistake: on one exchange we counted every bet twice, so some amounts are now half of what they were. None of this says where the price goes. Not financial advice."
+ },
+ {
+  "datum": "2026-12-29",
+  "naslov": "Vijesti i datumi: i objava o zaposlenosti u SAD-u",
+  "tekst": "Uz odluke o kamati i objave inflacije u Vijestima sada piše i kad u SAD-u izlaze brojke o zaposlenosti: prvi put u petak 8. siječnja u 14:30. Pogledali smo i kakvi su takvi dani dosad bili: Bitcoin se nije kretao jasno više nego običnog dana (45 objava od veljače 2023.). Kamo će cijena, iz toga se ne vidi. Nije financijski savjet.",
+  "naslov_en": "News and dates: the US jobs report too",
+  "tekst_en": "Next to the rate decisions and the inflation releases, News now also says when the US jobs report comes out: first on Friday, January 8 at 13:30 UTC. We also looked at how such days went so far: Bitcoin did not move clearly more than on an ordinary day (45 releases since February 2023). This does not show where the price will go. Not financial advice."
+ },
+ {
   "datum": "2026-12-28",
   "naslov": "Pada li cijelo tržište ili samo jedan coin",
   "tekst": "Na stranici svakog od 30 velikih projekata sada se vidi je li se zadnjeg gotovog dana pomaknulo cijelo tržište ili samo taj coin. Piše što je radila cijena, a što Bitcoin ili većina velikih coina, i je li takav dan za taj coin običan. Na slici je svaki veliki coin jedna točka: lijevo su oni koji su pali, desno oni koji su porasli. Uz to piše koliko cijena inače ide za Bitcoinom, a iza „Prikaži brojke” i koliko bi se pomaknula da ga je pratila kao zadnjih mjeseci. To opisuje što je bilo, a ne kamo ide cijena.",

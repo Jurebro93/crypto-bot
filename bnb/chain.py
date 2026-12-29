@@ -14,6 +14,7 @@ amount, its USD (USDT / USDC / BUSD / USD1 / FDUSD = 1 $, WBNB / BNB at Binance'
 equivalent (USD / SOLUSDT of the hour): the Solana rules' min_sol 0.05 then applies as "0.05 SOL in USD at the time".
 """
 import bisect
+import sqlite3
 
 from bnb import rpc as brpc
 from bnb import store, swaps
@@ -28,27 +29,56 @@ class Px:
     """USD of the quote assets and of SOL at a time, from bnb_px (series "bnb", "sol": hourly closes)."""
 
     def __init__(self, con):
-        self.s = {}
+        self.s, self.prva = {}, 0
         for name in ("bnb", "sol"):
-            rows = store.q(con, "SELECT ts, usd FROM bnb_px WHERE series = ? ORDER BY ts", (name,))
+            rows = store.q(con, "SELECT ts, usd FROM bnb_px WHERE series = ? ORDER BY ts", (("cg:" if _novo() else "") + name,))
             self.s[name] = ([r[0] for r in rows], [r[1] for r in rows])
+        if _novo():                     # 28.12.: the new series begins 100 days back; before it a price is not known, never the first one we have
+            self.prva = max((xs[0] for xs, _ys in self.s.values() if xs), default=0)
 
     def at(self, name, ts):
         if name == "usd":
             return 1.0
         xs, ys = self.s.get(name) or ([], [])
-        if not xs:
+        if not xs or ts < self.prva:
             return None
         i = bisect.bisect_right(xs, ts) - 1
         return ys[max(0, i)]
+
+
+def _novo():
+    """28.12.: the prices of the app's own hourly CoinGecko call (market/cijene.py) in place of another exchange's."""
+    from makrosit import izvori
+    return izvori.novo("bnb")
+
+
+def prepisi_cijene(con, now):
+    """The hours of BNB and SOL that market.db has and bnb.db does not: no request. -> rows added."""
+    from market import cijene, store as ms
+    mc, n = ms.ro(), 0
+    if mc is None:
+        return 0
+    try:
+        for name in ("bnb", "sol"):
+            last = store.q(con, "SELECT MAX(ts) FROM bnb_px WHERE series = ?", ("cg:" + name,))[0][0]
+            rows = [(f"cg:{name}", ts, v) for ts, v in cijene.niz(mc, name, "cg", (last or 0) + 1)]
+            con.executemany("INSERT OR REPLACE INTO bnb_px VALUES (?,?,?)", rows)
+            n += len(rows)
+    except sqlite3.Error:                      # market/cijene.py has not run yet
+        pass
+    finally:
+        mc.close()
+    con.commit()
+    return n
 
 
 def fill_prices(con, now, days=200, fetch=None):
     """BNBUSDT and SOLUSDT hourly closes (Binance's public mirror) from the last stored hour (or `days` back) to now.
     -> rows added."""
     from bnb import izvor
-    n = 0
-    for name, sym in (("bnb", "BNBUSDT"), ("sol", "SOLUSDT")):
+    from makrosit import izvori
+    n = prepisi_cijene(con, now) if fetch is None else 0
+    for name, sym in (("bnb", "BNBUSDT"), ("sol", "SOLUSDT")) if fetch or izvori.dohvat(("binance",)) else ():
         last = store.q(con, "SELECT MAX(ts) FROM bnb_px WHERE series = ?", (name,))
         start = (last[0][0] + 3600) if last and last[0][0] else int(now) - days * 86400
         if start > now - 3600:

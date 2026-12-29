@@ -7,6 +7,7 @@ prices here are made up.
   Ljestvica   the ladder: the order, room between the lines, no text wider than a phone, who says it, reached and far levels
   Provjera    the words of our own check follow the one rule of the app
   Stranice    the public page and the app: place, words, links, colours, no network, empty / seed only / old data
+  Redak       the row of the app with all it holds: the order, the headings, whose line stands in it, a source that is switched off
 """
 import calendar
 import datetime as dt
@@ -25,8 +26,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from likvidacije import podaci as P, slozi as S  # noqa: E402
+from makroinf import xpise  # noqa: E402
+from tests import prekidaci  # noqa: E402
 from tests.test_likvidacije_offline import f, g, put  # noqa: E402
-from ui import likvidacije as U, makrosit, trzisteapp  # noqa: E402
+from ui import likvidacije as U, makro_hrpe, makrosit, trzisteapp, xpisestr  # noqa: E402
 
 H, D = 3600, 86400
 NOW = 1798459200                                       # 28 December 2026, 13:00 in Zagreb
@@ -78,9 +81,9 @@ class Recenice(unittest.TestCase):
 
     def test_the_largest_day_and_the_newest_figure_against_a_usual_one(self):
         cc = dani(300, 310, 320, 330, 340, 350, 360, 370) + dani(*([None] * 9), 4400, strana="rast")
-        self.assertEqual(self.kaze(cc), "Najviše ih je propalo 19. prosinca: barem 4,4 milijarde dolara, uglavnom oklada na rast. "
+        self.assertEqual(self.kaze(cc), "Po objavama na X-u najviše ih je propalo 19. prosinca: barem 4,4 milijarde dolara, uglavnom oklada na rast. "
                                         "U 24 sata do danas u 12 h propalo je oko 300 milijuna dolara, otprilike kao i inače.")
-        self.assertEqual(self.kaze(cc, "en"), "The biggest day was December 19: at least $4.4 billion, mostly bets on a rise. "
+        self.assertEqual(self.kaze(cc, "en"), "According to posts on X, the biggest day was December 19: at least $4.4 billion, mostly bets on a rise. "
                                               "In the 24 hours to today, 11:00 UTC, bets worth about $300 million failed, about as much as on a usual day.")
 
     def test_the_newest_figure_is_told_with_its_own_hours(self):
@@ -101,15 +104,29 @@ class Recenice(unittest.TestCase):
 
     def test_the_newest_is_the_largest(self):
         self.assertEqual(self.kaze(dani(2000, 300, 310, 320, 330, 340, 350, 360), "hr"),
-                         "Najviše ih je propalo u 24 sata do danas u 12 h, oko 2 milijarde dolara. Običan dan je oko 330 milijuna dolara.")
-        self.assertEqual(self.kaze(dani(None, 2000), "en"), "The biggest were the 24 hours to yesterday, 11:00 UTC: about $2 billion.")
+                         "Po objavama na X-u najviše ih je propalo u 24 sata do danas u 12 h, oko 2 milijarde dolara. Običan dan je oko 330 milijuna dolara.")
+        self.assertEqual(self.kaze(dani(None, 2000), "en"), "According to posts on X, the biggest were the 24 hours to yesterday, 11:00 UTC: about $2 billion.")
+
+    def test_beside_our_own_count_only_the_newest_figure(self):
+        """29.12.: where silom/ stands beside it the row does not name the largest day of the posts; whose words they are and which hours stays, also when the newest is the largest or old."""
+        for cinj, k, hr, en in (
+                (dani(300, 310, 320, 330, 340, 350, 360, 370) + dani(*([None] * 9), 4400, strana="rast"), {}, "u 24 sata do danas u 12 h propale su oklade vrijedne oko 300 milijuna dolara, otprilike kao i inače.",
+                 "bets worth about $300 million failed in the 24 hours to today, 11:00 UTC, about as much as on a usual day."),
+                (dani(2000, 300, 310, 320, 330, 340, 350, 360), {}, "u 24 sata do danas u 12 h propale su oklade vrijedne oko 2 milijarde dolara, više nego običnog dana.",
+                 "bets worth about $2 billion failed in the 24 hours to today, 11:00 UTC, more than on a usual day."),
+                (dani(300, 400), {"now": NOW + 4 * D}, "u 24 sata do 28. prosinca u 12 h propale su oklade vrijedne oko 300 milijuna dolara. Zadnje objave su od 28. prosinca.",
+                 "bets worth about $300 million failed in the 24 hours to December 28, 11:00 UTC. The last posts are from December 28.")):
+            v = slozi(cinj, {"BTC": [], "ETH": []}, **k)
+            for lang, pocetak, w in (("hr", "Po objavama na X-u ", hr), ("en", "According to posts on X, ", en)):
+                self.assertEqual(U.red(lang, v, najveci=False).replace("\u00a0", " "), pocetak + w)
+        self.assertEqual(U.recenica_dani("hr", slozi([]), najveci=False), U.TX["hr"]["nista"])
 
     def test_a_record_of_one_account_is_told_as_such(self):
         self.assertIn("oko 900 milijuna dolara (to piše samo jedan račun).", self.kaze(dani(300, 310) + [f("c", 24 * 5, 900)]))
         self.assertIn("about $900 million (only one account says so).", self.kaze(dani(300, 310) + [f("c", 24 * 5, 900)], "en"))
 
     def test_too_few_days_say_nothing_of_a_usual_one(self):
-        self.assertEqual(self.kaze(dani(300, 400)), "Najviše ih je propalo jučer: oko 400 milijuna dolara. U 24 sata do danas u 12 h propalo je oko 300 milijuna dolara.")
+        self.assertEqual(self.kaze(dani(300, 400)), "Po objavama na X-u najviše ih je propalo jučer: oko 400 milijuna dolara. U 24 sata do danas u 12 h propalo je oko 300 milijuna dolara.")
 
     def test_no_amount_at_all(self):
         for lang in ("hr", "en"):
@@ -339,7 +356,7 @@ class Ljestvica(unittest.TestCase):
             y = [y for _k, y, _r in krug]
             self.assertAlmostEqual((sad - y[0]) / (y[4] - sad), (57000 - 48000) / (48000 - 46500), delta=.1)       # one scale up and down
             t = tekst(svg)
-            for w in (("Bitcoin 48.000 $", "piše 1 račun", "pišu 3 računa", "samo o burzi Hyperliquid") if lang == "hr" else ("Bitcoin $48,000", "1 account says", "3 accounts say", "only about Hyperliquid")):
+            for w in (("Bitcoin 48.000 $", "piše 1 račun", "pišu 3 računa", "samo o jednoj burzi") if lang == "hr" else ("Bitcoin $48,000", "1 account says", "3 accounts say", "only about one exchange")):
                 self.assertIn(w, t)
             self.assertIn(U.TX[lang]["gore"], t)
             self.assertIn(U.TX[lang]["dolje"], t)
@@ -376,12 +393,22 @@ class Ljestvica(unittest.TestCase):
         self.assertEqual(kaze(jedan), "@News piše da bi na 47.600 $ propalo mnogo oklada na rast, a na 50.800 $ mnogo oklada na pad.")
         self.assertEqual(kaze(jedan, "en"), "@News writes that many bets on a rise would fail at $47,600, and many bets on a fall at $50,800.")
         burza = [jedan[0], f("b", 20, od=50800, strana="pad", coin="BTC", burza="Hyperliquid")]
-        self.assertIn("a na 50.800 $ (samo Hyperliquid) mnogo oklada na pad", kaze(burza))
+        self.assertIn("a na 50.800 $ (samo jedna burza) mnogo oklada na pad", kaze(burza))
+        self.assertIn("at $50,800 (one exchange only).", kaze(burza, "en"))
         self.assertEqual(kaze(self.CC[:1]), "Zasad se spominje samo 50.800 $: ondje bi propale oklade na pad.")
         self.assertEqual(kaze(self.CC[:1] + [f("d", 20, od=90000, strana="pad", coin="BTC")]), "Blizu sadašnje cijene spominje se samo 50.800 $: ondje bi propale oklade na pad.")
         self.assertEqual(kaze([]), U.TX["hr"]["lj_malo"])
         for cc in (self.CC[:1], []):
             self.assertEqual(U.ljestvica("hr", self.lj(cc)), "")                                             # never an empty chart
+
+    def test_no_exchange_is_named(self):
+        """28.12.: the name of an exchange stands only among the public page's sources; here a price only says that it holds for one of them."""
+        for ime in ("Hyperliquid", "Binance"):
+            cc = [dict(x, burza=ime) for x in self.CC]
+            for lang, w in (("hr", "samo jedna burza"), ("en", "one exchange only")):
+                html = U.html(lang, slozi(cc))
+                self.assertNotIn(ime, html)
+                self.assertGreaterEqual(html.count(w), 6)                                       # in the sentence, the table and the list of posts
 
     def test_how_many_prices_of_how_many_accounts(self):
         t = tekst(U.html("hr", slozi(self.CC)))
@@ -413,8 +440,19 @@ class Ljestvica(unittest.TestCase):
         cc = [f("a", 40, od=50000, strana="pad", coin="BTC", id="1"), f("a", 5, od=49500, strana="pad", coin="BTC", id="2"),
               f("a", 5, od=47000, strana="rast", coin="BTC", id="3"), f("a", 5, od=90000, strana="pad", coin="BTC", id="4")]
         t = tekst(U.html("hr", slozi(cc, cij)))
-        self.assertIn("Već dosegnuto: 50.000 $ (27. 12.).", t)
+        self.assertIn("Već dosegnuto: 50.000 $ (oklade na pad, 27. 12.).", t)
         self.assertIn("Daleko od cijene: 90.000 $ (1 račun).", t)
+
+    def test_a_price_is_reached_or_ahead_never_both(self):
+        """28.12., seen on the real page: 47,000 stood among the reached ones and on the ladder, each time for another side. Now it stands on the ladder alone, and every reached
+        price says for which side it was."""
+        cij = {"BTC": put((40 * 24, 46000), (30, 46000), (20, 48000), (0, 48000)), "ETH": []}
+        cc = [f("a", 40, od=47000, strana="pad", coin="BTC", id="1"), f("b", 5, od=47000, strana="rast", coin="BTC", id="2"), f("b", 5, od=51000, strana="pad", coin="BTC", id="3"),
+              f("c", 40, od=47800, strana="pad", coin="BTC", id="4")]
+        for lang, w in (("hr", "Već dosegnuto: 47.800 $ (oklade na pad, 27. 12.)."), ("en", "Already reached: $47,800 (bets on a fall, Dec 27).")):
+            t = tekst(U.html(lang, slozi(cc, cij)))
+            self.assertIn(w, t)
+            self.assertIn("47.000 $ piše 1 račun" if lang == "hr" else "$47,000 1 account says", t)
 
     def test_ether_only_with_enough_levels(self):
         cij = {"BTC": MIR["BTC"], "ETH": put((40 * 24, 1500), (0, 1500))}
@@ -472,6 +510,9 @@ class Stranice(unittest.TestCase):
             os.environ.pop(k, None)
         P._K.update(kljuc=None, v=None)
         self.addCleanup(P._K.update, kljuc=None, v=None)
+        bez = mock.patch.object(P, "kupljene", return_value={})
+        bez.start()
+        self.addCleanup(bez.stop)
         self.v = slozi(P.cinjenice(path="/nema"), {"BTC": MIR["BTC"], "ETH": put((40 * 24, 1600), (0, 1551))}, P.citano([]))
 
     def javna(self, lang, v):
@@ -488,7 +529,7 @@ class Stranice(unittest.TestCase):
             self.assertEqual(html.count("id=g-likv>"), 1)
             self.assertEqual(html.count("<section class='msc lq'>"), 2)
             t = tekst(html)
-            for k in ("h2", "h_a", "h_b", "tvrdnje"):
+            for k in ("h2", "sto_je", "otkud", "h_a", "h_b", "tvrdnje"):
                 self.assertIn(T[k], t)
             self.assertEqual(html.count("Data by CoinGecko API"), 1)                    # beside the price it brings
             for staro in ("Toplinska karta", "heat map", "gomile likvidacija", "Najveća gomila", "liquidation pool", "lkv", "elikih računa", "eliki računi", "ig accounts", "anas zasad", "oday so far"):
@@ -590,7 +631,22 @@ class Stranice(unittest.TestCase):
 
     def test_the_question_speaks_of_its_own_section(self):
         for lang, w in (("hr", "u odjeljku Likvidacije"), ("en", "in the section Liquidations")):
-            self.assertIn(w, str(makrosit.T[lang]) + str(makrosit.__dict__.get("FAQ", {}).get(lang, "")))      # the whale card has prices we read ourselves
+            self.assertEqual([w in a for q, a in makrosit.pitanja(lang, {}) if "ikvidacija" in q or "liquidation" in q], [True])      # the whale card has prices we read ourselves
+            html = self.javna(lang, self.v)
+            self.assertIn(w, tekst(html[html.index("<div class=mfaq>"):]))
+
+    def test_the_note_about_late_data_names_things_for_a_reader(self):
+        """28.12., seen on the joined page: "Trenutačno se ne prikazuje ...: male". In the first hour after a deploy nothing is read yet, so every source can stand there."""
+        from makrosit import collect, izvori
+        M = {"status": {k: {"stale": True} for k in collect.EVERY if not collect.off(k)}, "fng": []}
+        for rijeci in ((), ("signali", "likvidacije", "knjiga", "pomak", "dionice"), izvori.RIJECI):
+            with prekidaci.sve(novo=rijeci):
+                for lang in ("hr", "en"):
+                    late = makrosit._late(M, {}, lang)
+                    self.assertEqual([x for x in late if x in collect.EVERY], [])                   # no name of a job
+                    self.assertEqual(len(late), len(set(late)), late)
+                    self.assertEqual([n in late for w, n in makrosit.MALE[lang].items()], [w in rijeci for w in makrosit.MALE[lang]])
+                    self.assertEqual(makrosit.SRC_NAME[lang]["hl_karta"] in late, "likvidacije" in rijeci)
 
     def test_the_script_needs_no_id_and_works_for_both_copies(self):
         self.assertIn("querySelectorAll('.lq-g:not([data-on])')", U.JS)
@@ -611,6 +667,171 @@ class Stranice(unittest.TestCase):
         # under the day it speaks of the time is enough; the day of the English reader ends two hours later
         self.assertEqual((U._kad(ts, "hr", dan="2026-07-06"), U._kad(ts, "en", dan="2026-07-06"), U._kad(ts, "en", dan="2026-07-05")), ("0:30", "Jul\u00a05, 22:30\u00a0UTC", "22:30\u00a0UTC"))
         self.assertEqual(dt.datetime.fromtimestamp(ts, S.ZG).hour, 0)
+
+
+def hrpe(px=48000.0):
+    """A reading of the largest bets of one exchange (makrosit/likvhl.py), made up."""
+    return {"ts": NOW - 40 * 60, "coini": {"BTC": {"px": px, "oi": 2.4e9, "l_usd": 685e6, "l_n": 67, "s_usd": 733e6, "s_n": 79,
+                                                   "dolje": {"5": [57e6, 4], "10": [124e6, 11], "20": [283e6, 18]}, "gore": {"5": [21e6, 3], "10": [49e6, 7], "20": [198e6, 14]},
+                                                   "naj": [["dolje", 70e6, 43187.7], ["gore", 85e6, 57512.3]]}}}
+
+
+def pisu(a=9, b=2, **kw):
+    """The stored row of what accounts on X write (makroinf/xpise.py), made up. It has an amount and a fund flow too: neither may stand in this row."""
+    st, vodi = xpise._stanje(a, b)
+    ps = [[f"{900 + i}", f"racun{i}", NOW - H, s] for i, s in enumerate(["long"] * a + ["short"] * b)]
+    dva = {"racuna": 2, "h": ["iznosana", "iznosivo"], "ids": ["801", "802"], "tss": [NOW - 3 * H, NOW - H], "ts0": NOW - 3 * H, "ts1": NOW - H, "plus": True}
+    return {"t": NOW - 5 * H, "racuna": 64, "objava": 300, "long": a, "short": b, "obje": 0, "nije": 0, "stanje": st, "vodi": vodi, "objave": ps, "prije": None, "staro": False,
+            "iznos": {**dva, "od": 577e6, "do": 581e6, "sredina": 579e6, "strana": None, "drugi": 0}, "fondovi": {**dva, "od": 417e6, "do": 418e6, "sredina": 417.5e6, "datum": [12, 27]}, **kw}
+
+
+class Redak(unittest.TestCase):
+    """28.12.: three things in one row, one question each: how many accounts on X name a side, their two charts of the whole market, the largest bets of one exchange."""
+    TR = [f("a", 20, od=51000, strana="pad", coin="BTC", id="170000001"), f("b", 20, od=46000, strana="rast", coin="BTC", id="170000002")]
+
+    def setUp(self):
+        self.v = slozi(dani(300, 310, 320, 330, 340, 350, 360, 370) + self.TR)
+
+    def red(self, v, h=None, x=None, lang="hr", mjesto=None):
+        """(the line of the row, its block as text, as HTML)."""
+        M = {"now": NOW, "status": {}, "fng": [], **({"likvidacije": v} if v != "spremljeno" else {}), **({"hrpe": h} if h else {}), **({"mjesto": mjesto} if mjesto else {})}
+        with mock.patch.object(xpise, "load", return_value=x):
+            html = trzisteapp.makro({"M": M, "hr": ({}, None), "en": ({}, None)})
+        html = html[html.index(f'<div class="ms ms-app-{lang}"'):]
+        html = html[html.index("mk-z id=g-likv>"):html.index("mk-z id=g-lev>")]
+        self.assertIn(trzisteapp.T[lang]["rows"]["likv"], html)
+        self.assertNotRegex(tekst("<" + html), r"(?i)\bpu(?:kl|kn|ca|ć)|\bbr(?:eak|oke)")                # one word for it, "propala" / "failed" (28.12.)
+        glava, _, tijelo = html.partition("</summary>")
+        return tekst("<" + glava[glava.index("<small>") + 1:]).strip(), tekst(tijelo), tijelo
+
+    def test_the_order_and_the_headings(self):
+        for lang in ("hr", "en"):
+            line, t, html = self.red(self.v, hrpe(), pisu(), lang)
+            naslovi = re.findall(r"<h3[^>]*>(.*?)</h3>", html)
+            self.assertEqual([unescape(x) for x in naslovi], [U.TX[lang]["h_a"], xpisestr.T[lang]["cije"], U.TX[lang]["h_b"], makro_hrpe.TX[lang]["h2"]])
+            self.assertNotIn("<h2", html)
+            self.assertEqual(t.count(U.TX[lang]["sto_je"]), 1)                              # what a failed bet is: once, above everything
+            self.assertLess(t.index(U.TX[lang]["sto_je"]), t.index(naslovi[0]))
+            self.assertLess(t.index(naslovi[0]), t.index(U.TX[lang]["otkud"]))              # nothing else over the first chart: every line there pushes it down on a phone
+            self.assertNotIn(makro_hrpe.TX[lang]["uvod"], t.replace(U.TX[lang]["sto_je"], ""))
+            self.assertNotIn(xpisestr.T[lang]["sto_je"], t)
+            self.assertNotRegex(html, r"(?i)hyperliquid|coinglass|binance")
+            # a reader of 360 px must see it in the headings: the sums of the charts are the whole market, those of the ladder one exchange
+            self.assertIn({"hr": "na cijelom tržištu", "en": "the whole market"}[lang], naslovi[0])
+            self.assertIn({"hr": "na jednoj burzi", "en": "on one exchange"}[lang], naslovi[3])
+            self.assertEqual(line, U.recenica_razine(lang, self.v["ljestvice"]["BTC"]).replace("\u00a0", " "))
+
+    def test_the_first_chart_comes_before_the_x_block_on_a_phone(self):
+        """The review of 28.12.: with the X block above them no chart was on the screen after the row was tapped. It stands between the two, and only where two charts fit side by
+        side its styles lift it above them."""
+        for lang in ("hr", "en"):
+            _l, _t, html = self.red(self.v, hrpe(), pisu(), lang)
+            self.assertLess(html.index("<div class=lq-g "), html.index("id=g-cije"))
+            self.assertLess(html.index("id=g-cije"), html.index("<svg class=lq-lj"))
+            self.assertEqual(Uravnotezen(re.sub(r"^.*?<div class=mk-b>", "<div>", html, flags=re.S).rpartition("</div></details>")[0] + "</div>").lose, [])
+        siroko = re.search(r"@media\(min-width:900px\)\{((?:[^{}]*\{[^{}]*\})*)\}", xpisestr.CSS)[1]
+        self.assertIn(".lq-2x>.xp-d{grid-column:1/-1;order:-1}", siroko)
+        self.assertNotRegex(xpisestr.CSS.replace(siroko, ""), r"(?<!b)order:")
+        self.assertIn("@media(min-width:900px){.lq-2x{grid-template-columns:minmax(0,1fr) minmax(0,1fr)", U.CSS)                     # the same width as the two columns
+
+    def test_the_x_block_brings_no_amount_and_no_funds_into_the_row(self):
+        """The amounts belong to the charts, the funds to the row "Ulazi li novac" (plan, chapter 6): beside the charts a second number of the same thing could disagree."""
+        for lang in ("hr", "en"):
+            _l, t, html = self.red(self.v, hrpe(), pisu(), lang)
+            x = html[html.index("<section class='msc xp-d' id=g-cije>"):]
+            x = x[:x.index("</section>")]
+            self.assertNotRegex(tekst(x), r"\$|579|58\d|417|418")
+            self.assertNotRegex(x, "iznosana|/80[12]")
+            s = xpisestr.recenice(pisu(), lang)
+            self.assertRegex(s["iznos"], "580")                                                                # the made-up row does have them
+            self.assertRegex(s["fond"], "418")
+            self.assertNotIn(s["fond"][:40], t)
+
+    def test_the_titles_in_natural_words(self):
+        self.assertEqual((trzisteapp.T["hr"]["rows"]["likv"], trzisteapp.T["en"]["rows"]["likv"]), ("Gdje bi propale posuđene oklade", "Where bets with borrowed money would fail"))
+        self.assertTrue(xpisestr.T["en"]["sto_je"].startswith("If you bet with borrowed money, you lose the bet as soon as"))
+
+    def test_every_block_begins_with_whose_words_it_is(self):
+        for lang, x_, burza in (("hr", "X-u", "Od najvećih oklada na jednoj velikoj burzi"), ("en", "X", "Of the largest bets on one large exchange")):
+            _l, _t, html = self.red(self.v, hrpe(), pisu(), lang)
+            prve = [tekst(p).strip() for p in re.findall(r"</h3>(?:<div class=hrp-b.*?</div><div class=hrp-c[^>]*>)?<p class=[\w-]+>(.*?)</p>", html)]
+            self.assertEqual(len(prve), 4)
+            for p in prve[:3]:
+                self.assertRegex(p, rf"^(?:Računi na|Po objavama na|Accounts on|According to posts on) {x_}\b")
+            self.assertTrue(prve[3].startswith(burza), prve[3])
+            for p in prve[:3]:
+                self.assertNotIn(burza[3:], p)                                             # no sentence speaks of two of them
+
+    def test_whose_line_the_row_shows(self):
+        """Today's data first: the charts, else the ladder; what is older stands in the line only when nothing newer is there."""
+        razine = "Računi na X-u pišu da bi na 46.000 $ propalo mnogo oklada na rast, a na 51.000 $ mnogo oklada na pad."
+        lj = "Od najvećih oklada na jednoj velikoj burzi veći bi dio propao da Bitcoin padne 10 % (124 mil. $) nego da naraste 10 % (49 mil. $)."
+        x = "Računi na X-u pišu da su najviše propadale oklade na rast."
+        staro = slozi([dict(r, ts=r["ts"] - 3 * D) for r in dani(300, 310) + self.TR])
+        prazno = slozi([])
+        for v, h, p, hoce in ((self.v, hrpe(), pisu(), razine), (self.v, None, None, razine), (staro, hrpe(), pisu(), lj),
+                              (staro, None, pisu(), razine + " Zadnje objave su od 25. prosinca."), (prazno, hrpe(), None, lj), (prazno, None, pisu(), x),
+                              (prazno, None, None, U.TX["hr"]["nista"]), (None, hrpe(), None, lj), (None, None, pisu(), x)):
+            self.assertEqual(self.red(v, h, p)[0], hoce)
+        self.assertTrue(staro["staro"])
+
+    def test_without_any_of_the_three(self):
+        _line, t, html = self.red(None, hrpe(), None)                                       # only the ladder: its heading stays
+        self.assertIn(f"<h3 id=g-hrpe>{makro_hrpe.TX['hr']['h2']}</h3>", html)
+        self.assertNotIn("X-u", t)
+        _line, t, html = self.red(self.v, None, None)
+        self.assertEqual(re.findall(r"<h3[^>]*>", html), ["<h3>", "<h3>"])
+        self.assertNotIn("jednoj velikoj burzi", t)
+        _line, t, html = self.red(None, None, pisu(1, 0))
+        self.assertIn("Premalo podataka: čije su oklade propale piše samo 1 od 64 računa.", t)
+        with mock.patch.object(xpise, "load", return_value=None):
+            prazno = trzisteapp.makro({"M": {"now": NOW, "status": {}, "fng": [], "likvidacije": None}, "hr": ({}, None), "en": ({}, None)})
+        self.assertIn(f"<div class=mk-z id=g-likv><b>{trzisteapp.T['hr']['rows']['likv']}</b><small>Podaci se još skupljaju.</small></div>", prazno)
+
+    def test_the_charts_stand_in_the_row_as_they_are(self):
+        """The lane smjer/silom puts its cards above them and checks it the same way."""
+        with mock.patch.object(xpise, "load", return_value=None):
+            for lang in ("hr", "en"):
+                self.assertEqual(trzisteapp._likv(lang, {"likvidacije": self.v}, {}), (U.red(lang, self.v), U.html(lang, self.v)))
+        with mock.patch.object(xpise, "load", return_value=pisu()):
+            _line, html = trzisteapp._likv("hr", {"likvidacije": self.v, "now": NOW, "hrpe": hrpe()}, {})
+        a, _, b = U.html("hr", self.v).partition("</section><section class='msc lq'>")
+        self.assertTrue(html.startswith(a + "</section><section class='msc xp-d' id=g-cije>"))      # nothing of theirs is touched, the X block only stands between them
+        self.assertIn("</section><section class='msc lq'>" + b, html)
+
+    def test_a_fault_of_the_x_block_takes_nothing_with_it(self):
+        with mock.patch.object(xpisestr, "blok", side_effect=RuntimeError("x")):
+            _line, t, _html = self.red(self.v, hrpe(), pisu())
+        self.assertIn(U.TX["hr"]["h_a"], t)
+        self.assertIn(makro_hrpe.TX["hr"]["h2"], t)
+
+    def test_the_x_block_without_the_charts(self):
+        _line, t, html = self.red(None, hrpe(), pisu())
+        self.assertLess(t.index(U.TX["hr"]["sto_je"]), t.index("Čije su oklade propale"))
+        self.assertLess(html.index("id=g-cije"), html.index("id=g-hrpe"))
+
+    def test_a_source_that_is_switched_off(self):
+        """makrosit/izvori.json: a 0 for x or coingecko takes everything made of it off that place, and only off that place."""
+        bez = slozi(dani(300, 310) + self.TR, {"BTC": [], "ETH": []})
+        def ucitaj(now=None, s_cijenom=True):
+            return self.v if s_cijenom else bez
+        with mock.patch.object(P, "ucitaj", ucitaj):
+            for x, cg, ima_x, ima_cijenu in ((1, 1, True, True), (0, 1, False, False), (1, 0, True, False)):
+                with prekidaci.samo(x={"app": x, "javno": x}, coingecko={"app": cg, "javno": cg}):
+                    _line, t, html = self.red("spremljeno", hrpe(), pisu(), mjesto="app")
+                    self.assertEqual(("X-u" in t, "https://x.com/" in html, "Bitcoin 48.000 $" in t), (ima_x, ima_x, ima_cijenu))
+                    self.assertIn(makro_hrpe.TX["hr"]["h2"], t)
+                    for lang in ("hr", "en"):
+                        with mock.patch.object(xpise, "load", return_value=pisu()):
+                            javno = makrosit.page(lang, {"M": {"now": NOW, "status": {}, "fng": [], "mjesto": "javno", "hrpe": hrpe()}, "hr": ({}, None), "en": ({}, None)})
+                        # the links here belong to the two prices, and a price needs the present one beside it
+                        self.assertEqual(("id=g-likv>" in javno, "https://x.com/" in javno, "Data by CoinGecko API" in javno), (ima_x, ima_cijenu, ima_cijenu))
+                        self.assertEqual(len(re.findall(r"\b(?:na X-u|on X)\b", javno)) > 0, ima_x)        # nor in the questions, the sources and what search engines read
+                        self.assertIn("id=g-hrpe>", javno)
+                        self.assertEqual(makro_hrpe.TX[lang]["uvod"] in tekst(javno).replace(U.TX[lang]["sto_je"], ""), not ima_x)      # said once, by the section above when it is there
+            with prekidaci.samo(x={"app": 0}):                                              # off in the app, on the public page nothing changes
+                self.assertNotIn("X-u", self.red("spremljeno", hrpe(), pisu(), mjesto="app")[1])
+                self.assertIsNotNone(U.podaci_za({"mjesto": "javno"}))
 
 
 if __name__ == "__main__":

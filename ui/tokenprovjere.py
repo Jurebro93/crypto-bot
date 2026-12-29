@@ -365,13 +365,14 @@ def _vrh_redci(mint, pair, rug, now):
         return None, None
     if now - float(od) / 1000 < VRH_STAROST_D * 86400:
         return None, None
+    from makrosit import izvori
 
     def btc():
-        k = _klasa(_vrh_tablica(), mc)
+        k = _klasa(_vrh_tablica(), mc) if izvori.datoteka("vrh_tablica.json", _vrh_tablica(), "app") else None        # 28.12.: whose prices it was measured on
         return k if k and _bitcoin_kao_tada(now) else None
 
     def vol():
-        k = _klasa(_vol_tablica(), mc)
+        k = _klasa(_vol_tablica(), mc) if izvori.datoteka("volumen_tablica.json", _vol_tablica(), "app") else None
         x = _promet_kao_tada(now) if k else None
         return {**k, "sad": x} if x else None
     red = []

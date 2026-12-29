@@ -57,6 +57,7 @@ T = {
         foot="Podaci do {d}. Povijesno mjerenje, nije financijski savjet.",
         link="Cijela provjera bondanja →",
         note="Mjerili smo samo što je bilo nakon bondanja.",
+        izvan="Bondanje smo izbrojili, ali nismo mjerili što je bilo poslije: to smo mjerili na slučajnom uzorku, {dio}.",
         rule="Da se token prestao trgovati kažemo kad mu cijena ili promet gotovo nestanu; neki se kasnije vrate.",
         m_h="Što se dogodi nakon bondanja",
         m_both="Od 100 tokena koji su bondali, nakon dana ih se trguje {a} (n = {na}), a nakon tjedna oko {b} "
@@ -89,6 +90,7 @@ T = {
         foot="Data to {d}. Past measurement, not financial advice.",
         link="The full bonding check →",
         note="We only measured what happened after it bonded.",
+        izvan="We counted it but did not measure what happened after: we measured that on a random sample, {dio}.",
         rule="We say trading stopped when a token's price or its trading had almost gone; some come back later.",
         m_h="What happens after bonding",
         m_both="Of 100 tokens that bonded, {a} still trade after a day (n = {na}) and about {b} after a week "
@@ -372,16 +374,42 @@ def plocica(mint, now=None, pair=None):
         return ""
 
 
+def izvan(con, mint):
+    """{"d", "uz"} of a graduation outside the tracker's random sample (longtail/vlastiti.py: counted, its price not
+    followed): when it bonded and the sample of that time (lt2.uzorak); None for any other token."""
+    from longtail import check as C, lt2
+    r = C._db_outside(con, mint)
+    return {"d": r["created_ts"], "uz": lt2.uzorak(con, r["created_ts"], r["created_ts"] + 1)} if r else None
+
+
+def izvan_recenice(van, lang):
+    """(when it bonded, what we did not measure) of izvan(), for the app's tile and the public card. No word on the price
+    today: the app's page can show one beside it."""
+    from longtail import lt2
+    LT, t = _LT(), T[lang]
+    return (LT._tidy(t["on"].format(lp="pump.fun", d=LT._date(van["d"], lang))),
+            t["izvan"].format(dio=lt2.dio(van["uz"], lang, LT._date)))
+
+
 def _slozi(mint, now):
     """One _MEM entry; its first field is 0 when the answer is not to be kept."""
     con, zakljucano = _otvori()
+    van = None
     try:
         data, state = _zbroj(zakljucano)
         got, cijelo = _citaj(con, mint, data, now) if con is not None else (None, not zakljucano)
+        if con is not None and cijelo and not got:
+            van = izvan(con, mint)
     finally:
         if con is not None:
             con.close()
     html, pocetak, html_danas = "", None, ""
+    if van:
+        def van_jezik(j):
+            kad, sto = izvan_recenice(van, j)
+            return (f"<h2 class=s>{T[j]['h']}</h2><p><b>{kad}</b></p><p>{sto}</p>"
+                    f"<p class=tkv-l><a href=\"{_site()}{CHECK[j]}?token={mint}\">{T[j]['link']}</a></p>")
+        html = f"<section class='tkv-p bnd' id=bondanje data-izvan><style>{CSS}</style>{_par(van_jezik('hr'), van_jezik('en'))}</section>"
     if got:
         res, row, ex = got
         do_ts = _zadnje(data) or row.get("last_ts") or row["created_ts"]
@@ -397,9 +425,10 @@ def _slozi(mint, now):
     return time.monotonic() + (TTL_S if cijelo else TTL_KRATKO_S), html, pocetak, html_danas
 
 
-def napomena():
-    """For the "Ne pratimo" panel of a token whose tile printed (its CSS comes with the tile)."""
-    return _par(f"<p>{T['hr']['note']}</p>", f"<p>{T['en']['note']}</p>")
+def napomena(tile=""):
+    """For the "Ne pratimo" panel of a token whose tile printed (its CSS comes with the tile); "" when that tile says
+    that what came after bonding was not measured either."""
+    return "" if "data-izvan" in tile else _par(f"<p>{T['hr']['note']}</p>", f"<p>{T['en']['note']}</p>")
 
 
 # ---------- all graduations (/market) ----------------------------------------------------------------------------------------

@@ -1,15 +1,17 @@
 """The two charts of liquidations (28.12.2026., vlasnik: „Ne treba mi čak slika, bitno mi je napraviti neki custom graf”, „da, stavi oba
 grafa u aplikaciju i na javnu stranicu”): on /macro-situation and in the app under Tržište > Makro.
 
-    html(lang, v)        both charts of one language; v = likvidacije/podaci.ucitaj()
-    red(lang, v)         the one sentence of the row in the app
+    html(lang, v)        both charts of one language; v = podaci_za(M)
+    red(lang, v)         the one sentence of the row in the app; kaze(v): is there anything to say
 
 1  How many bets with borrowed money failed: a bar a day, 30 days. 2  Where the next ones could: Bitcoin's price and the prices that accounts named.
 The numbers are the accounts' claims, each with its author and a link to the post; what we measured ourselves is only whether the price came to the levels
 (likvidacije/tvrdnje.py). A sentence first, the numbers closed under it. Nothing is fetched here.
 
-The words may never say more than the posts under them: the newest figure is told with its own hours ("in the 24 hours to today at 13:01", never "today so
-far"), a statement in the list holds only what its author wrote, and whatever is larger or left out is explained in the text of the day.
+The words may never say more than the posts under them: every first sentence begins with whose words it is, the newest figure is told with its own hours ("in
+the 24 hours to today at 13:01", never "today so far"), a statement in the list holds only what its author wrote, and whatever is larger or left out is
+explained in the text of the day. The amounts are those of the whole market; a price that holds for one exchange only says so, without its name. In the app the
+largest bets of one exchange stand under these charts (ui/makro_hrpe.py): the headings of both say which of the two it is.
 
 The pictures are SVG from the server. Their widths are percentages and their heights pixels, so one picture fits a phone and a computer without scaling its
 letters. Under the first one stands one day in words; a tap on the chart, the two buttons or the arrow keys on them change the day, the mouse only shows one
@@ -37,13 +39,15 @@ MJ = {"hr": ("siječnja", "veljače", "ožujka", "travnja", "svibnja", "lipnja",
 TX = {
     "hr": dict(
         h2="Likvidacije: propale oklade",
-        intro="Kad cijena krene protiv oklade s posuđenim novcem, burza je prisilno zatvori: to je likvidacija. Brojke su iz javnih objava kripto računa na X-u.",
-        h_a="Koliko je oklada s posuđenim novcem propalo", h_b="Gdje bi mogle propasti iduće",
+        sto_je="Kad cijena krene protiv oklade s posuđenim novcem, burza je prisilno zatvori: oklada je propala. To se zove likvidacija.",
+        otkud="Ovaj i sljedeći graf napravljeni su iz javnih objava kripto računa na X-u.",
+        uz_nase="Objave broje zadnja 24 sata, a ne dan od ponoći: najveći im dan može biti drugi nego gore.",
+        h_a="Koliko je oklada propalo na cijelom tržištu", h_b="Gdje bi mogle propasti iduće",
         rast="oklade na rast", pad="oklade na pad", leg={"rast": "oklade na rast", "pad": "oklade na pad", "nije": "strana nije navedena"},
         l_jedan="Svjetliji stupac: piše samo jedan račun.", l_barem="moglo je i više.",
-        naj="Najviše ih je propalo {d}: {v}{s}.", naj_z="Najviše ih je propalo u {w} do {k}, {v}{s}.", s_rast=", uglavnom oklada na rast",
+        naj="Po objavama na X-u najviše ih je propalo {d}: {v}{s}.", naj_z="Po objavama na X-u najviše ih je propalo u {w} do {k}, {v}{s}.", s_rast=", uglavnom oklada na rast",
         s_pad=", uglavnom oklada na pad", s_oba=", podjednako na rast i na pad", oko="oko {v}", bar="barem {v}", danas="danas", jucer="jučer",
-        naj_jedan=" (to piše samo jedan račun)", zad="U {w} do {k} propalo je {v}{kako}.", vise="više nego običnog dana", manje="manje nego običnog dana",
+        naj_jedan=" (to piše samo jedan račun)", zad="U {w} do {k} propalo je {v}{kako}.", zad_x="Po objavama na X-u u {w} do {k} propale su oklade vrijedne {v}{kako}.", vise="više nego običnog dana", manje="manje nego običnog dana",
         kao="otprilike kao i inače", obican="Običan dan je oko {v}.", nista="U zadnjih 30 dana nema objava o tome koliko je oklada propalo.",
         jedinica={1e9: "Zadnjih 30 dana, milijarde dolara", 1e6: "Zadnjih 30 dana, milijuni dolara"}, dodir="dodirni dan",
         prije="Dan ranije", poslije="Dan kasnije",
@@ -73,11 +77,11 @@ TX = {
         lj_rast="{t} da bi na {a} propalo mnogo oklada na rast.", lj_pad="{t} da bi na {b} propalo mnogo oklada na pad.",
         lj_najv="Najviše računa spominje {c}.", lj_malo="Zadnjih 7 dana računi nisu naveli dovoljno cijena koje još nisu dosegnute.",
         lj_jedna="Zasad se spominje samo {c}: ondje bi propale oklade na {s}.", lj_blizu="Blizu sadašnje cijene spominje se samo {c}: ondje bi propale oklade na {s}.",
-        na={"rast": "rast", "pad": "pad"}, samo_b="samo {b}", lj_cijena="Cijena trenutačno nije dostupna, pa ljestvice nema.",
+        na={"rast": "rast", "pad": "pad"}, samo_b="samo jedna burza", lj_cijena="Cijena trenutačno nije dostupna, pa ljestvice nema.",
         gore="Ako raste, propadaju oklade na pad", dolje="Ako pada, propadaju oklade na rast",
         sada="{c} {p}", cij_kad="Cijena {c}a je od {k}.", coin={"BTC": "Bitcoin", "ETH": "Ethereum"},
-        racuna=("račun", "računa", "računa"), pise=("piše {n} račun", "pišu {n} računa", "piše {n} računa"), burza="samo o burzi {b}",
-        dos="Već dosegnuto: {x}", dos_1="{p} ({d})", dalje="Daleko od cijene: {x}.",
+        racuna=("račun", "računa", "računa"), pise=("piše {n} račun", "pišu {n} računa", "piše {n} računa"), burza="samo o jednoj burzi",
+        dos="Već dosegnuto: {x}", dos_1="{p} ({s}, {d})", dalje="Daleko od cijene: {x}.",
         th_b=("Cijena", "Udaljenost", "Propale bi", "Računa"), o_raz="oklade na {s} propale bi na {p}", krug="Veći krug: više računa.",
         sitno_b="{n} {j} {q} u zadnjih 7 dana; novija objava istog računa zamjenjuje stariju. {c} otad nije došao do tih cijena (gledamo kraj svakog sata).",
         naveo=("koje je naveo {m} račun", "koje su navela {m} računa", "koje je navelo {m} računa"),
@@ -95,14 +99,15 @@ TX = {
         opis_b="{c}: ljestvica cijena. Iste brojke su u tablici ispod.", i="i"),
     "en": dict(
         h2="Liquidations: failed bets",
-        intro="When the price moves against a bet with borrowed money, the exchange closes it by force: that is a liquidation. The numbers come from public posts of "
-              "crypto accounts on X.",
-        h_a="How many bets with borrowed money failed", h_b="Where the next ones could fail",
+        sto_je="When the price moves against a bet with borrowed money, the exchange closes it by force: the bet has failed. That is called a liquidation.",
+        otkud="This chart and the next one are made from public posts of crypto accounts on X.",
+        uz_nase="Posts count the last 24 hours, not a day from midnight: their largest day can differ from the one above.",
+        h_a="How many bets failed across the whole market", h_b="Where the next ones could fail",
         rast="bets on a rise", pad="bets on a fall", leg={"rast": "bets on a rise", "pad": "bets on a fall", "nije": "side not stated"},
         l_jedan="A lighter bar: only one account says so.", l_barem="it could have been more.",
-        naj="The biggest day was {d}: {v}{s}.", naj_z="The biggest were {w} to {k}: {v}{s}.", s_rast=", mostly bets on a rise",
+        naj="According to posts on X, the biggest day was {d}: {v}{s}.", naj_z="According to posts on X, the biggest were {w} to {k}: {v}{s}.", s_rast=", mostly bets on a rise",
         s_pad=", mostly bets on a fall", s_oba=", about as many on a rise as on a fall", oko="about {v}", bar="at least {v}", danas="today", jucer="yesterday",
-        naj_jedan=" (only one account says so)", zad="In {w} to {k}, bets worth {v} failed{kako}.", vise="more than on a usual day", manje="less than on a usual day",
+        naj_jedan=" (only one account says so)", zad="In {w} to {k}, bets worth {v} failed{kako}.", zad_x="According to posts on X, bets worth {v} failed in {w} to {k}{kako}.", vise="more than on a usual day", manje="less than on a usual day",
         kao="about as much as on a usual day", obican="A usual day has about {v}.", nista="In the last 30 days there are no posts on how many bets failed.",
         jedinica={1e9: "Last 30 days, billions of dollars", 1e6: "Last 30 days, millions of dollars"}, dodir="tap a day",
         prije="One day earlier", poslije="One day later",
@@ -134,11 +139,11 @@ TX = {
         lj_rast="{t} that many bets on a rise would fail at {a}.", lj_pad="{t} that many bets on a fall would fail at {b}.",
         lj_najv="More accounts name {c} than any other price.", lj_malo="In the last 7 days the accounts did not name enough prices that are still ahead.",
         lj_jedna="So far only {c} is named: bets on a {s} would fail there.", lj_blizu="Near the present price only {c} is named: bets on a {s} would fail there.",
-        na={"rast": "rise", "pad": "fall"}, samo_b="{b} only", lj_cijena="The price is not available right now, so there is no ladder.",
-        gore="If the price rises, bets on a fall are lost", dolje="If the price falls, bets on a rise are lost",
+        na={"rast": "rise", "pad": "fall"}, samo_b="one exchange only", lj_cijena="The price is not available right now, so there is no ladder.",
+        gore="If the price rises, bets on a fall fail", dolje="If the price falls, bets on a rise fail",
         sada="{c} {p}", cij_kad="The price of {c} is from {k}.", coin={"BTC": "Bitcoin", "ETH": "Ethereum"},
-        racuna=("account", "accounts", "accounts"), pise=("{n} account says", "{n} accounts say", "{n} accounts say"), burza="only about {b}",
-        dos="Already reached: {x}", dos_1="{p} ({d})", dalje="Far from the price: {x}.",
+        racuna=("account", "accounts", "accounts"), pise=("{n} account says", "{n} accounts say", "{n} accounts say"), burza="only about one exchange",
+        dos="Already reached: {x}", dos_1="{p} ({s}, {d})", dalje="Far from the price: {x}.",
         th_b=("Price", "Distance", "Would fail", "Accounts"), o_raz="bets on a {s} would fail at {p}", krug="A bigger circle: more accounts.",
         sitno_b="{n} {j} named by {q} in the last 7 days; a newer post of an account replaces its older one. {c} has not reached them since (we look at the end of every hour).",
         naveo=("{m} account", "{m} accounts", "{m} accounts"),
@@ -228,8 +233,9 @@ def _koliko(lang, d):
     return TX[lang]["bar" if d["barem"] or d["samo"] else "oko"]
 
 
-def recenica_dani(lang, v):
-    """What stands out: the largest day with its date and side, then the newest figure with its own hours, against a usual day."""
+def recenica_dani(lang, v, najveci=True):
+    """What stands out: the largest day with its date and side, then the newest figure with its own hours, against a usual day. najveci=False: the newest figure alone, where our
+    own count (silom/) stands beside it: a post speaks of the 24 hours before it, so its largest day can be another one than ours."""
     t, p, now = TX[lang], v["pregled"], v["now"]
     if not p["naj"]:
         return t["nista"]
@@ -238,17 +244,18 @@ def recenica_dani(lang, v):
     strana = t["s_rast"] if naj["rast"] >= .6 * u else t["s_pad"] if naj["pad"] >= .6 * u else t["s_oba"] if min(naj["rast"], naj["pad"]) >= .4 * u else ""
     sto = {"v": _koliko(lang, naj).format(v=rijecima(u, lang)), "s": strana + (t["naj_jedan"] if naj["jedan"] else "")}
     kada = {"w": _razdoblje(lang, z["prozor"]), "k": _kad(z["izvor"]["ts"], lang, now)}
-    if z is naj:
+    if z is naj and najveci:
         return " ".join([t["naj_z"].format(**sto, **kada)] + ([t["obican"].format(v=rijecima(p["obican"], lang))] if p["obican"] else []))
     prva = t["naj"].format(d=t["jucer"] if naj["dan"] == S.dan(now - S.D) else datum(naj["dan"], lang), **sto)
-    if v["staro"]:                  # the line under it says from when the last posts are
+    if v["staro"] and najveci:      # the line under it says from when the last posts are
         return prva
     kako, omjer = "", z["usd"] / p["obican"] if p["obican"] else None
     if omjer and omjer >= 1.5:
         kako = t["vise"]
     elif omjer and not (z["barem"] or z["samo"]):      # "at least" is never "less"
         kako = t["manje"] if omjer <= 1 / 1.5 else t["kao"]
-    return prva + " " + t["zad"].format(v=_koliko(lang, z).format(v=rijecima(z["usd"], lang)), kako=f", {kako}" if kako else "", **kada)
+    zad = t["zad" if najveci else "zad_x"].format(v=_koliko(lang, z).format(v=rijecima(z["usd"], lang)), kako=f", {kako}" if kako else "", **kada)
+    return f"{prva} {zad}" if najveci else zad
 
 
 def _najblize(lj):
@@ -264,7 +271,7 @@ def _cijena(z, lang):
 
 def _cijena_u(z, lang):
     """The price of a mark inside a sentence: one that holds for a single exchange says so."""
-    return _cijena(z, lang) + (f" ({TX[lang]['samo_b'].format(b=z['burza'])})" if z["burza"] else "")
+    return _cijena(z, lang) + (f" ({TX[lang]['samo_b']})" if z["burza"] else "")
 
 
 def recenica_razine(lang, lj):
@@ -291,12 +298,22 @@ def _zadnje(lang, v):
     return TX[lang]["zadnje"].format(d=datum(S.dan(v["zadnja"]), lang)) if v["staro"] else ""
 
 
-def red(lang, v):
-    """The one sentence of the row in the app: where the next bets could fail, else how many failed; from when it is, when it is old."""
+def _ima_razina(v):
+    """Are there two prices that are still ahead, and a present price beside them."""
+    lj = v["ljestvice"]["BTC"]
+    return len(lj["znakovi"]) > 1 and not lj["stara"]
+
+
+def kaze(v):
+    """Have the charts anything to say: an amount of the last thirty days, or prices that are still ahead."""
+    return bool(v) and bool(v["pregled"]["naj"] or _ima_razina(v))
+
+
+def red(lang, v, najveci=True):
+    """The one sentence of the row in the app: where the next bets could fail, else how many failed (najveci: recenica_dani); from when it is, when it is old."""
     if not v:
         return ""
-    lj = v["ljestvice"]["BTC"]
-    return " ".join(x for x in (recenica_razine(lang, lj) if len(lj["znakovi"]) > 1 and not lj["stara"] else recenica_dani(lang, v), _zadnje(lang, v)) if x)
+    return " ".join(x for x in (recenica_razine(lang, v["ljestvice"]["BTC"]) if _ima_razina(v) else recenica_dani(lang, v, najveci), _zadnje(lang, v)) if x)
 
 
 # ---------- posts -------------------------------------------------------------------------------------------------------
@@ -536,8 +553,8 @@ def _uz_cijenu(lang, z):
     t = TX[lang]
     koliko = _mn(lang, z["racuna"], t["pise"]).format(n=z["racuna"]).replace(" ", "\u00a0")
     if len(_cijena(z, lang)) <= 15:
-        return koliko, t["burza"].format(b=z["burza"]) if z["burza"] else ""
-    return "", koliko + (f" · {t['samo_b'].format(b=z['burza'])}" if z["burza"] else "")
+        return koliko, t["burza"] if z["burza"] else ""
+    return "", koliko + (f" · {t['samo_b']}" if z["burza"] else "")
 
 
 def ljestvica(lang, lj):
@@ -583,7 +600,8 @@ def _pod_ljestvicom(lang, lj, now):
     if not lj["stara"] and len(lj["znakovi"]) > 1:
         out.append(t["cij_kad"].format(c=t["coin"][lj["coin"]], k=_kad(lj["cijena_ts"], lang, now)))
     if lj["dosegnuti"]:
-        x = [t["dos_1"].format(p=_cijena(z, lang), d=datum(S.dan(z["kada"]), lang, True)) for z in lj["dosegnuti"]]
+        # with its side, so that nobody has to guess whose bets failed there; one that waits on the ladder again is not among them (slozi.ljestvica)
+        x = [t["dos_1"].format(p=_cijena(z, lang), s=t[z["strana"]], d=datum(S.dan(z["kada"]), lang, True)) for z in lj["dosegnuti"]]
         out.append(t["dos"].format(x=", ".join(x)) + ".")
     if lj["daleko"]:
         out.append(t["dalje"].format(x=_popis_cijena(lang, lj["daleko"])))
@@ -595,7 +613,7 @@ def _objave_razina(lang, lj):
     for z in lj["znakovi"] + lj["daleko"] + lj["dosegnuti"]:
         for r in z["objave"][:OBJAVA_RAZINA]:
             x = t["o_raz"].format(s=t["na"][z["strana"]], p=_cijena(r, lang))
-            rr.append(_objava(lang, r, f"{x} ({datum(S.dan(r['ts']), lang, True)}{', ' + t['samo_b'].format(b=r['burza']) if r['burza'] else ''})"))
+            rr.append(_objava(lang, r, f"{x} ({datum(S.dan(r['ts']), lang, True)}{', ' + t['samo_b'] if r['burza'] else ''})"))
     rr = [x for x in rr if x]
     return _zatvoreno(t["objave"].format(n=len(rr)), f"<ul class=lq-o>{''.join(rr)}</ul>" if rr else "")
 
@@ -607,7 +625,7 @@ def _tablica_razina(lang, lj):
         return ""
     for z in lj["znakovi"]:
         rr.append(f"<tr><td>{esc(_cijena(z, lang))}</td><td class=n>{esc(pct(z['cijena'] / lj['cijena'] - 1, lang, 0).replace(' ', chr(160)))}</td>"
-                  f"<td>{esc(t[z['strana']])}</td><td>{z['racuna']}{esc(', ' + t['samo_b'].format(b=z['burza'])) if z['burza'] else ''}</td></tr>")
+                  f"<td>{esc(t[z['strana']])}</td><td>{z['racuna']}{esc(', ' + t['samo_b']) if z['burza'] else ''}</td></tr>")
     return _tablica(t["th_b"], rr, (1,))
 
 
@@ -646,21 +664,30 @@ def _sitno_razine(lang, lj):
 # ---------- the section -------------------------------------------------------------------------------------------------
 
 def podaci_za(M):
-    """What the charts show: the macro reading's own (tests), else the stored one."""
+    """What the charts show: the macro reading's own (tests), else the stored one. None where posts from X may not stand, and no present price where CoinGecko's
+    may not (makrosit/izvori.json)."""
     from likvidacije import podaci
-    return M["likvidacije"] if "likvidacije" in M else podaci.ucitaj()
+    from makrosit import izvori
+    if "likvidacije" in M:
+        return M["likvidacije"]
+    mjesto = M.get("mjesto")
+    return podaci.ucitaj(s_cijenom=izvori.smije(("coingecko",), mjesto)) if izvori.smije(("x",), mjesto) else None
 
 
-def html(lang, v):
-    """Both charts of one language. In the app the row is the heading: ui/trzisteapp cuts the <h2> off."""
+def html(lang, v, cije="", nase=False):
+    """Both charts of one language. In the app the row is the heading: ui/trzisteapp cuts the <h2> off. cije: the block "whose bets failed" (how many accounts write what), which
+    the pages pass in. On a phone it stands between the two charts, because above them it pushed the first one off the screen; on a wide screen its own styles put it above both.
+    Only what a failed bet is stands over the charts: every line there pushes them down on a phone. Whose posts they are made from says the first sentence of each, and in full
+    the small print under the first; it speaks of "this chart and the next one", because others can stand in the same row. nase: our own count stands above them; then a line says
+    why the largest day of the posts can be another one."""
     from ui.makrosit import cg_credit
     t = TX[lang]
     if not v:
         return ""
     graf, btc, eth = graf_dana(lang, v), v["ljestvice"]["BTC"], v["ljestvice"]["ETH"]
     staro = f"<p class=lq-2><b>{esc(_zadnje(lang, v))}</b></p>" if v["staro"] else ""
-    a = (f"<section class='msc lq'><h3>{esc(t['h_a'])}</h3><p class=lq-1>{esc(recenica_dani(lang, v))}</p>{staro}{graf}"
-         + (f"<p class=lq-r>{esc(t['sitno_a'])} {esc(t['tvrdnje'])}</p>" if graf else "") + "</section>")
+    a = (f"<section class='msc lq'><h3>{esc(t['h_a'])}</h3><p class=lq-1>{esc(recenica_dani(lang, v))}</p>" + (f"<p class=lq-2>{esc(t['uz_nase'])}</p>" if nase and graf else "") + staro + graf
+         + (f"<p class=lq-r>{esc(t['otkud'])} {esc(t['sitno_a'])} {esc(t['tvrdnje'])}</p>" if graf else "") + "</section>")
     s, red2, brojke = provjera(lang, v["provjera"]) if v["razina"] and btc["cijena"] else ("", "", "")
     slika, objave, drugi = _coin(lang, v, "BTC"), _objave_razina(lang, btc), ""
     if len(eth["znakovi"]) >= 2:
@@ -673,7 +700,7 @@ def html(lang, v):
          + (f"<p class=lq-2>{esc(s)}{' <b>' + esc(red2) + '</b>' if red2 else ''}</p>" if s else "") + slika
          + _zatvoreno(t["brojke"], _tablica_razina(lang, btc) + brojke) + objave + drugi + (f"<p class=lq-r>{esc(' '.join(sitno))}</p>" if sitno else "")
          + (cg_credit(lang) if objave or drugi else "") + "</section>")
-    return (f"<h2 class=s id=g-likv>{esc(t['h2'])}</h2><p class=gp>{esc(t['intro'])}</p><div class='lq-2x'>{a}{b}</div>"
+    return (f"<h2 class=s id=g-likv>{esc(t['h2'])}</h2><p class=gp>{esc(t['sto_je'])}</p><div class='lq-2x'>{a}{cije}{b}</div>"
             f"<style>{CSS}</style><script>{JS}</script><noscript><style>.lq-d[hidden]{{display:block}}.lq-d+.lq-d{{margin-top:14px}}</style></noscript>")
 
 

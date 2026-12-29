@@ -62,9 +62,10 @@ DENY_DBS = {"analytics.db",   # the public site's visitors
             "silom.db",       # nor which bets an exchange closed by force (silom/)
             "top20.db",       # nor the list of 20 and its volumes, whose licence does not let them out (kvaliteta/top20.py)
             "likvidacije.db",   # 28.12.: nor what accounts on X claim about liquidations (likvidacije/)
+            "ucenje.db",      # nor what the tool learns about the market (ucenje/)
             "zapisnik.db"}      # nor the ledger of what was said about the market (zapisnik/)
 DENY_TABLES = {"settings", "invites", "access_requests", "ap_chat", "ap_chat_votes", "members", "profiles",
-               "live_state", "site_log", "critic_kv", "sqlite_master", "sqlite_schema", "sqlite_sequence"}
+               "live_state", "site_log", "critic_kv", "xpise_d", "sqlite_master", "sqlite_schema", "sqlite_sequence"}
 DENY_PREFIX = ("ga_", "gsc_", "sqlite_")
 DENY_SUFFIX = ("kv",)
 DENY_COLUMNS = {"signature", "request_id", "key_id", "owner_note", "email", "password", "pass", "secret", "api_key",

@@ -16,8 +16,8 @@ ORDER = ("fund", "vol", "fng", "dd", "m2", "inf")
 TX = {
     "en": dict(
         h2="When the price bounced after a fall",
-        intro="Bitcoin and Ethereum since 2021. Every day the price closed 10 % or more below its 30-day high, what "
-              "came first: a 10 % rise (a bounce) or a fall by as much again? And did funding, volume, fear and "
+        intro="Bitcoin and Ethereum since spring 2023. Every day the price closed 10% or more below its 30-day high, what "
+              "came first: a 10% rise (a bounce) or a fall by as much again? And did funding, volume, fear and "
               "greed, money supply or the other signs look different on the days before a bounce?",
         base="{c}, {f} to {l}: {n} days in a fall ({e}). The price bounced first in {s} of them and fell further "
              "first in {o}. {rel}",
@@ -26,7 +26,7 @@ TX = {
         base_hi="Reliably more than half: after a fall like this, a bounce came first more often.",
         few="{c}: not enough days in a fall yet ({n}; from {m} on something is said).",
         now_dip="Now ({d}): {p}, {dd} below the 30-day high, day {r} of this fall.",
-        now_no="Now ({d}): {p}, {dd} below the 30-day high: not in a fall of 10 %.",
+        now_no="Now ({d}): {p}, {dd} below the 30-day high: not in a fall of 10%.",
         th=("Sign", "Low", "High", "Days", "Reliable?", "Now"),
         cap="Low and High: how often the price bounced first on the days the sign was in its low or its high third.",
         yes="yes", no="no", few_n="too few days",
@@ -34,16 +34,16 @@ TX = {
         signs={"fund": "Funding (last 3 days)", "vol": "Volume (last 3 days against usual)", "fng": "Fear and greed",
                "dd": "Depth of the fall (low = deeper)", "m2": "US money supply M2 (3-month change)",
                "inf": "Macro influencers' mood"},
-        none="No sign passed the check, for either coin ({k} comparisons): what the older years showed did not "
-             "repeat in the newer ones. From these numbers the bottom cannot be called reliably.",
+        none="No sign passed the check, for either coin ({k} comparisons): nothing held both in the older and in the newer "
+             "part of that time. From these numbers the bottom cannot be called reliably.",
         some="Passed the check ({k} comparisons were made, so one can still pass by chance):",
         hit="{c}: on the days when the sign \u201c{sign}\u201d was in its {side} third, the price bounced first in {s} "
             "(n = {n}); in the opposite third in {o}.",
         hit_side={-1: "low", 1: "high"},
-        src="Sources: Binance (daily candles, funding), alternative.me (fear and greed), Federal Reserve (M2). "
+        src="Sources: Hyperliquid (daily candles, funding), alternative.me (fear and greed), Federal Reserve (M2). "
             "Recomputed once a night.",
         explain="Explain", what="How it is measured",
-        what_txt="Each day in a fall is followed for 30 days: did the price first rise 10 % from that day's close, or "
+        what_txt="Each day in a fall is followed for 30 days: did the price first rise 10% from that day's close, or "
                  "fall by as much? Days where neither happened are left out. For every sign we take only what was "
                  "known that day (money supply: the newest month already published) and compare its value with what "
                  "happened. Days in a fall come in runs, so we count separate falls too and resample whole blocks of "
@@ -54,7 +54,7 @@ TX = {
                  "falls are a small sample, and a link that held can stop at any time. Not financial advice."),
     "hr": dict(
         h2="Kad se cijena odbila nakon pada",
-        intro="Bitcoin i Ethereum od 2021. Svaki dan kad je cijena zatvorila 10 % ili više ispod vrha zadnjih 30 "
+        intro="Bitcoin i Ethereum od proljeća 2023. Svaki dan kad je cijena zatvorila 10 % ili više ispod vrha zadnjih 30 "
               "dana, što je došlo prvo: rast od 10 % (odbijanje) ili pad za još toliko? I jesu li funding, promet, "
               "strah i pohlepa, novčana masa ili ostali znakovi izgledali drugačije prije odbijanja?",
         base="{c}, {f} – {l}: {n} dana u padu ({e}). Cijena se prvo odbila u {s} tih dana, a prvo pala dalje u "
@@ -73,13 +73,13 @@ TX = {
         signs={"fund": "Funding (zadnja 3 dana)", "vol": "Promet (zadnja 3 dana prema uobičajenom)",
                "fng": "Strah i pohlepa", "dd": "Dubina pada (nisko = dublji pad)",
                "m2": "Novčana masa M2 u SAD-u (promjena u 3 mjeseca)", "inf": "Raspoloženje makro influencera"},
-        none="Nijedan znak nije prošao provjeru, ni za jedan coin ({k} usporedbi): ono što su pokazale starije "
-             "godine nije se ponovilo u novijima. Iz ovih brojki dno se ne može pouzdano pogoditi.",
+        none="Nijedan znak nije prošao provjeru, ni za jedan coin ({k} usporedbi): ništa nije vrijedilo i u starijem i u "
+             "novijem dijelu tog vremena. Iz ovih brojki dno se ne može pouzdano pogoditi.",
         some="Prošlo provjeru (napravljeno je {k} usporedbi, pa jedna može proći i slučajno):",
         hit="{c}: u danima kad je znak \u201e{sign}\u201d bio u {side} trećini, cijena se prvo odbila u {s} (n = {n}); u "
             "suprotnoj trećini u {o}.",
         hit_side={-1: "niskoj", 1: "visokoj"},
-        src="Izvori: Binance (dnevne svijeće, funding), alternative.me (strah i pohlepa), Federal Reserve (M2). "
+        src="Izvori: Hyperliquid (dnevne svijeće, funding), alternative.me (strah i pohlepa), Federal Reserve (M2). "
             "Računa se jednom noću.",
         explain="Objasni mi", what="Kako se mjeri",
         what_txt="Svaki dan u padu pratimo 30 dana: je li cijena prvo porasla 10 % od zatvaranja tog dana ili pala za "

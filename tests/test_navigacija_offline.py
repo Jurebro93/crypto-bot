@@ -12,7 +12,7 @@ from league import roles  # noqa: E402
 from makrosit import collect, dodaci, tumac  # noqa: E402
 from makrosit import top30 as T3  # noqa: E402
 from ui import html as H, i18n, kol, likvidacije, makro_odb, makro_signali, makrosit, trziste, trzisteapp as A  # noqa: E402
-from tests import test_spoji_trziste_offline as TS  # noqa: E402
+from tests import prekidaci, test_spoji_trziste_offline as TS  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LINK = re.compile(r'<li(?: class=([\w-]+))?><a href="([^"]+)">([^<]+)</a></li>')
@@ -290,6 +290,7 @@ class Pogledi(TS.MakroData):
         self.assertEqual(log.call_args_list, [])
 
     def test_top30(self):
+        prekidaci.staro(self)                          # its rows are the older table's; the new one: test_top30cg_offline
         out = A.top30(1)
         for s in ("Popis 30 najvećih valuta još se skuplja.", "The list of the 30 largest coins is still being collected.", 'href="/tokens?t=najveci"'):
             self.assertIn(s, out)

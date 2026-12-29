@@ -154,13 +154,17 @@ class LongShort(unittest.TestCase):
             self.assertIn(still, c["now"])
             self.assertEqual(c["level"], "normal")
 
-    def test_agreeing_sides_keep_their_sentences(self):
-        low = T.card_ls(M(ls=hist([1.0 + (i % 7) / 10 for i in range(30)] + [0.5])), "en")
-        self.assertIn("the crowd is bearish", low["now"])
-        self.assertEqual(low["level"], "low")
-        high = T.card_ls(M(ls=hist([1.0 + (i % 7) / 10 for i in range(30)] + [3.0])), "hr")
-        self.assertIn("u krajnostima gomila često griješi", high["now"])
-        self.assertEqual(high["level"], "high")
+    def test_agreeing_sides_say_what_is_counted_and_no_direction(self):
+        """29.12.: "at extremes the crowd is often wrong", "can set up a squeeze upward" and "near local bottoms" were never measured."""
+        for lang, no, end in (("en", ("wrong", "squeeze", "bottom", "stall", "bearish"), "This alone does not show where the price goes."),
+                              ("hr", ("griješi", "skok prema gore", "dna", "zastati", "pesimistična"), "Samo iz toga se ne vidi kamo će cijena.")):
+            for last, level, side in ((0.5, "low", "short"), (3.0, "high", "long")):
+                c = T.card_ls(M(ls=hist([1.0 + (i % 7) / 10 for i in range(30)] + [last])), lang)
+                self.assertEqual(c["level"], level)
+                self.assertIn(side, c["now"])
+                self.assertEqual(c["means"], end)
+                for w in no:
+                    self.assertNotIn(w, c["now"] + c["means"])
 
 
 class FundingPerCoin(unittest.TestCase):

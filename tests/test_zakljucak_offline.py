@@ -1,9 +1,6 @@
-"""23.12.: spot or leverage on top of the Bitcoin card, its history by kind (makrosit/btcvrste.py) and the conclusion from
-all the data (makrosit/zakljucak.py, ui/zakljucak.py). No network."""
-import copy
+"""23.12.: the conclusion under the Bitcoin card from all the data (makrosit/zakljucak.py, ui/zakljucak.py). No network."""
 import json
 import os
-import random
 import re
 import sys
 import tempfile
@@ -14,8 +11,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from critic import openai_api as A  # noqa: E402
-from makrosit import btcminuta as B, btcvrste as V, collect as C, zakljucak as Z  # noqa: E402
-from test_btcminuta_offline import CASES, H, HR, NOW, candles, liq, oi, path, rep, words  # noqa: E402
+from makrosit import btcminuta as B, collect as C, zakljucak as Z  # noqa: E402
+from test_btcminuta_offline import CASES, H, HR, NOW, candles, oi, rep, words  # noqa: E402
 from ui import btcminuta as U, makrosit as MS, pocetna, zakljucak as UZ  # noqa: E402
 
 D = 86400
@@ -23,141 +20,6 @@ D = 86400
 
 def text(h):
     return re.sub(r"\s+", " ", re.sub(r"<style>.*?</style>|<[^>]+>", " ", h, flags=re.S)).replace("\u00a0", " ")
-
-
-class Study(unittest.TestCase):
-    def test_open_interest_on_the_hour_never_from_later(self):
-        pts = [(k * 300, 100.0) for k in range(1, 40)]
-        pts = [p for p in pts if p[0] != 2 * H]                       # one reading on the hour is missing
-        pts[pts.index((2 * H - 300, 100.0))] = (2 * H - 300, 101.0)
-        got, bad = V.hourly_oi(pts)
-        self.assertEqual((got[H], got[2 * H], bad), (100.0, 101.0, 0))
-        self.assertEqual(V.hourly_oi([(k * 300, 200.0 if k == 12 else 100.0) for k in range(30)])[1], 1)
-
-    def test_kinds_use_the_live_verdict(self):
-        K = candles(1, .62)
-        i = V.P.find_events(K, 1)[0]
-        for buy, chg, kind in ((.62, 0, "spot"), (.62, .05, "mixed"), (.5, .05, "leverage"), (.5, -.05, "closing"), (.5, 0, "unclear")):
-            K = candles(1, buy)
-            self.assertEqual(V.kind_of(K, oi(chg), i - 2, i, i, 1)[0], kind)
-        self.assertEqual(V.kind_of(candles(1, .5), {}, i - 2, i, i, 1)[0], "nodata")
-        # later candles and readings change nothing
-        a = V.kind_of(K, oi(.05), i - 2, i, i, 1)
-        late = {**oi(.05), K[i][0] + 3 * H: 9e9}
-        self.assertEqual(a, V.kind_of(K[:i + 1], late, i - 2, i, i, 1))
-
-    def test_find_matches_the_history(self):
-        K = path([(.02, .6)] * 3 + [(0, .5)] * 80 + [(.02, .6)] * 3)
-        self.assertEqual(V.find(K, 1), V.P.find_events(K, 1))
-        self.assertGreaterEqual(len(V.find(K, 1, .03)), 2)
-
-    def test_statistics(self):
-        rnd = random.Random(1)
-        self.assertEqual(V.wilson(5, 10), [0.237, 0.763])
-        self.assertIsNone(V.wilson(0, 0))
-        self.assertLess(V.perm_p(["a"] * 20 + ["b"] * 20, [1] * 20 + [0] * 20, rnd, 300), .01)
-        self.assertGreater(V.perm_p(["a", "b"] * 20, [1, 1, 0, 0] * 10, rnd, 300), .5)
-        c = V.corr([(k * D, k % 7, 2 * (k % 7)) for k in range(100)], 14 * D, rnd, 50)
-        self.assertEqual(c["r"], [1.0, 1.0, 1.0])
-
-    def test_differs_only_when_both_samples_agree(self):
-        def full(a, b):
-            return {"variants": {n: {"up": {"p": {"up24": p, "up7": .9}}} for n, p in ((V.WIDE, b),)}, "primary": {"up": {"p": {"up24": a, "up7": .9}}}}
-        self.assertFalse(V.differs(full(.001, .4), "up"))
-        self.assertFalse(V.differs(full(None, .001), "up"))
-        self.assertTrue(V.differs(full(.001, .001), "up"))
-
-    def test_committed_counts(self):
-        self.assertLess(os.path.getsize(B.VRSTE), 50_000)
-        v = B.vrste()
-        for s in ("up", "down"):
-            for base in ("big", "wide"):
-                t = v[s][base]
-                self.assertEqual(sum(t[k]["n"] for k in V.KINDS), t["all"]["n"])
-                for f in ("up24", "up7"):
-                    self.assertEqual(sum(t[k][f] for k in V.KINDS), t["all"][f])
-            self.assertFalse(v[s]["differs"])
-        self.assertEqual((v["up"]["own_hours"], v["down"]["own_hours"]), ({"big": 18, "wide": 78}, {"big": 10, "wide": 59}))
-        self.assertEqual((v["up"]["with"], v["down"]["with"]), ([50, 51], [50, 50]))
-        self.assertEqual((v["up"]["big"]["all"]["up24"], v["down"]["big"]["all"]["up24"]), (28, 32))
-
-
-class Kind(unittest.TestCase):
-    def test_past_of_the_same_kind(self):
-        d = CASES["leverage"]()
-        p = d["past"]
-        self.assertEqual((p["kind"], p["base"], p["n"]), ("leverage", "wide", B.vrste()["up"]["wide"]["leverage"]["n"]))
-        w = words(d, "hr")
-        self.assertIn("Skokovi s posuđenim novcem (leverage) od 2020.", w)
-        self.assertIn("Dosad se nije pokazalo da je važno", w)
-        self.assertIn("Ovdje brojimo i manje", w)
-        self.assertIn("istim pravilima, iz podataka poznatih odmah nakon pokreta", w)
-        self.assertNotIn("ova kartica", w)                              # at that hour it often told another move
-        self.assertEqual(CASES["squeeze"]()["past"]["kind"], "closing")
-        self.assertIn("za prošlost ne znamo", words(CASES["squeeze"](), "hr"))
-        self.assertIsNone(CASES["calm"]()["past"])
-
-    def test_too_few_falls_back_and_says_so(self):
-        d = rep(candles(-1, .38), oi=oi(.06))                          # falls with both: under 20 cases
-        p = d["past"]
-        self.assertEqual((d["kind"], p["base"], p["n"]), ("mixed", "all", 50))
-        self.assertLess(p["few"], B.HIST_MIN)
-        self.assertIn(f"Takvih padova bilo je premalo ({p['few']})", words(d, "hr"))
-        self.assertIn("There were too few such falls", words(d, "en"))
-        p = CASES["mixed"]()["past"]                                   # forced closings have no recorded past
-        self.assertEqual((p["kind"], p["base"], p["few"]), (None, "all", None))
-        self.assertEqual(CASES["nodata"]()["past"]["base"], "all")
-
-    def test_big_sample_first_and_a_difference_is_said(self):
-        d = CASES["spot"]()
-        v = copy.deepcopy(B.vrste())
-        v["up"]["big"]["spot"]["n"], v["up"]["differs"] = 20, True
-        d["past"] = B.past(d, v)
-        self.assertEqual((d["past"]["base"], d["past"]["n"]), ("big", 20))
-        self.assertIn("ali to nije pravilo", words(d, "hr"))
-        self.assertIsNone(B.past(d, {}))
-
-    def test_label(self):
-        want = {"spot": (5, "Spot: prava kupnja", "Spot: real buying"), "leverage": (1, "Leverage: posuđeni novac", "Leverage: borrowed money"),
-                "mixed": (3, "Oboje: spot i leverage", "Both: spot and leverage"),
-                "squeeze": (2, "Leverage: prisilna kupnja", "Leverage: forced buying"), "calm": (None, "Miran dan", "A calm day"),
-                "unclear": (None, "Nije jasno", "Not clear"), "nodata": (None, "Nije jasno", "Not clear")}
-        for k, (step, hr, en) in want.items():
-            d = CASES[k]()
-            self.assertEqual(B.scale(d)[0], step, k)
-            for lang, w in (("hr", hr), ("en", en)):
-                h = U.card(lang, d, NOW)
-                q = h[h.index("<div class='bm-q"):h.index("<p class=bm-v>")]       # before the sentence
-                self.assertIn(w, q)
-                self.assertEqual(q.count("class=on"), 1 if step else 0)
-                self.assertIn("<b>Leverage</b>", q)
-                self.assertIn("<b>Spot</b>", q)
-                self.assertIn("<svg", q)                                          # never colour alone
-                self.assertIn(("step " if lang == "en" else "na ") + str(step) if step else ("no marker" if lang == "en" else "bez oznake"), q)
-                self.assertNotIn("%", q)
-        f = text(U.label_html(rep(candles(-1, .38)), U.T["hr"]))
-        self.assertIn("Spot: prava prodaja", f)
-        self.assertIn("ovaj pad", f)
-        self.assertIn("Leverage: prisilna prodaja", text(U.label_html(rep(candles(-1, .5), liq=liq(lo=9e7)), U.T["hr"])))
-
-    def test_calm_day_says_what_carried_it(self):
-        for buy, chg, step, w in ((.56, 0, 5, "Miran dan više prave kupnje (spot)"), (.53, 0, 4, "malo više prave kupnje (spot)"), (.47, 0, 4, "malo više prave prodaje (spot)"),
-                                  (.5, .03, 2, "novih oklada (leverage)"), (.53, .03, 3, "i spot i leverage")):
-            o = {t: 100000 * (1 + (chg if t > NOW - 3 * H else 0)) for t in oi()}
-            d = rep(candles(0, buy), oi=o)
-            self.assertEqual((d["kind"], B.scale(d)[0]), ("calm", step))
-            self.assertIn(w, words(d, "hr"))
-        self.assertIn("neither spot nor leverage", words(CASES["calm"](), "en"))
-
-    def test_whole_market(self):
-        self.assertIn("u 50 od 51 naglog skoka", words(CASES["spot"](), "hr"))
-        self.assertIn("in 50 of 50 sudden falls", words(rep(candles(-1, .38)), "en"))
-        self.assertIn("100 of 101 times", words(CASES["calm"](), "en"))
-
-    def test_a_report_stored_before_this_change(self):
-        d = CASES["spot"]()
-        del d["past"]
-        self.assertIn("Spot: prava kupnja", words(d, "hr"))
 
 
 def snap(**kw):
@@ -173,7 +35,7 @@ def snap(**kw):
 HOME = {"range": 12, "jumped": 4, "calls": 31, "infl": {"n": 9, "lean": "bear", "ts": NOW - 5 * H}}
 
 
-def fs(kind="spot", **kw):
+def fs(kind="leverage", **kw):
     return Z.facts(snap(**kw), CASES[kind](), HOME)
 
 
@@ -202,7 +64,7 @@ class Facts(unittest.TestCase):
         d = CASES["nodata"]()
         d.update(fund=None, ma200=None)
         f = {x["id"] for x in Z.facts({"now": NOW, "status": {}, "fng": []}, d, {})}
-        self.assertEqual(f, {"move", "kind", "history", "coins"})
+        self.assertEqual(f, {"move", "history", "coins"})
         self.assertNotIn("influencers", {x["id"] for x in Z.facts(snap(), CASES["calm"](), {"infl": {"n": 2, "lean": "bull", "ts": NOW}})})
 
     def test_m2(self):
@@ -217,21 +79,54 @@ class Facts(unittest.TestCase):
             f = {x["id"]: x for x in fs(dom={"mcap_chg24": c})}["market"]
             self.assertEqual([f[k] for k in ("reading", "c_hr", "c_en")], [None] * 3)
             self.assertNotIn("kripto tržište", Z.rules(fs(dom={"mcap_chg24": c}))["conclusion_hr"])
-        d = CASES["spot"]()
+        d = CASES["leverage"]()
         n = d["hist"]["n"]
         for up7 in (0, n):                                             # even far from usual: one look of 16
             f = {x["id"]: x for x in Z.facts(snap(), {**d, "hist": {**d["hist"], "up7": up7}}, HOME)}["history"]
             self.assertEqual([f[k] for k in ("reading", "c_hr", "c_en")], [None] * 3)
 
     def test_the_move_and_the_bets_are_background(self):
-        for d in (CASES["leverage"](), rep(candles(-1, .5), oi=oi(.08)), rep(candles(1, .5), oi=oi(.08))):
+        for d in (CASES["leverage"](), rep(candles(-1), pts=oi(.08)), rep(candles(1), pts=oi(-.08))):
             f = {x["id"]: x for x in Z.facts(snap(), d, HOME)}
             self.assertEqual([f[k]["reading"] for k in ("move", "kind", "bets")], [None] * 3)
             self.assertNotIn("naglo pasti", f["bets"]["hr"])
-        f = {x["id"]: x for x in fs("spot")}
+        f = {x["id"]: x for x in fs("flat")}
         self.assertIn("otprilike jednako kao prije skoka", f["bets"]["hr"])
-        self.assertIn("about as many open bets on Bitcoin as before the jump", f["bets"]["en"])
-        self.assertEqual({x["id"]: x for x in fs("calm")}["kind"]["hr"], "Zadnja 24 sata: miran dan, ni spot ni leverage se ne ističe.")
+        self.assertIn("about as many open bets on Bitcoin on one large exchange as before the jump", f["bets"]["en"])
+        self.assertEqual({x["id"]: x for x in fs("calm")}["kind"]["hr"],
+                         "U zadnja 24 sata na jednoj velikoj burzi oklade s posuđenim novcem jedva su se promijenile. Je li to važno za dalje, još ne znamo.")
+        self.assertIn("Za vrijeme zadnjeg pokreta na jednoj velikoj burzi stizale su nove oklade", {x["id"]: x for x in fs("leverage")}["kind"]["hr"])
+        sve = {x["id"]: x for x in Z.facts(snap(), {**CASES["leverage"](), "scope": "all"}, HOME)}
+        for k in ("kind", "bets"):                                                 # the exchanges together need no such words
+            self.assertNotIn("jednoj velikoj burzi", sve[k]["hr"])
+        self.assertNotIn("kind", {x["id"] for x in fs("nodata")})                 # nothing counted, nothing said
+        f = {x["id"]: x for x in fs("usual")}["kind"]                               # more than hardly anything, and still nothing unusual
+        self.assertIn("na jednoj velikoj burzi oklade s posuđenim novcem mijenjale su se kao i inače.", f["hr"])
+        self.assertIn("bets with borrowed money changed as they usually do on one large exchange.", f["en"])
+
+    def test_the_big_players_are_the_ones_of_the_block(self):
+        """28.12.: 120 rich accounts held twice as much on a fall as on a rise, the accounts with the largest bets as much on both sides: one page, one answer."""
+        f = {x["id"]: x for x in fs()}
+        self.assertEqual(f["whales"]["reading"], 1)
+        x = {"l_usd": 685e6, "s_usd": 733e6, "dolje": {"10": [124e6, 11]}, "gore": {"10": [49e6, 7]}}
+        f = {x["id"]: x for x in fs(hrpe={"ts": NOW, "coini": {"BTC": x}}, likv={})}
+        self.assertIsNone(f["whales"]["reading"])
+        self.assertIn("685", f["whales"]["hr"])
+        self.assertIsNone(f["pool"]["reading"])
+
+    def test_what_one_exchange_shows_says_so_also_as_a_reason(self):
+        """28.12.: the fee and the big players are read on one exchange whatever the open bets are read on; as a reason the clause stands on the first screen without the card's line."""
+        gdje = ("na jednoj velikoj burzi", "on one large exchange")
+        for scope in ("one", "all"):
+            for fund, lo, sh in ((.001, 420e6, 180e6), (-.001, 180e6, 420e6), (.0001, 300e6, 300e6)):
+                d = {**CASES["leverage"](), "scope": scope, "fund": fund}
+                f = {x["id"]: x for x in Z.facts(snap(kitovi={"ts": NOW - H, "coins": {"BTC": {"long_usd": lo, "short_usd": sh}}}), d, HOME)}
+                for k in ("funding", "whales"):
+                    self.assertEqual(f[k]["reading"] is None, fund == .0001)
+                    for lang, w in zip(("hr", "en"), gdje):
+                        self.assertEqual(f[k][lang].count(w), 1, f[k][lang])
+                        if f[k]["reading"]:
+                            self.assertEqual(f[k]["c_" + lang].count(w), 1, f[k]["c_" + lang])
 
     def test_clauses_have_no_numbers_but_the_periods(self):
         for kw in ({}, dict(fng=[(NOW, 80.0, "x")], dom={"mcap_chg24": -3.0})):
@@ -471,7 +366,7 @@ class Asking(Base):
 
 class Pass(Base):
     def tick(self, now, d=None):
-        d = {**(d or CASES["spot"]()), "ts": now}
+        d = {**(d or CASES["leverage"]()), "ts": now}
         C._store(self.con, "btcminuta", now, d)
         with mock.patch.object(Z, "home", return_value=HOME), mock.patch.object(Z, "facts", return_value=self.f):
             return C.tick(self.con, now, only=["zakljucak"], log=None)
@@ -483,33 +378,34 @@ class Pass(Base):
         for h in range(7):
             self.assertEqual(self.tick(NOW + h * H), {"zakljucak": "ok"})
         self.assertEqual([r[0] for r in self.rows()], [NOW, NOW + 6 * H])
-        self.tick(NOW + 7 * H, CASES["leverage"]())                    # the kind changed
-        self.assertEqual(self.rows()[-1][::2], (NOW + 7 * H, "leverage:1|below"))
-        self.tick(NOW + 8 * H, rep(candles(-1, .5), oi=oi(.05)))       # the direction changed
+        self.tick(NOW + 7 * H, CASES["closing"]())                     # the kind changed
+        self.assertEqual(self.rows()[-1][::2], (NOW + 7 * H, "closing:1|below"))
+        self.tick(NOW + 8 * H, rep(candles(-1), pts=oi(-.05)))         # the direction changed
         self.assertEqual(len(self.rows()), 4)
-        self.tick(NOW + 9 * H, rep(candles(-1, .5), oi=oi(.05)))
+        self.tick(NOW + 9 * H, rep(candles(-1), pts=oi(-.05)))
         self.assertEqual(len(self.rows()), 4)
 
     def test_key_follows_what_the_card_says(self):
-        d = {**CASES["spot"](), "ma200": None}
+        d = {**CASES["leverage"](), "ma200": None}
         gone = {**d, "mv": {**d["mv"], "kept": .05}}
-        self.assertEqual((Z.key_of(d), Z.key_of(gone)), ("spot:1", "spot:1:gone"))
-        self.assertEqual({Z.key_of({**rep(candles(0, b)), "ma200": None}) for b in (.53, .47, .5)}, {"calm:spot_up", "calm:spot_dn", "calm:none"})
+        self.assertEqual((Z.key_of(d), Z.key_of(gone)), ("leverage:1", "leverage:1:gone"))
+        self.assertEqual({Z.key_of({**rep(candles(), pts=oi(x)), "ma200": None}) for x in (.05, -.05, 0)}, {"calm:leverage", "calm:closing", "calm:flat"})
+        self.assertEqual({Z.key_of({**CASES[k](), "ma200": None}) for k in ("flat", "usual")}, {"flat:1"})          # between these two no new text is paid for
 
     def test_a_change_that_rounds_to_zero_is_called_the_same(self):
-        f = {x["id"]: x for x in Z.facts({**snap(), "dom": {"mcap_chg24": .01}}, CASES["spot"](), HOME)}
+        f = {x["id"]: x for x in Z.facts({**snap(), "dom": {"mcap_chg24": .01}}, CASES["leverage"](), HOME)}
         self.assertIn("otprilike jednako", f["market"]["hr"])
         self.assertIn("about the same", f["market"]["en"])
 
     def test_crossing_the_200_day_average_rewrites_it(self):
-        d = CASES["spot"]()
+        d = CASES["leverage"]()
         below, above = {**d, "ma200": d["price"] * 1.01}, {**d, "ma200": d["price"] * .99}
-        self.assertEqual((Z.key_of(below), Z.key_of(above)), ("spot:1|below", "spot:1|above"))
+        self.assertEqual((Z.key_of(below), Z.key_of(above)), ("leverage:1|below", "leverage:1|above"))
         self.tick(NOW, below)
         self.tick(NOW + H, below)
         self.assertEqual(len(self.rows()), 1)
         self.tick(NOW + 2 * H, above)
-        self.assertEqual([k for _t, _s, k in self.rows()], ["spot:1|below", "spot:1|above"])
+        self.assertEqual([k for _t, _s, k in self.rows()], ["leverage:1|below", "leverage:1|above"])
 
     def test_a_broken_connection_still_leaves_a_text(self):
         def broke(model):
@@ -532,7 +428,7 @@ class Pass(Base):
         self.assertNotIn("hrpa", json.dumps(Z.load(self.path), ensure_ascii=False))
 
     def test_no_fresh_report_no_conclusion(self):
-        C._store(self.con, "btcminuta", NOW - 5 * H, {**CASES["spot"](), "ts": NOW - 5 * H})
+        C._store(self.con, "btcminuta", NOW - 5 * H, {**CASES["leverage"](), "ts": NOW - 5 * H})
         self.assertIn("nema svježeg", C.tick(self.con, NOW, only=["zakljucak"], log=None)["zakljucak"])
         self.assertEqual(self.calls, [])
         self.assertIsNone(Z.load(self.path))
@@ -555,7 +451,7 @@ class Pass(Base):
         self.assertNotIn("chosen by AI from", text(UZ.card("en", z, NOW)))
 
     def test_reads_what_the_pass_stored(self):
-        C._store(self.con, "btcminuta", NOW, {**CASES["spot"](), "ts": NOW})
+        C._store(self.con, "btcminuta", NOW, {**CASES["leverage"](), "ts": NOW})
         C._store(self.con, "cg_global", NOW - H, {"btc_dom": 58.0, "mcap": 3e12, "mcap_chg24": -2.5})
         C._store(self.con, "stable", NOW - 3 * D, {"total": [[NOW - 40 * D, 1e11], [NOW - 3 * D, 2e11]]})      # late
         with mock.patch.object(Z, "home", return_value={}):
@@ -565,7 +461,7 @@ class Pass(Base):
         self.assertNotIn("stable", f)
 
     def test_scoring(self):
-        up = {**CASES["spot"](), "price": 50000.0}
+        up = {**CASES["leverage"](), "price": 50000.0}
         self.tick(NOW, up)
         C._store(self.con, "btcminuta", NOW + D, {**up, "ts": NOW + D, "price": 51000.0})
         Z.settle(self.con, NOW + D - 60)
@@ -577,7 +473,7 @@ class Pass(Base):
         self.assertEqual(Z.score(self.con), {"n": 1, "k": 1, "n7": 1, "k7": 0})
 
     def test_a_late_price_is_not_scored(self):
-        d = {**CASES["spot"](), "price": 50000.0, "ts": NOW - 2.9 * H}
+        d = {**CASES["leverage"](), "price": 50000.0, "ts": NOW - 2.9 * H}
         C._store(self.con, "btcminuta", int(NOW - 2.9 * H), d)
         with mock.patch.object(Z, "home", return_value=HOME):
             C.tick(self.con, NOW, only=["zakljucak"], log=None)
@@ -588,7 +484,7 @@ class Pass(Base):
     def test_its_row_is_not_fresh_market_data(self):
         from makrosit import tumac
         t = NOW + int(1.5 * H)
-        C._store(self.con, "btcminuta", NOW, {**CASES["spot"](), "ts": NOW})
+        C._store(self.con, "btcminuta", NOW, {**CASES["leverage"](), "ts": NOW})
         with mock.patch.object(Z, "home", return_value=HOME):
             C.tick(self.con, t, only=["zakljucak"], log=None)
         self.assertEqual(tumac.snapshot(t, self.path)["updated"], NOW)
@@ -628,14 +524,18 @@ class Page(unittest.TestCase):
         self.assertIn("Zašto gore", fold)
         self.assertIn("Zašto dolje", fold)
 
+    def test_a_word_is_not_broken_after_its_hyphen(self):
+        h = UZ.card("hr", self.z(conclusion_hr="Tržište bi moglo gore jer novca u SAD-u ima više nego prije godinu dana.", up=[{"fact": "money", "hr": "Novca u SAD-u je 6 % više.", "en": "x"}]), NOW)
+        self.assertEqual((h.count("SAD\u2011u"), h.count("SAD-u")), (2, 0))
+
     def test_the_fold_says_how_many_signs(self):
         f = F(5, 2)
         a = UZ.card("hr", {"ts": NOW, "src": "ai", **Z.check(good(f), f)[0]}, NOW)
-        self.assertIn("Najvažniji razlozi (znakova za gore: 5, za dolje: 2)", a)
+        self.assertIn("Najvažniji razlozi (znakova za gore:\u00a05, za\u00a0dolje:\u00a02)", a)          # a number never stands alone on the next line
         self.assertEqual(a.count("<li>"), 5)
         r = {"ts": NOW, "src": "rules", **Z.rules(f)}
-        self.assertIn("Svi razlozi (znakova za gore: 5, za dolje: 2)", UZ.card("hr", r, NOW))
-        self.assertIn("All the reasons (signs for up: 5, for down: 2)", UZ.card("en", r, NOW))
+        self.assertIn("Svi razlozi (znakova za gore:\u00a05, za\u00a0dolje:\u00a02)", UZ.card("hr", r, NOW))
+        self.assertIn("All the reasons (signs for up:\u00a05, for\u00a0down:\u00a02)", UZ.card("en", r, NOW))
         self.assertEqual(UZ.card("hr", r, NOW).count("<li>"), 7)
 
     def test_it_does_not_point_to_this_screen(self):               # most reasons are not shown on it
@@ -653,7 +553,7 @@ class Page(unittest.TestCase):
         self.assertEqual(UZ.parts({}, NOW), {})
 
     def test_never_without_the_verdict_of_the_card(self):
-        d = CASES["spot"]()
+        d = CASES["leverage"]()
         z = UZ.parts(self.z(ts=NOW + 2 * H), NOW + 13 * H)
         self.assertTrue(z["hr"])
         for lang in ("hr", "en"):
@@ -674,7 +574,7 @@ class Page(unittest.TestCase):
             self.assertNotRegex("".join(UZ.parts(z, NOW).values()), r"(?i)gpt|openai|luna|terra|USD_DAY")
 
     def test_only_in_the_app_right_under_the_card(self):
-        with mock.patch.object(B, "load", return_value=CASES["mixed"]()), mock.patch.object(Z, "load", return_value=self.z()):
+        with mock.patch.object(B, "load", return_value=CASES["leverage"]()), mock.patch.object(Z, "load", return_value=self.z()):
             h = pocetna.page({}, now=NOW)[1]
             at = [h.index(x) for x in ("bm bm-hr", "<div class='bm-q", "<div class=zk lang=hr", "<p class=bm-v>", "bm bm-en", "<div class=zk lang=en",
                                        "Novčanici koji kupuju prije pumpe")]

@@ -43,7 +43,7 @@ T = {
         "label": "Paste the token address",
         "ph": "Token address (mint)",
         "btn": "Check",
-        "example": "Try the latest graduation",
+        "example": "Try the latest graduation", "example_uz": "Try the latest graduation we follow",
         # 9.12. (HK5): two more one-click examples, each a real graduation from the tracker (the link names only its kind)
         "ex_rug": "A rug in the first 6 hours",
         "ex_creator": ("From a wallet with {n} earlier graduation", "From a wallet with {n} earlier graduations"),
@@ -87,7 +87,7 @@ T = {
         "label": "Zalijepi adresu tokena",
         "ph": "Adresa tokena (mint)",
         "btn": "Provjeri",
-        "example": "Probaj zadnje bondanje",
+        "example": "Probaj zadnje bondanje", "example_uz": "Probaj zadnje bondanje koje pratimo",
         "ex_rug": "Rug u prvih 6 sati",
         "ex_creator": ("Od novčanika s {n} ranijim bondanjem", "Od novčanika s {n} ranija bondanja",
                        "Od novčanika s {n} ranijih bondanja"),
@@ -178,16 +178,18 @@ def _utc(ts, lang):
 
 
 def _example_pool():
-    """The pool of the latest graduation, from the tracker's computed summary (0 outside calls), or None."""
+    """(pool of the latest graduation, key of the link's text), from the tracker's computed summary (0 outside calls);
+    pool None when there is none."""
     try:
         from ui import longtailpub as LT
         data, state = LT.summary()
         if state != "ok" or not isinstance(data, dict):
-            return None
-        latest = data.get("latest") or []
-        return _addr((latest[0] or {}).get("pool")) if latest else None
+            return None, ""
+        latest, uz = data.get("latest") or [], (data.get("lt2") or {}).get("sample")
+        return (_addr((latest[0] or {}).get("pool")) if latest else None,
+                "example_uz" if uz and "until_ts" not in uz["periods"][-1] else "example")
     except Exception:  # noqa: BLE001 - the form works without the example
-        return None
+        return None, ""
 
 
 EXAMPLES = ("rug", "creator")
@@ -238,8 +240,8 @@ def _form(lang, example=True):
     t, path = T[lang], PATHS[lang]
     ex = ""
     if example:
-        pool = _example_pool()
-        links = ([(f"{path}?pool={pool}", t["example"])] if pool else []) + example_links(lang)
+        pool, key = _example_pool()
+        links = ([(f"{path}?pool={pool}", t[key])] if pool else []) + example_links(lang)
         if links:
             ex = "<p class=ltc-ex>" + " · ".join(f"<a href=\"{esc(h)}\" rel=nofollow>{esc(x)} →</a>"
                                                  for h, x in links) + "</p>"

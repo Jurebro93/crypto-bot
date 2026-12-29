@@ -647,8 +647,9 @@ def sample_text(path=None, now=None):
     """The list text (comment line + export_list) for one UTC day whose graduations are all at least SAMPLE_MIN_AGE_D
     days old: 9.12. (the live list had 1 row) the newest such day with at least SAMPLE_MIN_ROWS rows among the last
     SAMPLE_LOOKBACK days that have graduations, else the one with the most rows (the newer on a tie). None when the
-    store is missing, empty or has no such day."""
-    from longtail import sample as S   # not at import: longtail/sample.py imports this module
+    store is missing, empty or has no such day. 28.12.: a day of the random sample has a tenth of the rows, so MIN_GROUP
+    of them are enough there; with SAMPLE_MIN_ROWS the list would stay on the last day followed in full."""
+    from longtail import lt2, sample as S   # not at import: longtail/sample.py imports this module
     now = int(now if now is not None else time.time())
     con = _ro(path or db_path())
     if con is None:
@@ -667,7 +668,7 @@ def sample_text(path=None, now=None):
             n = sum(1 for ln in text.splitlines() if ln and not ln.startswith("#"))
             if n and (best is None or n > best[0]):
                 best = (n, day, text)
-            if n >= SAMPLE_MIN_ROWS:
+            if n >= (MIN_GROUP if lt2.uzorak(con, start, start + 86400) else SAMPLE_MIN_ROWS):
                 break
             limit = start
         if best is None:
@@ -740,24 +741,46 @@ def _own_since(con):
         return None
 
 
-def own_since():
-    """_own_since for a page; None when the store cannot be read (the page then opens without the sentence)."""
+def _ask(read):
+    """read(connection) for one sentence of a page; None when the store cannot be read (the page then opens without the
+    sentence)."""
     try:
         con = _ro()
         if con is None:
             return None
         try:
-            return _own_since(con)
+            return read(con)
         finally:
             con.close()
     except Exception:  # noqa: BLE001 - one sentence never closes a page
         return None
 
 
-def own_note(lang):
-    """What changed with the own plan, for the survival page; "" before it."""
+def own_since():
+    return _ask(_own_since)
+
+
+def _uz_words(x):
+    """The block a page's words follow: x itself, or while its numbers are not there yet only when a random sample was
+    followed (as the block's "sample", without the counts)."""
+    if x is not None:
+        return x
+    uz = _ask(lambda con: _lt2().uzorak(con))
+    return {"sample": {"periods": uz}} if uz else None
+
+
+def own_note(lang, x=None):
+    """What changed with the own plan, for the survival page; "" before it. With the random sample on (the block's
+    "sample") it says that first, and from the older note only what still holds."""
     ts = own_since()
-    return (f"<p class=lt-note id=own-note>{esc(OWN_NOTE[lang].format(d=_date(ts + H_ZG, lang)))}</p>" if ts else "")
+    if not ts:
+        return ""
+    s, uz = OWN_NOTE[lang], (x or {}).get("sample")
+    if uz:
+        kraj = "until_ts" in uz["periods"][-1]
+        s = _uz(UZ_NOTE[lang][0] + (UZ_NOTE[lang][1] if kraj else "") + UZ_NOTE[lang][2]
+                + (UZ_NOTE[lang][3] if kraj or uz["periods"][0]["since_ts"] > ts + 86400 else ""), uz, lang)
+    return f"<p class=lt-note id=own-note>{esc(s.format(d=_date(ts + H_ZG, lang)))}</p>"
 
 
 def _by_plan(rows, own_rows, since):
@@ -785,6 +808,7 @@ def usage():
     try:
         rows = _q(con, "SELECT day, job, n FROM calls ORDER BY day")
         key, since = key_reading(con), _own_since(con)
+        uz = getattr(_lt2(), "uzorak", lambda c: [])(con)
         plans = _by_plan(rows, _q(con, "SELECT day, SUM(n) AS n FROM own_calls GROUP BY day"), since) if since else None
         targets = {}
         for r in _q(con, "SELECT key, value FROM kv WHERE key LIKE 'pace:target:%'"):
@@ -802,7 +826,7 @@ def usage():
         jobs[job] = jobs.get(job, 0) + (r["n"] or 0)
         month[r["day"][:7]] = month.get(r["day"][:7], 0) + (r["n"] or 0)
     return {"days": sorted(days.items()), "jobs": jobs, "total": sum(jobs.values()), "month": month, "key": key,
-            "targets": targets, "own": since, "plans": plans}
+            "targets": targets, "own": since, "plans": plans, **({"sample": {"periods": uz}} if uz else {})}
 
 
 def grouped(u):
@@ -1501,6 +1525,140 @@ T2 = {
     ),
 }
 
+# ---------- the random sample (28.12.2026, longtail/vlastiti.py) ------------------------------------------------------
+# Once the tracker counts every new graduation but follows the price of a random part (the block's "sample": the times,
+# which part, how many), the sentences that said "every graduation" or "seen live" say what holds from then on. Without
+# it every text is the one above. [kad] = the time ("since 15 Jan 2027", "from ... to ..." once it is over; [Kad] at the
+# start of a sentence), [od] its first and [do] its last day, [dio] = the part in words, [N] and [n] = counted and
+# followed in it, [a|b] = a while it goes on, b once every graduation is followed again.
+UZ_NOTE = {
+    "en": ("[Kad] we [count|counted] every new pump.fun graduation and [follow|followed] the price of a random sample, "
+           "[dio]. The sample [is|was] chosen by the address, before anyone [knows|knew] how the token [will|would] do, so "
+           "the ones that [fall|fell] at once are in it too. [From that date|For that time] the percentages are those of "
+           "the sample.",
+           " Since [do] we follow every new graduation again.",
+           " New letsbonk and bags graduations are not added since {d}, and the comparison by the first 30 minutes of "
+           "trading stays with the graduations before that date. A token that fell before our first look now counts from "
+           "the price it opened at (before, it was left out), so the first hours can look a little worse than in older "
+           "months.",
+           " [Between {d} and [od]|Outside that time] the first 6 hours [were|are] not read minute by minute for every "
+           "graduation on busy days, so the share of early rugs [of that time |]can come out a little too high."),
+    "hr": ("[Kad] [brojimo|brojili smo] svako novo pump.fun bondanje, a cijenu [pratimo|pratili] na slučajnom uzorku, [dio]. "
+           "Uzorak se [bira|birao] po adresi, prije nego što itko zna kako će token proći, pa su u njemu i oni koji "
+           "[padnu|su pali] odmah. Postoci [od tog datuma|za to vrijeme] vrijede za uzorak.",
+           " Od [do] opet pratimo svako novo bondanje.",
+           " Nova letsbonk i bags bondanja ne dodaju se od {d}, a usporedba po prvih 30 minuta trgovanja ostaje na "
+           "bondanjima prije tog datuma. Token koji je pao prije našeg prvog pogleda sada se broji od cijene na kojoj je "
+           "otvoren (prije je bio izostavljen), pa prvi sati mogu izgledati malo lošije nego u starijim mjesecima.",
+           " [Od {d} do [od]|Izvan tog vremena], kad je bondanja [bilo |]puno, prvih 6 sati [nije se čitalo|ne čita se] u "
+           "minutama za svako, pa udio ranih rugova [iz tog vremena |]može ispasti malo previsok."),
+}
+# words that stand in many sentences: (as written above, with the sample). "Followed" is true of the time before it too
+UZ_WORDS = {
+    "en": (("raduations we tracked", "raduations we counted"), ("raduations we saw live", "raduations we followed live"),
+           ("raduations we saw from the start", "raduations we followed from the start"), ("seen live", "followed live"),
+           ("Seen live", "Followed live"), ("all graduations of the same months", "all followed graduations of the same months"),
+           ("of all graduations die", "of all followed graduations die")),
+    "hr": (("Bondanja koja smo pratili", "Izbrojena bondanja"), ("najviše bondanja koja smo pratili", "najviše izbrojenih bondanja"),
+           ("koja smo pratili", "koja smo izbrojili"), ("koja smo vidjeli uživo", "koja smo pratili uživo"),
+           ("koja smo vidjeli od početka", "koja smo pratili od početka"), ("viđeno uživo", "praćeno uživo"),
+           ("Viđeno uživo", "Praćeno uživo"), ("viđenih uživo", "praćenih uživo"),
+           ("sva bondanja istih mjeseci", "sva praćena bondanja istih mjeseci"), ("svih bondanja umre", "svih praćenih bondanja umre")),
+}
+# sentences of their own, by the keys of T and of T2; the ones named uz_ (and m_uz) exist only with the sample
+UZ_T = {
+    "en": dict(
+        desc="How many Solana launchpad tokens are still alive 1 hour, 6 hours, 1 day, 3 days and 7 days after they "
+             "graduate from the bonding curve, among those we follow.",       # whole: at most ui/public.DESC_MAX
+        lead="Graduations from pump.fun, letsbonk and bags, followed from the minute they leave the bonding curve. Are they "
+             "still alive after 1 hour, 6 hours, a day, 3 days and a week?",
+        live_p="[The newest graduations of our random sample|Newest graduations] and their status now. Updated {t}."),
+    "hr": dict(
+        desc="Koliko Solana launchpad tokena je još živo 1 sat, 6 sati, 1 dan, 3 dana i 7 dana nakon što izađu s "
+             "bonding krivulje, izmjereno na bondanjima koja pratimo.",
+        lead="Bondanja s pump.funa, letsbonka i bagsa, praćena od minute kad token napusti bonding krivulju. Jesu li još "
+             "živi nakon 1 sata, 6 sati, dana, 3 dana i tjedna?",
+        live_p="Najnovija bondanja [iz našeg slučajnog uzorka |]i njihovo stanje sada. Osvježeno {t}."),
+}
+UZ_T2 = {
+    "en": dict(
+        lead="{n} pump.fun graduations followed since {a} (letsbonk and bags: only a few found so far): how long they "
+             "live, how they die and who launches them again.",
+        all="all followed graduations",
+        alive_grey="The grey line counts every followed graduation as we found it; it is too high because many dead ones "
+                   "were gone before we found them.",
+        m_found=("As found", "The grey line counts every followed graduation from its start, also the ones we found weeks "
+                 "later. It is too high, because in older months many dead graduations were gone from the list before "
+                 "we found them; read it as 'at most'."),
+        d_src="The prices and market caps behind the JSON and CSV: CoinGecko on-chain API (GeckoTerminal). The "
+              "numbers are those of a random sample [kad], [dio].",
+        uz_f="{f} followed", uz_new="Newest we follow",
+        uz_ch="These are the shares of a random sample [kad], [dio].",
+        uz_mo="These are the shares of a random sample [kad], [dio]; “found per day” and “coverage” still count every "
+              "graduation. How many we followed is in the table.",
+        m_uz=("Random sample", "Every new pump.fun graduation is counted from Solana's own record. The price [is|was] followed "
+              "for a random sample of them [kad], [dio]. A hash of the address decides the moment we find the "
+              "graduation, and that never changes, so the result cannot choose who is in. [So far [N] counted since "
+              "that day|In that time [N] counted], [n] of them followed. A number over several months therefore leans on "
+              "the months we followed in full. For a wallet we count all its graduations; how they ended we know only "
+              "for the followed ones.")),
+    "hr": dict(
+        lead="{n} pump.fun bondanja praćenih od {a} (letsbonk i bags: dosad ih je nađeno samo nekoliko): koliko žive, "
+             "kako umiru i tko ih ponovno lansira.",
+        all="sva praćena bondanja",
+        alive_grey="Siva linija broji svako praćeno bondanje onako kako smo ga našli; previsoka je jer su mnoga mrtva "
+                   "nestala prije nego što smo ih našli.",
+        m_found=("Kako je nađeno", "Siva linija broji svako praćeno bondanje od njegova početka, i ona koja smo našli "
+                 "tjednima kasnije. Previsoka je jer su u starijim mjesecima mnoga mrtva bondanja nestala s popisa "
+                 "prije nego što smo ih našli; čitaj je kao „najviše”."),
+        d_src="Cijene i tržišne kapitalizacije iza JSON-a i CSV-a: CoinGecko on-chain API (GeckoTerminal). [Kad] brojke "
+              "su izmjerene na slučajnom uzorku, [dio].",
+        uz_f="praćeno: {f}", uz_new="Najnovije praćeno",
+        uz_ch="[Kad] udjeli su izmjereni na slučajnom uzorku, [dio].",
+        uz_mo="[Kad] udjeli su izmjereni na slučajnom uzorku, [dio]; „dnevno” i „pokrivenost” i dalje broje svako "
+              "bondanje. Koliko smo ih pratili, piše u tablici.",
+        m_uz=("Slučajni uzorak", "Svako novo pump.fun bondanje broji se iz zapisa same Solane. [Kad] cijenu [pratimo|smo "
+              "pratili] na slučajnom uzorku, [dio]. O tome odlučuje izračun iz adrese u trenutku kad bondanje nađemo i to "
+              "se više ne mijenja, pa ishod ne može birati tko je u uzorku. [Otad|U tom vremenu] je izbrojeno [N], a "
+              "praćeno [n]. Broj za više mjeseci zato najviše govori o mjesecima u kojima smo pratili sva. Novčaniku "
+              "brojimo sva bondanja, a kako su završila znamo samo za praćena.")),
+}
+
+
+def _uz(v, uz, lang):
+    """A text (or a tuple, list or dict of texts) with the marks of the sample filled (see UZ_NOTE)."""
+    if isinstance(v, dict):
+        return {k: _uz(w, uz, lang) for k, w in v.items()}
+    if isinstance(v, (tuple, list)):
+        return type(v)(_uz(w, uz, lang) for w in v)
+    if not isinstance(v, str) or "[" not in v:
+        return v
+    from longtail import lt2
+    p = uz["periods"]
+    kad, kraj = lt2.kada(p, lang, _date), p[-1].get("until_ts")
+    for a, b in (("[kad]", kad), ("[Kad]", kad[0].upper() + kad[1:]), ("[od]", _date(p[0]["since_ts"], lang)),
+                 ("[do]", _date(kraj, lang) if kraj else ""), ("[dio]", lt2.dio(p, lang, _date)),
+                 ("[N]", _num(uz.get("counted") or 0, lang)), ("[n]", _num(uz.get("followed") or 0, lang))):
+        v = v.replace(a, b)
+    return re.sub(r"\[([^\[\]|]*)\|([^\[\]|]*)\]", r"\2" if kraj else r"\1", v)
+
+
+def _tx(texts, x, lang):
+    """T or T2 in one language, as the page of the block x says it."""
+    uz = (x or {}).get("sample")
+    if not uz:
+        return texts[lang]
+
+    def words(v):
+        if isinstance(v, dict):
+            return {k: words(w) for k, w in v.items()}
+        if isinstance(v, (tuple, list)):
+            return type(v)(words(w) for w in v)
+        for a, b in UZ_WORDS[lang] if isinstance(v, str) else ():
+            v = v.replace(a, b)
+        return v
+    return {**words(texts[lang]), **_uz((UZ_T if texts is T else UZ_T2)[lang], uz, lang)}
+
 
 # 9.12. (LT2): the colours of every chart as CSS custom properties (no colour literal in any new SVG) and the rules of a
 # figure. FIG_CSS is the same block on its own, sent with a compact figure to a page without this module's CSS
@@ -1999,7 +2157,7 @@ def _curve_fill(x, g, lang):
 
 def _fig_curve(x, lang, compact=False):
     from ui import ltsvg as S
-    t, cur = T2[lang], x.get("curve") or {}
+    t, cur = _tx(T2, x, lang), x.get("curve") or {}
     groups = cur.get("groups") or {}
     g = groups.get("all") or {}
     pts = _pts(g.get("pts"))
@@ -2091,7 +2249,7 @@ def _fig_curve(x, lang, compact=False):
 
 def _fig_deaths(x, lang, compact=False):
     from ui import ltsvg as S
-    t, de = T2[lang], x.get("deaths") or {}
+    t, de = _tx(T2, x, lang), x.get("deaths") or {}
     bins, share = list(de.get("bins") or []), list(de.get("share") or [])
     if not bins or len(share) != len(bins) or all(s is None for s in share):
         return ""
@@ -2134,7 +2292,7 @@ def _fig_deaths(x, lang, compact=False):
 
 def _fig_where(x, lang, compact=False):
     from ui import ltsvg as S
-    t, wh = T2[lang], x.get("where") or {}
+    t, wh = _tx(T2, x, lang), x.get("where") or {}
     bands = list(wh.get("bands") or [])
     rug, slow = list(wh.get("rug") or []), list(wh.get("slow") or [])
     n_rug, n_slow = wh.get("n_rug") or 0, wh.get("n_slow") or 0
@@ -2179,7 +2337,7 @@ def _fig_where(x, lang, compact=False):
 
 def _fig_rugs(x, lang, compact=False):
     from ui import ltsvg as S
-    t, rg = T2[lang], x.get("rugs") or {}
+    t, rg = _tx(T2, x, lang), x.get("rugs") or {}
     kk = (t["k_rug"], t["k_slow"], t["k_alive"])
 
     def bar(label, r, head=None, mark=""):
@@ -2229,12 +2387,13 @@ def _fig_rugs(x, lang, compact=False):
         rd.append(t["rugs_r2"].format(n=_nn(allrow["n"], lang), a=a, b=b, c=c))
     leg = S.legend([(S.RUG, "box", kk[0]), (S.SLOW, "box", kk[1]), (S.ALIVE, "box", kk[2])])
     return S.figure_html("rugs", t["rugs_h"], t["rugs_desc"], svg, _tidy(" ".join(rd)),
-                         "" if compact else S.table_html(t["th_rugs"], trs, num=(1, 2, 3, 4)), leg, "", summary=t["table"])
+                         "" if compact else S.table_html(t["th_rugs"], trs, num=(1, 2, 3, 4)), leg,
+                         "" if compact else esc(t.get("uz_ch", "")), summary=t["table"])
 
 
 def _fig_creators(x, lang, compact=False):
     from ui import ltsvg as S
-    t, cr = T2[lang], x.get("creators") or {}
+    t, cr = _tx(T2, x, lang), x.get("creators") or {}
     groups, word = cr.get("groups") or {}, T2[lang]["cp_word"]
     series, leg, keys, rd, trs = [], [], [], [], []
     for key, color in (("first", S.O1), ("1to2", S.O2), ("3plus", S.O3)):
@@ -2301,7 +2460,7 @@ def _creators_top(x, lang, ck):
     With the owner switch off, or without an address in the block, the same rows without any address. Returns
     (table html, True when at least one address is shown)."""
     from ui import ltsvg as S
-    t, cr = T2[lang], x.get("creators") or {}
+    t, cr = _tx(T2, x, lang), x.get("creators") or {}
     top = [w for w in (cr.get("top") or []) if isinstance(w, dict)][:20]
     if not top:
         return "", False
@@ -2341,13 +2500,18 @@ def _creators_top(x, lang, ck):
             new = esc((rec.get("name") or "?")[:40])
             if ck and isinstance(rec.get("pool"), str) and _ADDR.match(rec["pool"]):
                 new += (f' <a class=lt-ckw href="{ck}?pool={rec["pool"]}" rel=nofollow>{esc(T[lang]["ck_row"])}</a>')
-        rows.append([who, _num(n, lang), died, of("rugs", "rugs_known"), of("alive_7d", "old_7d"), esc(dates), new])
-    return S.table_html(t["th_top"], rows, num=(1,)), shown
+        num = _num(n, lang)
+        if w.get("outside"):      # 28.12.: launches outside the random sample are in the count, not in how they ended
+            num += f"<small class=lt-b>{esc(t['uz_f'].format(f=_num(n - w['outside'], lang)))}</small>"
+            died = died if old24 else "–"
+        rows.append([who, num, died, of("rugs", "rugs_known"), of("alive_7d", "old_7d"), esc(dates), new])
+    # 28.12.: a later launch can be outside the random sample, so the newest one here is the newest we follow
+    return S.table_html(t["th_top"][:-1] + (t.get("uz_new", t["th_top"][-1]),), rows, num=(1,)), shown
 
 
 def _fig_months(x, lang, compact=False):
     from ui import ltsvg as S
-    t = T2[lang]
+    t = _tx(T2, x, lang)
     ms = sorted((m for m in (x.get("months") or []) if isinstance(m, dict) and m.get("key")),
                 key=lambda m: m["key"], reverse=True)
     rows, trs, any_cell, star, no_cov = [], [], False, False, False
@@ -2376,7 +2540,7 @@ def _fig_months(x, lang, compact=False):
         return ""
     svg = S.heatmap([CP_COL[cp] for cp in CPS2], rows, extra=(t["mo_day"], t["mo_cov"]), label_w=84)
     note = esc(t["mo_cap"]) + (f" * {esc(t['mo_inc'])}." if star else "") \
-        + (f" {esc(t['mo_cov_wait'])}" if no_cov else "")
+        + (f" {esc(t['mo_cov_wait'])}" if no_cov else "") + (f" {esc(t['uz_mo'])}" if "uz_mo" in t else "")
     head = (t["th_mo"][0], t["th_mo"][1]) + tuple(CP_LAB[cp] for cp in CPS2) + (t["th_mo"][2], t["th_mo"][3])
     return S.figure_html("months", t["mo_h"], t["mo_desc"], svg, t["mo_r"],
                          "" if compact else S.table_html(head, trs, num=tuple(range(1, len(head)))),
@@ -2421,7 +2585,7 @@ def _fig_below(x, lang, compact=False):
     """9.12. (HK5): alive above / alive below the graduation price, or dead, at 1, 3 and 7 days (the block's "below":
     one group, named in the note). A bar only for a ripe age; the table has every age with its n."""
     from ui import ltsvg as S
-    t = T2[lang]
+    t = _tx(T2, x, lang)
     cps = below_cps(x)
     if not cps:
         return ""
@@ -2543,7 +2707,7 @@ def _tiles2(x, lang):
     with its n and window; a value that is not there yet says "being filled" (with the computed day of the first value
     where the block has one). Never a pooled "as found" value. A tile whose part of the block cannot be read says
     "being filled" as well: the row always has its five tiles."""
-    t = T2[lang]
+    t = _tx(T2, x, lang)
     fill, about = f"<em>{esc(t['filling'])}</em>", f"<i>{esc(t['about'])}</i>"
 
     def live():
@@ -2602,7 +2766,7 @@ def _tiles2(x, lang):
 
 
 def _cov_rug(x, lang):
-    t, c = T2[lang], (x.get("coverage") or {}).get("rug") or {}
+    t, c = _tx(T2, x, lang), (x.get("coverage") or {}).get("rug") or {}
     if c.get("due"):
         return t["cov_rug"].format(x=_num(c.get("done") or 0, lang), y=_num(c["due"], lang), d=_lt2_since(x, "rug", lang))
     return _tidy(t["wait_s"].format(d=_lt2_since(x, "rug", lang)))
@@ -2643,7 +2807,7 @@ def _sec_rugs(d, x, lang):
 
 
 def _sec_creators(d, x, lang, ck):
-    t = T2[lang]
+    t = _tx(T2, x, lang)
     body = _fig_creators(x, lang) + _note(_dev_sold(x, lang))
     top, shown = _creators_top(x, lang, ck)
     if top:
@@ -2676,7 +2840,7 @@ def _sec_months(d, x, lang):
 def _method2(lang, d, x, ck):
     """Method and data: the published research method in plain words (graduation, dead, how we count, as found, rug,
     creator, sellers, coverage), the measured sentences where the block has the numbers, and the data links."""
-    t, co = T2[lang], x.get("cohort") or {}
+    t, co = _tx(T2, x, lang), x.get("cohort") or {}
     items = [t["m_grad"], t["m_dead"]]
     h, s = t["m_count"] if co.get("since_ts") else t["m_count0"]
     own = own_since()       # 22.12.: the list is not read again on the own plan: said with its end date
@@ -2692,7 +2856,7 @@ def _method2(lang, d, x, ck):
                                        k2=_num(cap.get("dead7_found") or 0, lang), n2=_num(n2, lang))
         elif not own:
             s += t["m_capture_wait"]
-    items.append((h, s))
+    items += [(h, s)] + ([t["m_uz"]] if "m_uz" in t else [])
     h, s = t["m_found"]
     if (co.get("chain_days") or 0) > 0:
         s += t["m_chain"].format(n=_num(co["chain_days"], lang))
@@ -2765,8 +2929,8 @@ def _lead2(d, x, lang):
     first = (x.get("window") or {}).get("first_ts") or (d.get("totals") or {}).get("first_ts")
     n = ((d.get("launchpads") or {}).get("pump.fun") or {}).get("n") or d.get("n")
     if not first or not n:
-        return T[lang]["lead"]
-    return T2[lang]["lead"].format(a=_date(first, lang), n=_num(n, lang))
+        return _tx(T, x, lang)["lead"]
+    return _tx(T2, x, lang)["lead"].format(a=_date(first, lang), n=_num(n, lang))
 
 
 def _latest_html(d, lang, now, ck, x=None, limit=25, links=True, head=True):
@@ -2774,7 +2938,7 @@ def _latest_html(d, lang, now, ck, x=None, limit=25, links=True, head=True):
     columns: rug in the first 6 hours (yes at minute N / no / too early / a dash when not measured) and the creator's
     earlier graduations we tracked (a number, "first", or a dash when the creator is not known). Without `links`
     (another page's compact strip) no address appears in any row."""
-    t, t2 = T[lang], T2[lang]
+    t, t2 = _tx(T, x, lang), T2[lang]
     live, shown = [], (d.get("latest") or [])[:limit]
     lat = x.get("latest") if isinstance(x, dict) and isinstance(x.get("latest"), dict) else {}
     # 8.12. (HK-UZORAK, H17): a name used by two or more of the rows (several launches of the same meme) gets the first
@@ -2860,9 +3024,11 @@ def survival_page(lang, now=None):
     # without it (the module is missing, its compute failed, or the copy on disk is from before it) today's sections
     # stay, with one line saying what is being collected. Never "computing" because of the new block.
     x = _x(d) if d else None
+    said = _uz_words(x)
+    t = _tx(T, said, lang)
     lead = (_safe(_lead2, d, x, lang) if x is not None else "") or t["lead"]
     head = (f"{CSS}<section class=ph1><div class=crumb><a href={tools}>{t['crumb']}</a> / {t['crumb_here']}</div>"
-            f"<h1>{t['h1']}</h1><p class=lead>{esc(lead)}</p>{form}</section>" + own_note(lang))
+            f"<h1>{t['h1']}</h1><p class=lead>{esc(lead)}</p>{form}</section>" + own_note(lang, said))
     check = "Check a bonded token" if lang == "en" else "Provjeri bondani token"
     foot = ((f"<p class=lt-cta><a href={ck}>{check} →</a></p>" if ck else "")
             + f"<p class=lt-cta><a href={API['en']}>{t['api_link']} →</a></p>"
@@ -3140,12 +3306,16 @@ def api_page(lang="en"):
         by = lambda ms: " · ".join(f"{m}: {_num(n, 'en')}" for m, n in sorted(ms.items()))  # noqa: E731
         months = by(u["month"]) if not own else (f"first plan {by(u['plans'][0]) or '–'}; own plan "
                                                  f"{by(u['plans'][1]) or '–'}")
+        from event_calendar import http as HT
+        uz = u.get("sample")      # 28.12.: a random part of the new graduations is followed (longtail/vlastiti.py)
         change = "" if not own else (
             f"<h2 id=own class=s>Since {date}: MemeSonar's own plan</h2><p class=lt-note>The first plan ended, and the "
             "collection moved to the CoinGecko plan MemeSonar pays for and shares with its other pages. It now makes at "
-            "most about 1,000 calls a day. New pump.fun graduations are listed from Solana itself, every one of them, "
+            f"most about {_num(HT.cg_tracker_cap(10 ** 9), 'en')} calls a day. New pump.fun graduations are listed from Solana itself, every one of them, "
             "and CoinGecko gives their prices: 30 pools in one call, minute candles of the first 6 hours for as many as fit in the day, the hourly "
-            "week for a random part, day candles for the ones that live on. First buyers and creators come from Solana; "
+            "week for a random part, day candles for the ones that live on. "
+            + (_uz("CoinGecko [is|was] asked only for a random sample of them [kad], [dio]; the others [are|were] counted, at no call. ", uz, "en")
+               if uz else "") + "First buyers and creators come from Solana; "
             "CoinGecko is asked for a creator only where the launchpad's own record names no person. "
             "Stopped on that day: older history, the coverage check, holder counts, the full trades of the first 30 "
             "minutes, and new letsbonk and bags graduations. The wallet research no longer asks CoinGecko: it reads the "

@@ -147,7 +147,9 @@ def _kreator(lcon, mint, pool, grad_ts, rates, web, now):
     citano = len(h.pop("items", ()) or ())      # the rows themselves are thrown away
     rd = lcon.execute("SELECT read_ts FROM creators WHERE token = ? AND src = ?", (mint, src)).fetchone()
     exp = h.get("expected_died_24h")
-    return {"n": int(h["n"]), "citano": int(citano), "old_24h": int(h["old_24h"]), "died_24h": int(h["died_24h"]),
+    # 28.12.: "izvan" of the n are outside the tracker's random sample: counted, their price never read (longtail/vlastiti.py)
+    return {"n": int(h["n"]), **({"izvan": int(h["outside"])} if h.get("outside") else {}),
+            "citano": int(citano), "old_24h": int(h["old_24h"]), "died_24h": int(h["died_24h"]),
             "expected_died_24h": None if exp is None else int(round(exp)),
             "old_7d": int(h["old_7d"]), "alive_7d": int(h["alive_7d"]),
             "first_ts": h.get("first_ts"), "last_ts": h.get("last_ts"),
@@ -190,6 +192,12 @@ def _kupci(fcon, pool, grad_ts, baza):
     return out
 
 
+def _uzorak(lcon, do_ts):
+    """The times in which the tracker followed only a random part of the new graduations (28.12., lt2.uzorak) and whose tokens can be in
+    a record of first weeks that ended before do_ts; [] when there are none."""
+    return lt2.uzorak(lcon, 0, do_ts - HK.WEEK) if lcon is not None else []
+
+
 def novcanik(wallet):
     """{"n", "x2", "dead", "d1", "d2", "base_n", "base_x2", "base_dead"} of one wallet (22.12., the app's wallet page):
     in how many tokens whose first week is over it was among the first buyers after graduation, what those tokens did
@@ -218,8 +226,9 @@ def novcanik(wallet):
         b = spremi.baza_za(pcon, t1 + DAY, t0)       # up to and including the day the last of its tokens' weeks ended
         if not b or b[0] < BAZA_MIN:
             return None
+        uz = _uzorak(lcon, (kraj + 1) * DAY)
         return {"n": int(n), "x2": int(x2 or 0), "dead": int(dead or 0), "d1": int(t0) - HK.WEEK, "d2": int(t1) - HK.WEEK,
-                "base_n": int(b[0]), "base_dead": int(b[1]), "base_x2": int(b[2])}
+                "base_n": int(b[0]), "base_dead": int(b[1]), "base_x2": int(b[2]), **({"uz": uz} if uz else {})}
     except sqlite3.OperationalError as e:
         if "interrupt" in str(e).lower():
             raise Prekoracenje() from None
@@ -290,6 +299,9 @@ def za_mint(mint, lcon, fcon, pcon, rates, web=False, now=None):
         if fcon is not None:
             fb = _kupci(fcon, pool, grad_ts,
                         (lambda g, t0: spremi.baza_za(pcon, g, t0)) if pcon is not None else None)
+        uz = _uzorak(lcon, grad_ts)
+        if fb and uz:
+            fb["uz"] = uz
         out["javno"] = {"cr": cr, "fb": fb}
         out["izv"] = izvori(mint, pool, lcon, fcon, pcon, rates)
         if cr is None and fb is None:

@@ -37,6 +37,17 @@ from event_calendar import http  # noqa: E402
 from league import namesake  # noqa: E402
 from topcheck import jupred as J, promet as P, safety, store  # noqa: E402
 from ui import i18n, tokenprovjere as TP  # noqa: E402
+from tests import prekidaci  # noqa: E402
+
+def setUpModule():
+    """28.12.: these tests speak of the blocks as they were before a word of makrosit/izvori.json was flipped; the new ones have tests of their own. So they do not run with the real file."""
+    global _STANJE
+    _STANJE = prekidaci.sve(novo=("signali",))
+    _STANJE.start()
+
+
+def tearDownModule():
+    _STANJE.stop()
 
 MINT = "Q9CzZ4iT5XTkrMq18opv2WB1PFEmtu7yJZ1Sr4sTpump"
 VELIKI = "GtDZKAqvMZMnti46ZewMiXCa4oXF4bZxwQPoKzXPFxZn"
@@ -519,6 +530,15 @@ class Vrh(unittest.TestCase):
         self.btc(vrh * 0.6, zatvaranja=((NOW - 9 * 86400, vrh * 1.4),))       # a newer, higher close moves the high
         self.assertTrue(self.html(self.par()))
 
+    def test_a_source_switched_off_takes_its_row(self):
+        """28.12. (makrosit/izvori.json): the row goes with the source of the prices it was measured on."""
+        from tests import prekidaci
+        self.assertTrue(self.html(self.par()))
+        with prekidaci.samo(binance={"app": 0}):
+            self.assertNotIn("70 i 250", self.html(self.par()))             # the Bitcoin table; the one of the trading has another source
+        with prekidaci.samo(llama={"app": 0}):
+            self.assertEqual(self.html(self.par()), "")
+
     def test_no_bitcoin_price_says_nothing(self):
         self.btc(None)
         self.assertEqual(self.html(self.par()), "")
@@ -706,7 +726,7 @@ class Promet(Vrh):
                     with open(os.path.join(d, ime), encoding="utf-8", errors="replace") as f:
                         if "volumen_tablica" in f.read():
                             gdje.append(os.path.relpath(os.path.join(d, ime), ROOT))
-        self.assertEqual(gdje, [os.path.join("ui", "tokenprovjere.py")])
+        self.assertEqual(sorted(gdje), [os.path.join("makrosit", "izvori.py"), os.path.join("ui", "tokenprovjere.py")])       # 28.12.: izvori only knows whose it is
 
 
 class Dvojnik(unittest.TestCase):

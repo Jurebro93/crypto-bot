@@ -22,6 +22,7 @@ Switch: PAKET_GRADI (default off; "1" = the night starter may build). Read by gr
 import bisect
 import calendar
 import csv
+import functools
 import glob
 import gzip
 import hashlib
@@ -82,6 +83,9 @@ LOWER_BOUND = ("Earlier-record counts cover only tokens in this file. Before {mo
                "of all graduations, so these counts are lower bounds.")
 LOWER_BOUND_0 = ("Earlier-record counts cover only tokens in this file. The file holds a small part of all "
                  "graduations, so these counts are lower bounds.")
+# 28.12.: the times in which the tracker followed only a random part of the new graduations (longtail/lt2.uzorak; counts.random)
+LOWER_RANDOM = (" Of the graduations {kad} the file holds a random sample, {dio}, chosen by the address, so the counts are "
+                "lower bounds there too.")
 MONTHS_EN = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
              "November", "December")
 MIN_N = 20                   # a share is put into words only from this many tokens (as the tracker's smallest group)
@@ -366,13 +370,14 @@ def grad_row(r, live, ids, cc, fb_src, fb_n):
 
 # ---------- the sample --------------------------------------------------------------------------------------------
 
-def sample_pick(rows, live, since, now):
+def sample_pick(rows, live, since, now, uz=lambda od, do: []):
     """(tracked rows, earlier rows, tracked day, earlier month) of the free sample, chosen by time only.
 
     Tracked half: the first SAMPLE_HALF by graduation time of the newest UTC day whose tracked graduations are all at
     least SAMPLE_MIN_AGE_D days old and number at least SAMPLE_MIN_ROWS (else the fullest such day of the newest
-    SAMPLE_LOOKBACK: the day rule of the tracker's public sample list). Earlier half: the first SAMPLE_HALF by
-    graduation time of the last calendar month before tracking began (`since`), from the rows found later."""
+    SAMPLE_LOOKBACK: the day rule of the tracker's public sample list; MIN_N on a day of its random sample, uz(from, to) as
+    lt2.uzorak). Earlier half: the first SAMPLE_HALF by graduation time of the last calendar month before tracking began
+    (`since`), from the rows found later."""
     limit = (int(now) - SAMPLE_MIN_AGE_D * DAY) // DAY * DAY
     days = {}
     for r in rows:
@@ -382,7 +387,7 @@ def sample_pick(rows, live, since, now):
     for d in sorted(days, reverse=True)[:SAMPLE_LOOKBACK]:
         if best is None or len(days[d]) > len(days[best]):
             best = d
-        if len(days[d]) >= SAMPLE_MIN_ROWS:
+        if len(days[d]) >= (MIN_N if uz(d * DAY, (d + 1) * DAY) else SAMPLE_MIN_ROWS):
             best = d
             break
     tracked = sorted(days[best], key=lambda r: (r["created_ts"], r["pool"]))[:SAMPLE_HALF] if best is not None else []
@@ -405,11 +410,12 @@ def _month_end(ts):
     return calendar.timegm((t.tm_year + (t.tm_mon == 12), t.tm_mon % 12 + 1, 1, 0, 0, 0))
 
 
-def sample_text(tracked, earlier, day, month, lines):
+def sample_text(tracked, earlier, day, month, lines, uz=lambda od, do: []):
     """The sample file: one comment line with the rule, the header, the rows with their price columns blank."""
     blank = [GRAD_COLS.index(c) for c in SAMPLE_BLANK]
     buf = io.StringIO()
-    buf.write(f"# MemeSonar graduation data set, free sample: the first {SAMPLE_HALF} graduations by time of {day or '-'} "
+    of = "in our random sample of" if tracked and uz(tracked[-1]["created_ts"], tracked[-1]["created_ts"] + 1) else "of"
+    buf.write(f"# MemeSonar graduation data set, free sample: the first {SAMPLE_HALF} graduations by time {of} {day or '-'} "
               f"(UTC), a day we tracked from the first hour, and the first {SAMPLE_HALF} by time of {month or '-'}, the "
               "last calendar month before tracking began. Chosen by time only. Price columns are left empty in the "
               "sample. Historical measurements, not financial advice.\n")
@@ -534,7 +540,16 @@ def lower_bound(c):
     day = c.get("tracked_since")
     if not day:
         return LOWER_BOUND_0
-    return LOWER_BOUND.format(month=f"{MONTHS_EN[int(day[5:7]) - 1]} {day[:4]}")
+    return LOWER_BOUND.format(month=f"{MONTHS_EN[int(day[5:7]) - 1]} {day[:4]}") + lower_random(LOWER_RANDOM, c, "en", _day)
+
+
+def lower_random(text, c, lang, day):
+    """The sentence on the random sample of a counts block, "" without one. day(ts): a day as the caller writes it."""
+    if not c.get("random"):
+        return ""
+    from longtail import lt2
+    fmt = lambda ts, _lang: day(ts)   # noqa: E731
+    return text.format(kad=lt2.kada(c["random"], lang, fmt), dio=lt2.dio(c["random"], lang, fmt))
 
 
 # ---------- README --------------------------------------------------------------------------------------------------
@@ -742,9 +757,12 @@ def build(now=None, base=None, db=None, fb=None, log=print):
 
         grad_gz, n_grad = _gz((lines[r["pool"]] for r in rows), GRAD_COLS)
         first_gz, n_first = _gz(first_lines(), FIRST_COLS)
-        tracked, earlier, s_day, s_month = sample_pick(rows, live, since, now)
-        sample, n_sample = sample_text(tracked, earlier, s_day, s_month, lines)
+        uz = functools.partial(lt2.uzorak, con)
+        tracked, earlier, s_day, s_month = sample_pick(rows, live, since, now, uz)
+        sample, n_sample = sample_text(tracked, earlier, s_day, s_month, lines, uz)
         cnt, months = counts(rows, live, now, cc, fb_src, fb_rows, capture)
+        if uz():
+            cnt["random"] = uz()
         newest = max(created.values())
         state = {"v": STATE_V, "version": _day(now), "built": _utc(now), "built_ts": now,
                  "data_from": _day(min(created.values())), "data_to": _day(newest), "data_to_ts": newest,

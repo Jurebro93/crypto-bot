@@ -1,0 +1,20 @@
+{
+ "izvori": {
+  "binance":     {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "bybit":       {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "okx":         {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "hyperliquid": {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "deribit":     {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "coinbase":    {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "kraken":      {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "llama":       {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "coingecko":   {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "altme":       {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "sluzbeno":    {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "bitstamp":    {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "sp500":       {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "x":           {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1},
+  "vlastito":    {"dohvat": 1, "javno": 1, "app": 1, "obavijesti": 1, "objave": 1}
+ },
+ "novo": ["signali", "likvidacije", "knjiga", "pomak", "dionice"]
+}

@@ -412,14 +412,37 @@ def llama(period, span_, start=None):
     return [(int(p["timestamp"]), float(p["price"])) for p in pts]
 
 
+def _nove(con, od, days):
+    """(hourly rows, daily closes) of market/cijene.py, None while the old source is the one in use or when they are not there."""
+    from market import cijene
+    from market import store as mstore
+    if not cijene.novo():
+        return None
+    m = mstore.ro()
+    try:
+        h = cijene.niz(m, "btc", "cg", od) if m else []
+    except sqlite3.Error:
+        h = []
+    finally:
+        if m:
+            m.close()
+    d = cijene.zatvaranja("btc", days)
+    return (h, d) if h and d else None
+
+
 def fill_btc(con, now, hours=1000, days=120):
     """BTC hourly (the crash periods) and daily (the makro labels) closes from DefiLlama (free). (n_hourly, n_daily)."""
     nh = nd = 0
+    nove = None
     try:
         h = []
         have = con.execute("SELECT MAX(ts) FROM btc_h").fetchone()[0]
         start = max(int(now) - hours * 3600, (have or 0) - 6 * 3600)
-        while start < now - 3600:
+        nove = _nove(con, start, days)          # 28.12.: from the app's own plan once izvori.json says so
+        if nove:
+            h, start = nove[0], now
+        from makrosit import izvori
+        while start < now - 3600 and izvori.dohvat(("llama",)):
             chunk = llama("1h", 500, start)
             if not chunk:
                 break
@@ -432,7 +455,7 @@ def fill_btc(con, now, hours=1000, days=120):
     except Exception as e:  # noqa: BLE001
         print(f"veliki: BTC po satu nije stigao ({type(e).__name__})", flush=True)
     try:
-        d = llama("1d", days)
+        d = nove[1] if nove else llama("1d", days) if izvori.dohvat(("llama",)) else []
         con.executemany("INSERT OR REPLACE INTO btc_d VALUES (?,?)", [(t // 86400 * 86400, p) for t, p in d])
         nd = len(d)
     except Exception as e:  # noqa: BLE001

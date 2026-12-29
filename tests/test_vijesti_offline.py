@@ -24,6 +24,17 @@ from makrosit import collect as C  # noqa: E402
 from makrosit import vijesti as V  # noqa: E402
 from ui import html as H_  # noqa: E402
 from ui import vijestistr as U  # noqa: E402
+from tests import prekidaci  # noqa: E402
+
+def setUpModule():
+    """28.12.: these tests speak of the blocks as they were before a word of makrosit/izvori.json was flipped; the new ones have tests of their own. So they do not run with the real file."""
+    global _STANJE
+    _STANJE = prekidaci.sve(novo=("signali",))
+    _STANJE.start()
+
+
+def tearDownModule():
+    _STANJE.stop()
 
 FX = os.path.join(ROOT, "tests", "fixtures", "vijesti")
 H, D = 3600, 86400
@@ -335,9 +346,10 @@ class Gdelt(Base):
 class Dates(Base):
     def test_the_file(self):
         d = V.datumi()
-        self.assertEqual([sum(r["vrsta"] == v for r in d) for v in ("fed", "cpi")], [8, 12])
+        self.assertEqual([sum(r["vrsta"] == v for r in d) for v in ("fed", "cpi", "posao")], [8, 12, 12])       # 29.12.: the jobs report too
         self.assertTrue(all(r["url"].startswith("https://") for r in d))
-        self.assertEqual({r["ts"] % D // 60 for r in d if r["vrsta"] == "cpi"}, {13 * 60 + 30, 12 * 60 + 30})   # winter / summer
+        for v in ("cpi", "posao"):
+            self.assertEqual({r["ts"] % D // 60 for r in d if r["vrsta"] == v}, {13 * 60 + 30, 12 * 60 + 30})   # winter / summer
 
     def test_march_2027_is_19_in_zagreb(self):
         ts = calendar.timegm((2027, 3, 17, 18, 0, 0))
@@ -360,7 +372,8 @@ class Dates(Base):
     def test_changed_schedule(self):
         self.run_()
         self.assertFalse(V.raspored_mijenjan(self.con))       # the item of 12 Nov is older than the check of the file
-        self.add("fed", "Federal Reserve announces schedule of Federal Open Market Committee meetings", NOW + D // 2)
+        kad = V._day(V._file(V.KALENDAR)["provjereno"]) + 3 * D // 2            # after the day on which a person last looked at the file
+        V.save(self.con, "fed", [("Federal Reserve announces schedule of Federal Open Market Committee meetings", "https://www.federalreserve.gov/x", kad, 0)], kad)
         self.assertTrue(V.raspored_mijenjan(self.con))
         self.assertIn("Fed je objavio promjenu rasporeda", U.next_html(self.con, "hr", NOW))
         self.con.execute("DELETE FROM kv WHERE k='vi_podsjetnik'")
@@ -373,38 +386,96 @@ class Dates(Base):
 
 class Page(Base):
     def test_numbers_are_the_measurement(self):
-        """The figures of the measurement of 25 Dec 2026 (73 Fed decisions, 107 inflation releases, 337 events)."""
+        """The figures of the measurement of 28 Dec 2026 on whole days since 27 Feb 2023 (31 Fed decisions, 45 inflation releases, 158 events), and of 29 Dec with the 45 jobs
+        reports: those of the older kinds stay as they were."""
         p = V.povijest()
-        self.assertEqual(p["valute"]["BTC"], {"fed": {"n": 73, "pomak": 1.1, "obican": 0.4, "gore": 40},
-                                              "cpi": {"n": 107, "pomak": 1.0, "obican": 0.5, "gore": 60}})
-        self.assertEqual({k: (x["gore"], x["n"]) for k, x in p["skupine"].items()},
-                         {"fed": (34, 73), "cpi": (56, 107), "carine": (25, 59), "ratovi": (12, 28), "slomovi": (9, 14), "krade": (4, 10)})
-        self.assertEqual((p["dogadaja"], p["do"], len(p["valute"])), (337, "2026-12-17", 29))
-        self.assertNotIn("HYPE", p["valute"])                 # 2 and 3 cases
-        self.assertEqual(set(V.NAMES) - set(p["valute"]), {"HYPE"})
+        self.assertEqual(p["valute"]["BTC"], {"fed": {"n": 31, "pomak": 4.0, "obican": 3.7, "vise": 17, "v": "nema"},
+                                              "cpi": {"n": 45, "pomak": 4.4, "obican": 3.7, "vise": 27, "v": "nema"},
+                                              "posao": {"n": 45, "pomak": 3.9, "obican": 3.7, "vise": 27, "v": "nema"}})
+        self.assertEqual({k: (x.get("gore"), x["n"]) for k, x in p["skupine"].items()},
+                         {"fed": (15, 31), "cpi": (27, 45), "posao": (20, 45), "carine": (15, 37), "ratovi": (None, 17), "slomovi": (None, 3), "krade": (None, 4)})
+        self.assertEqual((p["dogadaja"], p["od"], p["do"], len(p["valute"]), p["inace"]), (203, "2023-02-27", "2026-12-17", 23, 0.502))
+        self.assertEqual(set(V.NAMES) - set(p["valute"]), {"XLM", "HYPE", "XMR", "ZEC", "ICP", "ALGO", "QNT"})       # too young there, QNT is not there
+        self.assertGreaterEqual(min(x[k]["n"] for x in p["valute"].values() for k in ("fed", "cpi", "posao")), 20)
+        self.assertEqual(p["_iz"], ["hyperliquid"])
 
     def test_texts(self):
         self.run_()
         hr, en = (text(U.view(NOW, self.con)[x]) for x in ("hr", "en"))
-        for s in ("prosječno 1,1 %, a u istom satu običnog dana 0,4 %", "rastao je 40 od 73 puta", "Američka središnja banka digla je kamatu.",
-                  "Nakon 73 odluke Feda (dignuta, spuštena ili ista kamata) Bitcoin je 24 sata poslije bio viši 34 puta. To nije dovoljno da se zna smjer.",
-                  "Nakon 59 takvih odluka Bitcoin je na kraju sljedećeg dana bio viši nego na kraju dana odluke 25 puta. To nije dovoljno da se zna smjer.",
-                  "Za ostale događaje znamo samo dan.", "Neke smo popise slagali ručno", "slomovi kripto firmi i stablecoina: 9 od 14",
-                  "Besplatno i na stranici ECB-a.", "Bitcoin · 2 vijesti", "Solana · nema službenih vijesti", "Ostale valute (25)",
-                  "(73 odluke)", "(107 objava)", "Premalo podataka o ovoj valuti.", "337 događaja od 2018. do 17.12.2026:",
-                  "Dogecoin 1,3 %, a običnog dana 0,7 %", "Fed: 34 od 73", "nije financijski savjet"):
+        for s in ("Takav dan dosad nije bio jasno drukčiji od običnog: cijena Bitcoina najčešće se kretala unutar 4,0 %, a običnog dana unutar 3,7 % (31 odluka od veljače 2023.).",
+                  "unutar 4,4 %, a običnog dana unutar 3,7 % (45 objava od veljače 2023.).", "unutar 3,9 %, a običnog dana unutar 3,7 % (45 objava od veljače 2023.).", "kratak pomak odmah nakon objave ovdje ne vidi", "Američka središnja banka digla je kamatu.",
+                  "Izbrojili smo 31 odluku Feda (dignuta, spuštena ili ista kamata) od veljače 2023. Nakon 15 od njih Bitcoin je na kraju sljedećeg dana bio viši nego na kraju dana odluke. "
+                  "To nije dovoljno da se zna smjer.", "Izbrojili smo 37 takvih odluka od veljače 2023. Nakon 15 od njih", "Neke smo popise slagali ručno",
+                  "Besplatno i na stranici ECB-a.", "Bitcoin · 2 vijesti", "Solana · nema službenih vijesti", "Ostale valute (25)", "(31 odluka)", "(44 objave)",
+                  "Premalo podataka o ovoj valuti.", "203 događaja od veljače 2023. do 17.12.2026.: kamate, inflaciju, zaposlenost, carine,", "Fed: 15 od 31", "inflacija: 27 od 45",
+                  "zaposlenost: 20 od 45", "carine: 15 od 37",
+                  "Inače je dan poslije viši 50 od 100 puta.", "Premalo podataka za zaključak: ratovi (17), slomovi kripto firmi i stablecoina (3), velike krađe (4), izbori,",
+                  "nakon 52 takva dana cijena je sljedećeg dana bila viša 27 puta", "Velike valute kreću se zajedno.", "131 od 133 puta od rujna 2024.",
+                  "drugih velikih valuta unutar 6,0 %, a memecoina Dogecoina unutar 6,0 %", "Veliki datumi dosad nisu donosili jasno drukčije dane.", "a na dan objave o zaposlenosti u SAD-u unutar 3,9 % (običnog dana 3,7 %).",
+                  "Na dan objave o zaposlenosti u SAD-u unutar 4,7 %, a običnog dana unutar 4,6 % (45 objava).", "nije financijski savjet", "Službeni raspored: zaposlenost i inflacija",
+                  "Napravili smo 17 usporedbi; uz toliko njih neka ispadne drukčija i slučajno. Dan ovdje završava u ponoć po UTC-u, a tada je u Hrvatskoj 1 sat (ljeti 2).",
+                  "Gledali smo cijele dane (po UTC-u), pa se"):
             self.assertIn(s, hr)
-        for s in ("The US central bank raised its rate.", "it rose 40 times out of 73", "After 73 Fed decisions (rate raised, cut or unchanged) Bitcoin was higher 24 hours later 34 times. That is not enough",
-                  "After 59 such decisions Bitcoin was higher at the end of the next day", "we know only the day", "Also free on the ECB's website.",
-                  "Bitcoin · 2 news items", "Solana · no official news", "Other coins (25)", "from 2018 to 17 Dec 2026", "Fed: 34 of 73"):
+        for s in ("The US central bank raised its rate.", "So far such a day was not clearly different from an ordinary one: Bitcoin's price typically moved within 4.0%, on an ordinary day "
+                  "within 3.7% (31 decisions since February 2023).", "We counted 31 Fed decisions (rate raised, cut or unchanged) since February 2023. After 15 of them Bitcoin was higher",
+                  "Also free on the ECB's website.", "Bitcoin · 2 news items", "Solana · no official news", "Other coins (25)", "from February 2023 to 17 Dec 2026", "Fed: 15 of 31",
+                  "Too little data for a conclusion: wars (17)", "the price was higher the next day 27 times", "131 of 133 times since September 2024.",
+                  "jobs: 20 of 45", "on the day of the US jobs report within 3.9% (3.7% on an ordinary day).", "Official schedule: jobs and inflation",
+                  "We made 17 comparisons; among that many one can come out different by chance. A day here ends at midnight UTC.", "We looked at whole days (UTC), so"):
             self.assertIn(s, en)
-        for s in ("više nego inače", "more than usual that day"):          # a few cases, not confirmed on the newer ones: not said
-            self.assertNotIn(s, hr + en)
-        # 24 hours are counted from the release, so only where its hour is known
-        self.assertLess(hr.index("inflacija: 56 od 107"), hr.index("Za ostale događaje"))
-        self.assertLess(hr.index("Za ostale događaje"), hr.index("carine: 25 od 59"))
+        self.assertNotRegex(hr, r"(ratovi|krađe|stablecoina): ")                          # under 20 cases no count of rises stands anywhere
         for t in (hr.lower(), en.lower()):
-            self.assertIsNone(re.search(r"\bkupi\b|\bprodaj\b|prognoza je|\bbuy\b|\bsell\b|will rise|will fall|{|}", t))
+            self.assertIsNone(re.search(r"\bkupi\b|\bprodaj\b|prognoza je|\bbuy\b|\bsell\b|will rise|will fall|{|}|prvom satu|first hour|24 sata|24 hours|\bzbog\b|hyperliquida|binance", t))
+
+    def test_the_number_of_comparisons_comes_from_the_file(self):
+        """28.12. (check): the reader was not told how many were made (thirteen with the jobs report, and four of the days with many articles)."""
+        p = json.loads(json.dumps(V.povijest()))
+        self.assertEqual((p["provjera"], p["puno"]["provjera"]), (13, 4))
+        p["provjera"] = 21
+        del p["puno"]
+        with mock.patch.object(V, "povijest", lambda mjesto="app": p):
+            self.assertIn("Napravili smo 21 usporedbu;", text(U.checked_html(self.con, "hr", NOW)))
+            self.assertIn("We made 21 comparisons;", text(U.checked_html(self.con, "en", NOW)))
+
+    def test_the_same_past_stands_once_in_a_list(self):
+        self.run_()
+        for i in range(3):
+            self.add("wh", f"Adjusting Imports of Steel {i}", NOW - H - i)
+        hr = text(U.news_html(self.con, "hr", NOW))
+        self.assertGreater(hr.count("Bijela kuća objavila je odluku o uvozu ili carinama."), 2)
+        self.assertEqual(hr.count("Izbrojili smo 37 takvih odluka"), 1)
+
+    def test_a_confirmed_finding_is_not_called_nothing(self):
+        """28.12.: the sentences say that nothing was found. When a later measurement confirms something, they go (or change) instead of lying; the new words are written by hand."""
+        self.run_()
+        for lang, ne, da in (("hr", "nije bio jasno drukčiji", "dosad je bio nemirniji od običnog"), ("en", "not clearly different", "was wilder than an ordinary one")):
+            p = json.loads(json.dumps(V.povijest()))
+            self.assertFalse([x for x in (*p["skupine"].values(), *p["valute"]["BTC"].values(), p["puno"]["smjer"]) if x.get("v") == "potvrdeno"])
+            p["valute"]["BTC"]["fed"]["v"] = p["skupine"]["carine"]["v"] = p["puno"]["smjer"]["v"] = "potvrdeno"
+            with mock.patch.object(V, "povijest", lambda mjesto="app": p):
+                t = text(U.view(NOW, self.con)[lang])
+            self.assertEqual((t.count(ne), t.count(da)), (2, 1))                                       # inflation and the jobs report, the Fed
+            for w in ("Pomažu li vijesti", "Does news help", "Veliki datumi", "Big dates", "37 takvih", "37 such", "GDELT"):
+                self.assertNotIn(w, t)
+            self.assertIn("Velike valute kreću se zajedno" if lang == "hr" else "Large coins move together", t)
+            p["valute"]["BTC"]["fed"]["vise"] = 5                                                      # of 31: confirmed the other way
+            with mock.patch.object(V, "povijest", lambda mjesto="app": p):
+                t = text(U.view(NOW, self.con)[lang])
+            self.assertIn("dosad je bio mirniji od običnog" if lang == "hr" else "was calmer than an ordinary one", t)
+            self.assertNotIn(da, t)
+
+    def test_what_stands_on_which_source(self):
+        """28.12.: without the old exchange the view keeps everything measured; without the exchange of the measurement it keeps the dates and the news."""
+        self.run_()
+        cijelo = U.view(NOW, self.con)
+        with prekidaci.samo(novo=("signali",), binance={"app": 0}, okx={"app": 0}, llama={"app": 0}):
+            self.assertEqual(U.view(NOW, self.con), cijelo)
+        with prekidaci.samo(novo=("signali",), hyperliquid={"app": 0}):
+            hr = text(U.view(NOW, self.con)["hr"])
+        for w in ("Što slijedi", "Odluka američke središnje banke", "Važne vijesti", "Bitcoin · 2 vijesti"):
+            self.assertIn(w, hr)
+        for w in ("najčešće se kretala", "Izbrojili smo", "Kako je sve povezano", "Pomažu li vijesti", "GDELT", "Premalo podataka", "Uz valutu piše", "Gledali smo cijele dane"):
+            self.assertNotIn(w, hr)
 
     def test_order_and_links(self):
         self.run_()
@@ -472,8 +543,8 @@ class Page(Base):
         self.assertEqual(t, "Kripto tržište")
         self.assertTrue(page.startswith("<h1>Kripto tržište</h1><p class=\"mut ms-app-hr\" lang=hr translate=no>Što sada pokreće"))
         self.assertTrue(page.endswith(trziste.NA_ANALIZU))
-        self.assertIn('<a class=sd-r href="/trziste?v=vijesti"><b>Sljedeći važan datum</b>Objava inflacije u SAD-u, ', page)
-        self.assertIn("<b>Next big date</b>US inflation release, ", page)
+        self.assertIn('<a class=sd-r href="/trziste?v=vijesti"><b>Sljedeći važan datum</b>Objava o zaposlenosti u SAD-u, petak 8.1. u 14:30, za 14 dana.', page)      # 29.12.: five days before inflation
+        self.assertIn("<b>Next big date</b>US jobs report, Friday, Jan 8, 13:30 UTC, in 14 days.", page)
         self.assertEqual(nt, "Vijesti i datumi")
         self.assertTrue(news.startswith("<h1>Vijesti i datumi</h1>"))
         for s in ("Važne vijesti", "Important news"):
@@ -518,7 +589,7 @@ class Table(Base):
         self.assertEqual(x["BTC"]["n"], 2)
         self.assertEqual(x["BTC"]["zadnja"]["tekst"], "Burza želi uvrstiti fond povezan s: Bitcoin, Ethereum.")
         self.assertEqual((x["BTC"]["zadnja"]["izvor"], x["BTC"]["zadnja"]["dan"]), ("Federal Register", 1))
-        self.assertEqual(x["BTC"]["fed"]["gore"], 40)
+        self.assertEqual(x["BTC"]["fed"]["vise"], 17)
         self.assertEqual((x["SOL"]["n"], x["SOL"]["zadnja"]), (0, None))
         self.assertEqual(x["NEPOZNAT"], {"n": 0, "zadnja": None, "fed": None, "cpi": None})
         self.assertIsNone(x["HYPE"]["fed"])
@@ -533,6 +604,146 @@ class Table(Base):
             self.assertEqual(V.za_tablicu(["BTC"], "hr", NOW, sqlite3.connect(":memory:")), {})
         with mock.patch.object(C, "DB", os.path.join(self.tmp.name, "nema.db")):
             self.assertEqual(V.za_tablicu(["BTC"], "en", NOW)["BTC"]["n"], 0)
+
+
+class Mjereno(unittest.TestCase):
+    def test_the_measured_files_change_only_with_a_new_run(self):
+        """28.12. (check): Solana's 6.7 in the file could be changed to 1.7 and nothing failed. Nobody types into these files: scripts/seed_vijesti_povijest.py, makrosit/signalpovijest.py
+        and makrosit/top30povijest.py write them (again on 1 April and 1 October). After a new run look at the pages, then write the new digest here."""
+        import hashlib
+        mjereno = {"vijesti_povijest.json": "28542eb1df4417f8", "signali_povijest.json": "dbaa09f7d13abd2a", "top30_povijest.json": "807b8d8a6f55dd59"}
+        for ime, otisak in mjereno.items():
+            with open(os.path.join(ROOT, "makrosit", ime), "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest()[:16], otisak, ime)
+
+
+class Measurement(unittest.TestCase):
+    """scripts/seed_vijesti_povijest.py on invented candles (28.12.2026.)."""
+    PRVI, ZADNJI = "2023-02-27", "2026-12-17"
+
+    def setUp(self):
+        from scripts import seed_vijesti_povijest as S
+        self.S = S
+        with open(S.DOGADAJI, encoding="utf-8") as f:
+            self.lista = json.load(f)
+        self.fed = [S.day(e["dan"]) for e in self.lista["dogadaji"] if e["skupina"] == "FED"]
+        self.cpi = [S.day(e["dan"]) for e in self.lista["dogadaji"] if e["skupina"] == "CPI"]
+        self.jobs = [S.day(e["dan"]) for e in self.lista["dogadaji"] if e["skupina"] == "JOBS"]
+
+    def candles(self, first="2023-02-26", wild=(), wider=1.0, up=None, last="2026-12-27"):
+        """A price that goes 3 % from low to high a day, `wider` times that on the days `wild`; up: the days after which it rises (else it falls on every other day)."""
+        out, px = [], 100.0
+        for d in range(self.S.day(first), self.S.day(last) + 1):
+            o, px = px, px * (1.005 if (d - 1 in up if up is not None and d - 1 in self.fed else d % 2) else .995)
+            r = .03 * (1 + .001 * (d % 7)) * (wider if d in wild else 1)
+            hi = max(o, px) * 1.001
+            out.append((d * D, o, hi, hi / (1 + r), px, 1.0))
+        return out
+
+    def measure(self, candles, counts=None):
+        return self.S.measure(candles, self.lista["dogadaji"], self.PRVI, self.ZADNJI, counts)
+
+    def test_the_list_of_events(self):
+        ev = self.lista["dogadaji"]
+        self.assertEqual((len(ev), self.lista["od"], self.lista["do"]), (203, self.PRVI, self.ZADNJI))
+        self.assertEqual([e["dan"] for e in ev], sorted(e["dan"] for e in ev))
+        self.assertTrue(all(self.PRVI <= e["dan"] <= self.ZADNJI and e["url"].startswith("https://") and e["sto"] for e in ev))
+        broj = {g: sum(e["skupina"] == g for e in ev) for g in {e["skupina"] for e in ev}}
+        self.assertEqual(broj, {"FED": 31, "CPI": 45, "JOBS": 45, "TARIFF": 37, "WAR": 17, "ETF": 10, "ABROAD": 4, "CRYPTO_US": 4, "HACK": 4, "COLLAPSE": 3, "ELECTION": 3})
+        self.assertEqual([{e["utc"] for e in ev if e["skupina"] == g} for g in ("FED", "CPI", "JOBS")], [{"18:00", "19:00"}, {"12:30", "13:30"}, {"12:30", "13:30"}])
+        self.assertTrue(all(self.S.weekday(d) for d in self.fed + self.cpi + self.jobs))  # all three always come from Monday to Friday, and so do their ordinary days
+        for g in ("TARIFF", "WAR", "HACK", "COLLAPSE", "ABROAD", "CRYPTO_US"):
+            ds = [self.S.day(e["dan"]) for e in ev if e["skupina"] == g]
+            self.assertGreaterEqual(min(b - a for a, b in zip(ds, ds[1:])), 7, g)         # a repeat within a week is not a new case
+
+    def test_counts_what_it_says(self):
+        r = self.measure({"BTC": self.candles(wild=self.fed, wider=2, up=set(self.fed[:28])), "DOGE": self.candles(),
+                          **{f"X{i}": self.candles("2023-09-01", self.cpi, 3) for i in range(4)}, "NOVI": self.candles("2026-01-05", self.fed, 2)})
+        self.assertEqual(r["skupine"]["fed"], {"n": 31, "gore": 28, "v": "potvrdeno"})
+        self.assertEqual([r["skupine"][g] for g in ("ratovi", "slomovi", "krade")], [{"n": 17}, {"n": 3}, {"n": 4}])      # under 20 no share is even written
+        b = r["valute"]["BTC"]
+        self.assertEqual((b["fed"]["n"], b["fed"]["vise"], b["fed"]["v"], b["fed"]["pomak"], b["fed"]["obican"]), (31, 31, "potvrdeno", 6.0, 3.0))
+        self.assertEqual((b["cpi"]["n"], b["cpi"]["obican"]), (45, 3.0))
+        self.assertNotIn("NOVI", r["valute"])                                             # 9 Fed decisions
+        self.assertNotIn("v", r["valute"]["X0"]["fed"])                                   # a description, no verdict was asked for
+        self.assertEqual(r["valute"]["X0"]["cpi"]["pomak"], 9.0)
+        self.assertEqual((r["velike"]["cpi"]["pomak"], r["velike"]["cpi"]["v"]), (9.0, "potvrdeno"))        # the middle of the day's coins without Bitcoin
+        self.assertEqual((r["dogadaja"], r["provjera"], r["_iz"], "puno" in r), (203, 13, ["hyperliquid"], False))
+
+    def test_a_kind_that_came_later(self):
+        """29.12.: the jobs report. Its own days are not ordinary for it, and the numbers of the kinds that stand on the page do not move because of it."""
+        c = {"BTC": self.candles(wild=self.jobs, wider=2)}
+        r, bez = (self.S.measure(c, [e for e in self.lista["dogadaji"] if s or e["skupina"] != "JOBS"], self.PRVI, self.ZADNJI) for s in (True, False))
+        self.assertEqual(bez["valute"], {})                                               # a kind without cases: nothing is said of the coin
+        self.assertEqual((r["skupine"]["posao"]["n"], {k: r["skupine"][k] for k in r["skupine"] if k != "posao"}), (45, {k: v for k, v in bez["skupine"].items() if k != "posao"}))
+        x = r["valute"]["BTC"]
+        self.assertEqual((x["posao"]["pomak"], x["posao"]["obican"], x["posao"]["vise"], x["posao"]["v"]), (6.0, 3.0, 45, "potvrdeno"))
+        mirno = self.measure({"BTC": self.candles()})["valute"]["BTC"]
+        self.assertEqual([x[k]["obican"] for k in ("fed", "cpi")], [mirno[k]["obican"] for k in ("fed", "cpi")])
+
+    def test_nothing_outside_the_window_or_the_whole_days(self):
+        c = {"BTC": self.candles()}
+        a = self.measure(c)
+        kasnije = [(t, o, h * (9 if t // D > self.S.day(self.ZADNJI) + 1 else 1), lo, p, v) for t, o, h, lo, p, v in c["BTC"]]
+        self.assertEqual(self.measure({"BTC": kasnije}), a)                               # days after the last listed one: nobody looked for events there
+        prvi = [(t, o, h * (9 if not i else 1), lo, p, v) for i, (t, o, h, lo, p, v) in enumerate(c["BTC"])]
+        self.assertEqual(self.measure({"BTC": prvi}), a)                                  # the first day of trading is not a whole day
+        S, d = self.S, self.fed[5]
+        x = S.ranges(c["BTC"])
+        mirno = set(range(d - 90, d + 90)) - {d}
+        prije = S.size([d] * 20, x, mirno)
+        for k in mirno:
+            if not S.weekday(k) or abs(k - d) > S.NEAR:
+                x[k] = 9.0
+        self.assertEqual(S.size([d] * 20, x, mirno), prije)                               # weekends are quieter, so they are nobody's ordinary day here; nor is a day far away
+        self.assertIsNone(S.size([d] * 19, x, mirno))
+
+    def test_days_of_much_news(self):
+        S, prvi = self.S, self.S.day("2022-01-01")
+        def dan(d):
+            return time.strftime("%Y%m%dT000000Z", time.gmtime(d * D))
+        puno = {S.day("2023-03-01") + 29 * i for i in range(48)}
+        c = [{"date": dan(d), "value": 900 if d in puno else 700 if d - 1 in puno else 300 + d % 5, "norm": 300000} for d in range(prvi, S.day("2026-12-20"))]
+        c.append({"date": dan(S.day("2026-12-20")), "value": 5000, "norm": 19000})        # too few articles in all that day: not read
+        dani = S.much_news(c)
+        self.assertTrue({d for d in puno if d < S.day("2026-12-18")} <= set(dani))
+        self.assertNotIn(S.day("2026-12-20"), dani)
+        r = self.measure({"BTC": self.candles(wild={d - 1 for d in puno}, wider=2)}, c)["puno"]
+        self.assertEqual((r["provjera"], r["n"], r["prije"]["v"]), (4, 48, "potvrdeno"))                                  # the move came the day before
+        self.assertEqual((r["prije"]["n"], r["prije"]["vise"]), (47, 47))                  # one Sunday has only 19 ordinary days near the end of the window: not a case
+        self.assertLess(r["poslije"]["vise"], r["poslije"]["n"])
+
+    def test_a_whole_run_and_a_half_answer(self):
+        """By hand, through the shared reader: what the exchange fills in from elsewhere never gets in, and nothing is written when it does not answer to the end."""
+        import urllib.error
+        from makrosit import hlsvijece as L
+        S, pitano = self.S, []
+        def net(body, pada=None):
+            pitano.append(body)
+            if body["type"] == "meta":
+                return {"universe": [{"name": n} for n in ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "kPEPE")]}
+            c = body["req"]["coin"]
+            if c == pada:
+                raise urllib.error.HTTPError("x", 503, "x", None, io.BytesIO(b""))
+            tudje = [{"t": (S.day("2023-01-01") + i) * D * 1000, "o": "1", "h": "9", "l": "1", "c": "1", "v": "0", "n": 0} for i in range(56)]
+            return tudje + [{"t": t * 1000, "o": o, "h": h, "l": lo, "c": p, "v": "5", "n": 7} for t, o, h, lo, p, _v in self.candles()]
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            out = os.path.join(d, "v.json")
+            pravi = L.Reader
+            def reader(pada=None):
+                return lambda folder, log=None: pravi(folder, gate=L.Gate(clock=lambda: 0.0, sleep=lambda s: None, per_min=1e9, gap=0), net=lambda b: net(b, pada), sleep=lambda s: None)
+            with mock.patch.object(S.L, "Reader", reader("kPEPE")), self.assertRaises(urllib.error.HTTPError):
+                S.main(["--cache", os.path.join(d, "a"), "--out", out])
+            self.assertFalse(os.path.exists(out))
+            with mock.patch.object(S.L, "Reader", reader()):
+                S.main(["--cache", os.path.join(d, "b"), "--out", out])
+            with open(out, encoding="utf-8") as f:
+                r = json.load(f)
+        self.assertEqual(r["valute"]["PEPE"]["fed"]["n"], 31)
+        self.assertEqual(r["valute"]["BTC"]["fed"]["obican"], 3.0)
+        self.assertNotIn("candle", json.dumps(r["valute"]))
+        self.assertEqual({b["type"] for b in pitano}, {"meta", "candleSnapshot"})
+        self.assertEqual({b["req"]["interval"] for b in pitano if "req" in b}, {"1d"})
 
 
 class Public(Base):
@@ -559,7 +770,8 @@ class Public(Base):
 
     def test_nothing_that_trades_reads_it(self):
         allowed = {"ui/makro_top30.py", os.path.join("makrosit", "collect.py"), os.path.join("makrosit", "vijesti.py"), "run_makro.py",
-                   os.path.join("ui", "vijestistr.py")}
+                   os.path.join("ui", "vijestistr.py"), os.path.join("scripts", "seed_vijesti_povijest.py"),        # 28.12.: the measurement, run by hand
+                   os.path.join("ui", "danas.py")}        # 28.12.: the new first screen shows the next official date
         found = set()
         for base, dirs, files in os.walk(ROOT):
             dirs[:] = [d for d in dirs if d not in ("tests", "__pycache__", ".git", "node_modules")]

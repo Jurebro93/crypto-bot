@@ -191,6 +191,7 @@ from ui import i18n  # noqa: E402
 from ui import league  # noqa: E402
 from ui import deploypage  # noqa: E402
 from ui import favicon  # noqa: E402
+from ui import ekran  # noqa: E402
 from league import store as league_store  # noqa: E402
 
 PASSWORD = os.environ.get("UI_PASSWORD", "")
@@ -912,6 +913,14 @@ class Handler(BaseHTTPRequestHandler):
     role = "admin" if not AUTH else "osnovni"   # league/roles.py; set again by _authorized on every request
     _promjena = None   # 25.12.: path of the POST being answered, when it may change what pages show
     asistent = False   # 22.12. (ui/asistent.py): True only while a request with the assistant's valid key is answered
+    _kad = None        # 28.12. (ui/ekran.py): when the data of the page being answered is from, for the top bar of the new look
+
+    @property
+    def novi(self):
+        """28.12.: does this reader get the new look (ui/ekran.py). The assistant, who has no cookie, sees it where he asks for it (?novi=1)."""
+        if self.asistent:
+            return ekran.nacin() != "nitko" and "novi=1" in urlsplit(self.path).query.split("&")
+        return ekran.vidi(self.role, self.headers.get("Cookie"))
 
     def _asistent_gate(self):
         """22.12.: True when the request carried the assistant's header and is answered here; a page it may read goes on
@@ -1142,6 +1151,8 @@ class Handler(BaseHTTPRequestHandler):
         to = moved_to_site(self.headers.get("Host"), path, ok and AUTH)
         if to:
             return self._redirect(to + (f"?{u.query}" if u.query else ""), code=301)
+        if path.startswith("/static/font/"):   # 28.12. (ui/ekran.py): the font of the new look, the same for everybody
+            return self._static(path[len("/static/font/"):], ekran.FONT, r"[A-Za-z]+-[A-Za-z]+\.woff2", "public, max-age=31536000, immutable")
         if path == "/jezik":
             return self._lang_switch(qs)
         from ui import maknuto   # 19.11. (vlasnik): Eventi, Zadnji sken, Za WhatsApp, Ideje, Natjecanje are gone
@@ -1267,6 +1278,10 @@ class Handler(BaseHTTPRequestHandler):
         need = roles.deny_get(path, self.role)
         if need:   # checked on the server for every page, not only hidden in the menu
             return self._forbidden(path, need)
+        if path == "/pregled" and "novi" in qs and not self.asistent:   # 28.12.: the preview of the new look, on and off
+            ck = ekran.kolacic(self.role, qs["novi"])
+            if ck:
+                return self._redirect(path, cookie=ck + _secure_flag(self.headers))
         if path == "/korisnici":
             from ui import userroles
             try:
@@ -1731,14 +1746,39 @@ class Handler(BaseHTTPRequestHandler):
             # 25.12.: the owner's copy apart from another admin's (their role is the same, their parts are not)
             code, raw, gz = pagecache.derive(key + (self.lang, self.role, _owner(self.user), "nofree"), ts,
                                              lambda c=code, r=raw, g=gz: _no_free(c, r, g))
-        if code == 200:
+        novi = self.novi                   # 28.12. (ui/ekran.py): below this line the page is this reader's own, nothing of it is stored
+        pogled = ekran.NAUCENO if path == "/trziste" and ("v", "nauceno") in parse_qsl(u.query) else path
+        svjeza = novi and pogled in ("/pregled", ekran.NAUCENO)      # worked out at this visit, the stored page gives it only the frame
+        if code == 200 or svjeza:
             ts, before = pagecache.served()
             if not keeps_staged(path):   # every other page too: its copy can be hours old as well
                 raw, gz = without_staged(raw, gz, ts, disk)
             if path == "/pregled":
                 raw, gz = with_open_real(raw, gz)
-            raw, gz = with_age(raw, gz, ts, before, lang=self.lang, href=self.path, failed=failed)
+            if not novi or before and not svjeza:
+                raw, gz = with_age(raw, gz, ts, before, lang=self.lang, href=self.path, failed=failed)
+        if novi:
+            code, raw, gz = self._novi_ekran(code, raw, gz, pogled, ts)
         self._send(code, raw, gz=gz, translated=True)
+
+    def _novi_ekran(self, code, raw, gz, path, ts):
+        """28.12. (ui/danas.py, 29.12.: ui/coini.py, ui/nauceno.py): the pages that say something else in the new look; the menu around every page is _send's."""
+        from ui import coini, danas, nauceno
+        try:
+            if path in ("/pregled", ekran.NAUCENO):      # neither needs a copy of today's page: without one only the fold of /pregled is missing
+                html, self._kad = (danas if path == "/pregled" else nauceno).stranica((raw if raw is not None else gzip.decompress(gz)).decode("utf-8"), self.lang)
+                return 200, html.encode("utf-8"), None
+            if time.time() - ts >= ekran.STARO_S:
+                self._kad = (danas.od(ts, self.lang), True)
+            if path == "/trziste" and code == 200:
+                html = danas.trziste((raw if raw is not None else gzip.decompress(gz)).decode("utf-8"), self.lang)
+                return code, html.encode("utf-8"), None
+            if (path + "/").startswith("/projekti/") and code == 200:
+                html, self._kad = coini.stranica((raw if raw is not None else gzip.decompress(gz)).decode("utf-8"), path, urlsplit(self.path).query, self.lang)
+                return code, html.encode("utf-8"), None
+        except Exception:  # noqa: BLE001 - today's page is answered, in the new menu
+            _error_html()
+        return code, raw, gz
 
     EXPORTABLE = ("kol.db", "strat.db", "shadow.db", "paper.db", "hype.db", "league.db", "wallets.db", "tg.db", "market.db",
                   "koltest.db", "watch.db", "dugo.db")
@@ -1865,6 +1905,12 @@ class Handler(BaseHTTPRequestHandler):
             # a whole page may wait a few seconds for new text (13.11.); the 1-s fragments and pop-ups never wait
             html = body.decode("utf-8")
             body = i18n.translate(html, wait=i18n.SYNC_S if html[:15].lower().startswith("<!doctype") else 0).encode("utf-8")
+        if ctype == "text/html" and not getattr(self, "_public", False) and self.novi:   # 28.12.: the new menu, put in here for this one reader
+            try:
+                html = (body if body is not None else gzip.decompress(gz)).decode("utf-8")
+                body, gz = ekran.okvir(html, unquote(urlsplit(self.path).path), getattr(self, "lang", "hr"), self._kad).encode("utf-8"), None
+            except Exception:  # noqa: BLE001 - the page is answered in today's menu
+                _error_html()
         if self.asistent and ctype.startswith(("text/", "application/json")):   # no key of the server in any page it reads
             from ui import asistent as asi
             body, gz = asi.redact(body if body is not None else gzip.decompress(gz)), None
@@ -2662,21 +2708,21 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return None
 
-    def _static(self, name):
-        """Screenshots of the public page: only plain file names from ui/static/landing."""
+    def _static(self, name, folder=None, plain=r"[a-z0-9\-]+\.(jpg|png|webp)", keep="public, max-age=86400"):
+        """Screenshots of the public page and (28.12.) the font of the new look: only plain file names from one folder, ui/static/landing."""
         from ui import landing
-        if not re.fullmatch(r"[a-z0-9\-]+\.(jpg|png|webp)", name):
+        if not re.fullmatch(plain, name):
             return self._send(404, b"")
-        fp = os.path.join(landing.STATIC, name)
+        fp = os.path.join(folder or landing.STATIC, name)
         if not os.path.isfile(fp):
             return self._send(404, b"")
         with open(fp, "rb") as f:
             body = f.read()
-        ctype = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp"}[name.rsplit(".", 1)[1]]
+        ctype = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "woff2": "font/woff2"}[name.rsplit(".", 1)[1]]
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "public, max-age=86400")
+        self.send_header("Cache-Control", keep)
         self.end_headers()
         self.wfile.write(body)
 

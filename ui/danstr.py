@@ -64,7 +64,7 @@ TX = {
         ostali=("{Kad} su porasli uglavnom drugi coini: srednji od {n} {coina} {m}, a Bitcoin {b}.",
                 "{Kad} su pali uglavnom drugi coini: srednji od {n} {coina} {m}, a Bitcoin {b}."),
         cesto=("To se od {od} dogodilo {k} od {v} puta kad je Bitcoin porastao 5\u00a0% ili više.", "To se od {od} dogodilo {k} od {v} puta kad je Bitcoin pao 5\u00a0% ili više."),
-        rijec=dict(obican="običan dan", trziste="s {s_kim}", oboje="s {s_kim}, {koliko}", drugi="kao i drugi", sam="svojim putem"),
+        rijec=dict(obican="običan dan", trziste="s {s_kim}", oboje="s {s_kim}, {koliko}", drugi="kao i drugi", podijeljeni="drukčije od Bitcoina", sam="svojim putem"),
         rijec_s=dict(cijelo="tržištem", ostali="drugima", btc="Bitcoinom")),
     "en": dict(
         naslov="The whole market or only this coin?", jucer="yesterday", coina=("big coins",) * 3,
@@ -99,7 +99,7 @@ TX = {
         ostali=("{Kad} it was mostly the other coins that rose: the middle one of {n} {coina} {m}, Bitcoin {b}.",
                 "{Kad} it was mostly the other coins that fell: the middle one of {n} {coina} {m}, Bitcoin {b}."),
         cesto=("Since {od} that happened {k} of the {v} times Bitcoin rose 5% or more.", "Since {od} that happened {k} of the {v} times Bitcoin fell 5% or more."),
-        rijec=dict(obican="usual day", trziste="with {s_kim}", oboje="with {s_kim}, {koliko}", drugi="like the others", sam="its own way"),
+        rijec=dict(obican="usual day", trziste="with {s_kim}", oboje="with {s_kim}, {koliko}", drugi="like the others", podijeljeni="unlike Bitcoin", sam="its own way"),
         rijec_s=dict(cijelo="the market", ostali="the others", btc="Bitcoin")),
 }
 _K = {"v": (None, None)}             # (the state of the file and the day, the table counted from it)
@@ -150,6 +150,11 @@ def _kad(dan, now, lang):
 
 # ---------- the sentences ---------------------------------------------------------------------------------------------------
 
+def vrsta_dana(x):
+    """The kind of a coin's day as every text names it: near the others on a day they were split says only that it did not follow Bitcoin."""
+    return "podijeljeni" if x["vrsta"] == "drugi" and not x["vecina"] else x["vrsta"]
+
+
 def _s_kim(x, t, rijeci):
     """{"s_kim", "koliko"}: with whom it went, in the words t[rijeci], and whether more or less than it does with Bitcoin."""
     k = "cijelo" if x["market"] == "cijelo" else "ostali" if x["vrsta"] == "oboje" and x["market"] != "bitcoin" else "btc"
@@ -159,7 +164,7 @@ def _s_kim(x, t, rijeci):
 def recenica(x, now, od, lang):
     """The conclusion of one coin in words. x = projekti/dan.coin(), od = the first day we have of it."""
     from ui.projektistr import datum
-    t, kad, px, b, vrsta = TX[lang], _kad(x["dan"], now, lang), x["px"], x["btc"], x["vrsta"]
+    t, kad, px, b, vrsta = TX[lang], _kad(x["dan"], now, lang), x["px"], x["btc"], vrsta_dana(x)
     f = lambda k, v, samo="": t[k][_smjer(v)].format(x=samo + _p(v, lang), **kad)   # noqa: E731
     isto = px * b > 0 and min(abs(px), abs(b)) >= NISTA             # both up or both down: its own way then needs an "only" at the smaller of the two
     samo = [t["samo"] if isto and vrsta == "sam" and abs(v) == min(abs(px), abs(b)) else "" for v in (px, b)]
@@ -171,7 +176,7 @@ def recenica(x, now, od, lang):
         d.update(kao=f("kao", x["s"]), jos=t["jos"][k > 0].format(r=prognozastr._povijest(x["dana"], lang), k=k, puta=puta))
     elif (dt.date.fromisoformat(x["dan"]) - dt.date.fromisoformat(od)).days > 2 * D.NAJMANJE:
         vrsta = "rupa"                                              # old enough, but too many of the last days are missing
-    return t["podijeljeni" if vrsta == "drugi" and not x["vecina"] else vrsta].format(**d)
+    return t[vrsta].format(**d)
 
 
 def _godina(x, lang):
@@ -190,20 +195,20 @@ def _srednji(x, lang):
 
 # ---------- the picture -----------------------------------------------------------------------------------------------------
 
-def _mjesta(svi, id):
+def _mjesta(svi, na_vrhu, raspon=RASPON, r=TOCKA):
     """({id: (percent of the width, px of its centre above the axis)}, the scale, (lowest, highest) change): every coin at its change, as low as the others leave
-    room. Bitcoin is the first and so on the axis, the coin of the page the last and on top of its neighbours: one name fits below, the other above."""
-    lo, hi = min(*svi.values(), -RASPON), max(*svi.values(), RASPON)
-    m, sredina, out = lambda v: 4 + 92 * (v - lo) / (hi - lo), sorted(svi.values())[len(svi) // 2], {}
-    for i in sorted(svi, key=lambda i: (i == id, i != D.BTC, abs(svi[i] - sredina), i)):
-        x, y, zauzeto = m(svi[i]), TOCKA + 3, []
+    room. Bitcoin is the first and so on the axis, those with a name the last and on top of their neighbours: one name fits below, the other above. r: the radius."""
+    lo, hi = min(*svi.values(), -raspon), max(*svi.values(), raspon)
+    m, sredina, razmak, out = lambda v: 4 + 92 * (v - lo) / (hi - lo), sorted(svi.values())[len(svi) // 2], RAZMAK + 2 * (r - TOCKA), {}
+    for i in sorted(svi, key=lambda i: (i in na_vrhu, i != D.BTC, abs(svi[i] - sredina), i)):
+        x, y, zauzeto = m(svi[i]), r + 3, []
         for a, b in out.values():
             d = abs(x - a) * PLOT / 100
-            if d < RAZMAK:
-                q = math.sqrt(RAZMAK ** 2 - d * d)
+            if d < razmak:
+                q = math.sqrt(razmak ** 2 - d * d)
                 zauzeto.append((b - q, b + q))
         for od, do in sorted(zauzeto):
-            y = max(y, do) if i == id or od < y else y
+            y = max(y, do) if i in na_vrhu or od < y else y
         out[i] = x, y
     return out, m, (lo, hi)
 
@@ -212,7 +217,7 @@ def slika(x, lang, id=None):
     """Every big coin of that day as a dot on one line of percent, Bitcoin and the coin `id` with their names. Its places are percents of the width and its
     sizes pixels, so it needs neither a script nor a style and its letters stay as large as those of the page. x = coin() or trziste() of projekti/dan.py."""
     svi, imena = x["svi"], prognozastr._imena(lang)
-    mjesta, m, (lo, hi) = _mjesta(svi, id)
+    mjesta, m, (lo, hi) = _mjesta(svi, (id,))
     dno, opis = max(b for _a, b in mjesta.values()) + TOCKA + 2, [f"Bitcoin {_z(x['btc'], lang)}", f"{_srednji(x, lang)} {_z(x['srednji'], lang)}"]
     sidro = lambda a: "start" if a < RUB else "end" if a > 100 - RUB else "middle"   # noqa: E731
     if id in svi:                                      # its name stands above every dot it could cover
@@ -247,14 +252,18 @@ def slika(x, lang, id=None):
 
 # ---------- the block of a project ------------------------------------------------------------------------------------------
 
+def razlika(x):
+    """Its own part of the change: the difference of the two numbers as they are shown, so that they add up."""
+    return round(x["px"], 3) - round(x["s"], 3)
+
+
 def _brojke(x, id, lang):
     """The change, what Bitcoin gives of it and the rest, one under the other so that they add up; then the others."""
     from ui.projektistr import datum
     t, imena, z = TX[lang], prognozastr._imena(lang), lambda v: _z(v, lang)
     red = [(imena[id], z(x["px"]), "")]
     if x["s"] is not None:
-        razlika = round(x["px"], 3) - round(x["s"], 3)              # of the two numbers as they are shown
-        red += [(t["red"]["s"], z(x["s"]), ""), (t["red"]["svoje"].format(ime=imena[id]), z(razlika), t["pod"]["inace"].format(x=_p(x["inace"], lang))),
+        red += [(t["red"]["s"], z(x["s"]), ""), (t["red"]["svoje"].format(ime=imena[id]), z(razlika(x)), t["pod"]["inace"].format(x=_p(x["inace"], lang))),
                 (t["red"]["jos"], t["pod"]["od"].format(k=x["jos"], n=x["dana"]), "")]
     red += [("Bitcoin", z(x["btc"]), ""), (_srednji(x, lang), z(x["srednji"]), t["pod"]["pola"])]
     svi = ", ".join(f"{imena.get(i, i)} {z(v)}".replace(" ", N) for i, v in sorted(x["svi"].items(), key=lambda v: -v[1]))
@@ -305,8 +314,14 @@ def _svi(now):
     return [(k, c) for k, c in svi if c and c["dan"] == x["dan"]]
 
 
+def rijec(x, lang):
+    """The kind of a coin's day in a few words, "" while too few days are known."""
+    t = TX[lang]
+    return "" if x["vrsta"] == "premalo" else t["rijec"][vrsta_dana(x)].format(**_s_kim(x, t, "rijec_s"))
+
+
 def rijeci_top30(now=None):
-    return {k["cg"]: {j: t["rijec"][x["vrsta"]].format(**_s_kim(x, t, "rijec_s")) for j, t in TX.items()} for k, x in _svi(now or time.time()) if x["vrsta"] != "premalo"}
+    return {k["cg"]: {j: rijec(x, j) for j in TX} for k, x in _svi(now or time.time()) if x["vrsta"] != "premalo"}
 
 
 def opisi(now=None):

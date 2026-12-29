@@ -8,8 +8,8 @@ likvidacije.db
     racuni       when an account was last asked
 pocetak.json     the facts of 1 to 28 December 2026, without any text: the start of the history. Read beside the database, so a page is right from the first
                  minute; a post that is in both counts once.
-The prices are the hourly closes the app reads through its CoinGecko plan (makroinf.db, table px; posao.py keeps the last two days fresh); where one of them
-stands on a page, the licence credit stands with it. Never an exchange's own price.
+The prices are the hourly closes the app reads through its CoinGecko plan (makroinf.db, table px) and, for an hour that has none there, the price it bought in that
+hour (market.db, kupljene()); where one of them stands on a page, the licence credit stands with it. Never an exchange's own price.
 """
 import datetime as dt
 import json
@@ -122,15 +122,45 @@ def cijene_path():
         return None
 
 
+def kupljene(od):
+    """{asset: [(ts, usd)]}: the hours the app has bought since `od` (market/cijene.py, one call an hour for four coins); {} when that job has not run. The time is the start of
+    the hour, the price was read up to 59 minutes later. So they are only read here and never written into px: there the measuring of the influencers' calls (makroinf/prices.py)
+    would take the price of 18:40 for a post of 18:00. For our check a level that the price passed between a post and that reading is left out, not counted as reached: it gets
+    stricter by it, never kinder. Whoever takes the first price from a moment on, in cijene() too, gets one up to an hour later than CoinGecko's own point, never one from
+    before that moment."""
+    from market import cijene as MC, store as MS
+    con = MS.ro()
+    if con is None:
+        return {}
+    try:
+        return {a: MC.niz(con, c.lower(), "cg", int(od)) for c, a in COINI.items()}
+    except sqlite3.Error:                      # no such table yet
+        return {}
+    finally:
+        con.close()
+
+
+def _po_satu(tocne, kup=()):
+    """One price an hour, and the newest one as it is. px can hold two of an hour: CoinGecko's own point, some seconds after the full hour, and the moment of a call: the first is
+    taken. An hour that has none of them gets the bought one. tvrdnje.py counts rows as hours: with two of them our check of the claims would lean by up to 4 of 100 to one side, by
+    the minute at which the app reads (measured 28.12.; 5 is its smallest finding)."""
+    po = {}
+    for ts, p in list(tocne) + list(kup):
+        po.setdefault(ts // 3600, (ts, p))
+    out = [po[h] for h in sorted(po)]
+    zadnja = max([*tocne[-1:], *kup[-1:]], default=None)
+    return out + ([zadnja] if zadnja and out[-1][0] < zadnja[0] else [])
+
+
 def cijene(now=None, path=None):
-    """{"BTC": [(ts, close)], "ETH": [...]}: the stored hourly closes, oldest first."""
+    """{"BTC": [(ts, close)], "ETH": [...]}: the hourly closes, oldest first, one an hour."""
     now = now or time.time()
-    po = {a: [] for a in COINI.values()}
-    for a, ts, p in _redci(path or cijene_path(), "SELECT asset, ts, close FROM px WHERE res='h' AND asset IN (?,?) AND ts BETWEEN ? AND ? ORDER BY ts",
-                           (*COINI.values(), int(now - CIJENA_DANA * D), int(now))):
+    od, po = int(now - CIJENA_DANA * D), {a: [] for a in COINI.values()}
+    for a, ts, p in _redci(path or cijene_path(), "SELECT asset, ts, close FROM px WHERE res='h' AND asset IN (?,?) AND ts BETWEEN ? AND ? ORDER BY ts", (*COINI.values(), od, int(now))):
         if p and p > 0:
             po[a].append((ts, p))
-    return {c: po[a] for c, a in COINI.items()}
+    kup = kupljene(od)
+    return {c: _po_satu(po[a], [(t, p) for t, p in kup.get(a, ()) if t <= now]) for c, a in COINI.items()}
 
 
 def slozi_sve(cinj, cij, now, procitano=None):
@@ -152,15 +182,17 @@ def _verzija(p):
         return None
 
 
-def ucitaj(now=None):
-    """slozi_sve() of what is stored; kept CACHE_S in memory, or until one of the two databases changes. None only when it cannot be put together."""
+def ucitaj(now=None, s_cijenom=True):
+    """slozi_sve() of what is stored; kept CACHE_S in memory, or until one of the two databases changes (a price bought meanwhile waits those few minutes). None only when it cannot
+    be put together.
+    s_cijenom=False: without the prices, for a place where CoinGecko's may not stand (makrosit/izvori.json): the page then says that there is no price."""
     now = now or time.time()
     p, c = db_path(), cijene_path()
-    kljuc = (p, _verzija(p), c, _verzija(c))
+    kljuc = (p, _verzija(p), c, _verzija(c), s_cijenom)
     if _K["v"] is not None and _K["kljuc"] == kljuc and time.monotonic() - _K["t"] < CACHE_S and slozi.dan(_K["v"]["now"]) == slozi.dan(now):
         return _K["v"]
     try:
-        v = slozi_sve(cinjenice(path=p), cijene(now, c), now, citano(_redci(p, "SELECT od, ts FROM prolazi WHERE ok = 1")))
+        v = slozi_sve(cinjenice(path=p), cijene(now, c) if s_cijenom else {}, now, citano(_redci(p, "SELECT od, ts FROM prolazi WHERE ok = 1")))
     except Exception as e:  # noqa: BLE001 - the charts never take a page down
         print(f"likvidacije: {type(e).__name__}: {e}"[:200], flush=True)
         return None

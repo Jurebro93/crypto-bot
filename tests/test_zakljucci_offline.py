@@ -127,8 +127,11 @@ class Level(unittest.TestCase):
                     with open(os.path.join(d, f), encoding="utf-8") as fh:
                         if re.search(r"(?:from ui import|import)[^\n]*\bzakljucci\b|ui\.zakljucci|(?:FROM|INTO) veze\b|skok_boja", fh.read()):
                             found.add(os.path.relpath(os.path.join(d, f), ROOT))
-        self.assertEqual(found, {"market/trziste.py", "prognoza/mjera.py",      # the two jobs that compute a page's numbers
-                                 "zapisnik/podaci.py"})                         # 28.12.: and the reader of the ledger, for a page to come
+        # the job that computes the block, the check of our own readings of the bets, two measurements by hand (how many hints chance alone gives; the past of the news), the
+        # forecast's own measurement and the reader of the ledger, for a page to come; the one sentence of the new first screen takes the endings of its nouns from there
+        self.assertEqual(found, {"market/trziste.py", "makrosit/likvhl.py", "makrosit/top30povijest.py", "prognoza/mjera.py", "scripts/seed_vijesti_povijest.py", "zapisnik/podaci.py",
+                                 "makrosit/stanje.py",
+                                 "ucenje/posao.py", "ucenje/pitanja.py", "ucenje/dnevnik.py", "ucenje/podaci.py"})      # 28.12.: the links and signs of the learning tool, which no page shows
 
 
 class Words(Check):

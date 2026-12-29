@@ -1,6 +1,7 @@
-"""When the price bounced after a fall: BTC and ETH since 2021 (18.12.2026., vlasnik: "na temelju povijesnih podataka
+"""When the price bounced after a fall: BTC and ETH (18.12.2026., vlasnik: "na temelju povijesnih podataka
 tih elemenata ... i korelacije pokušati predvidjeti kretanje tržišta, odnosno kad će se cijena Bitcoina odbiti, tako i
-Ethereuma"; "da, napravi mjerenje odbijanja za BTC i ETH").
+Ethereuma"; "da, napravi mjerenje odbijanja za BTC i ETH"). 28.12.2026.: measured again on prices we may show, so it begins in
+2023 instead of 2021, and the liquidation pools are no longer among the signs (their source went).
 
 What is measured. A DIP DAY is a finished day whose close is at least DIP below the highest close of the last LOOK days.
 Its OUTCOME is what the price did first in the next HORIZON days: rose by MOVE from that close (a bounce, 1) or fell by
@@ -8,8 +9,8 @@ the same factor (0); a day that did neither, or both on one day, is not decided 
 are symmetric in log price, so a price without drift bounces half the time: the base rate is read against 50 %.
 
 The signs (the value known at the close of the dip day, nothing later):
-  fund   the mean funding rate of the last 3 days (Binance USDT perpetual of the coin)
-  vol    the mean spot volume of the last 3 days against the median of the 30 days before them
+  fund   the mean funding rate of the last 3 days (this exchange's perpetual contract of the coin, set every hour)
+  vol    the mean volume of the last 3 days against the median of the 30 days before them (the same contract)
   fng    Fear & Greed of the day (alternative.me)
   dd     how deep the dip is (close against the LOOK-day high)
   m2     the US money supply's change over 3 months, the newest month PUBLISHED by that day (a month's figure comes out
@@ -23,26 +24,25 @@ the same direction with a 90 % interval that leaves zero out too. Dip days come 
 the bootstrap draws blocks of BLOCK days in time order. Under MIN_N decided days nothing is said. The low and the high
 third of a sign (by its values on the dip days) are shown with their bounce share as an illustration.
 
-Sources, all free and keyless, read once a night (the first run reads the history: 6 candle calls, about 145 small
-archive files, 3 more calls): Binance spot daily candles (data-api.binance.vision), the monthly funding files of
-data.binance.vision and the last 200 fundings from fapi (blocked from the US, works from the EU server), alternative.me.
-The rest is read from what the macro collector already stores. Tables od_d / od_v are never pruned (about 2,600 days a
-coin).
+Sources, all free and keyless, read once a night: Hyperliquid's public API (daily candles and hourly funding of its BTC and
+ETH contracts since its own trading began on 26 Feb 2023; makrosit/hlsvijece.py says why nothing earlier is used) and
+alternative.me. A usual night asks 2 + 2 + 1 times. The past of the funding (hourly since 12 May 2023) is 63 requests a coin,
+FUND_PASS a night, so it is complete after five nights; until then the sign "fund" is left out. M2 and the influencers are read
+from what the macro collector already stores. The rows go into od_d / od_v under names of their own ("hl:BTC"); the rows of the
+source used until 28.12.2026. stay where they are and are not read. Nothing is pruned (about 1,400 days a coin, 32,000 fundings
+a coin).
 
 ANALYSIS ONLY: nothing here feeds an entry, an exit, the demo or real money; the page says it is not a signal.
 """
 import calendar
-import csv
-import io
-import time
-import zipfile
 
 from makrosit import collect as C
+from makrosit import hlsvijece as L
 
 D = 86400
-COINS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT"}
-DATA_FROM = calendar.timegm((2020, 1, 1, 0, 0, 0))   # a year of run-in before the test
-TEST_FROM = calendar.timegm((2021, 1, 1, 0, 0, 0))
+COINS = ("BTC", "ETH")
+DATA_FROM = calendar.timegm((2023, 2, 26, 0, 0, 0))  # the first day with trades of the exchange itself
+TEST_FROM = calendar.timegm((2023, 4, 1, 0, 0, 0))   # 34 days of run-in: what the signs look back on
 DIP = 0.10
 LOOK = 30
 MOVE = 0.10
@@ -53,16 +53,14 @@ MIN_N = 150
 B = 1000                # bootstrap resamples (tests lower it)
 EPISODE_GAP_D = 7
 M2_LAG_D = 28
-FILES_PER_PASS = 200
+FUND_PASS, FUND_PAGE = 30, 500      # requests of funding a night, points in a full answer
 FEATS = ("fund", "vol", "fng", "dd", "m2", "inf")
-ARCH = "https://data.binance.vision/data/futures/um/monthly/fundingRate"
 FNG = "https://api.alternative.me/fng/?limit=0&format=json"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS od_d (sym TEXT, day INTEGER, o REAL, h REAL, l REAL, c REAL, vol REAL,
     PRIMARY KEY (sym, day));
 CREATE TABLE IF NOT EXISTS od_v (key TEXT, ts INTEGER, value REAL, PRIMARY KEY (key, ts));
-CREATE TABLE IF NOT EXISTS od_files (name TEXT PRIMARY KEY, ts INTEGER, ok INTEGER);
 """
 
 
@@ -72,95 +70,51 @@ def ensure(con):
 
 # ---------- reading the sources ---------------------------------------------------------------------------------------
 
-def candles(con, now, get=None):
-    """The finished daily candles of each coin since DATA_FROM (from the last stored day on); the errors."""
-    get = get or C._json
-    errs = []
-    for coin, sym in COINS.items():
+def _reader(net=None):
+    """The one reader of the exchange (its pace), over the collector's own network call, without a cache and without a second
+    try: the next pass is the retry, as for every source here."""
+    import tempfile
+    return L.Reader(tempfile.gettempdir(), net=net or (lambda body: C._json(C.HL, body=body)), tries=1)
+
+
+def candles(con, now, r=None):
+    """The finished daily candles of each coin (from the last stored day on); the errors."""
+    r, errs = r or _reader(), []
+    for coin in COINS:
         try:
-            last = con.execute("SELECT MAX(day) FROM od_d WHERE sym = ?", (coin,)).fetchone()[0]
-            start = (last - 2 * D) if last else DATA_FROM
-            for _i in range(6):
-                rows = get(f"{C.BNS}/klines?symbol={sym}&interval=1d&limit=1000&startTime={int(start) * 1000}")
-                good = []
-                for r in rows if isinstance(rows, list) else []:
-                    day = int(r[0]) // 1000 // D * D
-                    v = [C._f(x) for x in (r[1], r[2], r[3], r[4], r[7])]
-                    if day + D <= now and all(x and x > 0 for x in v[:4]):
-                        good.append((coin, day, *v))
-                con.executemany("INSERT OR REPLACE INTO od_d VALUES (?,?,?,?,?,?,?)", good)
-                if not isinstance(rows, list) or len(rows) < 1000:
-                    break
-                start = int(rows[-1][0]) // 1000 + D
+            last = con.execute("SELECT MAX(day) FROM od_d WHERE sym = ?", (f"hl:{coin}",)).fetchone()[0]
+            start = last - 2 * D if last else DATA_FROM
+            got = r.ask({"type": "candleSnapshot", "req": {"coin": coin, "interval": "1d", "startTime": start * 1000,
+                                                           "endTime": int(now) * 1000}}, L.weight((int(now) - start) // D + 1))
+            if not isinstance(got, list):
+                raise ValueError("not a list of candles")
+            rows = L.parse(got, D, now)
+            con.executemany("INSERT OR REPLACE INTO od_d VALUES (?,?,?,?,?,?,?)",
+                            [(f"hl:{coin}", *x[:6]) for x in (rows if last else L.own(rows))])
         except Exception as e:  # noqa: BLE001 - one coin never stops the other
             errs.append(f"svijeće {coin}: {C._err(e)}")
     con.commit()
     return errs
 
 
-def parse_funding(raw):
-    """[(ts, rate)] of one monthly funding file (calc_time ms, funding_interval_hours, last_funding_rate)."""
-    z = zipfile.ZipFile(io.BytesIO(raw))
-    out = []
-    for r in csv.reader(io.StringIO(z.read(z.namelist()[0]).decode("utf-8", "replace"))):
-        if len(r) >= 3 and r[0].strip().isdigit():
-            v = C._f(r[2])
-            if v is not None:
-                out.append((int(r[0]) // 1000, v))
-    return out
-
-
-def _months(now):
-    """['2020-01', ...] up to the month before the running one."""
-    g = time.gmtime(now)
-    y, m = 2020, 1
-    out = []
-    while (y, m) < (g.tm_year, g.tm_mon):
-        out.append(f"{y:04d}-{m:02d}")
-        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
-    return out
-
-
-def funding_archive(con, now, get=None, max_files=FILES_PER_PASS):
-    """The monthly funding files not read yet (each once). A missing file of the last two months is asked again
-    later (it appears a few days after the month ends), an older one never."""
-    get = get or C._get
-    done = {r[0] for r in con.execute("SELECT name FROM od_files")}
-    months = _months(now)
-    n = got = 0
-    for coin, sym in COINS.items():
-        for ym in months:
-            name = f"f:{sym}:{ym}"
-            if name in done:
-                continue
-            if n >= max_files:
-                break
-            n += 1
-            try:
-                pts = parse_funding(get(f"{ARCH}/{sym}/{sym}-fundingRate-{ym}.zip"))
-                con.executemany("INSERT OR REPLACE INTO od_v VALUES (?,?,?)", [(f"fund:{coin}", t, v) for t, v in pts])
-                con.execute("INSERT OR REPLACE INTO od_files VALUES (?,?,1)", (name, int(now)))
-                got += 1
-            except Exception as e:  # noqa: BLE001
-                if getattr(e, "code", None) == 404 and ym not in months[-2:]:
-                    con.execute("INSERT OR REPLACE INTO od_files VALUES (?,?,0)", (name, int(now)))
-    con.commit()
-    return {"files": got, "tried": n}
-
-
-def funding_live(con, now, get=None):
-    """The last 200 fundings of each coin from fapi (the running month, which has no archive file yet)."""
-    get = get or C._json
-    errs = []
-    for coin, sym in COINS.items():
+def funding(con, now, r=None, most=FUND_PASS):
+    """The hourly funding of each coin from the last stored one on, oldest first, at most `most` requests; the errors."""
+    r, errs = r or _reader(), []
+    for coin in COINS:
+        key = f"hlfund:{coin}"
         try:
-            rows = get(f"{C.FAPI}/fapi/v1/fundingRate?symbol={sym}&limit=200")
-            pts = [(f"fund:{coin}", int(r["fundingTime"]) // 1000, C._f(r.get("fundingRate"))) for r in rows
-                   if isinstance(r, dict) and r.get("fundingTime")]
-            con.executemany("INSERT OR REPLACE INTO od_v VALUES (?,?,?)", [p for p in pts if p[2] is not None])
+            while most > 0:
+                last = con.execute("SELECT MAX(ts) FROM od_v WHERE key = ?", (key,)).fetchone()[0]
+                most -= 1
+                got = r.ask({"type": "fundingHistory", "coin": coin, "startTime": ((last or DATA_FROM - 1) + 1) * 1000,
+                             "endTime": int(now) * 1000}, 20 + FUND_PAGE // 20)
+                pts = [(key, int(x["time"]) // 1000, C._f(x.get("fundingRate"))) for x in got if isinstance(x, dict) and x.get("time")]
+                con.executemany("INSERT OR REPLACE INTO od_v VALUES (?,?,?)", [p for p in pts if p[2] is not None])
+                con.commit()
+                if len(got) < FUND_PAGE:
+                    break
         except Exception as e:  # noqa: BLE001
             errs.append(f"funding {coin}: {C._err(e)}")
-    con.commit()
     return errs
 
 
@@ -179,7 +133,7 @@ def fng_history(con, get=None):
 
 def load_days(con, coin):
     """[(day, o, h, l, c, vol)] ascending."""
-    return [tuple(r) for r in con.execute("SELECT day, o, h, l, c, vol FROM od_d WHERE sym = ? ORDER BY day", (coin,))]
+    return [tuple(r) for r in con.execute("SELECT day, o, h, l, c, vol FROM od_d WHERE sym = ? ORDER BY day", (f"hl:{coin}",))]
 
 
 def load_series(con, key):
@@ -385,7 +339,8 @@ def _round(x):
 
 def features(con, coin, days, now):
     """{name: function(i, day)} of the signs the stored data can give for this coin."""
-    fund_d = daily_mean(load_series(con, f"fund:{coin}"))
+    pts = load_series(con, f"hlfund:{coin}")
+    fund_d = daily_mean(pts) if pts and now - pts[-1][0] < 2 * D else {}      # its past is still being read: left out
     fng = dict(load_series(con, "fng"))
     feats = {"fund": lambda i, day: f_fund(fund_d, day), "vol": lambda i, day: f_vol(days, i),
              "fng": lambda i, day: fng.get(day)}
@@ -410,14 +365,13 @@ def src_odbijanje(now, con, b=None):
     """The night's run: the sources, then the measurement; one row."""
     b = b or B
     ensure(con)
-    errs = candles(con, now)
-    arch = funding_archive(con, now)
-    errs += funding_live(con, now)
+    r = _reader()
+    errs = candles(con, now, r) + funding(con, now, r)
     try:
         fng_history(con)
     except Exception as e:  # noqa: BLE001
         errs.append(f"strah i pohlepa: {C._err(e)}")
-    out = {"coins": {}, "errs": errs, "files": arch["files"]}
+    out = {"coins": {}, "errs": errs, "_iz": [*L.IZ, "altme", "sluzbeno", "x"]}      # whose numbers are in it
     for coin in COINS:
         days = load_days(con, coin)
         if len(days) < LOOK + HORIZON:

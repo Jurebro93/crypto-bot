@@ -21,12 +21,26 @@ import urllib.error
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from makrosit import oklade  # noqa: E402
 from makrosit import collect as C  # noqa: E402
+from makrosit import hlsvijece as _HL  # noqa: E402
 from makrosit import odbijanje as _OD  # noqa: E402
 from makrosit import tumac as T  # noqa: E402
 from ui import makrosit as U  # noqa: E402
+from tests import prekidaci  # noqa: E402
+
+def setUpModule():
+    """28.12.: these tests speak of the blocks as they were before a word of makrosit/izvori.json was flipped; the new ones have tests of their own. So they do not run with the real file."""
+    global _STANJE
+    _STANJE = prekidaci.sve(novo=("signali",))
+    _STANJE.start()
+
+
+def tearDownModule():
+    _STANJE.stop()
 
 _OD.B = 40   # 18.12.: the bounce measurement runs inside every full pass of these tests; few resamples keep them fast
+_HL.GAP, _HL.PER_MIN = 0, 10 ** 9   # 28.12.: nobody answers here, so nobody is waited for
 FX = os.path.join(ROOT, "tests", "fixtures", "makro")
 NOW = 1796370815   # 2026-12-04 07:53 UTC, when the fixtures were read
 H, D = 3600, 86400
@@ -113,17 +127,19 @@ def bitstamp(url):
                                                   for t in days]}}
 
 
-# 18.12. (makrosit/odbijanje.py): daily spot candles since a start time, with falls and recoveries, and Fear & Greed
-def bn_klines_1d(url):
+# 18.12. (makrosit/odbijanje.py; the exchange since 28.12.): daily candles since a start time, with falls and recoveries, and Fear
+# & Greed
+def hl_candles_1d(body):
     import math
-    start = int(re.search(r"startTime=(\d+)", url).group(1)) // 1000 // D * D
-    days = [start + i * D for i in range(1000) if start + i * D <= NOW]
+    a, b = (int(body["req"][k]) // 1000 for k in ("startTime", "endTime"))
+    if body["req"]["interval"] != "1d":
+        return []
     out = []
-    for t in days:
+    for t in range(-(-a // D) * D, b + 1, D):
         k = t // D
         c = 30000 * (1 + 0.35 * math.sin(k / 23.0) + 0.1 * math.sin(k / 5.0))
-        out.append([t * 1000, f"{c * 0.99:.2f}", f"{c * 1.03:.2f}", f"{c * 0.97:.2f}", f"{c:.2f}", "100", 0,
-                    f"{1e9 * (1 + 0.5 * math.sin(k / 3.0)):.0f}", 1, "1", "1", "0"])
+        out.append({"t": t * 1000, "T": (t + D) * 1000 - 1, "s": body["req"]["coin"], "i": "1d", "o": f"{c * 0.99:.2f}", "h": f"{c * 1.03:.2f}",
+                    "l": f"{c * 0.97:.2f}", "c": f"{c:.2f}", "v": f"{3e4 * (1 + 0.5 * math.sin(k / 3.0)):.0f}", "n": 100})
     return out
 
 
@@ -136,7 +152,7 @@ class Net:
     """collect._get replacement: URL -> fixture bytes; `down` hosts raise, every URL is recorded."""
 
     def __init__(self, down=(), liq_pages=None):
-        self.down, self.seen, self.liq_pages = set(down), [], liq_pages
+        self.down, self.seen, self.liq_pages, self.hl = set(down), [], liq_pages, []      # hl: what the exchange was asked
 
     def __call__(self, url, body=None, headers=None, timeout=10):
         self.seen.append(url)
@@ -148,8 +164,6 @@ class Net:
             return json.dumps(bn_klines_1h()).encode()
         if "interval=1h&limit=1000" in url:
             return json.dumps(bn_klines_1h_spot()).encode()
-        if "interval=1d&limit=1000&startTime=" in url:
-            return json.dumps(bn_klines_1d(url)).encode()
         if "alternative.me" in url and "limit=0" in url:
             return json.dumps(fng_all()).encode()
         if "data.binance.vision/data/" in url:   # the public archive (likvkarta): not published in this test
@@ -184,8 +198,16 @@ class Net:
                 if part in url:
                     return fx(name)
         if "hyperliquid" in url:
+            self.hl.append(body or {})
+            if body and body.get("type") == "meta":          # 28.12.: the nightly keeper of the measured past
+                return json.dumps({"universe": [{"name": x} for x in ("BTC", "ETH", "SOL", "WIF", "kBONK", "PENGU", "TRUMP")]}).encode()
+            if body and body.get("type") == "candleSnapshot" and body["req"]["interval"] == "1d" and body["req"]["coin"] in ("BTC", "ETH"):
+                return json.dumps(hl_candles_1d(body)).encode()
             if body and body.get("type") == "fundingHistory":
                 return json.dumps(hl_funding_history(body)).encode()
+            if body and body.get("type") in ("meta", "candleSnapshot", "l2Book"):          # 28.12.: signs, volume by price and the order book of this exchange
+                from tests import test_hlknjiga_offline as TK, test_hlsignali_offline as TH
+                return json.dumps(TK.knjiga(body["coin"]) if body["type"] == "l2Book" else TH.Burza()(body)).encode()
             if body and body.get("type") == "clearinghouseState":
                 return json.dumps(hl_state(body["user"])).encode()
             return fx("hyperliquid.json")
@@ -265,13 +287,16 @@ TOP30_CG = "/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=120&pa
 def _cg(path):
     if path.startswith("/coins/markets"):       # 25.12.: the 30 largest coins (makrosit/top30.py)
         return [{"id": s, "symbol": s, "name": s, "current_price": 10, "market_cap": 1e9 - i,
-                 "price_change_percentage_7d_in_currency": 5, "price_change_percentage_30d_in_currency": 5}
+                 "price_change_percentage_7d_in_currency": 5, "price_change_percentage_30d_in_currency": 5, "total_volume": 1e9}
                 for i, s in enumerate(TOP)]
     if "market_cap_chart" in path:   # 17.12. (makrosit/novac.mcap_backfill)
         day = NOW // D * D
         return {"market_cap_chart": {"market_cap": [[(day - i * D) * 1000, 2.0e12 + i * 1e9] for i in range(365, -1, -1)]}}
     if "/volume_chart" in path:
         return cg_volume(path.split("/")[2])
+    if path.startswith("/derivatives?"):        # 28.12. (makrosit/cgburze.py): the real rows of Bitcoin, also under the names of the other two, traded just now
+        return [{**x, "coin_id": c, "last_traded_at": NOW - 60} for c in ("bitcoin", "ethereum", "solana")
+                for x in json.loads(fx("cg_derivatives.json")) if x["coin_id"] == "bitcoin"]
     return json.loads(fx("cg_derivatives.json" if path == "/derivatives" else "cg_global.json"))
 
 
@@ -339,7 +364,9 @@ class TestSources(Base):
                 continue
             self.assertEqual(res.get(src), "ok", (src, res))
         self.assertNotIn("cg_deriv", res)            # Binance and Bybit worked: no CoinGecko fallback call
-        self.assertEqual(self.cg_calls, ["/global", TOP30_CG] + [f"/exchanges/{x}/volume_chart?days=90" for x in C.CG_EXCHANGES]
+        from makrosit import oklade
+        self.assertEqual(self.cg_calls, [oklade.PATH, "/global", TOP30_CG] + [f"/coins/{x}/market_chart?vs_currency=usd&days=365&interval=daily" for x in ("tether", "usd-coin")]
+                         + [TOP30_CG] + [f"/exchanges/{x}/volume_chart?days=90" for x in C.CG_EXCHANGES]
                          + ["/global/market_cap_chart?vs_currency=usd&days=365"])   # 17.12.: weekly at most
         con = C.connect(self.db)
         _ts, kt = C.latest(con, "hl_kitovi")                                  # whales: 6 leaderboard rows read
@@ -682,12 +709,18 @@ class TestSources(Base):
     def test_backfill_runs_once(self):
         net = Net()
         self.collect(net)
-        n1 = sum(1 for u in net.seen if "fundingRate?symbol" in u and "limit=200" not in u)   # not odbijanje's
+        n1 = sum(1 for u in net.seen if "fundingRate?symbol" in u)
         self.assertEqual(n1, 3)                                  # BTC, ETH, SOL once
-        hl_hist = sum(1 for u in net.seen if "hyperliquid" in u)
+        # without those of the measured past: the bounce study's two answers of candles and its funding from 2023 on
+        # (makrosit/odbijanje.py), and the nightly keeper of the candles (makrosit/hlsvijece.py)
+        own = [b for b in net.hl if b.get("type") in ("candleSnapshot", "meta") or b.get("type") == "fundingHistory" and (
+            b["startTime"] < (NOW - 100 * D) * 1000 or b["startTime"] > (NOW - D) * 1000)]
+        self.assertLessEqual(sum(b["type"] == "candleSnapshot" for b in own), 2 + _HL.NIGHT + 12 + 1 + 2)       # + the signs, the contract on US stocks, Bitcoin's card
+        hl_hist = len(net.hl) - len(own)
         # metaAndAssetCtxs + one history per coin + clearinghouseState of the 6 whale accounts (hl_kitovi) + 25.12. the
         # SOL order book (zidovi)
-        self.assertEqual(hl_hist, 1 + len(C.MAJORS + C.MEMES) + 6 + 1)
+        # 28.12.: + three books (knjiga)
+        self.assertEqual(hl_hist, 1 + len(C.MAJORS + C.MEMES) + 6 + 1 + 3)
         net2 = Net()
         for i in range(1, 4):                                    # later hourly passes: no backfill again
             self.collect(net2, now=NOW + i * H)
@@ -842,11 +875,151 @@ class TestInterpretation(unittest.TestCase):
                 self.assertEqual(c["level"], lv)
                 self.assertTrue(c["means"])
 
+    def test_digital_dollars_are_counted_and_nobody_says_whose_money_it_is(self):
+        """28.12. (check): "new money is coming into crypto" and "money is leaving crypto" stood here, the kind of claim that was taken out everywhere else. The first sentence is also the
+        answer of the row "Ulazi li novac" on Makro, so it has its subject."""
+        for chg, hr, en in ((.05, "Digitalnih dolara (stablecoina) više je nego prije mjesec dana. Na Solani ih je više.", "There are more digital dollars (stablecoins) than a month ago. On Solana there are more of them."),
+                            (0.0, "Digitalnih dolara (stablecoina) otprilike je koliko i prije mjesec dana. Na Solani ih je otprilike jednako.", "There are about as many digital dollars (stablecoins) as a month ago."),
+                            (-.04, "Digitalnih dolara (stablecoina) manje je nego prije mjesec dana. Na Solani ih je manje.", "There are fewer digital dollars (stablecoins) than a month ago.")):
+            tot = self.hist([1e11] * 30 + [1e11 * (1 + chg)])
+            for lang, w in (("hr", hr), ("en", en)):
+                self.assertTrue(T.card_stable(self.M(stable={"total": tot, "solana": tot}), lang)["now"].startswith(w))
+        for lang, bad in (("hr", ("novi novac", "novac izlazi", "novac ulazi", "priljev", "odljev")), ("en", ("new money", "leaving", "inflow", "outflow"))):
+            for w in bad:
+                self.assertNotIn(w, json.dumps(T.TX[lang]["stable"], ensure_ascii=False).lower())
+
     def test_no_history_says_so(self):
         c = T.card_ls(self.M(ls=self.hist([1.2, 1.3])), "en")
         self.assertIsNone(c["level"])
         self.assertIn("History is still being collected", c["note"])
         self.assertIsNone(T.card_dom(self.M(dom={"now": 55.0, "hist": []}), "hr")["level"])
+
+    def test_nobody_pays_is_on_neither_side(self):
+        """28.12., seen in real readings: a coin whose fee is exactly zero stood under "longs pay", so the picture had one more than the sentence; the same for one exchange."""
+        coins = {k: {"f8": v, "hist": []} for k, v in (("BTC", .0001), ("SOL", .00005), ("WIF", 0.0), ("kPEPE", -.0004), ("DOGE", 1e-6))}
+        for lang, nitko in (("hr", "Sada ne plaća nitko: WIF."), ("en", "Nobody pays on WIF right now.")):
+            c = T.card_fcoins(self.M(coins=coins), lang)
+            r = c["charts"][0]["rows"]
+            self.assertEqual((c["value"], sum(x["tag"] == "long" for x in r), sum(x["tag"] == "short" for x in r)), ("3 / 5", 3, 1))
+            self.assertIn(nitko, c["now"])
+            self.assertNotIn("WIF", [x["l"] for x in r])
+        self.assertEqual(T.card_fcoins(self.M(coins={k: {"f8": 0.0, "hist": []} for k in coins}), "hr")["charts"], [])
+        c = T.card_funding(self.M(funding={"BTC": {"bybit": 0.0, "binance": .0001}, "SOL": {}}), "hr")
+        self.assertEqual([x["l"] for x in c["charts"][-1]["rows"]], ["Binance · BTC"])
+
+    def test_a_small_fee_is_told_as_a_fee_and_not_as_people(self):
+        """28.12. (check): "a few more people want to bet on a rise" stood under +0.0053 %. A small positive fee is the one the exchanges set for a market in which neither side leads
+        (0.01 % for 8 hours); in 695 of 732 such hours the contract was cheaper than Bitcoin itself, so the sellers were the keener side. Nobody counts people either."""
+        self.assertAlmostEqual(T.NEUTRAL, .0001)                                         # the number in the sentence
+        baza = {"hr": "Kad nijedna strana nije jača, naknada je oko 0,01\u00a0% na 8 sati; ", "en": "When neither side is stronger, the fee is about 0.01% per 8 hours; "}
+        for v, hr, en in ((.000053, "sada je manja.", "now it is lower."), (.0001, "toliko je i sada.", "that is what it is now."), (.0002, "sada je veća.", "now it is higher."),
+                          (.00001, "sada je manja.", "now it is lower."), (-.00001, "sada je manja.", "now it is lower.")):
+            for lang, sad in (("hr", hr), ("en", en)):
+                c = T.card_funding(self.M(funding={"BTC": {"okx": v, "binance": v}}), lang)
+                self.assertTrue(c["line"].endswith(baza[lang] + sad), (v, c["line"]))
+                self.assertNotIn({"hr": "neobičnog", "en": "unusual"}[lang], c["means"])        # "nothing unusual" stood under "lower than on most days"
+        for v in (.0004, -.0001):
+            for lang in ("hr", "en"):
+                self.assertNotIn(baza[lang][:20], T.card_funding(self.M(funding={"BTC": {"okx": v, "binance": v}}), lang)["now"])
+        self.assertIn("Više od toga znači da je traženija oklada na rast, a manje, pogotovo ispod nule, da je traženija oklada na pad.", T.TX["hr"]["funding"]["what"])
+        self.assertIn("More than that means that bets on a rise are more in demand; less, above all below zero, that bets on a fall are.", T.TX["en"]["funding"]["what"])
+        for lang, rijeci in (("hr", ("ljudi", "gomila")), ("en", ("people", "crowd"))):
+            t = json.dumps([T.TX[lang]["funding"], T.TX[lang]["fcoins"], T.STATE[lang], T.SAMO[lang], list(T.REASON[lang].values())], ensure_ascii=False).lower()
+            for w in rijeci:
+                self.assertNotIn(w, t)
+
+    def test_the_fee_of_a_market_in_which_nobody_leads_is_never_a_sign(self):
+        """28.12.: after a month of cheaper days the base itself is "higher than on most days", and the first screen said that many people bet on a rise: on 7 of 44 days up to 28 Dec,
+        each time with the contract cheaper than Bitcoin. The comparison is still told, on the card."""
+        past = self.hist([.00003 + (i % 9) * 5e-6 for i in range(90)], 8 * H)
+        for v, lv, st, hr, en in ((.0001, "normal", "calm", "Mirno", "Calm"), (.00015, "high", "overheated", "Skuplje oklade na rast", "Bets on a rise cost more")):
+            m = self.M(funding={"BTC": {"okx": v, "binance": v}}, funding_hist={"BTC": past}, fng=[(NOW // D * D, 50, "Neutral")], dom={"now": 55.0, "hist": []})
+            for lang, ime in (("hr", hr), ("en", en)):
+                cs = T.cards(m, lang)
+                self.assertEqual(cs["funding"]["level"], lv)
+                self.assertIn({"hr": "naknada je veća nego većinu dana", "en": "the fee is higher than on most days"}[lang], cs["funding"]["now"])
+                s = T.summary(m, lang, cs)
+                self.assertEqual((s["state"], s["label"]), (st, ime))
+        self.assertTrue(s["text"].startswith("On one large exchange those who bet on a rise in Bitcoin pay more than usual."), s["text"])
+        self.assertEqual(s["reasons"], [])                                               # the text has told it: no list under it
+
+    def test_how_meme_coins_fared_is_told_with_the_usual_share(self):
+        """Recounted on 28.12. from the daily closes of the exchange we read: 24 of 31 days, and on all 1,331 days 718, which is 17 of 31."""
+        self.assertIn("Na 31 dan kad je Bitcoin pao barem 5\u00a0%, DOGE, PEPE i SHIB zajedno prošli su lošije od njega 24 puta; inače je to oko 17 od 31 dana", T.TX["hr"]["funding"]["means"]["hot"])
+        self.assertIn("On the 31 days when Bitcoin fell at least 5%, DOGE, PEPE and SHIB together did worse than it 24 times; usually that is about 17 of 31", T.TX["en"]["funding"]["means"]["hot"])
+
+    def test_the_older_block_names_no_exchange_of_ours_and_says_whose_past_it_is(self):
+        """28.12.: until the second step the page adds up four exchanges, and the past is one's. The one we read ourselves is "one more"; the others stand by name."""
+        m = self.M(funding={"BTC": {"okx": .00005, "binance": .00009, "hyperliquid": .0001}, "SOL": {"hyperliquid": .0001}}, funding_hist={"BTC": self.hist([.00008 + (i % 9) * 1e-6 for i in range(90)], 8 * H)},
+                   funding_daily={"BTC": self.hist([.00008] * 30)}, oi_hist={"BTC": self.hist([2e9 + i * 1e7 for i in range(31)])}, oi_now={"BTC": {"okx": 2e9, "binance": 4e9, "hyperliquid": 1e9}})
+        for lang, imena, zbroj, crta, naknada, oklade, samo in (
+                ("hr", ["Binance · BTC", "OKX · BTC", "Još jedna · BTC", "Još jedna · SOL"], "Binance, OKX i još jedna velika burza zajedno", "Bitcoin na jednoj velikoj burzi, dnevni prosjek po 8 sati",
+                 "Na jednoj velikoj burzi naknada je manja nego većinu dana", "Na jednoj velikoj burzi +3 % u tjedan dana. Ondje je to više nego većinu dana", "To je samo jedna velika burza"),
+                ("en", ["Binance · BTC", "OKX · BTC", "One more · BTC", "One more · SOL"], "Binance, OKX and one more large exchange together", "Bitcoin on one large exchange, daily average per 8 hours",
+                 "On one large exchange the fee is lower than on most days", "On one large exchange, +3% in a week. There that is more than on most days", "That is only one large exchange")):
+            f, o = T.card_funding(m, lang), T.card_oi(m, lang)
+            self.assertEqual([r["l"] for r in f["charts"][1]["rows"]], imena)
+            self.assertEqual((f["charts"][0]["cap"], o["sub"], len(o["charts"][1]["rows"])), (crta, zbroj, 3))
+            self.assertIn(naknada, f["now"])
+            self.assertIn(oklade, o["now"])
+            self.assertTrue(o["means"].startswith(samo))
+            self.assertNotIn("Hyperliquid", json.dumps([f, o], ensure_ascii=False))
+        sam = {**m, "funding": {"BTC": {"hyperliquid": .0001}, "SOL": {"hyperliquid": .0001}}, "oi_now": {"BTC": {"hyperliquid": 1e9}}}
+        f, o = T.card_funding(sam, "hr"), T.card_oi(sam, "hr")                              # the others are late: no average, no list of one, not "one more"
+        self.assertEqual((f["sub"], o["sub"]), ("jedna velika burza, po 8 sati", "jedna velika burza"))
+        self.assertEqual([x["t"] for x in f["charts"]], ["line"])
+        self.assertNotIn("nego većinu dana", f["now"])                                      # the stored past is another exchange's
+
+    def test_one_bet_is_not_many(self):
+        """28.12. (check): "many of their bets" stood over a single one of 12,000 dollars. A pile at one price is nearly always one or two."""
+        from makrosit import dodaci
+        for n, hr, en in ((1, "Oko 0,7000 $ (-8,0 % od cijene) propala bi jedna njihova oklada na rast za WIF.", "Around $0.7000 (-8.0% from the price) one of their bets on a rise of WIF would fail."),
+                          (3, "od cijene) propale bi 3 njihove oklade na rast za WIF.", "from the price) 3 of their bets on a rise of WIF would fail."),
+                          (12, "od cijene) propalo bi 12 njihovih oklada na rast za WIF.", "from the price) 12 of their bets on a rise of WIF would fail."),
+                          (21, "od cijene) propala bi 21 njihova oklada na rast za WIF.", "from the price) 21 of their bets on a rise of WIF would fail."),
+                          (None, "od cijene) propala bi najveća hrpa njihovih oklada na rast za WIF.", "from the price) the largest pile of their bets on a rise of WIF would fail.")):
+            for lang, w in (("hr", hr), ("en", en)):
+                c = dodaci.card_kitovi(self.M(kitovi={"n_accounts": 9, "top": [], "coins": {"WIF": {"long_usd": 12e3, "short_usd": 0.0, "cl_long": {"px": .7, "usd": 12e3, "n": n, "dist": -.08}}}}), lang)
+                self.assertIn(w, c["now"])
+        self.assertIn("njihova oklada na pad za WIF", dodaci.card_kitovi(self.M(kitovi={"coins": {"WIF": {"long_usd": 0, "short_usd": 5e3, "cl_short": {"px": .9, "usd": 5e3, "n": 1, "dist": .1}}}}), "hr")["now"])
+
+    def test_none_is_up_and_what_is_not_known_is_left_out(self):
+        m = self.M(memes={k: {"oi_usd": 1e6, "chg24": -.03, "oi_prev": 1e6} for k in ("DOGE", "kPEPE", "WIF")}, stable={"total": [(NOW, 238e9)], "solana": []}, stable_dva=1)
+        hr, en = T.cards(m, "hr"), T.cards(m, "en")
+        self.assertIn("nijedan od 3 meme coina nije u plusu", hr["memes"]["line"])
+        self.assertIn("none of the 3 meme coins is up", en["memes"]["line"])
+        self.assertEqual((hr["stable"]["line"], hr["stable"]["sub"]), ("USDT-a i USDC-a ukupno ima 238 mlrd. $.", "stanje 4.12."))      # no "– u 30 dana · na Solani –"
+        self.assertEqual(en["stable"]["line"], "There are $238B of USDT and USDC in all.")
+
+    def test_the_exchange_we_read_has_no_name_in_the_texts(self):
+        """28.12. (decided): in the texts it is "one large exchange". Its name stands in the public page's line of sources and where the numbers of several exchanges stand side by side."""
+        from makrosit import dodaci
+        from ui import makro_likv, makro_odb, makro_signali, makro_top30, vijestistr
+        self.assertIs(dodaci.TX, T.TX)                                                    # the whales and the other added cards are in it too
+        def tekstovi(x, put=""):
+            if isinstance(x, dict):
+                for k, v in x.items():
+                    yield from tekstovi(v, f"{put}.{k}")
+            elif isinstance(x, (list, tuple)):
+                for v in x:
+                    yield from tekstovi(v, put)
+            elif isinstance(x, str):
+                yield put, x
+        nade = {f"{m.__name__.split('.')[-1]}{p}" for m, t in ((T, T.TX), (T, T.STATE), (T, T.REASON), (makro_signali, makro_signali.TX), (makro_top30, makro_top30.TX),
+                                                             (makro_odb, makro_odb.TX), (makro_likv, makro_likv.TX), (vijestistr, vijestistr.T)) for p, x in tekstovi(t) if "yperliquid" in x}
+        self.assertEqual(nade, {f"{m}.{lang}.{k}" for lang in ("hr", "en") for m, k in (("makro_signali", "src"), ("makro_odb", "src"))})
+
+    def test_a_card_says_what_was_read(self):
+        """28.12., cards that stay with the new sources: no reason for a move, no advice, no frightening, nothing about meme coins that nobody measured."""
+        from makrosit import dodaci
+        self.assertIs(dodaci.TX, T.TX)                                                    # the texts of the whales, the walls and the day's move are put in by it
+        bad = {"hr": ("zato što", "zbog", " jer ", "u panici", "najopasnij", "stradaju", "vjetar u leđa", "altcoin sez", "novac ide", "podloga koja", "ne jurite", "držite manje", "najgore prođu"),
+               "en": ("because", "due to", "in panic", "most dangerous", "suffer", "tailwind", "altcoin seasons", "money is moving", "backdrop meme", "do not chase", "keep positions", "worst of it")}
+        for lang, rijeci in bad.items():
+            for k in ("funding", "fcoins", "memes", "oi", "stable", "fng", "dom", "spx", "kitovi", "zidovi", "pomak"):
+                t = json.dumps(T.TX[lang][k], ensure_ascii=False).lower()
+                for w in rijeci:
+                    self.assertNotIn(w, t, (lang, k))
 
     def test_memes_heat(self):
         coins = {k: {"f8": 0.0008, "hist": []} for k in ("BTC", "WIF", "kBONK", "POPCAT", "FARTCOIN")}
@@ -860,7 +1033,7 @@ class TestInterpretation(unittest.TestCase):
         c = T.card_fcoins(self.M(coins=coins), "hr")
         self.assertEqual(c["level"], "neg")
         self.assertIn("plaćaju shortovi", c["charts"][0]["tags"]["short"])
-        self.assertIn("short squeeze", c["now"])
+        self.assertIn("ondje je oklada na pad traženija", c["now"])       # 28.12.: what the fee shows, not how many people bet nor what "can potentially" follow
         # a coin far above its own past days is marked, only with that history
         hist = [(NOW - (20 - i) * D, 0.0001) for i in range(20)]
         coins = {k: {"f8": 0.0001, "hist": hist} for k in ("BTC", "SOL", "ETH")}
@@ -881,7 +1054,9 @@ class TestInterpretation(unittest.TestCase):
         for lang in ("en", "hr"):
             s = T.summary(hot, lang)
             self.assertEqual(s["state"], "overheated")
-            self.assertTrue(2 <= len(s["reasons"]) <= 3)
+            self.assertEqual((s["text"].split(". ")[0], s["reasons"]), ({       # 28.12.: two of its signs in the sentence, none listed under it a second time
+                "en": "On one large exchange those who bet on a rise in Bitcoin pay more than usual, and more small traders than usual bet on a rise",
+                "hr": "Na jednoj velikoj burzi oni koji se klade na rast Bitcoina plaćaju više nego inače, a na rast se kladi više malih tradera nego inače"}[lang], []))
         self.assertIn("higher than 24 hours ago", T.summary(hot, "en")["paragraph"])
         self.assertIn("više nego prije 24 sata", T.summary(hot, "hr")["paragraph"])
         fear = self.M(funding={"BTC": {"okx": -0.0001}}, funding_hist={"BTC": hist},
@@ -890,12 +1065,51 @@ class TestInterpretation(unittest.TestCase):
         # 28.12.: "leverage washed out" needs a low open interest; a low fear index alone is only fear, also when more is bet than usual
         def karta(lv):
             return {"level": lv, "line": "x"}
-        for oi, hr, en in (("low", "Strah, poluga očišćena", "Fear, leverage washed out"), ("normal", "Strah na tržištu", "Fear in the market"), ("high", "Strah na tržištu", "Fear in the market")):
+        for oi, hr, en in (("low", "Strah, manje oklada nego inače", "Fear, fewer bets than usual"), ("normal", "Strah na tržištu", "Fear in the market"), ("high", "Strah na tržištu", "Fear in the market")):
             cs = {"fng": karta("low"), "funding": karta("normal"), "oi": karta(oi), "ls": karta("normal")}
             for lang, w in (("hr", hr), ("en", en)):
                 s = T.summary({"btc": {}}, lang, cs)
                 self.assertEqual((s["state"], s["label"]), ("washed", w))
                 self.assertEqual("posuđenim novcem" in s["text"] or "borrowed money" in s["text"], oi == "low")
+        # 28.12.: the same state is also reached without fear (few open bets, a lower fee, shorts that pay); then no word about fear. And a lower fee is told as a fee: when more bets are
+        # open than usual (third row) there are also more on a rise, and "fewer people bet on a rise" stood above the card that said so
+        for fng, oi, fund, hr, en in (("normal", "low", "low", "Manje oklada nego inače", "Fewer bets than usual"),
+                                      ("normal", "normal", "low", "Niža naknada za oklade na rast", "A lower fee for bets on a rise"),
+                                      ("normal", "high", "low", "Niža naknada za oklade na rast", "A lower fee for bets on a rise"),
+                                      ("normal", "high", "neg", "Plaćaju oni koji se klade na pad", "Those who bet on a fall pay"),
+                                      ("low", "low", "low", "Strah, manje oklada nego inače", "Fear, fewer bets than usual")):
+            cs = {"fng": karta(fng), "funding": karta(fund), "oi": karta(oi), "ls": karta("low")}
+            for lang, w in (("hr", hr), ("en", en)):
+                s = T.summary({"btc": {}}, lang, cs)
+                self.assertEqual((s["state"], s["label"]), ("washed", w))
+                self.assertEqual(any(x in s["text"].lower() for x in ("strah", "fear")), fng == "low", s["text"])
+                self.assertEqual("manje je nego" in s["text"] or "ewer bets" in s["text"], oi == "low", s["text"])
+                if fng != "low":                                                            # seen on the screen: the text said a sign, and the list under it said it once more
+                    self.assertEqual(s["reasons"], [])
+        s = T.summary({"btc": {}}, "hr", {"fng": karta("normal"), "funding": karta("low"), "oi": karta("high"), "fcoins": karta("neg")})
+        self.assertEqual((s["text"], s["reasons"]), ("Oni koji se klade na rast Bitcoina plaćaju manje nego inače, a na nekoliko meme coina plaćaju oni koji se klade na pad. "
+                                                     "Iz toga se ne može pouzdano reći kamo cijena ide.", []))
+        s = T.summary({"btc": {}}, "en", {"fng": karta("normal"), "funding": karta("neg"), "oi": karta("low"), "fcoins": karta("neg")})      # the sign of the name first, two in all
+        self.assertEqual((s["label"], s["text"].split(". ")[0]), ("Fewer bets than usual", "Fewer bets with borrowed money are open than usual, and those who bet on a fall in Bitcoin pay those who bet on a rise"))
+        s = T.summary({"btc": {}}, "hr", {"fng": karta("normal"), "fcoins": karta("neg"), "ls": karta("low")})        # nothing about Bitcoin's fee was read
+        self.assertEqual((s["label"], s["text"].split(".")[0]), ("Plaćaju oni koji se klade na pad", "Na nekoliko meme coina plaćaju oni koji se klade na pad, a na jednoj velikoj burzi na pad se kladi "
+                                                                                                     "više malih tradera nego inače"))
+        # the other side of it: a higher fee is a fee too, and many bets are many only when the open ones were counted
+        for znak, hr, en in (({"funding": "high"}, "Skuplje oklade na rast", "Bets on a rise cost more"), ({"funding": "high", "oi": "high"}, "Puno oklada na rast", "Many bets on a rise"),
+                             ({"fcoins": "high", "fng": "high"}, "Puno rizika na tržištu", "A lot of risk in the market"), ({"oi": "high", "fng": "high"}, "Puno rizika na tržištu", "A lot of risk in the market")):
+            cs = {**{k: karta("normal") for k in ("fng", "funding", "oi")}, **{k: karta(v) for k, v in znak.items()}}
+            for lang, w in (("hr", hr), ("en", en)):
+                s = T.summary({"btc": {}}, lang, cs)
+                self.assertEqual((s["state"], s["label"]), ("overheated", w))
+                self.assertEqual("više je nego inače" in s["text"] or "are open than usual" in s["text"], znak == {"funding": "high", "oi": "high"}, s["text"])
+        for znak, hr, en in (({"dxy": "high", "dom": "high"}, "Pritisak izvan kripta", "Pressure from outside crypto"),
+                             ({"spx": "low", "stable": "low"}, "Pritisak izvan kripta", "Pressure from outside crypto"),
+                             ({"dom": "high", "stable": "low", "dxy": "normal"}, "Oprez na tržištu", "A cautious market")):
+            cs = {**{k: karta(v) for k, v in znak.items()}, "fng": karta("normal")}
+            for lang, w in (("hr", hr), ("en", en)):
+                s = T.summary({"btc": {}}, lang, cs)
+                self.assertEqual((s["state"], s["label"], len(s["reasons"])), ("riskoff", w, 2))
+                self.assertEqual("izvan" in s["text"] or "outside" in s["text"], hr == "Pritisak izvan kripta")
         from ui import makrosit
         for w in ("forced selling is mostly done", "wait for buyers", "prisilne prodaje su uglavnom", "da se kupci vrate"):
             self.assertNotIn(w, json.dumps([makrosit.T, makrosit.EDU], ensure_ascii=False))    # the same claim, lower on the page
@@ -914,6 +1128,13 @@ class TestInterpretation(unittest.TestCase):
         s = T.summary(calm, "hr")
         self.assertEqual(s["state"], "calm")
         self.assertTrue(1 <= len(s["reasons"]) <= 3)      # the calm readings themselves
+        # 28.12.: a state says what was read: nothing about meme coins that nobody measured, nor where money goes, nor who is selling
+        for lang, bad in (("en", ("eme coin", "money is moving", "are selling", "riskiest", "crowded", "usual care", "often end")),
+                          ("hr", ("eme coin", "novac ide", "prodaju", "najrizičnij", "prenapučen", "oprez", "često završ"))):
+            for w in bad:
+                self.assertNotIn(w, json.dumps(T.STATE[lang], ensure_ascii=False))
+                self.assertNotIn(w, json.dumps([x for (k, _lv), x in T.REASON[lang].items() if k != "fcoins"], ensure_ascii=False))
+        self.assertEqual(set(T.REASON["en"]), set(T.REASON["hr"]))
         self.assertIsNone(T.summary(self.M(), "en"))   # too little data: no state at all
 
     def test_formats(self):
@@ -922,6 +1143,9 @@ class TestInterpretation(unittest.TestCase):
         self.assertEqual(T.pct(-0.00001, "en", 1), "+0.0%")
         self.assertEqual(T.usd(13.6e9, "en"), "$13.6B")
         self.assertEqual(T.usd(13.6e9, "hr"), "13,6 mlrd. $")
+        for v, hr, en in ((999.94e6, "999,9 mil. $", "$999.9M"), (999.97e6, "1,0 mlrd. $", "$1.0B"), (-999.97e6, "-1,0 mlrd. $", "-$1.0B"), (999_400, "999 tis. $", "$999k"),
+                          (999_600, "1,0 mil. $", "$1.0M"), (999.4, "999 $", "$999"), (999.6, "1 tis. $", "$1k")):
+            self.assertEqual((T.usd(v, "hr"), T.usd(v, "en")), (hr, en))
         self.assertEqual(T.price(51034.2, "hr"), "51.034 $")
         self.assertEqual(T.hours_txt(3, "hr"), "zadnja 3 sata")
         self.assertEqual(T.hours_txt(7, "hr"), "zadnjih 7 sati")
@@ -988,7 +1212,7 @@ class TestPage(Base):
             text = re.sub(r"<[^>]+>", " ", main)
             for bad in LEAKS:
                 self.assertNotIn(bad, text, bad)
-            self.assertNotIn("$0.00", text)
+            self.assertNotRegex(text, r"\$0\.00(?!\d)")                 # 28.12.: a coin may cost $0.0015
         self.assertIn("plaćaju longovi", self.page("hr", d).lower())
         self.assertIn("longs pay", self.page("en", d).lower())
 
@@ -1488,8 +1712,8 @@ class TestKorelacije(unittest.TestCase):
         pairs["inf|btc_f3"] = {"n": 64, "rho": -0.41, "robust": True, "strong": True}
         M["korel"]["concl"] = [{"key": "inf|btc_f3", "sign": -1, "n": 64, "strong": True},
                                {"key": "contra", "sign": -1, "n": 70, "strong": False}]
-        for lang, want in (("hr", "Bitcoin u iduća 3 dana češće ide slabije (na 64 dana, dosta pouzdano)"),
-                           ("en", "Bitcoin more often does worse over the next 3 days (64 days, fairly reliable)")):
+        for lang, want in (("hr", "Kad su makro influenceri bili optimističniji, Bitcoin je u iduća 3 dana češće išao slabije (na 64 dana, dosta pouzdano)"),
+                           ("en", "When the macro influencers were more bullish, Bitcoin more often did worse over the next 3 days (64 days, fairly reliable)")):
             html = U.korel_html(lang, M)
             self.assertIn(want, html)
             self.assertIn("kc kok", html)                                       # the one reliable square coloured
@@ -1498,6 +1722,10 @@ class TestKorelacije(unittest.TestCase):
             for bad in ("MIN_N", "0.35", "99 %", "99%", "bootstrap", "ALPHA", "Spearman"):
                 self.assertNotIn(bad, text, bad)
         self.assertEqual(U.korel_html("hr", {"now": NOW}), "")
+        for lang, sada in (("hr", r"\b(raste|pada|ide|jača)\b"), ("en", r"\b(rises|falls|does|grows|strengthens|is|are)\b")):      # 28.12.: a count of the past, never a rule
+            t = dodaci.KOR[lang]
+            for w in [*t["when"].values(), *(x for e in t["eff"].values() for x in e)]:
+                self.assertNotRegex(w, sada)
 
 
 def esc_(s):

@@ -22,8 +22,19 @@ The first prices come first (room()): the other kinds share what is left, in tha
 decides, so what is left out on a crowded day is a random part too.
 Not possible on this plan, and stopped: older history, the coverage re-reads of the list, holder counts, the full
 trades of the first 30 minutes, and new letsbonk / bags graduations (see longtail/lanac.py).
+
+The sample (28.12.2026; longtail/config.json "own_key" uzorak; 1.0: off, every graduation is followed). With 0.10
+every graduation is still listed and counted from Solana, but only a random tenth is asked for prices: one whose
+rank() is not under the part is written down as 'izvan' (outside) in own_new when it is found, and is never asked for.
+rank() is a hash of the address, so nothing that happens later decides who is in, and a token keeps its place for good:
+the part in force when it was created counts, also after a change (kv own:uzorak holds the changes; the pages read from
+there since when a percentage is that of a sample). Who launched the ones outside is read too, because that is free.
+The smaller budget comes only after the sample is live: event_calendar/http.py (CG_TRACKER) has the order and the
+reason, and refuses it before that. READS_MIN and NEW_FREE keep it for the readings first: on a small budget the paths
+of the full days before the sample wait for weeks and would take every call.
 """
 import hashlib
+import json
 import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -45,6 +56,10 @@ CADENCE = ((1, 5 * 60), (6, 10 * 60), (24, H), (168, 3 * H))    # re-reads by ag
 LAST_H = 168.1               # the last re-read: just past the week
 SHARE = 0.6                  # part of the graduations whose hourly path is read (longtail/config.json "own_key")
 DAY_MAX = {"minute": 330, "life": 60, "hourly": 220, "creator": 60}
+# 28.12.: a request for a new graduation carries up to 29 re-reads. With the sample on few come, and on a small budget the young ones
+# would be looked at once in half an hour: a death in the first hour would be seen, and counted, after it. So many requests a day are
+# kept for the readings then (one each quarter of an hour), and re-reads alone leave a few for the next new ones.
+READS_MIN, NEW_FREE = 96, 3
 MINUTE_AGE_S = 6 * H + 600
 HOURLY_AGE_S = 169 * H
 NEW_TRIES = 60               # about a day of asking for a pool CoinGecko does not know yet
@@ -111,6 +126,7 @@ class Own:
             log(f"key: the tracker reads with MemeSonar's own key from now on ({kljuc.pick(now)[2]}); at most "
                 f"{HT.cg_tracker_cap(HT.cg_cap(now))} requests today, new graduations from Solana")
         self.since = int(store.kv_get(con, "own:since"))
+        self.parts = json.loads(store.kv_get(con, "own:uzorak") or "[]")      # [[from, part], ...]; [] = always all
         lanac.start(con, now)
         self._seed(now)
 
@@ -128,14 +144,19 @@ class Own:
 
     def expected(self, now):
         """Requests the first prices of this UTC day will take: about one a graduation, as many as Solana's list showed
-        in the last 24 hours, or shows today so far."""
+        in the last 24 hours, or shows today so far. With the sample on, only the ones that get a price: about a third of
+        the list is dust or a token without the suffix (22.12.: 16 of 50), far more than the followed tenth, and a small
+        budget planned for all of them has nothing left for the other reads. And READS_MIN at least."""
+        gets = "IN ('wait', 'in', 'late', 'unknown')" if kljuc.uzorak() < 1 else "!= 'izvan'"
+
         def n(since):
-            return self.con.execute("SELECT COUNT(*) FROM own_new WHERE created_ts >= ?", (int(since),)).fetchone()[0]
+            return self.con.execute("SELECT COUNT(*) FROM own_new WHERE created_ts >= ? AND state " + gets,
+                                    (int(since),)).fetchone()[0]
         gone = (now % 86400) / 86400
-        a_day = n(now - 86400) if now - self.since >= 86400 else READS_DAY
+        a_day = n(now - 86400) if now - self.since >= 86400 else READS_DAY * kljuc.uzorak()
         if gone > 0.1:
             a_day = max(a_day, n(now - now % 86400) / gone)
-        return 1.05 * a_day
+        return max(1.05 * a_day, READS_MIN if kljuc.uzorak() < 1 else 0)
 
     def room(self, kind, now):
         """May one more request of this kind be made now? Asked before a read, so that a refusal is never booked
@@ -191,7 +212,7 @@ class Own:
         """One request for up to 30 pools: the new graduations first, then the re-reads most overdue. Only when a new
         one waits, or when the re-reads alone fill a request or have waited twice their time."""
         con = self.con
-        con.execute("UPDATE own_new SET state='small' WHERE state='wait' AND sol < ?", (MIN_SOL,))    # dust: no request
+        con.execute("UPDATE own_new SET state='small' WHERE state IN ('wait', 'izvan') AND sol < ?", (MIN_SOL,))  # dust
         new = con.execute("SELECT * FROM own_new WHERE state='wait' AND next_ts <= ? ORDER BY created_ts DESC LIMIT 30",
                           (int(now),)).fetchall()
         rows = con.execute("SELECT * FROM own_state WHERE next_ts <= ?", (int(now),)).fetchall()
@@ -202,7 +223,7 @@ class Own:
         if not rows and not new:
             return False
         fresh = any(now - r["created_ts"] <= LATE_S or not r["tries"] for r in new)
-        if not fresh and len(rows) < 30 and not (rows and late(rows[0]) >= 1):
+        if not fresh and (len(rows) < 30 and not (rows and late(rows[0]) >= 1) or not self.spare(now)):
             return False
         rows = rows[:30 - len(new)]
         self._as("read", "live")
@@ -213,6 +234,11 @@ class Own:
             self._again(r, by.get(r["pool"]), now)
         con.commit()
         return True
+
+    def spare(self, now):
+        """May a request go to re-reads alone? With the sample on only while a few calls stay free for new graduations."""
+        from event_calendar import http as HT
+        return kljuc.uzorak() >= 1 or HT.cg_tracker_free(now) >= 1 + NEW_FREE
 
     def _first(self, r, s, now):
         """The first reading of a new graduation. That it is one is known from Solana (its pool account, and the SOL the
@@ -402,10 +428,21 @@ class Own:
                 pass
         return 0
 
+    def state(self, m):
+        """What a new graduation is written down as, by the part that was in force when it was created."""
+        part = next((p for ts, p in reversed(self.parts) if m["created_ts"] >= ts), 1.0)
+        return "wait" if rank(m["pool"]) < part else "izvan"
+
     def chain(self, now):
+        part = kljuc.uzorak()
+        if part != (self.parts[-1][1] if self.parts else 1.0):
+            parts = self.parts + [[int(now), part]]
+            store.kv_set(self.con, "own:uzorak", json.dumps(parts))     # first written down: a failed write stops this
+            self.parts = parts                                          # pass, so nothing is left out unnoticed
+            self.log(f"sample: from now on the price of {part:.0%} of the new graduations is followed, all are counted")
         n = lanac.node(self.rpc)
         ok = lanac.poll(self.con, n, now, self.log) if self.due("poll", READ_EVERY_S, now) else True
-        lanac.read(self.con, n, now, self.log)
+        lanac.read(self.con, n, now, self.log, self.state)
         return ok
 
     def step(self, now=None):
@@ -435,7 +472,9 @@ class Own:
         d = dict(self.con.execute("SELECT kind, n FROM own_calls WHERE day=?", (K._day(now),)).fetchall())
         q = self.con.execute("SELECT COUNT(*) FROM own_sig").fetchone()[0]
         w = self.con.execute("SELECT COUNT(*) FROM own_new WHERE state='wait'").fetchone()[0]
-        g = self.con.execute("SELECT COUNT(*) FROM own_new WHERE created_ts >= ?", (int(now - 86400),)).fetchone()[0]
+        g, iz = self.con.execute("SELECT COUNT(*), COALESCE(SUM(state = 'izvan'), 0) FROM own_new WHERE created_ts >= ?",
+                                 (int(now - 86400),)).fetchone()
         return (HT.cg_tracker_line(now) + "; " + ", ".join(f"{k} {v}" for k, v in sorted(d.items()))
-                + f"; migrations in 24 h: {g}, waiting: {q} transactions, {w} first readings, "
+                + f"; migrations in 24 h: {g}" + (f" ({iz} outside the sample)" if iz else "")
+                + f", waiting: {q} transactions, {w} first readings, "
                   f"{len(self.minute_due(now))} minute and {len(self.hourly_due(now))} hourly paths")

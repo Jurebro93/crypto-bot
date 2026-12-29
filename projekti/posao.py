@@ -3,7 +3,8 @@ CoinGecko client and budget (event_calendar/http, job "projekti"). No key of its
 
 prolaz (09:25 Zagreb and once after the first start): at most NAJVISE = 31 calls a pass, one /coins/markets for the value and the
 amount of all tokens, and one /companies/public_treasury per coin for the listed companies that hold it. At most PROLAZA passes a
-day, whatever fails.
+day, whatever fails. From TVRTKE_DO on the companies need a higher plan and are no longer asked for: one call a day is left, and the
+sentence about them leaves the pages by itself when the last reading is a week old (podaci.KRAJ_D). What was read stays stored.
 
 Each call fails alone. What came decides the state of the day's row:
     ok         a whole answer. Companies with an amount of 0 are left out; none left = "no company we know of" (n 0)
@@ -43,7 +44,7 @@ from projekti import podaci as P, serija as S   # noqa: E402
 D = 86400
 CG = "https://api.coingecko.com/api/v3"
 NAJVISE, PROLAZA, TRI_429 = 31, 3, 3
-SERIJA_NAJVISE = 62    # two whole passes
+SERIJA_NAJVISE = 104   # never more in a day; two whole passes at most, whatever the number of coins (28.12.: also those of the macro page without a card, serija.dodatni)
 SPREMNO_S = 35 * 60    # a UTC day is whole at the source this long after its end
 ODBIJA = (400, 401, 403, 422)     # how it can refuse a past that is too long
 RAZMAK_S, TTL = 2.0, 3600
@@ -51,6 +52,7 @@ SKOK, SKOK_MC, USPOREDI_D = 2.0, 3.0, 10     # a change overnight by this factor
 POTVRDA, BLIZU = 3, 1.3
 NEPRACEN_D = 7
 PRVIH = 20             # companies kept per coin
+TVRTKE_DO = 1800410400  # 20.1.2027. 02:00 UTC
 
 
 def _broj(v):
@@ -163,7 +165,8 @@ def prolaz(now=None, path=None, ponovo=False, log=print, spavaj=time.sleep):
             _s, zasto, je429 = _greska(e)
             niz429 += je429
             lose.append(f"vrijednost ({zasto})")
-        ostalo, uredno = _na_redu(con, popis, now)[:NAJVISE - 1], cijena
+        pita_tvrtke = now < TVRTKE_DO
+        ostalo, uredno = _na_redu(con, popis, now)[:NAJVISE - 1] if pita_tvrtke else [], cijena
         redovi = []
         while ostalo and niz429 < TRI_429:
             k = ostalo.pop(0)
@@ -190,7 +193,8 @@ def prolaz(now=None, path=None, ponovo=False, log=print, spavaj=time.sleep):
             return False
         with con:
             con.executemany("INSERT OR REPLACE INTO tvrtke VALUES (?,?,?,?,?,?,?,?)", redovi)
-        log(f"projekti {dan}: vrijednost {cijena} od {len(popis)}, tvrtke {dobro} (bez ijedne {prazno}), ne prati {ne_prati}, poziva {poziva}"
+        log(f"projekti {dan}: vrijednost {cijena} od {len(popis)}, "
+            + (f"tvrtke {dobro} (bez ijedne {prazno}), ne prati {ne_prati}, " if pita_tvrtke else "tvrtke se od 20.1.2027. ne čitaju, ") + f"poziva {poziva}"
             + (f", ostalo za sutra {len(ostalo)}" if ostalo else "") + (f"; odbijeno: {', '.join(lose)}" if lose else ""))
         return True
     finally:
@@ -206,7 +210,7 @@ def serija(now=None, path=None, log=print, spavaj=time.sleep):
     con = sqlite3.connect(path or P.db_path(), timeout=30)
     try:
         con.executescript(P.SCHEMA + S.SCHEMA)
-        svi, ima = [S.BTC, *P.kartoni()], dict(con.execute("SELECT id, MAX(dan) FROM serija GROUP BY id"))
+        svi, ima = [S.BTC, *P.kartoni(), *S.dodatni()], dict(con.execute("SELECT id, MAX(dan) FROM serija GROUP BY id"))
         ostalo = sorted((k for k in svi if ima.get(k["id"], "") < kraj), key=lambda k: ima.get(k["id"], ""))        # the oldest first
         r = con.execute("SELECT v FROM kv WHERE k='serija'").fetchone()
         z = json.loads(r[0]) if r else {}
@@ -227,7 +231,7 @@ def serija(now=None, path=None, log=print, spavaj=time.sleep):
 
         dobro, lose, zaredom, stop = 0, [], 0, ""
         while ostalo and not stop:
-            if z["poziva"] >= SERIJA_NAJVISE or http.cg_configured() and not http.cg_key():
+            if z["poziva"] >= min(SERIJA_NAJVISE, 2 * len(svi)) or http.cg_configured() and not http.cg_key():
                 stop = "dnevni dio poziva je potrošen"
                 break
             if dobro or lose:

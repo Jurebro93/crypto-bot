@@ -11,6 +11,7 @@ import json
 import math
 import os
 import random
+import sqlite3
 import sys
 import tempfile
 import time
@@ -21,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from likvidacije import citaj as C, podaci as P, posao as J, slozi as S, tvrdnje as V  # noqa: E402
+from market import cijene as MC, store as MS  # noqa: E402
 
 H, D = 3600, 86400
 NOW = 1798459200            # 28 December 2026, 13:00 in Zagreb
@@ -69,6 +71,30 @@ class Iznosi(unittest.TestCase):
         # the sides must add up to the total, and a new event in the next sentence has no period of its own
         self.assertEqual(izn("$100 million liquidated within 24 hours.\nLongs: $310 million"), {(100, "ukupno", 24, "sve")})
         self.assertEqual(izn("BTC jumped, liquidating $90 million shorts in 2 hours! Then it dumped and liquidated $80 million longs."), {(90, "pad", 2, "sve")})
+
+    def test_a_total_beside_the_two_sides_is_nobody_s(self):
+        """28.12.: "$440M in total" behind "$130M in shorts," was given to the shorts, "longs and shorts lost $515M" to the shorts alone: a bar of the wrong side."""
+        sve = {(310, "rast", 24, "sve"), (130, "pad", 24, "sve"), (440, "ukupno", 24, "sve")}
+        for t in ("$310M in longs and $130M in shorts, $440M in total, were liquidated in the past 24 hours.", "$310M came from longs and $130M from shorts: $440M liquidated in the past 24 hours.",
+                  "$440M liquidated in 24 hours: $130M in shorts, $310M in longs.", "$310M longs, $130M shorts, $440M total liquidated in 24 hours"):
+            self.assertEqual(izn(t), sve, t)
+        for t in ("Longs and shorts lost $515M in liquidations in the past 24 hours.", "$515M in longs and shorts liquidated in the past 24 hours.", "Shorts & longs: $515M liquidated in 24 hours.",
+                  "Long and short liquidations hit $515M in 24 hours.", "Bulls and bears lost $515M in liquidations in the past 24 hours."):
+            self.assertEqual(izn(t), {(515, "ukupno", 24, "sve")}, t)
+        for t in ("Longs and shorts lost $95M and $420M respectively in the past 24 hours of liquidations.", "Long/short liquidations in 24h: $420M / $95M"):      # nobody says which is whose
+            self.assertEqual(izn(t), set(), t)
+        dvije = {(420, "rast", 24, "sve"), (95, "pad", 24, "sve")}
+        for t in ("$420M in longs and shorts lost $95M, all liquidated in 24 hours.", "$420M longs / $95M shorts liquidated in 24 hours", "Longs $420M / Shorts $95M liquidated in 24 hours"):
+            self.assertEqual(izn(t), dvije, t)
+
+    def test_bulls_and_bears_are_the_two_sides(self):
+        """Not known as sides, their amounts were taken for the total of all."""
+        dvije = {(420, "rast", 24, "sve"), (95, "pad", 24, "sve")}
+        for t in ("Bulls lost $420M and bears lost $95M in the last 24 hours of liquidations.", "$420M in bulls and $95M in bears liquidated in the past 24 hours.", "24h liquidations:\nBulls: $420M\nBears: $95M",
+                  "$420M in crypto bullish bets and $95M in crypto bearish bets liquidated in the past 24 hours", "Ouch. $420M in longs and $95M in shorts gone in 24 hours. Liquidations everywhere."):
+            self.assertEqual(izn(t), dvije, t)
+        for t in ("A bad day for bulls, $612M liquidated in 24 hours.", "BULLS GOT DESTROYED. $612M LIQUIDATED IN 24H."):                                       # said to them, not of their bets alone
+            self.assertEqual(izn(t), {(612, "ukupno", 24, "sve")}, t)
 
     def test_two_periods_or_two_coins_in_one_sentence(self):
         self.assertEqual(izn("Down $900 within 20 minutes, and $140 million of levered longs were liquidated in under one hour."), {(140, "rast", 1, "sve")})
@@ -549,6 +575,19 @@ class Baza(unittest.TestCase):
         P._K.update(kljuc=None, v=None)
         self.addCleanup(P._K.update, kljuc=None, v=None)
         self.cfg = P.postavke()
+        self.market = os.path.join(self.tmp.name, "market.db")          # the hours the app buys (market/cijene.py); no such file yet
+        m = mock.patch.object(MS, "DB", self.market)
+        m.start()
+        self.addCleanup(m.stop)
+
+    def kupi(self, sati, **cijene):
+        """That job's own table and its own writing: kupi([hours before NOW], btc=48000.0): read 37 minutes into the hour, a dollar more an hour back."""
+        con = MS.connect(self.market)
+        MC.ensure(con)
+        for c, p in cijene.items():
+            MC.upisi(con, c, "cg", [(NOW - i * H + 37 * 60, p + i) for i in sati])
+        con.commit()
+        con.close()
 
 
 class Podaci(Baza):
@@ -906,10 +945,110 @@ class Posao(Baza):
             self.assertEqual(len(zvano), 2)
             J.osvjezi_cijene(NOW + 2 * H, self.cfg, log.append)
             self.assertEqual([z[1] for z in zvano[2:]], [2, 2])
+            self.kupi([-4, -5], btc=48505.0, eth=1505.0)                          # 28.12.: bought by the app in this hour already: nothing is asked
+            J.osvjezi_cijene(NOW + 5 * H + 2300, self.cfg, log.append)
+            self.assertEqual(len(zvano), 4)
+            self.assertEqual(P.cijene(NOW + 6 * H)["BTC"][-1], (NOW + 5 * H, 48500.0))
+            J.osvjezi_cijene(NOW + 7 * H - 60, self.cfg, log.append)                 # the reading of this hour has not come yet: that of the hour before is good
+            self.assertEqual(len(zvano), 4)
+            J.osvjezi_cijene(NOW + 8 * H, self.cfg, log.append)                      # that job stands still: asked as before
+            self.assertEqual(len(zvano), 6)
+            self.kupi([-10], btc=48500.0)                                        # only one of the two coins
+            J.osvjezi_cijene(NOW + 10 * H + 2300, self.cfg, log.append)
+            self.assertEqual(len(zvano), 8)
         with mock.patch.object(http, "cg_get_json", side_effect=OSError("x")):
-            J.osvjezi_cijene(NOW + 9 * H, self.cfg, log.append)
+            J.osvjezi_cijene(NOW + 11 * H, self.cfg, log.append)
         self.assertIn("nisu osvježene", log[-1])
-        self.assertEqual(P.cijene(NOW)["BTC"][-1], (NOW, 48000.0))
+        self.assertEqual(P.cijene(NOW + 12 * H)["BTC"][-1], (NOW + 10 * H, 48490.0))
+
+    def con_px(self, sql, *a):
+        con = sqlite3.connect(P.cijene_path())
+        try:
+            with con:
+                return con.execute(sql, a).fetchall()
+        finally:
+            con.close()
+
+    def test_the_bought_prices_come_from_the_market_database(self):
+        """The real table of market/cijene.py, not a stand-in: one call an hour of that job is enough for the charts too."""
+        from event_calendar import http
+        self.assertEqual(P.kupljene(0), {})                                          # no such database
+        MS.connect(self.market).close()
+        self.assertEqual(P.kupljene(0), {})                                          # that job has never run
+        self.kupi(range(1, 100), btc=48000.0, eth=1500.0, sol=60.0)
+        con = MS.connect(self.market)
+        MC.upisi(con, "btc", "llama", [(NOW, 1.0)])                                  # another source's price is never taken
+        con.commit()
+        con.close()
+        x = P.kupljene(NOW - 3 * D)
+        self.assertEqual((sorted(x), x["bitcoin"][-1], x["ethereum"][-1]), (["bitcoin", "ethereum"], (NOW - H, 48001.0), (NOW - H, 1501.0)))
+        self.assertGreaterEqual(x["bitcoin"][0][0], NOW - 3 * D)
+        self.con_px("CREATE TABLE IF NOT EXISTS px (asset TEXT, res TEXT, ts INTEGER, close REAL, PRIMARY KEY (asset, res, ts))")
+        for a, p in (("bitcoin", 47000.0), ("ethereum", 1400.0)):
+            self.con_px("INSERT INTO px VALUES (?,'h',?,?)", a, NOW - 5 * H + 41, p)
+        with mock.patch.object(http, "cg_get_json", side_effect=AssertionError("asked")):
+            J.osvjezi_cijene(NOW + 1200, self.cfg, self.fail)
+        btc = P.cijene(NOW + 1200)["BTC"]
+        self.assertEqual((btc[-1], len(btc)), ((NOW - H, 48001.0), 99))
+        self.assertIn((NOW - 5 * H + 41, 47000.0), btc)                              # the exact point of an hour stays
+        self.assertEqual(P.cijene(NOW - 10 * H)["BTC"][-1][0], NOW - 10 * H)         # nothing from later than "now"
+
+    def test_the_measuring_of_the_calls_never_sees_a_bought_price(self):
+        """The review of 28.12.: written into px, the price of 18:40 stood there as that of 18:00, and a call of 18:00 got it as its entry price."""
+        from event_calendar import http
+        from makroinf import prices, store
+        con = store.connect()
+        con.executemany("INSERT INTO px VALUES ('ethereum','h',?,?)", [(NOW - i * H + 5, 1300.0 + i) for i in range(48)])
+        con.commit()
+        con.close()
+        prije = self.con_px("SELECT * FROM px ORDER BY ts")
+        self.kupi(range(-3, 40), btc=48000.0, eth=1200.0)
+        with mock.patch.object(http, "cg_get_json", side_effect=AssertionError("asked")):
+            J.osvjezi_cijene(NOW + 3 * H + 2400, self.cfg, self.fail)
+        self.assertEqual(self.con_px("SELECT * FROM px ORDER BY ts"), prije)
+        self.assertEqual(prices.load().fine("ETH", NOW - 6 * H, NOW).first_at(NOW - 6 * H), (NOW - 6 * H + 5, 1306.0))
+        self.assertEqual(P.cijene(NOW + 3 * H + 2400)["ETH"][-1], (NOW + 3 * H, 1197.0))      # the charts do have the newest one
+
+    def test_the_first_price_from_a_moment_on_is_never_one_from_before_it(self):
+        """Whoever measures from a moment takes the first price from it on. A bought one may come late, never early: it is stamped with the start of its hour and read in it."""
+        con = MS.connect(self.market)
+        MC.ensure(con)
+        MC.upisi(con, "btc", "cg", [(t, t) for t in range(NOW - 60 * H + 2400, NOW, H)])                # a made-up price that says when it was read, at minute 40
+        con.commit()
+        con.close()
+        self.con_px("CREATE TABLE IF NOT EXISTS px (asset TEXT, res TEXT, ts INTEGER, close REAL, PRIMARY KEY (asset, res, ts))")
+        for t in range(NOW - 60 * H + 5, NOW - 30 * H, H):                                               # exact points, up to thirty hours ago
+            self.con_px("INSERT INTO px VALUES ('bitcoin','h',?,?)", t, t)
+        red = P.cijene(NOW)["BTC"]
+        for od in range(NOW - 59 * H, NOW - 2 * H, 700):
+            procitano = next(p for ts, p in red if ts >= od)
+            self.assertTrue(od <= procitano < od + 2 * H, (od, procitano))
+
+    def test_one_price_an_hour(self):
+        """28.12.: tvrdnje.py counts rows as hours. CoinGecko's own points and the moments of calls stand in one table, the bought hours in another."""
+        self.con_px("CREATE TABLE IF NOT EXISTS px (asset TEXT, res TEXT, ts INTEGER, close REAL, PRIMARY KEY (asset, res, ts))")
+        r = random.Random(3)
+        cijena, tocno = 50000.0, []
+        for i in range(60 * 24, 0, -1):
+            cijena *= 1 + r.gauss(0, .005)
+            tocno.append((NOW - i * H + 41, round(cijena, 2)))
+        for t, p in tocno:
+            self.con_px("INSERT INTO px VALUES ('bitcoin','h',?,?)", t, p)
+        jedna = P.cijene(NOW)["BTC"]
+        self.assertEqual(jedna, tocno)
+        self.kupi(range(1, 20 * 24), btc=60000.0)                                    # from some day on the bought price of every hour, and now and then the moment of a call
+        for t, p in tocno[-20 * 24::2]:
+            self.con_px("INSERT INTO px VALUES ('bitcoin','h',?,?)", t + 1500, p * 1.001)
+        dvije = P.cijene(NOW)["BTC"]
+        self.assertEqual(dvije, tocno)
+        self.con_px("INSERT INTO px VALUES ('bitcoin','h',?,?)", tocno[-1][0] + 1500, 51234.0)
+        self.assertEqual(P.cijene(NOW)["BTC"], tocno + [(tocno[-1][0] + 1500, 51234.0)])      # the present price is the newest one
+        self.con_px("DELETE FROM px")                                                # only bought ones: they are taken
+        self.assertEqual([t % H for t, _p in P.cijene(NOW)["BTC"]], [0] * (20 * 24 - 1))
+        self.assertEqual((P._po_satu([]), P._po_satu([], [(NOW, 1.0)])), ([], [(NOW, 1.0)]))
+        cc = [f(f"r{k}", 24 * r.randint(8, 19) + r.random(), od=round(cijena * (1 + s * r.uniform(.01, .1)), 2), strana="pad" if s > 0 else "rast", coin="BTC", id=str(k))
+              for k in range(40) for s in (1, -1)]
+        self.assertEqual(V.slucajevi(cc, {"BTC": jedna}), V.slucajevi(cc, {"BTC": dvije}))
 
 
 if __name__ == "__main__":

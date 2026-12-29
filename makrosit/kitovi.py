@@ -5,7 +5,8 @@ that is from the price.
 Sources (free, public, keyless):
   leaderboard  https://stats-data.hyperliquid.xyz/Mainnet/leaderboard: every account with its value and its volume
                (a ~40 MB JSON, checked 5.12.). Read ONCE A DAY as a stream (never json.load: that took 340 MB of
-               memory), the rows cut out one by one; only the chosen addresses are kept (kv "hl_kitovi_adrese").
+               memory), the rows cut out one by one; only the chosen addresses are kept (kv "hl_kitovi_adrese"). 28.12.: out of
+               the same reading also the wider choice of makrosit/likvhl.py (kv KAND_KV), so the 40 MB come once a day, not twice.
   positions    POST https://api.hyperliquid.xyz/info {"type": "clearinghouseState", "user": <address>} for each chosen
                account (weight 2 of Hyperliquid's 1200 per minute and IP), paced PACE_S apart.
 Choice: the TOP_VALUE largest accounts by account value plus the TOP_VOLUME most active by the month's volume (not
@@ -48,15 +49,18 @@ PROJEKTI_SCHEMA = "CREATE TABLE IF NOT EXISTS hl_projekti_dan (dan TEXT PRIMARY 
 PROJEKTI_COINS = ("HYPE", "PUMP", "AAVE", "SKY", "UNI", "JUP", "ENA", "LINK", "AERO", "LDO", "CAKE", "PENDLE", "LIT", "ONDO", "RENDER",
                   "NEAR", "SOL", "ETH", "BNB", "XRP", "TRX", "ZEC", "ADA", "XLM", "AVAX", "SUI", "TAO", "GRAM", "HBAR")
 LB_MAX_BYTES = 120 * 1024 * 1024
+KAND_KV = "hl_kandidati"           # {"ts", "kand": likvhl.KAND it was made by, "a": [addresses]}, only from a whole list
+KRAJ = re.compile(rb"\}\s*\]\s*\}\s*$")   # the last account, the end of the list, the end of the answer (the real one of 28.12., 48,869 accounts, has this once)
 ROW = re.compile(rb'"ethAddress"\s*:\s*"(0x[0-9a-fA-F]{40})"')
 VAL = re.compile(rb'"accountValue"\s*:\s*"(-?[0-9.eE+-]+)"')
 MONTH = re.compile(rb'\[\s*"month"\s*,\s*\{[^}]*?"vlm"\s*:\s*"(-?[0-9.eE+-]+)"')
 
 
-def leaderboard_top(stream, top_value=TOP_VALUE, top_volume=TOP_VOLUME, n_max=N_MAX, chunk=1 << 18):
-    """[address] from the leaderboard read as a byte stream, row by row (constant memory): the top_value accounts by
-    account value, then the top_volume by the month's volume that are not in yet; n_max at most."""
-    by_val, by_vol = [], []   # min-heaps of (value, address)
+def leaderboard_izbori(stream, izbori, chunk=1 << 18):
+    """([addresses] for each (top_value, top_volume, n_max) of izbori, is the list whole), all from ONE reading of the leaderboard as
+    a byte stream, row by row (constant memory). A choice: the top_value accounts by account value, then the top_volume by the month's
+    volume that are not in yet; n_max at most. Whole: it came to its end; a connection that breaks in the middle raises nothing."""
+    hrpe = [([], [], v, v + m) for v, m, _n in izbori]   # min-heaps of (value, address), and how many each keeps
     buf = b""
     total = 0
 
@@ -68,13 +72,14 @@ def leaderboard_top(stream, top_value=TOP_VALUE, top_volume=TOP_VOLUME, n_max=N_
         v, mv = VAL.search(seg), MONTH.search(seg)
         val = C._f(v.group(1).decode()) if v else None
         vol = C._f(mv.group(1).decode()) if mv else None
-        for heap, x, k in ((by_val, val, top_value), (by_vol, vol, top_volume + top_value)):
-            if x is None or k <= 0:
-                continue
-            if len(heap) < k:
-                heapq.heappush(heap, (x, addr))
-            elif x > heap[0][0]:
-                heapq.heapreplace(heap, (x, addr))
+        for by_val, by_vol, n_val, n_vol in hrpe:
+            for heap, x, k in ((by_val, val, n_val), (by_vol, vol, n_vol)):
+                if x is None or k <= 0:
+                    continue
+                if len(heap) < k:
+                    heapq.heappush(heap, (x, addr))
+                elif x > heap[0][0]:
+                    heapq.heapreplace(heap, (x, addr))
 
     while True:
         data = stream.read(chunk)
@@ -92,15 +97,23 @@ def leaderboard_top(stream, top_value=TOP_VALUE, top_volume=TOP_VOLUME, n_max=N_
         buf = buf[starts[-1]:]
     if buf:
         take(buf)
-    out = [a for _v, a in sorted(by_val, reverse=True)]
-    seen = set(out)
-    for _v, a in sorted(by_vol, reverse=True):
-        if len(out) >= n_max or len(out) >= top_value + top_volume:
-            break
-        if a not in seen:
-            out.append(a)
-            seen.add(a)
-    return out[:n_max]
+    popisi = []
+    for (by_val, by_vol, _v, najvise), (_tv, _tm, n_max) in zip(hrpe, izbori):
+        out = [a for _x, a in sorted(by_val, reverse=True)]
+        seen = set(out)
+        for _x, a in sorted(by_vol, reverse=True):
+            if len(out) >= min(n_max, najvise):
+                break
+            if a not in seen:
+                out.append(a)
+                seen.add(a)
+        popisi.append(out[:n_max])
+    return popisi, bool(KRAJ.search(buf))
+
+
+def leaderboard_top(stream, top_value=TOP_VALUE, top_volume=TOP_VOLUME, n_max=N_MAX, chunk=1 << 18):
+    """One choice alone: [address], n_max at most (leaderboard_izbori)."""
+    return leaderboard_izbori(stream, ((top_value, top_volume, n_max),), chunk)[0][0]
 
 
 def _lb_stream():
@@ -226,6 +239,25 @@ def aggregate(pos, n_accounts):
                      "entry": p["entry"], "liq": p["liq"], "lev": p["lev"], "dist": liq_distance(p)} for p in top]}
 
 
+def spremi_kandidate(con, now, a, cijela, kand):
+    """The wide choice stays for makrosit/likvhl.py, but only out of a whole list; otherwise the one of before stays, with its time."""
+    if cijela and len(a) == kand[2]:
+        con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", (KAND_KV, json.dumps({"ts": int(now), "kand": list(kand), "a": a})))
+        con.commit()
+
+
+def kandidati(con, now, kand):
+    """The wide choice kept from this module's own reading of the list; None when there is none, it is a day old, it was made by other
+    numbers or accounts are missing: then the list has to be loaded."""
+    r = con.execute("SELECT v FROM kv WHERE k=?", (KAND_KV,)).fetchone()
+    try:
+        d = json.loads(r[0]) if r else {}
+        dobro = 0 <= now - d["ts"] < LB_EVERY and d["kand"] == list(kand) and len(d["a"]) == kand[2]
+    except (ValueError, TypeError, KeyError):
+        return None
+    return d["a"] if dobro else None
+
+
 def addresses(con, now, stream_fn=None):
     """The chosen accounts: the stored list while younger than LB_EVERY, else a fresh read of the leaderboard."""
     r = con.execute("SELECT v FROM kv WHERE k='hl_kitovi_adrese'").fetchone()
@@ -235,10 +267,11 @@ def addresses(con, now, stream_fn=None):
         old = None
     if old and now - int(old.get("ts") or 0) < LB_EVERY and old.get("a"):
         return old["a"], False
+    from makrosit import likvhl      # it reads this module's list, so only here
     try:
         s = (stream_fn or _lb_stream)()
         try:
-            got = leaderboard_top(s)
+            (got, siri), cijela = leaderboard_izbori(s, ((TOP_VALUE, TOP_VOLUME, N_MAX), likvhl.KAND))
         finally:
             close = getattr(s, "close", None)
             if close:
@@ -251,6 +284,10 @@ def addresses(con, now, stream_fn=None):
         raise ValueError("prazna ljestvica")
     con.execute("INSERT OR REPLACE INTO kv VALUES (?,?)", ("hl_kitovi_adrese", json.dumps({"ts": int(now), "a": got})))
     con.commit()
+    try:
+        spremi_kandidate(con, now, siri, cijela, likvhl.KAND)
+    except Exception as e:  # noqa: BLE001 - the other reader then loads the list itself, the whale table does not wait for it
+        print(f"kitovi: širi izbor nije spremljen: {type(e).__name__}", flush=True)
     return got, True
 
 

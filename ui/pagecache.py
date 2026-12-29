@@ -165,7 +165,13 @@ def _snap_file(key):
     name = key[0].strip("/").replace("/", "_") or "index"
     if key[1]:
         name += "__" + "".join(c if c.isalnum() else "_" for c in key[1])
-    return os.path.join(SNAP_DIR, name + ".html.gz")
+    # 28.12.: one folder per state of the source switches, so a copy made before a source was taken off is never served after it
+    try:
+        from makrosit import izvori
+        mapa = os.path.join(SNAP_DIR, izvori.otisak())
+    except Exception:  # noqa: BLE001 - without the switches no copy from the disk
+        return None
+    return os.path.join(mapa, name + ".html.gz")
 
 
 def _same_snapshot(f, gz):
@@ -187,7 +193,7 @@ def _save_snap(key, gz, ts=None):
     try:
         if _same_snapshot(f, gz):   # 9.11. (audit P33 review): a served-again old copy keeps its age
             return
-        os.makedirs(SNAP_DIR, exist_ok=True)
+        os.makedirs(os.path.dirname(f), exist_ok=True)
         tmp = f + ".tmp"
         with open(tmp, "wb") as fh:
             fh.write(gz)

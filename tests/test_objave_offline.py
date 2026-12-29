@@ -22,6 +22,8 @@ from upozorenja import novcanici as N  # noqa: E402
 
 D, H = 86400, 3600
 NOW = 1798185600 + 9 * H      # 25 December 2026, 18:00 in Zagreb
+from tests import prekidaci  # noqa: E402 - 28.12.: the drafts are tested with every source on
+
 TMP = "/dev/shm" if os.path.isdir("/dev/shm") else None
 M = {k: S.S.mint(k) for k in S.TOKENI}
 tiho = lambda *a: None   # noqa: E731
@@ -42,7 +44,7 @@ class Base(unittest.TestCase):
 
     @staticmethod
     def _okolina(d):
-        stog = [mock.patch.dict(os.environ, S.okolina(d))] + [mock.patch.object(m, a, p) for m, a, p in S.baze(d)]
+        stog = [mock.patch.dict(os.environ, S.okolina(d))] + [mock.patch.object(m, a, p) for m, a, p in S.baze(d)] + [prekidaci.sve()]
         for p in stog:
             p.start()
         return stog
@@ -143,6 +145,38 @@ class Cinjenice(Base):
         shutil.rmtree(os.path.join(self.d, "tjedno"))
         self.assertEqual(C.bondanje(NOW), [])
 
+    def test_a_week_measured_on_a_random_sample_says_so(self):
+        """28.12.: once the tracker follows a part of the graduations (longtail/vlastiti.py) the weekly file carries how many there were in all."""
+        k = C.bondanje(NOW)[0]
+        self.assertNotIn("uz", k["d"])
+        t = tekst.napisi(k)
+        self.assertIn("Ne vidimo sva bondanja.", t["hr"])
+        self.assertIn("We miss some graduations.", t["en"])
+        mapa = os.path.join(self.d, "tjedno")
+
+        def upisi(blok, **dodaj):
+            for f in os.listdir(mapa):
+                with open(os.path.join(mapa, f), encoding="utf-8") as h:
+                    d = json.load(h)
+                d["blocks"][blok].update(dodaj)
+                with open(os.path.join(mapa, f), "w", encoding="utf-8") as h:
+                    json.dump(d, h)
+        upisi("grad", all=28_700)
+        k = C.bondanje(NOW)[0]
+        self.assertEqual((k["d"]["uz"], k["d"]["n7"]), (1, 2650))
+        t = tekst.napisi(k)
+        self.assertIn("Slučajan uzorak.", t["hr"])
+        self.assertIn("A random sample.", t["en"])
+        self.assertNotRegex(t["hr"] + t["en"], "Ne vidimo sva|We miss some")
+        # the week in which the sample began or ended is every graduation for some days and a tenth for the others: beside such a week the
+        # draft leaves it out, and of that week itself there is none
+        upisi("prev", part=[NOW - 12 * D, NOW - 9 * D])
+        k = C.bondanje(NOW)[0]
+        self.assertNotIn("n7", k["d"])
+        self.assertNotRegex(" ".join(tekst.napisi(k)[g] for g in ("hr", "en")), "Iz tjedna prije|From the week before")
+        upisi("grad", part=[NOW - 5 * D, NOW - 2 * D])
+        self.assertEqual(C.bondanje(NOW), [])
+
     def test_wallets_count_people_and_need_a_record(self):
         k = C.novcanici(NOW)
         self.assertEqual([(x["d"]["sim"], x["d"]["n"]) for x in k], [("PICKLE", 4)])
@@ -206,10 +240,34 @@ class Cinjenice(Base):
         self.assertEqual(C.namjesteni(NOW), [])
 
     def test_bitcoin_only_a_real_fresh_move(self):
-        self.assertEqual(C.bitcoin(NOW)[0]["d"]["kind"], "spot")
+        self.assertEqual(C.bitcoin(NOW)[0]["d"]["kind"], "leverage")
         self.assertEqual(C.bitcoin(NOW + 4 * H), [])
-        S.btc_pomak(self.d, NOW, "unclear")
+        S.btc_pomak(self.d, NOW, "nodata")
         self.assertEqual(C.bitcoin(NOW), [])
+
+    def test_bitcoin_out_of_the_report_of_the_code_before_gives_no_draft(self):
+        """28.12. (check): its "leverage" was read on other exchanges. The card did not take it, the draft did."""
+        S.btc_pomak(self.d, NOW, "leverage")
+        self.assertTrue(C.bitcoin(NOW))
+        con = sqlite3.connect(os.path.join(self.d, "makro_sit.db"))
+        self.addCleanup(con.close)
+        d = json.loads(con.execute("SELECT data FROM snap WHERE src='btcminuta' ORDER BY ts DESC LIMIT 1").fetchone()[0])
+        for k in ("bets", "scope", "why", "_iz"):
+            d.pop(k)
+        con.execute("UPDATE snap SET data=? WHERE src='btcminuta'", (json.dumps({**d, "oi": {"move": .06, "now": .06}}),))
+        con.commit()
+        self.assertEqual(C.bitcoin(NOW), [])
+
+    def test_a_move_never_ends_after_the_report_that_tells_it(self):
+        """28.12. (check): with the top in the hour that still runs, every ninth draft of a replay named an end up to an hour ahead ("do 10:00" at 9:25)."""
+        S.btc_pomak(self.d, NOW, "leverage")
+        con = sqlite3.connect(os.path.join(self.d, "makro_sit.db"))
+        self.addCleanup(con.close)
+        d = json.loads(con.execute("SELECT data FROM snap WHERE src='btcminuta' ORDER BY ts DESC LIMIT 1").fetchone()[0])
+        for t1, kraj in ((d["ts"] // H * H, d["ts"]), (d["ts"] // H * H - H, d["ts"] // H * H)):
+            con.execute("UPDATE snap SET data=? WHERE src='btcminuta'", (json.dumps({**d, "mv": {**d["mv"], "t1": t1}}),))
+            con.commit()
+            self.assertEqual(C.bitcoin(NOW)[0]["d"]["kraj"], kraj)
 
     def test_mood_against_the_earlier_stretches(self):
         d = C.raspolozenje(NOW)[0]["d"]
@@ -272,7 +330,7 @@ class Tekst(Base):
     def svi(self):
         out = S.primjeri(self.d, NOW)
         for sm in (1, -1):
-            for v in ("spot", "leverage", "squeeze", "closing"):
+            for v in ("leverage", "closing", "flat", "usual"):
                 S.btc_pomak(self.d, NOW, v, sm, 0.2)
                 out += C.bitcoin(NOW)
         for kod in tekst.ZNAK_HR:
@@ -307,10 +365,10 @@ class Tekst(Base):
         self.assertIn("5 novčanika s našeg popisa u jednom danu prvi put kupilo je PICKLE.", t["hr"])
         self.assertTrue(t["en"].endswith("/solana-meme-coins"))
 
-    def test_bitcoin_says_when_and_names_the_other_kind(self):
-        """Findings: the end of the move in every text; a forced closing is compared with bets being closed, not with "this kind"."""
+    def test_bitcoin_says_when_and_what_the_bets_did(self):
         kraj = NOW // H * H - 2 * H                                          # the hour of the extreme is over
-        for v in ("spot", "squeeze"):
+        for v, hr, en in (("leverage", "stizale su nove", "new ones came"), ("closing", "zatvarale su se", "being closed"), ("flat", "gotovo iste", "hardly changed"),
+                          ("usual", "kao i inače", "as usual")):
             for sm in (1, -1):
                 S.btc_pomak(self.d, NOW, v, sm, 0.2)
                 k = C.bitcoin(NOW)[0]
@@ -318,14 +376,12 @@ class Tekst(Base):
                 t = tekst.napisi(k)
                 self.assertIn("do 25.12. u 16:00 (Zagreb):", t["hr"])
                 self.assertIn("by 25 Dec, 15:00 UTC:", t["en"])
-                if v == "squeeze" and k["d"]["osnova"] != "all":
-                    self.assertIn("Raniji pomaci uz zatvaranje oklada", t["hr"])
-                    self.assertIn("earlier moves with bets being closed", t["en"])
-                if v == "squeeze":
-                    self.assertNotIn("iste vrste", t["hr"])
-                    self.assertNotIn("this kind", t["en"])
-        S.btc_pomak(self.d, NOW, "squeeze", -1)
-        self.assertNotEqual(C.bitcoin(NOW)[0]["d"]["osnova"], "all")         # the case above really happens
+                self.assertIn(f"Oklade s posuđenim novcem na jednoj burzi: {hr}.", t["hr"])           # one exchange is not the market
+                self.assertIn(f"Bets with borrowed money on one exchange: {en}.", t["en"])
+                self.assertNotIn("jednoj burzi", tekst.napisi({**k, "d": {**k["d"], "jedna": False}})["hr"])      # all exchanges together
+                self.assertRegex(t["hr"], r" \$, više od pola već vraćeno\. Oklade")                                # beside the price it speaks of, not after the bets
+                self.assertRegex(t["en"], r"\d, more than half already undone\. Bets")
+                self.assertIn("od barem 3 % u pola dana", t["hr"].replace("\u00a0", " "))                          # the counted ones are 3 % or more, not 3 %
 
     def test_a_bare_domain_counts_as_a_link(self):
         self.assertEqual(tekst.duljina("a pump.fun b"), 4 + 23)
@@ -337,9 +393,9 @@ class Tekst(Base):
 
     def test_the_longest_bitcoin_sentence_fits(self):
         d = {"pct": -0.125, "h": 12, "p0": 188000, "p1": 183072, "kraj": NOW, "od": "2020", "n": 126, "k": 113, "vraceno": True}
-        for v in ("spot", "leverage", "squeeze", "closing"):
-            for o in ("big", "wide", "all"):
-                self.assertIsNotNone(tekst.napisi({"vrsta": "bitcoin", "d": dict(d, kind=v, osnova=o, kao="closing" if v == "squeeze" else v)}), (v, o))
+        for v in ("leverage", "closing", "flat", "usual"):
+            for p in (-0.125, 0.125):
+                self.assertIsNotNone(tekst.napisi({"vrsta": "bitcoin", "d": dict(d, kind=v, pct=p)}), v)
 
     def test_a_ticker_that_reads_as_advice_gives_no_draft(self):
         d = {"n": 199, "min": 490000, "m": 15, "k": 2, "px": 0.13}
@@ -458,7 +514,7 @@ class Stranica(Base):
         self.assertIn("Ovo više ne vrijedi", t)
         self.assertIn("njih 43", t)                                        # the week's count is today's, not the morning's
         self.assertLess(t.index("njih 43"), t.index("Ovo više ne vrijedi"))
-        S.btc_pomak(self.d, NOW + D, "spot", 1)                            # a new move in the same direction is another fact
+        S.btc_pomak(self.d, NOW + D, "closing", 1)                            # a new move in the same direction is another fact
         self.assertNotIn("Bitcoin +", U.page(now=NOW + D - 4 * H)[1])
 
     def test_expired_drafts_are_gone(self):
@@ -538,7 +594,7 @@ class Stranica(Base):
         for r in self.redovi():                                             # copied exactly as written, also from the English app
             for t in tekst.napisi(C.provjeri(r, NOW)).values():
                 self.assertIn(t, cijeli)
-        self.assertIn("Što ga je nosilo", out)                              # the Croatian draft stays Croatian
+        self.assertIn("Oklade s posuđenim novcem", out)                              # the Croatian draft stays Croatian
 
 
 class Granice(unittest.TestCase):
@@ -568,7 +624,7 @@ class Granice(unittest.TestCase):
                         if re.search(r"from objave\b|import objave\b|objave\.db|OBJAVE_DB|objavestr|objave/posao\.py", h.read()):
                             tko.add(p)
         self.assertEqual(tko, {"objave/__init__.py", "objave/posao.py", "objave/store.py", "ui/objavestr.py", "run_ui.py", "run_sched.py", "critic/deep.py", "scripts/seed_objave.py",
-                               "tests/test_objave_offline.py", "tests/test_bez_izvora_offline.py"})
+                               "tests/test_objave_offline.py", "tests/test_bez_izvora_offline.py", "tests/test_izvori_prekidac_offline.py"})
         from critic import deep
         self.assertIn("objave.db", deep.DENY_DBS)
 

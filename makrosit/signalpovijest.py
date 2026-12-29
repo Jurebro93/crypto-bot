@@ -1,82 +1,54 @@
-"""What the signs on the chart meant for memecoins before (25.12.2026., vlasnik): a MEASUREMENT of the past for the card
-"What this means for memecoins" (makrosit/signali.py), not a forecast; nothing that trades reads it.
+"""What the signs on the chart meant for memecoins before (25.12.2026., vlasnik; measured again on other prices 28.12.2026.): a
+MEASUREMENT of the past for the card "What this means for memecoins" (makrosit/signali.py), not a forecast; nothing that trades
+reads it.
 
-    python3 -m makrosit.signalpovijest --cache DIR [--out FILE]      # by hand, every few months; ~1,400 free requests
+    python3 -m makrosit.signalpovijest --cache DIR [--out FILE]      # by hand, at least twice a year; ~110 free requests, 20 min
 
   sign      makrosit/znacajke.py: crosses of the 50 and 200 candle averages and RSI divergences on 1 h, 4 h and 1 day, each
             dated at the close at which it became known; the same code as on the server
   outcome   from that moment on, how much an equal-weighted basket of the memecoins that existed THEN changed (listed at least
             7 days and still trading; a coin that stopped keeps its last price): 24 h after a 1 h sign, 3 days after a 4 h
-            one, 7 days after a daily one. At least 3 coins, so it starts at the end of 2021
-  usual     the mean of the same outcome over every hour of the same period
+            one, 7 days after a daily one. At least 3 coins
+  usual     the mean of the same outcome over the whole period in which such a sign could appear
   verdict   a difference holds when the older 60 % of the cases show it (99 % interval) AND the newer part, which had no say
             in it, shows the same sign (90 %). Asked twice: of the average change and of the share of rises, which is what
             the page prints. "yes" when both hold, the same way; "part" when only one does; "few" under 30 cases, 15 older,
             10 newer or 20 separate ones (cases closer than the outcome's length count as one); else "no": we found no
             reliable difference. A moving-block bootstrap of the time line (14 days, 28 for daily signs) keeps overlapping
-            outcomes and crowded signs honest.
-  flow      two more questions, one sample a day against the basket's next 24 h (rank correlation, the same two parts): the
-            takers' net share of the last 24 h, and how far the price is from the most traded price of 7 days
-What it can see (measured 25.12.2026. by adding a made-up effect, 100 tries a sign; found = "yes" or
-"part"): 2 points in a day after 1 h signs of BTC and SOL in nine tries of ten or more (the memecoins have fewer cases, much less often); 3 points in 3 days after 4 h signs only in one try of
-twelve to two of five, 5 points there in two of five to nineteen of twenty.
-So "no" often misses even a clear difference and never means "no effect".
-With this many comparisons one can still pass by chance.
-Survivors: MEMES are the few memecoins that got a Binance listing, and part of the list was picked from today's category.
-PNUT, which stopped trading on 16 Dec 2026, stays in until then.
-Source: Binance spot 1 h candles, 4 h and daily ones built from them.
+            outcomes and crowded signs honest. A "yes" or "part" counts only as far as it comes out again with every one of
+            AGAIN other random draws (`steady`)
+  flow      one more question, one sample a day against the basket's next 24 h (rank correlation, the same two parts): how far
+            the price is from the most traded price of 7 days, from 1 h candles ("BTC|busiest") and, for a longer past, from
+            4 h ones ("BTC|busiest4")
+Periods: the exchange keeps the newest 5,000 candles of a frame, so each frame has its own past ("frames"): 1 h about 208 days,
+4 h 833 days, 1 day since the exchange's own trading began in 2023. Every outcome is read on the candles of its frame. The cache keeps
+what the exchange forgets, so the 1 h past grows with every run.
+Who started the trades is not in these candles, so that question is gone (28.12.2026.).
+What it can see (measured 28.12.2026., 50 tries a row: the memecoins' days moved in time, a made-up rise added after every sign;
+found = "yes" or "part"): after 1 h signs 2 points in a day in 19 to 47 tries and 3 points in 34 to 50; after 4 h signs 3 points in
+3 days in 3 to 22, 5 points in 15 to 45, 8 points in 35 to 50. So "no" often misses even a clear difference and never means "no
+effect". Without a made-up rise a "yes" or "part" came out in 4 of 100 runs of the whole table.
+Survivors: the basket is the memecoins that got a perpetual contract there, also those it stopped trading (they count until their
+last candle). Most memecoins never get one.
+Source: makrosit/hlsvijece.py (one free public API, its own trades only).
 """
 import argparse
-import calendar
 import json
-import os
 import random
 import time
-import urllib.parse
-from concurrent.futures import ThreadPoolExecutor
 
+from makrosit import hlsvijece as L
 from makrosit import korelacije as K
 from makrosit import signali as S
 from makrosit import znacajke as Z
 
 H, D = 3600, 86400
-START = calendar.timegm((2020, 9, 1, 0, 0, 0))
-MEMES = ("DOGE", "SHIB", "PEOPLE", "PEPE", "FLOKI", "MEME", "BONK", "WIF", "BOME", "TURBO", "NEIRO", "1MBABYDOGE", "DOGS",
-         "PNUT", "ACT", "PENGU", "TRUMP", "1000CAT", "1000CHEEMS", "TST", "BROCCOLI714", "BANANAS31", "TUT", "MUBARAK",
-         "GIGGLE", "币安人生", "牛来", "MARSCOIN")
-MIN_COINS, WAIT, STALE = 3, 7 * 24, 3
+MEMES = ("DOGE", "SHIB", "PEOPLE", "PEPE", "FLOKI", "MEME", "BONK", "WIF", "BOME", "TURBO", "NEIRO", "DOGS", "PNUT", "PENGU", "TRUMP",
+         "TST", "POPCAT", "FARTCOIN", "MOODENG", "GOAT", "SPX", "MELANIA", "BRETT", "MEW", "MYRO", "CHILLGUY", "VINE", "JELLY",
+         "HPOS", "SHIA", "NEIROETH", "YZY", "USELESS", "PURR")
+MIN_COINS, WAIT, STALE = 3, 7 * D, 3 * H
 MIN_N, MIN_OLD, MIN_NEW, MIN_SEP = 30, 15, 10, 20
-NB, SEED = 2000, 20261225
-
-
-# ---------- candles ----------------------------------------------------------------------------------------------------
-
-def load(pair, cache, now, tf="1h"):
-    """Finished candles of one pair, from the cache or downloaded into it."""
-    from makrosit import collect as C
-    q, step = urllib.parse.quote(pair), S.FRAMES[tf]
-    p = os.path.join(cache, q + ("" if tf == "1h" else "." + tf) + ".json")
-    if os.path.exists(p):
-        with open(p) as f:
-            return [tuple(r) for r in json.load(f)]
-    out, st = [], START
-    while True:
-        for k in range(4):
-            try:
-                got = Z.parse_klines(C._json(f"{C.BNS}/klines?symbol={q}&interval={tf}&limit=1000&startTime={st * 1000}"),
-                                     step, now)
-                break
-            except OSError:
-                if k == 3:
-                    raise
-                time.sleep(2 + 3 * k)
-        out += got
-        if len(got) < 1000:
-            break
-        st = got[-1][0] + step
-    with open(p, "w") as f:
-        json.dump(out, f)
-    return out
+NB, SEED, AGAIN = 2000, 20261225, 19
 
 
 # ---------- statistics -------------------------------------------------------------------------------------------------
@@ -117,7 +89,7 @@ def diff_ci(ev, y, a, b, block, alpha, rng, nb=NB):
 
 
 def separate(ev, h):
-    """Cases at least h hours apart."""
+    """Cases at least h candles apart."""
     n, last = 0, None
     for i in ev:
         if last is None or i - last >= h:
@@ -125,8 +97,9 @@ def separate(ev, h):
     return n
 
 
-def judge(ev, y, h, start, rng, nb=NB):
-    """One sign: ev the hours it became known at, y the outcome at every hour, start its first possible hour."""
+def judge(ev, y, h, start, rng, nb=NB, block=None):
+    """One sign: ev the candles it became known at, y the outcome at every candle, h its length in candles, start the first
+    possible candle; block: candles drawn together (without it the candles are hours)."""
     ev = sorted(i for i in ev if start <= i < len(y) and y[i] is not None)
     base = [v for v in y[start:] if v is not None]
     o = {"n": len(ev), "v": "few"}
@@ -139,7 +112,7 @@ def judge(ev, y, h, start, rng, nb=NB):
     old, new = [i for i in ev if i + h <= cut], [i for i in ev if i >= cut]
     if len(ev) < MIN_N or len(old) < MIN_OLD or len(new) < MIN_NEW or separate(ev, h) < MIN_SEP:
         return o
-    end, block = len(y) - h, max(14 * 24, 4 * h)
+    end, block = len(y) - h, block or max(14 * 24, 4 * h)
     a, b = diff_ci(old, y, start, cut - h + 1, block, 0.01, rng, nb), diff_ci(new, y, cut, end, block, 0.10, rng, nb)
     rose = [None if v is None else float(v > 0) for v in y]
     c, d = diff_ci(old, rose, start, cut - h + 1, block, 0.01, rng, nb), diff_ci(new, rose, cut, end, block, 0.10, rng, nb)
@@ -152,6 +125,16 @@ def judge(ev, y, h, start, rng, nb=NB):
 def _agree(a, b):
     """1 / -1: both intervals lie above / below zero; 0 otherwise."""
     return 1 if a[1] > 0 and b[1] > 0 else -1 if a[2] < 0 and b[2] < 0 else 0
+
+
+def steady(o, ev, y, h, start, nb=NB, block=None):
+    """The verdict that survives other random draws: the weakest of them."""
+    for i in range(1, AGAIN + 1):
+        if o["v"] not in ("yes", "part"):
+            break
+        v = judge(ev, y, h, start, random.Random(SEED + i), nb, block)["v"]
+        o["v"] = min(o["v"], v, key=("no", "part", "yes").index)
+    return o
 
 
 def rank_ci(xs, ys, alpha, rng, nb=NB, size=14):
@@ -181,95 +164,152 @@ def judge_flow(pairs, rng, nb=NB):
             "old": [round(v, 3) for v in a], "new": [round(v, 3) for v in b]}
 
 
+# ---------- the basket on candles of any length ------------------------------------------------------------------------
+
+class Basket:
+    """The candles of one frame on one time line: index i is the moment t0 + i * step, a price is known at its close.
+    raw: {coin: candles}; born: {coin: its first own daily candle}, so a coin that is older than the frame's window counts
+    as listed from the first candle here, and a new one only after WAIT."""
+
+    def __init__(self, raw, memes, step, born=None):
+        self.step, self.raw = step, raw
+        self.t0 = min(r[0][0] for r in raw.values()) // D * D
+        self.n = (max(r[-1][0] for r in raw.values()) - self.t0) // step + 2
+        self.wait, self.stale, self.grids = WAIT // step, STALE // step, {}
+        for s in memes:
+            p, a, b = self.on(raw[s])
+            older = born is not None and born[s] + D <= raw[s][0][0]
+            self.grids[s] = (p, a - self.wait if older else a, b)
+
+    def on(self, rows):
+        """znacajke.on_grid for candles of this length."""
+        at = {(r[0] + self.step - self.t0) // self.step: r[4] for r in rows}
+        out, last = [], None
+        for i in range(self.n):
+            last = at.get(i, last)
+            out.append(last)
+        return out, min(at), max(at)
+
+    def outcome(self, ahead, without=None):
+        """The basket's change over the next `ahead` seconds, for every candle (None: fewer than MIN_COINS coins, or not over)."""
+        h, g = ahead // self.step, [x for s, x in self.grids.items() if s != without]
+        return [Z.basket_change(g, i, i + h, self.wait, self.stale, MIN_COINS) if i + h < self.n else None for i in range(self.n)]
+
+    def held(self, i):
+        """The coins in the basket at candle i."""
+        return [s for s, (_p, a, b) in self.grids.items() if a + self.wait <= i <= b + self.stale]
+
+    def index(self, t):
+        return (t - self.t0) // self.step
+
+    def day(self, i):
+        return time.strftime("%Y-%m-%d", time.gmtime(self.t0 + i * self.step))
+
+
+def block_of(ahead, step):
+    return max(14 * D, 4 * ahead) // step
+
+
 # ---------- the measurement --------------------------------------------------------------------------------------------
 
-def outcome(grids, n, h):
-    """The basket's change over the next h hours, for every hour (None: fewer than MIN_COINS coins, or not finished)."""
-    return [Z.basket_change(grids, i, i + h, WAIT, STALE, MIN_COINS) if i + h < n else None for i in range(n)]
+def signs(rows, step, b):
+    """{kind: [candles of the basket's time line at which the sign became known]}."""
+    out = {k: [] for k in Z.KINDS}
+    for k, t, _p in Z.signals(rows, step):
+        out[k].append(b.index(t))
+    return out
 
 
-def _window(by, i, size):
-    """The candles that closed within the last `size` hours before hour i, None when a tenth is missing."""
-    out = [by[t] for t in range(i - size, i) if t in by]
-    return out if len(out) >= 0.9 * size else None
+def far(rows, b, i0):
+    """{index of a midnight: how far the price is from the most traded price of the 7 days before it}."""
+    size, per = 7 * D // b.step, D // b.step
+    by, out = {b.index(r[0]): r for r in rows}, {}
+    for i in range(-(-i0 // per) * per, b.n - per, per):
+        w = [by[t] for t in range(i - size, i) if t in by]
+        p = Z.profile([(*r, 0.0) for r in w]) if len(w) >= 0.9 * size else None       # no side of the trades: 0, never read
+        if p:
+            out[i] = w[-1][4] / Z.busiest(p) - 1
+    return out
 
 
 def measure(raw, names, memes, nb=NB, log=print):
-    """raw: {name: 1 h candles}; names: the coins whose signs are judged; memes: the basket."""
+    """raw: {frame: {coin: candles}}, all three frames; names: the coins whose signs are judged; memes: the basket."""
     rng = random.Random(SEED)
-    t0 = min(r[0][0] for r in raw.values())
-    n = (max(r[-1][0] for r in raw.values()) - t0) // H + 2
-    grids = {s: Z.on_grid(r, t0, n) for s, r in raw.items()}
-    basket = [grids[s] for s in memes]
-    y = {h // H: outcome(basket, n, h // H) for h in S.AHEAD.values()}
-    start = next(i for i, v in enumerate(y[24]) if v is not None)
-
-    def day(i):
-        return time.strftime("%Y-%m-%d", time.gmtime(t0 + i * H))
-    ev, cells = {}, {}
-    for s in names:
-        for f, step in S.FRAMES.items():
-            rows = raw[s] if f == "1h" else Z.aggregate(raw[s], step // H)
-            for k, t, _p in Z.signals(rows, step):
-                ev.setdefault((s, f, k), []).append((t - t0) // H)
+    born = {s: r[0][0] for s, r in raw["1d"].items() if r}
     own = [s for s in names if s in memes]
     groups = [(s, [s]) for s in names] + ([(f"{len(own)} memes", own)] if len(own) > 1 else [])
-    for name, src in groups:
-        for f in S.FRAMES:
-            h = S.AHEAD[f] // H
+    baskets, cells, flow, frames = {}, {}, {}, {}
+    for f, step in S.FRAMES.items():
+        r = {s: x for s, x in raw[f].items() if x}
+        b = baskets[f] = Basket(r, [s for s in memes if s in r], step, born)
+        y = b.outcome(S.AHEAD[f])
+        start = next(i for i, v in enumerate(y) if v is not None)
+        frames[f] = {"from": b.day(start), "to": b.day(b.n - 1)}
+        ev = {s: signs(r.get(s) or [], step, b) for s in names}
+        block = block_of(S.AHEAD[f], step)
+        for name, src in groups:
+            src = [s for s in src if r.get(s)]
             for k in Z.KINDS:
-                o = judge([i for s in src for i in ev.get((s, f, k), [])], y[h], h,
-                          max(start, min(grids[s][1] for s in src)), rng, nb)
+                at = [i for s in src for i in ev[s][k]]
+                first = max(start, min((b.index(r[s][0][0]) for s in src), default=0) + Z.SLOW)
+                h = S.AHEAD[f] // step
+                o = steady(judge(at, y, h, first, rng, nb, block), at, y, h, first, nb, block)
                 if "first" in o:
-                    o["from"] = day(o.pop("first"))
+                    o["from"] = b.day(o.pop("first"))
                 cells[f"{name}|{f}|{k}"] = o
                 log(name, f, k, o)
-    flow, days = {}, range(-(-start // 24) * 24, n - 24, 24)
-    if t0 % D:
-        raise ValueError("the candles must start at midnight UTC")
-    net = {}
-    for s in dict.fromkeys([*names, *memes]):
-        by = {(r[0] - t0) // H: r for r in raw[s]}
-        first = grids[s][1] + WAIT
-        net[s] = {i: Z.taker_net(w) for i in days if i >= first and (w := _window(by, i, 24))}
-        if s in names:
-            far = {}
-            for i in days:
-                w = _window(by, i, 168) if i >= first else None
-                p = Z.profile(w) if w else None
-                if p:
-                    far[i] = w[-1][4] / Z.busiest(p) - 1
-            flow[f"{s}|takers"] = judge_flow([(v, y[24][i]) for i, v in net[s].items()], rng, nb)
-            flow[f"{s}|busiest"] = judge_flow([(v, y[24][i]) for i, v in far.items()], rng, nb)
-    allm = []
-    for i in days:
-        xs = [net[s][i] for s in memes if net[s].get(i) is not None and i <= grids[s][2] + STALE]
-        if xs:
-            allm.append((sum(xs) / len(xs), y[24][i]))
-    flow["memes|takers"] = judge_flow(allm, rng, nb)
-    for k, o in flow.items():
-        log(k, o)
-    early, held = ([m for m in memes if grids[m][1] + WAIT <= i <= grids[m][2] + STALE] for i in (start, n - 1))
-    return {"from": day(start), "to": day(n - 1), "source": "Binance spot, 1 h candles", "memes": len(memes),
-            "held": [len(early), len(held)], "early": early, "tested": sum(o["v"] != "few" for o in cells.values()),
-            "few": sum(o["v"] == "few" for o in cells.values()), "yes": sum(o["v"] == "yes" for o in cells.values()),
-            "cells": cells, "flow": flow}
+    for f, tag in (("1h", "busiest"), ("4h", "busiest4")):
+        b = baskets[f]
+        y = b.outcome(D)
+        start = next(i for i, v in enumerate(y) if v is not None)
+        for s in names:
+            r = raw[f].get(s) or []
+            x = far(r, b, max(start, b.index(r[0][0]) + b.wait)) if r else {}
+            flow[f"{s}|{tag}"] = judge_flow([(v, y[i]) for i, v in x.items()], rng, nb)
+            log(s, tag, flow[f"{s}|{tag}"])
+    b = baskets["1d"]
+    early, now = b.held(b.index(_ts(frames["1d"]["from"]))), b.held(b.n - 1)
+    v = [o["v"] for o in cells.values()]
+    return {"from": min(x["from"] for x in frames.values()), "to": max(x["to"] for x in frames.values()),
+            "source": L.SOURCE, "_iz": L.IZ, "memes": len(b.grids),
+            "held": [len(early), len(now)], "early": early, "tested": sum(x != "few" for x in v), "few": v.count("few"),
+            "yes": v.count("yes"), "part": v.count("part"), "frames": frames,
+            "group": {"name": groups[-1][0], "coins": own} if len(own) > 1 else None, "cells": cells, "flow": flow}
+
+
+def _ts(day):
+    import calendar
+    return calendar.timegm(time.strptime(day, "%Y-%m-%d"))
+
+
+def fetch(cache, now, coins, frames=tuple(S.FRAMES), fresh=True, log=None):
+    """{frame: {coin: candles}} and the coins the exchange does not have. One request at a time (the reader's own pace)."""
+    r = L.Reader(cache, log=log)
+    names = r.coins()
+    pair = {c: L.name_of(c, names) for c in coins}
+    raw = {f: {c: r.load(p, f, now, fresh) for c, p in pair.items() if p} for f in frames}
+    return raw, [c for c, p in pair.items() if not p]
+
+
+def write(res, path):
+    """One cell a line, so a change of the file can be read."""
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(json.dumps(res, ensure_ascii=False, separators=(",", ":")).replace('"cells":', '\n"cells":')
+                .replace('"flow":', '\n"flow":').replace("},", "},\n") + "\n")
 
 
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("--cache", required=True, help="a folder for the candles (about 60 MB)")
+    p.add_argument("--cache", required=True, help="the folder of the candles, kept between runs (about 20 MB)")
     p.add_argument("--out", default=S.OUT)
     a = p.parse_args(argv)
-    now = int(time.time())
-    pairs = {**{m: m + "USDT" for m in MEMES}, **dict(S.coins())}
-    with ThreadPoolExecutor(3) as ex:
-        raw = dict(zip(pairs, ex.map(lambda q: load(q, a.cache, now), pairs.values())))
-    res = measure({k: v for k, v in raw.items() if v}, [c for c, _p in S.coins()], [m for m in MEMES if raw[m]],
-                  log=lambda *x: print(*x, flush=True))
-    with open(a.out, "w") as f:
-        f.write(json.dumps(res, ensure_ascii=False, separators=(",", ":")).replace('"cells":', '\n"cells":')
-                .replace('"flow":', '\n"flow":').replace("},", "},\n") + "\n")
+    names = [c for c, _p in S.coins()]
+    raw, none = fetch(a.cache, int(time.time()), list(dict.fromkeys([*names, *MEMES])), log=lambda *x: print(*x, flush=True))
+    lost = [c for c in names if c in none or not raw["1h"][c]]
+    if lost:
+        raise SystemExit(f"no candles for {', '.join(lost)}: nothing written")
+    print("not on the exchange:", ", ".join(none) or "-", flush=True)
+    write(measure(raw, names, [m for m in MEMES if raw["1d"].get(m)], log=lambda *x: print(*x, flush=True)), a.out)
 
 
 if __name__ == "__main__":

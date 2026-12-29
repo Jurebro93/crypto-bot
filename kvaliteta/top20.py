@@ -22,7 +22,8 @@ The rule (its numbers are in PRAG and never in a text a user reads; how it was m
 
 The job (run_sched.py, a look every 3 hours): one /coins/markets call a day for all candidates; the last 100 days of a token once (at most NAJVISE
 calls a pass, the 20 first), and again only when days are missing; one list of ids a week, read once more the next day when it says that a token moved;
-once a week which exchanges report the volume of the 20 and the bench. A token without an id is measured by its trading on the chain, one with an id only by
+once a week which exchanges report the volume of the 20 and the bench (28.12.: the 100 with the largest volume, out of the coin's own answer; the list of all
+of them needs a higher plan from 20 January 2027). A token without an id is measured by its trading on the chain, one with an id only by
 the source: its chain volume is a small part and would look like a crash. A day is judged only when most of the tokens that need a past have
 one and a reading of that day; anything else changes nothing. Until the first judged day the list is the one of top20_pocetak.json (decided by
 hand from the same rule on 28 December), which the readers also use while there is no database.
@@ -76,6 +77,7 @@ OPREZ_D = 60                # a warning written by hand is shown this long; then
 SKRIVEN_S = 6 * H           # the gate must have refused a token this long: one bad reading takes nobody off the list
 BEZ_D = 30                  # days without a single reading of a token that was measured before
 KONACNO = (401, 403, 404, 429)     # answers of the paid address that the public one is not asked about once more
+PONOC_S = H                 # the last price before midnight is a close while it is no older than this; the collector reads one every few minutes
 
 MALO, MALEN, PADA, SUMNJIV, MLAD, RUKE = "malo_prometa", "premala_vrijednost", "promet_pada", "nevjerojatan_promet", "premlad", "drzi_ih_malo"
 SRUSIO, PRESELIO, SLABIJI, BEZ = "srusio_se", "preselio", "slabiji", "bez_podataka"
@@ -305,6 +307,21 @@ def samo20(tokens, kljuc="mint", path=None):
     """Only the tokens that are among the 20, in the order they came."""
     na = {r["mint"] for r in popis(path)}
     return [t for t in tokens if t.get(kljuc) in na]
+
+
+def porasli(dan):
+    """(how many of the 20 closed the UTC day `dan` (dan_broj) higher than the day before, how many of them have both closes). A close is the last price the
+    collector read before midnight. The prices of the table `dan` are not closes: the job asks for them hours after midnight, and then a coin that fell in the
+    morning would count as one that fell yesterday."""
+    from veliki import dodatni, midcap
+    ms, px = [r["mint"] for r in popis()], {}
+    zadnja = ", (SELECT px FROM snap WHERE id=t.id AND ts<? AND ts>=? AND px>0 ORDER BY ts DESC LIMIT 1)"
+    for put in (dodatni.db_path(), midcap.db_path()):
+        for m, prije, poslije in _citaj(put, f"SELECT t.mint{2 * zadnja} FROM tokens t WHERE t.mint IN ({','.join('?' * len(ms))})",
+                                        (dan * D, dan * D - PONOC_S, (dan + 1) * D, (dan + 1) * D - PONOC_S, *ms)):
+            if prije and poslije:
+                px[m] = poslije > prije
+    return sum(px.values()), len(px)
 
 
 def izasli(sve=None):
@@ -567,7 +584,8 @@ def udio_poznatih(d, lanac, ukupno):
 
 def potvrde(con, kand, t, now, pozivi, log):
     """Once a week for the 20, the bench and those whose volume we doubt: who reports it. Only beside the day's total of the token; an answer without a share is
-    written too, and asked for again the next day."""
+    written too, and asked for again the next day. Returns how many it was due for: nobody new comes in without this reading (odluka, "ceka"), so what did not come
+    is in the log."""
     zadnja = dict(con.execute("SELECT mint, MAX(CASE WHEN udio IS NULL THEN ts-? ELSE ts END) FROM potvrda GROUP BY mint", (TJEDAN_S - D,)))
     kod = dict(con.execute("SELECT mint, kod FROM stanje"))
     ukupno = dict(con.execute("SELECT mint, vol FROM dan WHERE dan=? AND izvor='svi' AND vol>0", (t,)))
@@ -577,9 +595,9 @@ def potvrde(con, kand, t, now, pozivi, log):
         if not pozivi.smije():
             break
         try:
-            u = udio_poznatih(pozivi.pitaj(f"/coins/{kand[m]['cg']}/tickers", order="volume_desc", depth="false"), kand[m]["svoje"][0], ukupno[m])
+            u = udio_poznatih(pozivi.pitaj(f"/coins/{kand[m]['cg']}", localization="false", tickers="true", market_data="false"), kand[m]["svoje"][0], ukupno[m])
         except Exception as e:  # noqa: BLE001 - only this token waits
-            log(f"top20: {kand[m]['simbol']}: burze nisu stigle ({type(e).__name__} {getattr(e, 'code', '') or ''})".rstrip())
+            log(f"top20: {kand[m]['simbol']}: burze nisu stigle ({type(e).__name__} {getattr(e, 'code', '') or (str(e)[:60] if isinstance(e, KRIVO) else '')})".replace(" )", ")"))
             if not isinstance(e, KRIVO) and getattr(e, "code", None) != 404:
                 continue        # it did not answer
             u = None
@@ -642,12 +660,12 @@ def prolaz(now=None, path=None, log=print, spavaj=time.sleep):
                 if isinstance(e, KRIVO):
                     with con:       # a large answer: a strange one is asked for again tomorrow, not at every look
                         _kv(con, "popis_id", now - TJEDAN_S + D)
-        potvrde(con, kand, t, now, pozivi, log)
+        burze = potvrde(con, kand, t, now, pozivi, log)
         prom, suden = odluka(con, kand, t, now)
         lose += ["dnevni dio poziva je potrošen"] if pozivi.potrosen else []
         n = dict(con.execute("SELECT status, COUNT(*) FROM stanje GROUP BY status"))
         log(f"top20: {n.get(U20, 0)} na popisu, {n.get(KLUPA, 0)} blizu, kandidata {len(kand)}, poziva {pozivi.n}"
-            + (f", povijest: čekalo {ceka}" if ceka else "") + ("" if suden else ", bez nove odluke")
+            + (f", povijest: čekalo {ceka}" if ceka else "") + (f", burze: čekalo {burze}" if burze else "") + ("" if suden else ", bez nove odluke")
             + "".join(f"; {r}: {', '.join(s for s, x in prom if x == k)}" for k, r in (("u", "ušli"), ("van", "izašli")) if any(x == k for _s, x in prom))
             + (f"; nije stiglo: {'; '.join(lose)}" if lose else ""))
         return True

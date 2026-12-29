@@ -52,7 +52,7 @@ KEPT = ['-m bondmodel.posao run', '-m hype.apify', '-m live.pumpmjerenje tick', 
 RETIRED_JOBS = ("learn", "learn6", "exits", "shadow", "masovno", "postai", "corr", "tokenstatus", "kolfill")
 # 8.12. (integration): raspon (raspon/posao.py prolaz, hourly, light) joins the schedule after trziste
 # 8.12. (prijedlog 10, korak 2): zapis (zapis/pisi.py prolaz, every 10 min, light) right before raspon
-STILL_JOBS = ["exits_rb", "market", "usage", "makrosit", "makrosit_ws", "trziste", "zapis", "raspon", "web", "events",
+STILL_JOBS = ["exits_rb", "market", "usage", "makrosit", "makrosit_ws", "makrosit_racuni", "makrosit_usporedba", "makrosit_tok", "trziste", "zapis", "raspon", "web", "events",
               "evreport", "trosak", "kriticar", "kriticar_dan", "kriticar_dubinski", "kriticar_trziste", "tocnost",
               "tokenstranice", "osobe", "hkanaliza",   # 9.12. (HK-ANALIZA): the hackathon analysis, light
               "helius",   # 10.12. (Helius plan): first buyers and the first 30 minutes, night only, light

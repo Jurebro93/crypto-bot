@@ -470,7 +470,34 @@ class Posao(unittest.TestCase):
         self.assertEqual(self.red("uni", 1, "cijene")[:2], ("odbijeno", "skok"))
         self.assertEqual(P.trziste(NOW + D, self.db)["uni"]["mc"], 2e9)
 
+    def test_the_companies_are_not_asked_for_after_20_january(self):
+        """28.12.: from 20 January 2027, 02:00 UTC the source gives them only with a higher plan. One call a day is left, the sentence goes after a week by itself, the rows stay."""
+        dana = (J.TVRTKE_DO - NOW) / D
+        self.assertEqual(J.TVRTKE_DO, dt.datetime(2027, 1, 20, 2, tzinfo=dt.timezone.utc).timestamp())
+        self.prolaz(dana - 1 / D)                                           # the last second before it
+        self.assertGreater(len(self.i.pozivi), 20)
+        redaka = self.svi("SELECT COUNT(*) FROM tvrtke")
+        self.i.pozivi.clear()
+        for k in range(1, 9):
+            self.assertTrue(self.prolaz(dana - 1 / D + k))
+            self.assertEqual(self.i.pozivi, [f"{J.CG}/coins/markets"])
+            self.i.pozivi.clear()
+            x, sad = P.tvrtke("hype", J.TVRTKE_DO - 1 + k * D, self.db), P.trziste(J.TVRTKE_DO - 1 + k * D, self.db)
+            self.assertEqual((x is None, len(sad)), (k >= 7, 30), k)
+            self.assertTrue(x is None or x["staro"] == (k > P.STARO_D))
+        self.assertIn("vrijednost 30 od 30, tvrtke se od 20.1.2027. ne čitaju, poziva 1", self.log[-1])
+        self.assertEqual(self.svi("SELECT COUNT(*) FROM tvrtke"), redaka)
+        self.i.cijene_padaju = http_greska(503)
+        self.assertFalse(self.prolaz(dana + 9))                              # nothing at all came: the scheduler tries again
+
+    def svi(self, sql):
+        with contextlib.closing(sqlite3.connect(self.db)) as c:
+            return c.execute(sql).fetchall()
+
     def test_the_change_in_thirty_days(self):
+        p = mock.patch.object(J, "TVRTKE_DO", NOW + 99 * D)                  # 28.12.: the thirty days of this test go past 20 January
+        p.start()
+        self.addCleanup(p.stop)
         self.prolaz()
         for i, d in enumerate((8, 16, 24, 30), 1):
             self.i.tvrtke["hyperliquid"] = [("Velika", 4e6 + i * 1e5)]
@@ -645,7 +672,7 @@ class Cijene(unittest.TestCase):
             self.assertEqual(len(self.pozivi), 31 if i < 2 else 0)
         self.kasni = 0
         self.assertTrue(self.prolaz(24))                                    # a new day, a new count
-        self.assertEqual(J.SERIJA_NAJVISE, 2 * len(P.kartoni()) + 2)
+        self.assertGreaterEqual(J.SERIJA_NAJVISE, 2 * (len(P.kartoni()) + 1 + S.DODATNIH))      # 28.12.: room for two passes also with the coins of the macro page
 
     def test_strange_answers_are_refused(self):
         dobro = graf("2026-12-26", 30)
@@ -803,7 +830,8 @@ class Odvojeno(unittest.TestCase):
     """Nothing that decides about a trade, a follow list or a switch reads the projects."""
     SMIJE = {"run_sched.py", "projekti/podaci.py", "projekti/posao.py", "projekti/serija.py", "projekti/zakljucak.py", "projekti/__init__.py", "projekti/kretanje.py", "critic/deep.py",
              "scripts/seed_projekti.py", "prognoza/posao.py", "scripts/seed_prognoza.py",      # 28.12.: the ranges are computed from the daily prices; their own test keeps traders out
-             "zapisnik/posao.py"}      # 28.12.: and the ledger judges claims by them; its own test does the same
+             "makrosit/top30cg.py", "market/cijene.py", "zapisnik/posao.py",      # 28.12.: they read the daily closes (serija.niz), nothing of the projects themselves; the ledger judges claims by them
+             "makrosit/stanje.py"}      # 28.12.: the one sentence of the new first screen; tests/test_ekran_offline.py keeps everybody else out
     STRANICE = re.compile(r"ui/[a-z0-9_]+\.py|tests/test_[a-z0-9_]+\.py|run_ui\.py")
     NIKAD = {"ui/quickbuy.py", "ui/autopilot.py", "ui/predictor.py"}
 

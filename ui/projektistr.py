@@ -93,7 +93,7 @@ TX = {
         tvrtke="Tvrtke s burze ({n}) drže oko {k}{v}{p}. Najviše ima {ime}.", tvrtka="Jedna tvrtka s burze, {ime}, drži oko {k}{v}{p}.",
         udio=", što je jednako oko {p} tokena na tržištu", vrijednost=" ({v})", nula="Ne znamo za tvrtku s burze koja ga drži.",
         prom=("U 30 dana količina je porasla za {p}.", "U 30 dana količina je pala za {p}.", "U 30 dana količina se gotovo nije promijenila."),
-        kit="Od {r} velikih računa koje pratimo na burzi Hyperliquid, na rast cijene klade se {a} ({v1}), a na pad {b} ({v2}). "
+        kit="Od {r} velikih računa koje pratimo na jednoj velikoj burzi, na rast cijene klade se {a} ({v1}), a na pad {b} ({v2}). "
             "Dio oklada na pad može biti i zaštita.",
         put={1: "jednom", 2: "dvaput", 3: "triput"}, puta="{n} puta",
         hak_da="Da, {n}: {g}.", hak_gr="Greška samog projekta {n} je oštetila korisnike ({g}).", hak_ne="Provalu u sam projekt nismo našli.",
@@ -155,7 +155,7 @@ TX = {
         tvrtke="Listed companies ({n}) hold about {k}{v}{p}. {ime} has the most.", tvrtka="One listed company, {ime}, holds about {k}{v}{p}.",
         udio=", equal to about {p} of the tokens on the market", vrijednost=" ({v})", nula="We know of no listed company that holds it.",
         prom=("The amount grew by {p} in 30 days.", "The amount fell by {p} in 30 days.", "The amount has hardly changed in 30 days."),
-        kit="Of the {r} large accounts we follow on the Hyperliquid exchange, {a} are betting on a rise in the price ({v1}) and {b} on a fall ({v2}). "
+        kit="Of the {r} large accounts we follow on one large exchange, {a} are betting on a rise in the price ({v1}) and {b} on a fall ({v2}). "
             "Some bets on a fall may be protection.",
         put={1: "once", 2: "twice"}, puta="{n} times",
         hak_da="Yes, {n}: {g}.", hak_gr="A mistake by the project itself cost users money {n} ({g}).", hak_ne="We found no break-in into the project itself.",
@@ -339,8 +339,8 @@ def _mjera(x, k, t, lang):
     return t["razl"][2 if abs(x) < .02 else int(x < 0)].format(x=_post(abs(x), lang), k=t["prije"][k])
 
 
-def _stoji(s, t, lang):
-    """Where the price stands, as sentences."""
+def _stoji(s, t, lang, cijena=cijena):
+    """Where the price stands, as sentences. cijena: how a price is written, here and in the next two (ui/coini.py has its own)."""
     px = t["cij"].format(p=cijena(s["px"], lang), d=_u(s["dan"], lang))
     dva = [(s["p"][n], n) for n in (30, 365) if s["p"][n] is not None]
     razno = len(dva) > 1 and (dva[0][0] < 0) != (dva[1][0] < 0) and min(abs(x) for x, _n in dva) >= .02
@@ -375,7 +375,7 @@ def _natpis(o, t, lang):
     return t["prvi"][e[0]][len(e[1]) > 1] if vrsta == "fond" else (e.get("kratko") or e.get("opis") or e)[lang]
 
 
-def _brojke(s, dog, t, lang):
+def _brojke(s, dog, t, lang, cijena=cijena):
     """The numbers of the sentences, then the days worth a line, the newest first: the last of every month that is over and those with an event (dog)."""
     red = [(_u(s["dan"], lang), cijena(s["px"], lang), "")]
     red += [(t["br"]["n"][n], _znak(s["p"][n], lang), "" if s["btc"][n] is None else f"Bitcoin {_znak(s['btc'][n], lang)}") for n in (30, 90, 365) if s["p"][n] is not None]
@@ -390,13 +390,13 @@ def _brojke(s, dog, t, lang):
             + _p(t["br"]["dani"], cls="m") + f"<ul>{kroz}</ul>")
 
 
-def _cijena(c, t, lang):
+def _cijena(c, t, lang, cijena=cijena):
     """Where the price stands in two sentences, the chart of its year with what happened on its days, the numbers closed."""
     from ui import graf
     s = c["s"]
     if not s:
         return ""
-    recenice = _stoji(s, t, lang)
+    recenice = _stoji(s, t, lang, cijena)
     if len(s["godina"]) < KR.GRAF_OD:
         return _blok(t["h"]["cijena"], _p(recenice[0], t["malo"].format(d=datum(s["od"], lang))))
     ts = lambda d: (dt.date.fromisoformat(d).toordinal() - 719163) * P.D     # noqa: E731 - 719163: 1 January 1970
@@ -406,7 +406,7 @@ def _cijena(c, t, lang):
     return _blok(t["h"]["cijena"], _p(*recenice) + graf.html(f"pj-{lang}", [
         {"kind": "candles", "name": t["h"]["cijena"], "fmt": "cijena", "area": False, "data": [(ts(r[0]), r[1]) for r in s["godina"]]},
         {"kind": "events", "data": [(ts(o[0]), i, _natpis(o, t, lang)) for i, o in dog]}],
-        {"frame": False, "caption": False, "points": 400, "note": t["crta"], "under": ispod, "table": (t["brojke"], _brojke(s, dog, t, lang), False)}, lang))
+        {"frame": False, "caption": False, "points": 400, "note": t["crta"], "under": ispod, "table": (t["brojke"], _brojke(s, dog, t, lang, cijena), False)}, lang))
 
 
 def _prognoza(c, t, lang):
@@ -661,10 +661,19 @@ def stranica(id, now=None):
 
 # ---------- the list --------------------------------------------------------------------------------------------------------
 
+def po_vrijednosti(m):
+    """The cards, the most valuable first (m: P.trziste()), without values by name."""
+    return sorted(P.kartoni(), key=lambda k: (-((m.get(k["id"]) or {}).get("mc") or 0), k["ime"].lower()))
+
+
+def datumi(dan, m):
+    """[(card, event)] of what comes next in all projects, of one day the most valuable project first."""
+    return sorted(P.kalendar(dan), key=lambda x: (P._red(x[1]), -((m.get(x[0]["id"]) or {}).get("mc") or 0)))
+
+
 def _kalendar(dan, m, t, lang):
-    """What comes next in all projects, a row a date, of one day the most valuable project first (m: trziste()); behind the first USKORO the rest is closed, month
-    by month."""
-    svi, prvi, ostalo, mjesec = sorted(P.kalendar(dan), key=lambda x: (P._red(x[1]), -((m.get(x[0]["id"]) or {}).get("mc") or 0))), "", "", ""
+    """What comes next in all projects, a row a date; behind the first USKORO the rest is closed, month by month."""
+    svi, prvi, ostalo, mjesec = datumi(dan, m), "", "", ""
     for n, (k, e) in enumerate(svi):
         red = _red(k, kada(e, lang), e["kratko"][lang], lang)
         if n < USKORO:
@@ -684,7 +693,7 @@ def popis(now=None):
     from ui.makrosit import cg_credit
     now = now or time.time()
     m, dan = _safe(P.trziste, now) or {}, P.dan_zg(now)
-    svi = sorted(P.kartoni(), key=lambda k: (-((m.get(k["id"]) or {}).get("mc") or 0), k["ime"].lower()))
+    svi = po_vrijednosti(m)
     nista = sum(k["nacin"] in P.BEZ_DIJELA for k in svi)
     out = {}
     for lang in ("hr", "en"):

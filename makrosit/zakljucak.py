@@ -6,8 +6,8 @@ conclusion only every EVERY_S (6 h), and sooner when BTC's last move changed (ke
 
   facts()   pure: the fresh stored numbers as short sentences in both languages, each with its age and its usual reading:
             1 speaks for up, -1 for down, None = background, never a reason. A late or missing source is left out, never
-            guessed. ALWAYS background, because our history does not show that they tell what comes next: the last move, what
-            carried it (spot / leverage) and the open bets (makrosit/btcvrste.py); the whole market's last day (Bitcoin moves
+            guessed. ALWAYS background, because our history does not show that they tell what comes next: the last move and
+            what the bets with borrowed money did during it (28.12.: makrosit/btcminuta.py); the whole market's last day (Bitcoin moves
             with it, and since September 2020 BTC was higher a day later in about 47 % of the days after a rise of 1 % or more
             and in about 54 % after such a fall); how similar moves ended (of 16 looks one stands
             out, and its neighbours in time do not).
@@ -105,24 +105,21 @@ def facts(M, d, x=None):
             f"Bitcoin is worth {pe}. Its last bigger move was a {'jump' if up else 'fall'} of {x1['en']}, "
             + ("but it is almost gone." if gone else f"and {k['en']} of it is still there."))
     _step, word = B.scale(d)
-    i = 1 if B.sign_of(d) < 0 else 0
-    forced = (d.get("liq") or {}).get("forced") if mv else dy.get("forced")
-    t = {lang: U.T[lang] for lang in ("hr", "en")}
-    k = ("mixed_sq" if forced else "mixed_lev") if word == "mixed" else word
-    if B.sign_of(d):
-        say = {lang: "{} ({})".format(*t[lang]["bd"][k][i]) for lang in t}
-        a, b = ("zadnji pokret", "the last move") if mv else ("zadnja 24 sata", "the last 24 hours")
-        add("kind", bts, None, f"Što je nosilo {a}: {say['hr']}. Dosad to nije govorilo što dolazi poslije.",
-            f"What carried {b}: {say['en']}. So far that has not told what comes next.")
-    else:
-        add("kind", bts, None, f"Zadnja 24 sata: miran dan, {t['hr']['bd_calm'][1][word]}.",
-            f"The last 24 hours: a calm day, {t['en']['bd_calm'][1][word]}.")
+    jedna = (" na jednoj velikoj burzi", " on one large exchange")          # one exchange is not the market: the fee and the big players are always read on one,
+    gdje = ("", "") if d.get("scope") == "all" else jedna                      # the open bets until all of them have enough days (makrosit/oklade.points)
+    if word != "nodata":
+        a, b = ("Za vrijeme zadnjeg pokreta", "During the last move") if mv else ("U zadnja 24 sata", "In the last 24 hours")
+        ch, ce = {"leverage": ("stizale su nove oklade s posuđenim novcem", "new bets with borrowed money came"),
+                  "closing": ("oklade s posuđenim novcem su se zatvarale", "bets with borrowed money were being closed"),
+                  "flat": ("oklade s posuđenim novcem jedva su se promijenile", "bets with borrowed money hardly changed"),
+                  "usual": ("oklade s posuđenim novcem mijenjale su se kao i inače", "bets with borrowed money changed as they usually do")}[word]
+        add("kind", bts, None, f"{a}{gdje[0]} {ch}. Je li to važno za dalje, još ne znamo.", f"{b} {ce}{gdje[1]}. Whether that matters for what comes next, we do not know yet.")
     h = d.get("hist")
     if h and h.get("usual") and h["n"] >= B.HIST_MIN:
         a, b = p(h["up7"] / h["n"], 0), p(h["usual"]["up7"], 0)
         add("history", bts, None, f"Nakon {h['n']} sličnih pokreta cijena je 7 dana poslije bila viša u {a['hr']} slučajeva, a obično je u {b['hr']}.",
             f"After {h['n']} similar moves the price was higher 7 days later in {a['en']} of cases, and usually it is in {b['en']}.")
-    v = B.vrste()
+    v = B.vrste(d.get("_mjesto"))
     if v:
         k, n = (v["up"]["with"][j] + v["down"]["with"][j] for j in (0, 1))
         add("coins", bts, None, f"Kad je Bitcoin naglo skočio ili pao, veliki coini išli su s njim u {k} od {n} {U.plural(n, ('slučaja', 'slučaja', 'slučajeva'), 'hr')}.",
@@ -136,26 +133,30 @@ def facts(M, d, x=None):
     f = d.get("fund")
     if f is not None:
         if f >= B.FUND_HOT:
-            add("funding", bts, -1, "Naknada za oklade na rast Bitcoina je visoka: mnogi se već klade na rast.",
-                "The fee for bets on a rise is high: many are already betting on it.",
-                "se već mnogi klade na rast, a tada dio ljudi čeka preokret", "many are already betting on a rise, and some then expect a turn")
+            add("funding", bts, -1, f"Naknada za oklade na rast Bitcoina{jedna[0]} je visoka: mnogi se ondje već klade na rast.",
+                f"The fee for bets on a rise of Bitcoin{jedna[1]} is high: many there are already betting on it.",
+                f"se{jedna[0]} već mnogi klade na rast, a tada dio ljudi čeka preokret", f"many{jedna[1]} are already betting on a rise, and some then expect a turn")
         elif f <= B.FUND_NEG:
-            add("funding", bts, 1, "Naknadu za oklade plaćaju oni koji se klade na pad: mnogi već očekuju pad.",
-                "The fee is paid by those betting on a fall: many already expect one.",
-                "se već mnogi klade na pad, a tada dio ljudi čeka preokret", "many are already betting on a fall, and some then expect a turn")
+            add("funding", bts, 1, f"Naknadu za oklade na Bitcoin{jedna[0]} plaćaju oni koji se klade na pad: mnogi ondje već očekuju pad.",
+                f"The fee for bets on Bitcoin{jedna[1]} is paid by those betting on a fall: many there already expect one.",
+                f"se{jedna[0]} već mnogi klade na pad, a tada dio ljudi čeka preokret", f"many{jedna[1]} are already betting on a fall, and some then expect a turn")
         else:
-            add("funding", bts, None, "Naknada za oklade na Bitcoin je obična.", "The fee for bets on Bitcoin is normal.")
-    oi = d.get("oi")
+            add("funding", bts, None, f"Naknada za oklade na Bitcoin{jedna[0]} je obična.", f"The fee for bets on Bitcoin{jedna[1]} is normal.")
+    oi = d.get("bets")
     if oi:
         c = p(abs(oi["now"]))
         w = (("prije skoka", "before the jump") if mv and mv["sign"] > 0 else ("prije pada", "before the fall") if mv else
              ("dan prije", "a day earlier"))
         more = oi["now"] > 0
         if round(abs(oi["now"]) * 100, 1) == 0:
-            add("bets", bts, None, f"Otvorenih oklada na Bitcoin je otprilike jednako kao {w[0]}.", f"There are about as many open bets on Bitcoin as {w[1]}.")
+            add("bets", bts, None, f"Otvorenih oklada na Bitcoin{gdje[0]} je otprilike jednako kao {w[0]}.", f"There are about as many open bets on Bitcoin{gdje[1]} as {w[1]}.")
         else:
-            add("bets", bts, None, f"Otvorenih oklada na Bitcoin je {c['hr']} {'više' if more else 'manje'} nego {w[0]}.",
-                f"There are {c['en']} {'more' if more else 'fewer'} open bets on Bitcoin than {w[1]}.")
+            add("bets", bts, None, f"Otvorenih oklada na Bitcoin{gdje[0]} je {c['hr']} {'više' if more else 'manje'} nego {w[0]}.",
+                f"There are {c['en']} {'more' if more else 'fewer'} open bets on Bitcoin{gdje[1]} than {w[1]}.")
+    hr = ((M.get("hrpe") or {}).get("coini") or {}).get("BTC")
+    if hr:           # 28.12.: background only: our check found no link with where the price goes next (makrosit/hrpe_povijest.json)
+        from ui import makro_hrpe
+        add("pool", "hl_karta", None, *(makro_hrpe.zakljucak(lang, "BTC", hr) for lang in ("hr", "en")))
     fg = M.get("fng") or []
     if fg:
         day, g = fg[-1][0], int(round(fg[-1][1]))
@@ -184,7 +185,7 @@ def facts(M, d, x=None):
         else:
             add("stable", "stable", rd, f"Digitalnih dolara na kripto tržištu je {a['hr']} {'više' if c > 0 else 'manje'} nego prije 30 dana. Njima se kupuju coini.",
                 f"There are {a['en']} {'more' if c > 0 else 'fewer'} digital dollars in crypto than 30 days ago. Coins are bought with them.",
-                "u kripto dolazi novi novac" if c > 0 else "novac odlazi iz kripta", "new money is coming into crypto" if c > 0 else "money is leaving crypto")
+                f"je digitalnih dolara {'više' if c > 0 else 'manje'} nego prije mjesec dana", f"there are {'more' if c > 0 else 'fewer'} digital dollars than a month ago")
     try:
         from makrosit import novac
         m2 = (novac.view(M.get("novac")) or {}).get("m2") or {}
@@ -206,15 +207,15 @@ def facts(M, d, x=None):
             f"Najtočniji influenceri (njih {q['n']}) zajedno {'očekuju ' + a if a else 'nemaju jasan stav'}.",
             f"The {q['n']} most accurate influencers together {'expect ' + b if b else 'have no clear view'}.",
             f"najtočniji influenceri zajedno očekuju {a}", f"the most accurate influencers together expect {b}")
-    w = (((M.get("kitovi") or {}).get("coins")) or {}).get("BTC") or {}
+    w = {"long_usd": hr["l_usd"], "short_usd": hr["s_usd"]} if hr else (((M.get("kitovi") or {}).get("coins")) or {}).get("BTC") or {}      # hr: the accounts with the largest bets (likvhl.py)
     lo, sh = w.get("long_usd") or 0, w.get("short_usd") or 0
     if lo + sh > 0:
         rd = 1 if lo >= 1.5 * sh else -1 if sh >= 1.5 * lo else None
         a = {lang: (usd(lo, lang), usd(sh, lang)) for lang in ("hr", "en")}
-        add("whales", M["kitovi"].get("ts") or "hl_kitovi", rd,
-            f"Veliki igrači drže {a['hr'][0]} oklada na rast i {a['hr'][1]} oklada na pad Bitcoina.",
-            f"Big players hold {a['en'][0]} of bets on a rise and {a['en'][1]} of bets on a fall of Bitcoin.",
-            f"veliki igrači drže više oklada na {'rast' if rd == 1 else 'pad'}", f"big players hold more bets on a {'rise' if rd == 1 else 'fall'}")
+        add("whales", (M["hrpe"].get("ts") or "hl_karta") if hr else M["kitovi"].get("ts") or "hl_kitovi", rd,
+            f"Veliki igrači{jedna[0]} drže {a['hr'][0]} oklada na rast i {a['hr'][1]} oklada na pad Bitcoina.",
+            f"Big players{jedna[1]} hold {a['en'][0]} of bets on a rise and {a['en'][1]} of bets on a fall of Bitcoin.",
+            f"veliki igrači{jedna[0]} drže više oklada na {'rast' if rd == 1 else 'pad'}", f"big players{jedna[1]} hold more bets on a {'rise' if rd == 1 else 'fall'}")
     for fid, hr, en in (("range", "Praćenih tokena koji su sada u svom rasponu cijene: {n}.", "Tracked tokens now inside their price range: {n}."),
                         ("jumped", "Praćenih tokena koji su skočili u zadnjih 7 dana: {n}.", "Tracked tokens that jumped in the last 7 days: {n}."),
                         ("calls", "Novih poziva influencera u zadnja 24 sata: {n}.", "New influencer calls in the last 24 hours: {n}.")):
@@ -451,9 +452,40 @@ def key_of(d):
     on a calm day what carried it. Also the side of the 200-day average, which the card under the conclusion shows live."""
     from makrosit import btcminuta as B
     mv = d.get("mv")
-    k = f"{d['kind']}:{mv['sign']}{':gone' if mv['kept'] <= B.GONE else ''}" if mv else (
-        f"day:{d['kind']}:{d['day']['sign']}" if B.sign_of(d) else f"calm:{B.scale(d)[1]}")
+    word = B.scale(d)[1].replace("usual", "flat")          # between these two nothing changes that the text stands on, so none of the paid calls is spent on it
+    k = f"{word}:{mv['sign']}{':gone' if mv['kept'] <= B.GONE else ''}" if mv else f"day:{word}:{d['day']['sign']}" if B.sign_of(d) else f"calm:{word}"
     return k + (("|above" if d["price"] >= d["ma200"] else "|below") if d.get("ma200") else "")
+
+
+# what each fact is made of: the names of stored rows and files (makrosit/izvori.OD), or a source itself
+IZ = {"move": "btcminuta", "kind": "btcminuta", "history": "btcminuta btc_hl.json", "coins": "btc_hl.json", "trend": "btcminuta",
+      "funding": "btcminuta", "bets": "btcminuta", "pool": "likv", "fear": "=altme", "market": "cg_global", "stable": "stable", "money": "=sluzbeno",
+      "influencers": "=x", "whales": "hl_kitovi", "range": "=vlastito", "jumped": "=vlastito", "calls": "=x"}
+
+
+IZ_NOVO = {"pool": ("likvidacije", "hl_karta"), "stable": ("stabilne", "male")}      # 28.12.: with this word in "novo" (izvori.json) the fact comes from that row
+
+
+def _redci(id):
+    from makrosit import izvori
+    blok, novi = IZ_NOVO.get(id, (None, None))
+    return novi if blok and izvori.novo(blok) else IZ.get(id, izvori.NEPOZNAT)
+
+
+def izvori_od(fs, con):
+    """The sources of all facts the choice was made from, so the conclusion goes with any of them."""
+    from makrosit import collect as C, izvori
+    from makrosit import btcminuta as B
+    red, out = {"btc_hl.json": B.history()}, set()
+    for f in fs:
+        for ime in _redci(f["id"]).split():
+            if ime[0] == "=":
+                out.add(ime[1:])
+                continue
+            if ime not in red:
+                red[ime] = C.latest(con, ime)[1]
+            out.update(izvori.od(ime, red[ime]))
+    return sorted(out)
 
 
 def _path(con):
@@ -462,21 +494,23 @@ def _path(con):
 
 def src_zakljucak(now, con):
     """One hourly pass: settle the old ones, write a new one when it is due. The row says only what was done."""
-    from makrosit import collect as C, tumac
+    from makrosit import collect as C, izvori, tumac
     ensure(con)
     settle(con, now)
     con.commit()
     ts, d = C.before(con, "btcminuta", now, REPORT_MAX)
+    d = izvori.procisti("btcminuta", d, "app")          # 28.12.: only what the app may show can be a reason
     if not d:
         raise ValueError("nema svježeg izvještaja o Bitcoinu")
     last = con.execute("SELECT ts, key, data FROM zk ORDER BY ts DESC LIMIT 1").fetchone()
     key = key_of(d)
     if last and last[1] == key and now - last[0] < EVERY_S - MARGIN and BIVSI not in (last[2] or ""):
         return {"new": False}
-    fs = facts(tumac.snapshot(now, _path(con)), d, home(now))
+    fs = facts(tumac.snapshot(now, _path(con), mjesto="app"), {**d, "_mjesto": "app"}, home(now))
     a, model, why = ask(con, fs, now)
     src = "ai" if a else "rules"
     a = a or rules(fs)
+    a["_iz"] = izvori_od(fs, con)
     con.execute("INSERT OR REPLACE INTO zk (ts, src, model, key, price, lean, data, facts, why) VALUES (?,?,?,?,?,?,?,?,?)",
                 (int(now), src, model, key, d["price"] if now - ts <= PRICE_MAX else None, a["lean"], json.dumps(a, ensure_ascii=False),
                  json.dumps(fs, ensure_ascii=False), why))
@@ -484,9 +518,9 @@ def src_zakljucak(now, con):
     return {"new": True, "src": src, "why": why}
 
 
-def load(path=None):
+def load(path=None, mjesto="app"):
     """{"ts", "src", "score", **the texts} of the newest conclusion, or None (the page; read-only, no network)."""
-    from makrosit import collect as C
+    from makrosit import collect as C, izvori
     con = C.ro(path)
     if con is None:
         return None
@@ -494,7 +528,10 @@ def load(path=None):
         r = con.execute("SELECT ts, src, data FROM zk ORDER BY ts DESC LIMIT 1").fetchone()
         if not r or BIVSI in (r[2] or ""):
             return None
-        return {"ts": r[0], "src": r[1], "score": score(con), **json.loads(r[2])}
+        z = json.loads(r[2])
+        if not izvori.smije(izvori.od("zakljucak", z), mjesto):
+            return None
+        return {"ts": r[0], "src": r[1], "score": score(con), **z}
     except Exception:  # noqa: BLE001 - no table yet, an unreadable database: the page goes on without the block
         return None
     finally:

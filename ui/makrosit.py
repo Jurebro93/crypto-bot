@@ -69,8 +69,10 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "hyperliqu
                    "binance": "Binance", "bybit": "Bybit", "fng": "Fear & Greed (alternative.me)",
                    "hl_kitovi": "whale positions (Hyperliquid)", "zidovi": "SOL order books",
                    "cg_vol": "exchange volume (CoinGecko)", "korel": "what moves together",
-                   "novac": "money supply (Federal Reserve, ECB)", "odbijanje": "bounces after a fall (BTC, ETH)",
-                   "signali": "signs on the chart (Binance)", "vijesti": "official news", "top30": "the 30 largest coins"},
+                   "novac": "money supply (Federal Reserve, ECB)",
+                   "odbijanje": "bounces after a fall (BTC, ETH)",
+                   "signali": "signs on the chart (Binance)", "vijesti": "official news", "top30": "the 30 largest coins",
+                   "cg_perp": "funding and open interest", "hl_karta": "the largest bets (Hyperliquid)", "knjiga": "orders near the price (Hyperliquid)", "signali_hl": "signs on the chart (Hyperliquid)", "top30cg": "the 30 largest coins"},
             "hr": {"okx": "OKX (funding, open interest, long/short)", "hyperliquid": "futuresi coina (Hyperliquid)", "coinbase": "Coinbase premija",
                    "cg_global": "dominacija Bitcoina (CoinGecko)", "okx_fhist": "povijest fundinga (OKX)",
                    "fred": "američka tržišta (FRED; inače američka riznica, njujorški Fed, Yahoo, ECB)",
@@ -78,13 +80,19 @@ SRC_NAME = {"en": {"okx": "OKX (funding, open interest, long/short)", "hyperliqu
                    "deribit": "opcije (Deribit)", "binance": "Binance", "bybit": "Bybit",
                    "fng": "strah i pohlepa (alternative.me)", "hl_kitovi": "pozicije kitova (Hyperliquid)",
                    "zidovi": "knjige naloga za SOL", "cg_vol": "volumen burzi (CoinGecko)",
-                   "korel": "što se s čim poklapa", "novac": "novčana masa (Federal Reserve, ECB)", "odbijanje": "odbijanja nakon pada (BTC, ETH)", "signali": "znakovi na grafu (Binance)",
-                   "vijesti": "službene vijesti", "top30": "30 najvećih coina"}}
+                   "korel": "što se s čim poklapa",
+                   "novac": "novčana masa (Federal Reserve, ECB)",
+                   "odbijanje": "odbijanja nakon pada (BTC, ETH)", "signali": "znakovi na grafu (Binance)",
+                   "vijesti": "službene vijesti", "top30": "30 najvećih coina",
+                   "cg_perp": "funding i open interest", "hl_karta": "najveće oklade (Hyperliquid)", "knjiga": "nalozi blizu cijene (Hyperliquid)", "signali_hl": "znakovi na grafu (Hyperliquid)", "top30cg": "30 najvećih coina"}}
+# 28.12.: one job reads four small cards (makrosit/male.py): each is late under its own name, and only while its word shows it (izvori.json)
+MALE = {"en": {"pomak": "Bitcoin's move in a day", "dionice": "US stocks", "stabilne": "stablecoins", "sati": "US trading hours"},
+        "hr": {"pomak": "pomak Bitcoina u danu", "dionice": "američke dionice", "stabilne": "stablecoini", "sati": "američki sati trgovanja"}}
 
 T = {
     "en": dict(
         title="Macro situation today: funding, leverage, dollar, explained | MemeSonar",
-        desc="Funding rates per coin, open interest, liquidations, Coinbase premium, volatility, stablecoins, Fear & "
+        desc="Funding rates per coin, open interest, the largest bets, the order book, stablecoins, Fear & "
              "Greed and the dollar, in charts and plain words: what each says now and what it means for meme coins.",
         crumb="Market", h1="Macro situation", lead="The big numbers behind crypto prices, in charts and plain words: "
         "what each one says today and what it can mean for meme coins and for you.",
@@ -100,12 +108,10 @@ T = {
         lev_p="Futures let traders bet with borrowed money. The more of it there is, the bigger the forced selling "
               "(or buying) when the price moves against them.",
         edu_p="Short explainers for the ideas behind the numbers. Tap a topic to open it.",
-        src="Sources: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, Kraken, DefiLlama, CoinGecko, "
-            "alternative.me, FRED (Federal Reserve Bank of St. Louis), the Federal Reserve (H.6), the ECB and Bitstamp. "
-            "Derivatives and order books are read every hour, whale positions every six hours, US markets, stablecoins, "
-            "options, exchange volume and the money supply once a day. How many bets with borrowed money failed and where "
-            "the next ones could: public posts of crypto accounts on X, read once a day, each named with a link; Bitcoin's "
-            "price beside them from CoinGecko.",
+        src="Sources: {s}. Most numbers are read every hour, whale positions every six hours, US markets "
+            "and the money supply once a day.",
+        src_x="How many bets with borrowed money failed and where the next ones could: public posts of crypto accounts on X, read once a day, each named with a link; Bitcoin's "
+              "price beside them from CoinGecko.",
         longs="Longs pay", shorts="Shorts pay", axis_l="← shorts pay", axis_r="longs pay →",
         ls_short="← short", ls_long="long →",
         open_more="Open",
@@ -116,6 +122,7 @@ T = {
         fx_fund="Bitcoin funding: {v} per 8 hours. {s}", fx_ls="Betting ratio on Bitcoin: {s}",
         fx_surv="New tokens: of the tokens that left the curve in {m}, {p} are alive after 24 hours.",
         fx_surv_lp="New tokens: of the {lp} tokens that left the curve in {m}, {p} are alive after 24 hours.",
+        fx_surv_uz="New tokens: of the tokens we followed after they left the curve in {m}, {p} are alive after 24 hours.",
         fx_surv_a="How we count",
         # 14.12. (credit): the one piece of "What moves together" that is CoinGecko's, named above its credit line
         kor_cg="Volume on the big exchanges: the spot volume of Binance, Coinbase, OKX and Bybit per day.",
@@ -124,9 +131,10 @@ T = {
         long_fng="Fear and greed index per day", long_surv="New tokens alive after 24 hours, by month",
         n_dex="Volume on Solana exchanges per day (DefiLlama). Tap the chart for the number of one day.",
         n_fund="Bitcoin, daily average per 8 hours. Above zero longs pay shorts, below zero shorts pay longs.",
+        n_fund_1="Bitcoin on one large exchange, daily average per 8 hours. Above zero longs pay shorts, below zero shorts pay longs.",
         n_fng="From 0 (extreme fear) to 100 (extreme greed), one reading a day.",
         n_surv="Share of tokens still alive 24 hours after they left the bonding curve, by the month they left it.",
-        n_part=" Older months are a partial sample; compare months with care.",
+        n_part=" Older months are a partial sample; compare months with care.", n_uz=" A random sample of them {kad}.",
         s_dex="DEX volume", s_fund="Funding per 8 hours", s_fng="Fear and greed index", s_surv="All launchpads",
         days_1="the last day", days_n="the last {n} days",
         fact="{l}, {w}: from {lo} to {hi}; latest {v} ({d}).", fact_one="{l}: {v} ({d}).",
@@ -149,7 +157,7 @@ T = {
         l_time="Best time"),
     "hr": dict(
         title="Makro situacija danas: funding, poluga, dolar, objašnjeno | MemeSonar",
-        desc="Funding po coinu, open interest, likvidacije, Coinbase premija, volatilnost, stablecoini, strah i "
+        desc="Funding po coinu, open interest, najveće oklade, knjiga naloga, stablecoini, strah i "
              "pohlepa i dolar, u grafovima i jednostavnim riječima: što svaki govori i što znači za meme coine.",
         crumb="Tržište", h1="Makro situacija", lead="Veliki brojevi iza kripto cijena, u grafovima i jednostavnim "
         "riječima: što svaki od njih govori danas i što može značiti za meme coine i za tebe.",
@@ -165,12 +173,10 @@ T = {
         lev_p="Futuresi traderima omogućuju klađenje posuđenim novcem. Što ga je više, to je veća prisilna prodaja "
               "(ili kupnja) kad se cijena okrene protiv njih.",
         edu_p="Kratka objašnjenja pojmova iza brojki. Dodirni temu da je otvoriš.",
-        src="Izvori: Binance, Bybit, OKX, Hyperliquid, Deribit, Coinbase, Kraken, DefiLlama, CoinGecko, "
-            "alternative.me, FRED (Federal Reserve Bank of St. Louis), Federal Reserve (H.6), ECB i Bitstamp. Derivati i "
-            "knjige naloga čitaju se svaki sat, pozicije kitova svakih šest sati, američka tržišta, stablecoini, opcije, "
-            "volumen burzi i novčana masa jednom dnevno. Koliko je oklada s posuđenim novcem propalo i gdje bi mogle "
-            "iduće: javne objave kripto računa na X-u, čitaju se jednom dnevno, svaka s imenom i poveznicom; cijena "
-            "Bitcoina uz njih je s CoinGecka.",
+        src="Izvori: {s}. Većina brojki čita se svaki sat, pozicije kitova svakih šest sati, a američka tržišta i "
+            "novčana masa jednom dnevno.",
+        src_x="Koliko je oklada s posuđenim novcem propalo i gdje bi mogle iduće: javne objave kripto računa na X-u, čitaju se jednom dnevno, svaka s imenom i poveznicom; "
+              "cijena Bitcoina uz njih je s CoinGecka.",
         longs="Plaćaju longovi", shorts="Plaćaju shortovi", axis_l="← plaćaju shortovi", axis_r="plaćaju longovi →",
         ls_short="← short", ls_long="long →",
         open_more="Otvori",
@@ -180,6 +186,7 @@ T = {
         fx_fund="Funding Bitcoina: {v} na 8 sati. {s}", fx_ls="Omjer klađenja na Bitcoinu: {s}",
         fx_surv="Novi tokeni: od tokena koji su u {m} izašli s krivulje, nakon 24 sata živo je {p}.",
         fx_surv_lp="Novi tokeni: od {lp} tokena koji su u {m} izašli s krivulje, nakon 24 sata živo je {p}.",
+        fx_surv_uz="Novi tokeni: od tokena koje smo pratili nakon izlaska s krivulje u {m}, nakon 24 sata živo je {p}.",
         fx_surv_a="Kako brojimo",
         kor_cg="Volumen na velikim burzama: dnevni spot volumen Binancea, Coinbasea, OKX-a i Bybita.",
         tabs="Graf", tab_dex="Promet na Solani", tab_fund="Funding", tab_fng="Strah i pohlepa", tab_surv="Novi tokeni",
@@ -188,9 +195,11 @@ T = {
         n_dex="Promet na mjenjačnicama na Solani po danu (DefiLlama). Dodirni graf za broj jednog dana.",
         n_fund="Bitcoin, dnevni prosjek po 8 sati. Iznad nule longovi plaćaju shortovima, ispod nule shortovi "
         "longovima.",
+        n_fund_1="Bitcoin na jednoj velikoj burzi, dnevni prosjek po 8 sati. Iznad nule longovi plaćaju shortovima, ispod nule shortovi "
+        "longovima.",
         n_fng="Od 0 (krajnji strah) do 100 (krajnja pohlepa), jedno očitanje dnevno.",
         n_surv="Udio tokena koji su živi 24 sata nakon izlaska s krivulje, po mjesecu izlaska.",
-        n_part=" Stariji mjeseci su djelomičan uzorak; mjesece uspoređuj oprezno.",
+        n_part=" Stariji mjeseci su djelomičan uzorak; mjesece uspoređuj oprezno.", n_uz=" Slučajan uzorak {kad}",
         s_dex="DEX promet", s_fund="Funding po 8 sati", s_fng="Indeks straha i pohlepe", s_surv="Svi launchpadi",
         days_1="zadnji dan", days_n="zadnjih {n} dana",
         fact="{l}, {w}: od {lo} do {hi}; zadnja vrijednost {v} ({d}).", fact_one="{l}: {v} ({d}).",
@@ -219,60 +228,57 @@ T = {
 FAQ = {
     "en": [
         ("What is a funding rate?", "Perpetual futures have no expiry date, so exchanges keep their price close to the "
-         "real coin with a small payment between traders every few hours. When more traders bet on a rise, those "
-         "longs pay the shorts (positive funding); when more bet on a fall, the shorts pay the longs (negative "
-         "funding). A high funding rate means the bet on a rise is crowded and expensive to hold."),
+         "real coin with a small payment between traders every few hours. When neither side is stronger, those who bet on a "
+         "rise (longs) pay about 0.01% per 8 hours. When bets on a rise are more in demand, they pay more; when bets on a fall "
+         "are, they pay less, or the shorts pay them (negative funding). A high funding rate means the bet on a rise is crowded and expensive to hold."),
         ("What does open interest mean?", "Open interest is the total value of futures positions that are still open. "
          "Rising open interest means new money is being bet, mostly with borrowed money; falling open interest means "
          "positions are being closed or force-closed."),
         ("What is a liquidation?", "When a trader borrows to bet and the price moves against them, their own money "
          "runs out and the exchange closes the bet by force. Many liquidations at once push the price further in the "
-         "same direction, which is why sudden crashes and squeezes happen. The amounts and prices in the "
-         "section Liquidations are what crypto accounts publish on X, with a link to each post: their claims, not our "
-         "measurement."),
+         "same direction, which is why sudden crashes and squeezes happen."),
         ("What is the long/short ratio?", "It counts trader accounts: how many bet on a rise for each one that bets on "
-         "a fall. It shows what the crowd of smaller traders thinks; at extremes the crowd is often on the wrong side."),
+         "a fall. It says which side has more accounts, not how much money is on each side. This alone does not show where the price goes."),
         ("What is the Coinbase premium?", "The gap between Bitcoin's price on Coinbase, popular with US investors and "
-         "funds, and on Binance, used worldwide. A positive gap means US buyers are paying up; a negative one means "
-         "the US is selling."),
+         "funds, and on Binance, used worldwide. A positive gap means Bitcoin costs more on Coinbase, a negative "
+         "one that it costs less there. This alone does not show where the price goes."),
         ("What is implied volatility (DVOL)?", "It is how big a price move options traders expect over the next "
          "month, read from option prices on Deribit. High values mean fear of big swings; very low values mean a "
          "calm that often ends suddenly."),
         ("Why does the dollar matter for crypto?", "Crypto is priced in dollars and is a risky asset. A stronger "
          "dollar and higher US yields make safe assets more attractive and money more expensive, so investors take "
          "less risk. A weaker dollar and falling yields usually do the opposite."),
-        ("Why do stablecoins matter?", "Stablecoins are crypto dollars. When their supply grows, new money is sitting "
-         "on-chain ready to buy; when it shrinks, money is leaving crypto."),
-        ("Is this a buy or sell signal?", "No. It is a description of the market's state with the most likely "
-         "consequences in plain words. Markets can stay overheated or fearful longer than expected. Not financial "
+        ("Why do stablecoins matter?", "Stablecoins are crypto dollars. When their supply grows, there is more money "
+         "on-chain that can buy coins at once; when it shrinks, there is less. It does not say what will be bought."),
+        ("Is this a buy or sell signal?", "No. It is a description of the market's state in plain words. "
+         "Markets can stay overheated or fearful longer than expected. Not financial "
          "advice."),
     ],
     "hr": [
         ("Što je funding rate?", "Trajni futuresi (perpetuals) nemaju datum isteka, pa burze drže njihovu cijenu blizu "
-         "prave cijene coina malom uplatom između tradera svakih nekoliko sati. Kad se više tradera kladi na rast, "
-         "longovi plaćaju shortovima (pozitivan funding); kad se više kladi na pad, shortovi plaćaju longovima "
-         "(negativan funding). Visok funding znači da je oklada na rast prenapučena i skupa za držanje."),
+         "prave cijene coina malom uplatom između tradera svakih nekoliko sati. Kad nijedna strana nije jača, oni koji se klade "
+         "na rast (longovi) plaćaju oko 0,01\u00a0% na 8 sati. Kad je oklada na rast traženija, plaćaju više; kad je traženija oklada na "
+         "pad, plaćaju manje ili shortovi plaćaju njima (negativan funding). Visok funding znači da je oklada na rast prenapučena i skupa za držanje."),
         ("Što znači open interest?", "Open interest je ukupna vrijednost futures pozicija koje su još otvorene. Rast "
          "znači da se ulaže novi novac, uglavnom posuđeni; pad znači da se pozicije zatvaraju ili prisilno zatvaraju."),
         ("Što je likvidacija?", "Kad trader posudi novac za okladu, a cijena krene protiv njega, ponestane mu vlastitog "
          "novca i burza prisilno zatvori okladu. Mnogo likvidacija odjednom gura cijenu još dalje u istom smjeru, "
-         "zato se događaju nagli padovi i skokovi. Iznosi i cijene u odjeljku Likvidacije su ono što kripto računi "
-         "objavljuju na X-u, uz poveznicu na svaku objavu: njihove tvrdnje, ne naše mjerenje."),
+         "zato se događaju nagli padovi i skokovi."),
         ("Što je omjer long/short?", "Broji račune tradera: koliko ih se kladi na rast na svaki koji se kladi na pad. "
-         "Pokazuje što misli gomila manjih tradera; u krajnostima je gomila često na krivoj strani."),
+         "Kaže na kojoj je strani više računa, a ne koliko je novca na kojoj strani. Samo iz toga se ne vidi kamo će cijena."),
         ("Što je Coinbase premija?", "Razlika između cijene Bitcoina na Coinbaseu, popularnom među američkim ulagačima "
-         "i fondovima, i na Binanceu, koji se koristi u cijelom svijetu. Pozitivna razlika znači da američki kupci "
-         "plaćaju više; negativna da Amerika prodaje."),
+         "i fondovima, i na Binanceu, koji se koristi u cijelom svijetu. Pozitivna razlika znači da je Bitcoin skuplji "
+         "na Coinbaseu, a negativna da je ondje jeftiniji. Samo iz toga se ne vidi kamo će cijena."),
         ("Što je implicirana volatilnost (DVOL)?", "To je koliki pomak cijene u idućih mjesec dana očekuju traderi "
          "opcijama, iščitan iz cijena opcija na Deribitu. Visoke vrijednosti znače strah od velikih oscilacija; vrlo "
          "niske znače mir koji često naglo završi."),
         ("Zašto je dolar važan za kripto?", "Kripto se izražava u dolarima i rizična je imovina. Jači dolar i viši "
          "američki prinosi čine sigurnu imovinu privlačnijom, a novac skupljim, pa ulagači manje riskiraju. Slabiji "
          "dolar i niži prinosi obično djeluju suprotno."),
-        ("Zašto su važni stablecoini?", "Stablecoini su kripto dolari. Kad njihova ponuda raste, novi novac čeka na "
-         "blockchainu spreman za kupnju; kad se smanjuje, novac izlazi iz kripta."),
-        ("Je li ovo signal za kupnju ili prodaju?", "Nije. Ovo je opis stanja tržišta s najvjerojatnijim posljedicama "
-         "jednostavnim riječima. Tržište može ostati pregrijano ili uplašeno dulje nego što se očekuje. Nije "
+        ("Zašto su važni stablecoini?", "Stablecoini su kripto dolari. Kad njihova ponuda raste, na blockchainu je više novca "
+         "kojim se odmah mogu kupiti coini; kad se smanjuje, manje ga je. Ne govori što će se kupiti."),
+        ("Je li ovo signal za kupnju ili prodaju?", "Nije. Ovo je opis stanja tržišta jednostavnim riječima. "
+         "Tržište može ostati pregrijano ili uplašeno dulje nego što se očekuje. Nije "
          "financijski savjet."),
     ],
 }
@@ -394,6 +400,23 @@ EDU = {
     ],
 }
 
+# 28.12.: the question about a card is asked only while the card is on the page (its place in FAQ -> the card)
+FAQ_KARTICA = {0: "funding", 1: "oi", 3: "ls", 4: "cbp", 5: "dvol", 7: "stable"}
+# and what is said of the posts from X only while they may stand on this page (izvori.json): added to the answer about liquidations
+FAQ_X = {"en": (2, " The amounts and prices in the section Liquidations are what crypto accounts publish on X, with a link to each post: their claims, not our measurement."),
+         "hr": (2, " Iznosi i cijene u odjeljku Likvidacije su ono što kripto računi objavljuju na X-u, uz poveznicu na svaku objavu: njihove tvrdnje, ne naše mjerenje.")}
+
+
+def _x_smije():
+    from makrosit import izvori
+    return izvori.smije(("x",), "javno")
+
+
+def pitanja(lang, cs):
+    n, o_x = FAQ_X[lang] if _x_smije() else (None, "")
+    return [(q, a + o_x) if i == n else (q, a) for i, (q, a) in enumerate(FAQ[lang]) if FAQ_KARTICA.get(i) is None or FAQ_KARTICA[i] in cs]
+
+
 def index_on():
     """The owner's switch: MAKRO_INDEX=1 makes the page indexable and puts it in the sitemap."""
     return os.environ.get("MAKRO_INDEX", "").strip() == "1"
@@ -427,11 +450,11 @@ def urls():
     return [(PAGE["en"], PAGE["hr"], "0.8")] if index_on() else []
 
 
-def _jsonld(lang, title, desc, updated):
+def _jsonld(lang, title, desc, updated, cs):
     base = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
     faq = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
         {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": re.sub(r"<[^>]+>", "", a)}}
-        for q, a in FAQ[lang]]}
+        for q, a in pitanja(lang, cs)]}
     page = {"@context": "https://schema.org", "@type": "WebPage", "name": title, "description": desc,
             "url": base + PAGE[lang], "inLanguage": lang}
     if updated:
@@ -510,12 +533,12 @@ min-height:22px}.hb .ms-hr .ms-lb{font-weight:600;white-space:nowrap;overflow:hi
 .hb .ms-tk{display:block;height:10px;border-radius:3px;background:var(--ms-soft)}.hb .ms-tk i{display:block;height:100%;border-radius:3px;
 background:var(--ms-ink);opacity:.7}.hb .ms-vl{text-align:right;white-space:nowrap}.hb .ms-vl small{margin-left:6px}
 .ms .up{color:var(--good-t,#15803d)}.ms .dn{color:#d1453b}
-.sb .bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--ms-soft)}
+.sb .bar{display:flex;width:auto;height:14px;border-radius:7px;overflow:hidden;background:var(--ms-soft)}
 .sb .bar i{display:block;height:100%}.sb .bar i.long{background:var(--ms-long)}.sb .bar i.short{background:var(--ms-short)}
 .sb .lgd{display:flex;justify-content:space-between;flex-wrap:wrap;gap:2px 10px;font-size:12.5px;margin-top:5px}
 .sb .lgd span{display:inline-flex;align-items:center;gap:6px}.sb .lgd i{width:9px;height:9px;border-radius:2px}
 .sb .lgd i.long{background:var(--ms-long)}.sb .lgd i.short{background:var(--ms-short)}
-.sc .bar{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,#d1453b,#f2b33d 50%,#16a34a)}
+.sc .bar{position:relative;display:block;width:auto;height:12px;border-radius:6px;background:linear-gradient(90deg,#d1453b,#f2b33d 50%,#16a34a)}
 .sc .bar b{position:absolute;top:-4px;width:4px;height:20px;border-radius:2px;background:var(--fg);
 box-shadow:0 0 0 2px var(--ms-card);transform:translateX(-50%)}
 .sc .lgd{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut);margin-top:4px}
@@ -539,7 +562,7 @@ margin-top:9px}.mx dd{margin:2px 0 0;font-size:15px;line-height:1.55}
 .edu .eb{padding:8px 0 10px;max-width:760px}.edu p{margin:6px 0;font-size:15.5px;line-height:1.6}
 .edu ul{margin:6px 0;padding-left:20px;font-size:15.5px;line-height:1.6}
 .edu table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
-.edu th,.edu td{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.edu th,.edu td{padding:6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:normal}
 .edu td.c{text-align:center;font-size:17px;width:56px}
 .ms .chips a{white-space:nowrap}
 .mfaq details{border-bottom:1px solid var(--line);padding:12px 0}.mfaq summary{cursor:pointer;font-weight:650}
@@ -1079,6 +1102,10 @@ def cg_cards(M, cs):
     out = {"dom"}
     if not late("cg_deriv") and (late("binance") or late("bybit")):
         out |= {"funding", "oi"}
+    if M.get("oi_sve"):              # 28.12.: these two and the digital dollars now always come through it (makrosit/cgburze.py, makrosit/male.py)
+        out |= {"funding", "oi"}
+    if M.get("stable_dva"):
+        out |= {"stable"}
     return {k for k in out if k in cs}
 
 
@@ -1102,14 +1129,16 @@ def _late(M, cs, lang):
     names = SRC_NAME[lang]
     late = []
     cg_ok = not (st.get("cg_deriv") or {}).get("stale", True)
+    from makrosit import izvori
+    nebitni = izvori.nebitni()
     for src, s in st.items():
-        if src in ("cg_deriv", "btcminuta", "okx_liq", "btc_oi", "zakljucak", "sol_cvd", "vijesti") or not s.get("stale"):
-            continue   # btcminuta (okx_liq, btc_oi feed it): its card says itself how old it is; zakljucak, vijesti: only in the app
+        if src in ("cg_deriv", "btcminuta", "okx_liq", "zakljucak", "sol_cvd", "vijesti", "hl_svijece") or src in nebitni or not s.get("stale"):
+            continue   # btcminuta: its card says itself how old it is; zakljucak, vijesti: only in the app; hl_svijece: no card
         if src in ("binance", "bybit") and (cg_ok or "funding" in cs):
             continue   # the fallback keeps their numbers on the page
         if src == "okx_fhist" and "funding" in cs:
             continue
-        late.append(names.get(src, src))
+        late += [n for w, n in MALE[lang].items() if izvori.novo(w)] if src == "male" else [names.get(src, src)]
     if M.get("fng_stale") or not M.get("fng"):
         late.append(names["fng"])
     return late
@@ -1225,12 +1254,16 @@ D = 86400
 SURV_PUB = {"en": "/graduation-survival", "hr": "/hr/prezivljavanje-nakon-bondanja"}   # ui/longtailpub.PUB
 
 
-def market_data():
+def market_data(mjesto="javno"):
     """The Solana market numbers the market pages show: ui/marketpub.snapshot() (market.db, cached there for 30
-    minutes). None when there is nothing or the reader fails: the page is then as it was."""
+    minutes). None when there is nothing or the reader fails: the page is then as it was. 28.12.: without the volumes where their source
+    may not stand (makrosit/izvori); the hours of our own calls stay."""
     try:
+        from makrosit import izvori
         from ui import marketpub
         d = marketpub.snapshot()
+        if isinstance(d, dict) and not izvori.smije(("llama",), mjesto):
+            d = {"hours": d.get("hours")}
     except Exception as e:  # noqa: BLE001 - a market reader never takes the macro page down
         print(f"makro situacija: trziste: {type(e).__name__}: {e}"[:200], flush=True)
         return None
@@ -1289,8 +1322,9 @@ def _surv_lt2(blk):
     rows.sort()
     drawn = [r for r in rows if r[2]] or rows
     k, sv, _c = drawn[-1]
+    uz = blk.get("sample")       # 28.12.: when only a random part of the new graduations was followed (longtail/lt2.uzorak)
     return {"month": k, "p": sv, "lp": None, "lines": [(None, [(_mts(r[0]), r[1]) for r in drawn])],
-            "partial": not all(r[2] for r in drawn)}
+            "partial": not all(r[2] for r in drawn), **({"uz": uz["periods"]} if uz else {})}
 
 
 def _surv_months(months):
@@ -1352,6 +1386,8 @@ def surv_text(sv, lang, now=None):
         return ""
     t = T[lang]
     m, p = _month_words(sv["month"], lang, now), pct(sv["p"], lang, 0, signed=False)
+    if sv.get("uz"):
+        return t["fx_surv_uz"].format(m=m, p=p)
     return t["fx_surv_lp"].format(lp=sv["lp"], m=m, p=p) if sv.get("lp") else t["fx_surv"].format(m=m, p=p)
 
 
@@ -1498,7 +1534,9 @@ def now_tabs(lang, M, cs, mkt, sv):
     if "funding" in cs:
         fd = last_days((M.get("funding_daily") or {}).get("BTC") or [], 30)
         if fd:
-            tabs.append({"key": "funding", "label": t["tab_fund"], "long": t["long_fund"], "note": t["n_fund"],
+            # 28.12.: the line is one exchange's until the others have enough days, while the number above it is the average of all
+            jedna = (M.get("funding_cije") or {}).get("BTC") != "all"
+            tabs.append({"key": "funding", "label": t["tab_fund"], "long": t["long_fund"], "note": t["n_fund_1" if jedna else "n_fund"],
                          "series": [{"kind": "line", "name": t["s_fund"], "fmt": "spct", "area": True,
                                      "data": [(a, v) for a, v in fd]}]})
     fg = [(r[0], r[1]) for r in M.get("fng") or [] if isinstance(r[1], (int, float))]
@@ -1513,8 +1551,11 @@ def now_tabs(lang, M, cs, mkt, sv):
         money = []
     tabs.extend(money)
     if sv:
-        tabs.append({"key": "surv", "label": t["tab_surv"], "long": t["long_surv"], "ymin": 0,
-                     "note": t["n_surv"] + (t["n_part"] if sv.get("partial") else ""),
+        note = t["n_surv"] + (t["n_part"] if sv.get("partial") else "")
+        if sv.get("uz"):       # a Croatian day ends with its own full stop
+            from longtail import lt2
+            note += t["n_uz"].format(kad=lt2.kada(sv["uz"], lang, _date))
+        tabs.append({"key": "surv", "label": t["tab_surv"], "long": t["long_surv"], "ymin": 0, "note": note,
                      "series": [{"kind": "line", "name": n or t["s_surv"], "fmt": "pct", "data": pts}
                                 for n, pts in sv["lines"]]})
     return tabs
@@ -1575,6 +1616,17 @@ def sum_html(lang, sm):
             + (f"<b class=why>{t['why']}</b><ul>{reasons}</ul>" if reasons else "") + "</section>")
 
 
+def _pise(lang):
+    """How many accounts on X write whose bets were lost: counts only, no amount, no account (makroinf/xpise.py)."""
+    from ui import xpisestr
+    try:
+        pise = xpisestr.javno(lang)
+        return pise and f"{pise}<style>{xpisestr.CSS}</style>"
+    except Exception as e:  # noqa: BLE001 - the sentence never takes the charts down
+        print(f"makro situacija: što pišu na X-u: {type(e).__name__}: {e}"[:200], flush=True)
+        return ""
+
+
 def body_html(lang, M, cs, sm, mkt=None, lt=None):
     from makrosit.tumac import GROUPS as CG
     from ui import graf
@@ -1614,9 +1666,10 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
         parts.append(makro_top30.html(lang, M))
     except Exception as e:  # noqa: BLE001 - the section never takes the page down
         print(f"makro situacija: top 30: {type(e).__name__}: {e}"[:200], flush=True)
-    try:   # 28.12.: what accounts publish on X about liquidations (likvidacije/), in place of our estimated map
-        from ui import likvidacije
-        parts.append(likvidacije.html(lang, likvidacije.podaci_za(M)))
+    try:   # 28.12.: what accounts publish on X about liquidations (likvidacije/), and under it what we read ourselves of the largest bets (makrosit/likvhl.py)
+        from ui import likvidacije, makro_hrpe
+        parts.append(likvidacije.html(lang, likvidacije.podaci_za(M), cije=_pise(lang)))
+        parts.append(makro_hrpe.html(lang, M, "g-hrpe", uvod=not parts[-1]))
     except Exception as e:  # noqa: BLE001 - the section never takes the page down
         print(f"makro situacija: likvidacije: {type(e).__name__}: {e}"[:200], flush=True)
     try:   # 18.12.: when BTC and ETH bounced after a fall (makrosit/odbijanje.py)
@@ -1654,8 +1707,9 @@ def body_html(lang, M, cs, sm, mkt=None, lt=None):
     if kor:
         more.append(kor)
     more.append(f"<h2 class=s id=g-edu>{esc(t['g_edu'])}</h2><p class=gp>{esc(t['edu_p'])}</p>{edu_html(lang)}")
-    more.append(f"<p class=gp style='font-size:13.5px'>{esc(t['src'])}</p>")
-    qa = "".join(f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for q, a in FAQ[lang])
+    from makrosit import izvori
+    more.append(f"<p class=gp style='font-size:13.5px'>{esc(t['src'].format(s=izvori.popis(lang)))}{' ' + esc(t['src_x']) if _x_smije() else ''}</p>")
+    qa = "".join(f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for q, a in pitanja(lang, cs))
     more.append(f"<h2 class=s>{t['faq']}</h2><div class=mfaq>{qa}</div>")
     chips = "".join(f"<a href={h}>{esc(n)}</a>" for h, n in LINKS[lang])
     more.append(f"<h2 class=s>{t['more']}</h2><div class=chips>{chips}</div>")
@@ -1674,14 +1728,14 @@ def page(lang, data=None):
     lang = "hr" if lang == "hr" else "en"
     t = T[lang]
     if data is None:
-        d, mkt, lt = tumac.load(), market_data(), survival_data()
+        d, mkt, lt = tumac.load(mjesto="javno"), market_data("javno"), survival_data()
     else:
         d, mkt, lt = data, data.get("mkt"), data.get("lt")
     M = d.get("M") or {}
     cs, sm = d.get(lang) or ({}, None)
     body = body_html(lang, M, cs, sm, mkt, lt)
     return P._shell(lang, t["title"], t["desc"], PAGE["en"], PAGE["hr"], body,
-                    jsonld=_jsonld(lang, t["title"], t["desc"], M.get("updated")), noindex=not index_on())
+                    jsonld=_jsonld(lang, t["title"], t["desc"], M.get("updated"), cs), noindex=not index_on())
 
 
 # 14.12. (val 2, spoji-trziste): the page language shows one of the two copies (html lang=en once ui/i18n has
@@ -1733,7 +1787,7 @@ def app_block(data=None, izmedju=None):
     from makrosit import tumac
     from ui import graf
     if data is None:
-        d, mkt, lt = tumac.load(), market_data(), survival_data()
+        d, mkt, lt = tumac.load(mjesto="app"), market_data("app"), survival_data()
     else:
         d, mkt, lt = data, data.get("mkt"), data.get("lt")
     M = d.get("M") or {}

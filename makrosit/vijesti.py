@@ -9,8 +9,8 @@ by strangers: they are stored as plain text, escaped when drawn, and their links
 host (checked here and again on drawing).
 
 Each title gets a kind, an importance (0 to 3) and its coins by the written rules below; RULES_V up = everything stored is
-sorted again once. The dates of Fed decisions and US inflation are in kalendar.json, kept by hand. What similar events did
-before is in vijesti_povijest.json (scripts/seed_vijesti_povijest.py writes it from the measurement).
+sorted again once. The dates of Fed decisions, US inflation and the US jobs report are in kalendar.json, kept by hand. What
+similar events did before is in vijesti_povijest.json (scripts/seed_vijesti_povijest.py writes it from the measurement).
 
 VIJESTI_GDELT=1 (off): headlines of the outlets in MEDIA through the GDELT Project, one request a pass. MEDIA is empty until
 the terms of an outlet have been read, and with an empty list nothing is asked for. `run_makro.py vijesti-proba` tests GDELT.
@@ -481,7 +481,7 @@ def _file(path, _c={}):  # noqa: B006 - the two small files of this folder, read
 
 
 def datumi():
-    """[{"vrsta": "fed" | "cpi", "ts", "url"}] of kalendar.json, oldest first."""
+    """[{"vrsta": "fed" | "cpi" | "posao", "ts", "url"}] of kalendar.json, oldest first."""
     from zoneinfo import ZoneInfo
     k = _file(KALENDAR)
     return sorted(({"vrsta": r["vrsta"], "url": r["url"], "ts": int(dt.datetime.strptime(
@@ -513,7 +513,7 @@ def _remind(con, now):
         return
     say = ["Fed je objavio promjenu datuma"] if raspored_mijenjan(con) else []
     left = [r["vrsta"] for r in datumi() if r["ts"] > now]
-    say += [f"manje od 2 buduća datuma: {v}" for v in ("fed", "cpi") if left.count(v) < 2]
+    say += [f"manje od 2 buduća datuma: {v}" for v in ("fed", "cpi", "posao") if left.count(v) < 2]
     if say:
         print("vijesti: makrosit/kalendar.json treba dopuniti: " + "; ".join(say), flush=True)
     kv(con, "vi_podsjetnik", int(now // D))
@@ -601,20 +601,22 @@ def provjere(con):
     return {s: kv(con, f"vi_feed:{s}").get("ok") for s in MAIN}
 
 
-def povijest():
-    return _file(POVIJEST)
+def povijest(mjesto="app"):
+    """The measured past, {} where its source may not stand (makrosit/izvori)."""
+    from makrosit import izvori
+    return izvori.datoteka("vijesti_povijest.json", _file(POVIJEST), mjesto)
 
 
 def za_tablicu(simboli, lang, now=None, con=None):
     """For the table of the largest coins: {coin: {"n": official news in 90 days, "zadnja": {"tekst", "naslov", "url",
-    "izvor", "ts", "dan"} or None, "fed": {"n", "pomak", "obican", "gore"} or None, "cpi": the same}}. One stored read for all,
+    "izvor", "ts", "dan"} or None, "fed": {"n", "pomak", "obican", "vise"} or None, "cpi": the same}}. One stored read for all,
     never a request; an unknown coin is empty; {} when anything fails. The title is a stranger's text: escape it."""
     own = con is None
     try:
         if own:
             from makrosit import collect
             con = collect.ro()
-        news, past = po_coinu(con, int(now or time.time())) if con else {}, povijest()["valute"]
+        news, past = po_coinu(con, int(now or time.time())) if con else {}, povijest().get("valute") or {}
         out = {}
         for s in simboli:
             its = news.get(s) or []

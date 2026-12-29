@@ -73,6 +73,11 @@ def slucajnost(levels, m):
     return 0 < k <= math.ceil(m / 20)
 
 
+def bez_slucajnih(razine):
+    """{link: level} of a whole block as it may be said: hints that are no more than chance gives (slucajnost) are "nema"."""
+    return {k: "nema" if v == "naznaka" else v for k, v in razine.items()} if slucajnost(razine.values(), len(razine)) else razine
+
+
 def _boot(rows, stat):
     """The spread of stat(sums) over moving blocks of BLOK_D neighbouring days (they are alike, so single days would look
     surer than they are). rows: tuples of numbers; stat takes the tuple of their sums. The same draw every time."""

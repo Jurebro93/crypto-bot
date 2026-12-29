@@ -331,6 +331,60 @@ def load_makro(con, now):
     return out
 
 
+# ---------- 28.12.: the same rows from sources that may stand on a page ("korelacije" in izvori.json "novo") ------------------
+
+NIZ = {"inf": ["x"], "inf_w": ["x"], "fng": ["altme"], "fund": ["hyperliquid"], "oi": ["hyperliquid"], "stable": ["coingecko"], "dxy": ["sluzbeno"], "exvol": ["coingecko"],
+       "memevol": ["llama"], "liq": ["binance"], "btc": ["coingecko"], "sol": ["coingecko"], "tot": ["coingecko"]}
+FUND_DOPUNA = "kor_fund_hl"
+
+
+def dopuni_funding(con, now, net=None):
+    """Once: Hyperliquid's hourly funding of the last DAYS days, 500 hours a request (9 requests), into kor_d."""
+    con.executescript(SCHEMA)
+    if con.execute("SELECT 1 FROM kv WHERE k=?", (FUND_DOPUNA,)).fetchone():
+        return 0
+    from makrosit import collect as C
+    net = net or (lambda b: C._json(C.HL, body=b))
+    od, kraj, sat, n = int(now) - DAYS * D, int(now) // D * D, {}, 0
+    while od < kraj and n < 20:
+        red = net({"type": "fundingHistory", "coin": "BTC", "startTime": od * 1000, "endTime": kraj * 1000})
+        n += 1
+        sat.update({int(x["time"]) // 3600000: float(x["fundingRate"]) for x in red})
+        if len(red) < 500:                         # the last page
+            break
+        od = max(int(x["time"]) for x in red) // 1000 + 1
+    dani = {}
+    for h, v in sat.items():
+        dani.setdefault(h // 24, []).append(8 * v)
+    con.executemany("INSERT OR IGNORE INTO kor_d VALUES (?,?,?)", [(d * D, "fund_hl", sum(v) / len(v)) for d, v in dani.items() if len(v) >= 20])
+    con.execute("INSERT OR REPLACE INTO kv VALUES (?, '1')", (FUND_DOPUNA,))
+    con.commit()
+    return n
+
+
+def spremi_nove(con, now):
+    """What the new rows are made of, archived every night whether they are shown or not, so that they are long enough on the day of the change."""
+    from makrosit import collect as C, male
+    con.executescript(SCHEMA)
+    od, danas = int(now) - 45 * D, int(now) // D * D
+    svi = C.daily_mean(C.field_series(con, "hyperliquid", ("BTC", "funding_h"), od))
+    _archive(con, "fund_hl", [(d, 8 * v) for d, v in svi if d < danas])
+    try:
+        r = con.execute("SELECT ts, oi FROM okl WHERE coin='BTC' AND ex='hl' AND oi > 0 AND ts >= ?", (od,)).fetchall()
+    except sqlite3.Error:                          # makrosit/oklade.py has not run yet
+        r = []
+    _archive(con, "oi_hl", [(d, v) for d, v in C.daily_mean(r) if d < danas])
+    _archive(con, "stable2_lvl", (male.stabilne(con, now, DAYS + 10) or {}).get("total") or [])
+    con.commit()
+
+
+def nove(now, mk, arch, projekti_path=None):
+    """(mk, arch) with the new rows in the places of the old ones. The pools go: their history was the other exchange's."""
+    from market import cijene
+    return ({**mk, "btc": dict(cijene.zatvaranja("btc", DAYS + 10, now, projekti_path)), "sol": dict(cijene.zatvaranja("sol", DAYS + 10, now, projekti_path))},
+            {**arch, "fund": arch.get("fund_hl") or {}, "oi_okx": arch.get("oi_hl") or {}, "oi_bn": {}, "stable_lvl": arch.get("stable2_lvl") or {}})
+
+
 def exchange_usd(arch, btc):
     """{day: summed spot volume USD} and {day: change (log) over the exchanges present on both days}."""
     exs = [k for k in arch if k.startswith("cgvol:")]
@@ -425,8 +479,18 @@ def compute(now, con, market_path=None, makroinf_path=None, b=B):
     """The nightly run: the stored result (see the module text)."""
     t0 = time.time()
     now = int(now)
+    from makrosit import izvori
+    novo = izvori.novo("korelacije")
     mk = load_market(now, market_path)
+    if izvori.dohvat(("hyperliquid",)):
+        try:
+            dopuni_funding(con, now)
+        except Exception as e:  # noqa: BLE001 - the next night asks again
+            print(f"korelacije: funding: {type(e).__name__}", flush=True)
+    spremi_nove(con, now)
     arch = load_makro(con, now)
+    if novo:
+        mk, arch = nove(now, mk, arch)
     inf, inf_w, n_acc = load_influencers(now, path=makroinf_path)
     rows, cols, lv = build(now, mk, arch, inf, inf_w)
     pairs, contra = analyse(rows, cols, b=b)
@@ -440,7 +504,7 @@ def compute(now, con, market_path=None, makroinf_path=None, b=B):
             "n_cols": {k: len(v) for k, v in cols.items()}, "inf_days": len(inf), "inf_accounts": n_acc,
             "inf_last": max(inf) if inf else None, "chart_inf": chart_inf, "chart_vol": chart_vol,
             "btc_chart": [(d, v) for d, v in sorted(lv["btc"].items()) if d >= since],
-            "m2_inf": m2_inf(inf, _money(con)), "secs": round(time.time() - t0, 1)}
+            "m2_inf": m2_inf(inf, _money(con)), "secs": round(time.time() - t0, 1), **({"_niz": NIZ} if novo else {})}
 
 
 def _money(con):

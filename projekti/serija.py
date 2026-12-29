@@ -9,7 +9,8 @@ so nothing is repaired by hand. A day or a value the answer does not have stays 
 the credit the licence asks for; they never go out through our own API or an export.
 
     niz(id)      [(dan, px, mc, vol)] from the oldest day on, [] when there is none
-    cijene()     {id: [(dan, px)]} of every coin in one read
+    cijene()     {id: [(dan, px)]} of Bitcoin and of every project in one read
+    na_dan(dan)  {id: px} at the end of one day
     svjez(id)    is the last stored day yesterday or the day before
     upisi(con, id, redovi)   stores one answer (procitaj); raises ValueError instead of storing something strange
 """
@@ -22,11 +23,18 @@ from projekti import podaci as P
 BTC = {"id": "btc", "cg": "bitcoin", "simbol": "BTC"}
 DANA, DANA_MALO = 730, 365      # as far back as the plan allows; the second when the first is refused
 NAJMANJE = 7                    # an answer with fewer finished days is not an answer
+DODATNIH = 20                   # coins of the macro page without a card, at most: each is one call a day
 SKOK = 2.0                      # the stored and the new price of the same days may not differ by this factor: it is another coin
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS serija (id TEXT, dan TEXT, px REAL NOT NULL, mc REAL, vol REAL, PRIMARY KEY (id, dan)) WITHOUT ROWID;
 """
+
+
+def dodatni(path=None):
+    """The coins of the macro page's table without a card of their own (makrosit/top30cg.py), as {"id", "cg", "simbol"}: one more call a day each."""
+    from makrosit import top30cg
+    return [{"id": "cg:" + cg, "cg": cg, "simbol": s} for cg, s in top30cg.popis(path) if top30cg.serija_id(cg) == "cg:" + cg][:DODATNIH]
 
 
 def _dan(ts):
@@ -79,11 +87,17 @@ def niz(id, now=None, path=None):
 
 
 def cijene(now=None, path=None):
-    """Of every coin the prices of the stored days that are over, the oldest first; {} when they cannot be read."""
-    out = {}
+    """Of Bitcoin and of every project the prices of the stored days that are over, the oldest first; {} when they cannot be read. The coins of the macro page
+    without a card (dodatni) stand in the same table and are none of them: they have neither a name of ours nor a page."""
+    out, nasi = {}, {BTC["id"], *(k["id"] for k in P.kartoni())}
     for r in P._redci("SELECT id, dan, px FROM serija WHERE dan<? ORDER BY id, dan", (_dan(now or time.time()),), path):
-        out.setdefault(r["id"], []).append((r["dan"], r["px"]))
+        if r["id"] in nasi:
+            out.setdefault(r["id"], []).append((r["dan"], r["px"]))
     return out
+
+
+def na_dan(dan, path=None):
+    return {r["id"]: r["px"] for r in P._redci("SELECT id, px FROM serija WHERE dan=?", (dan,), path)}
 
 
 def svjez(id, now=None, path=None):

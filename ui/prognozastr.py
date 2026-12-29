@@ -214,6 +214,11 @@ def _nista(d, lang):
     return "" if _vidljivi(d) else _ne(d, min(d["mjera"]["raspon"]), lang)
 
 
+def _poznatih(d):
+    """How many of the well-known signs had enough data to be checked."""
+    return len({z["znak"] for z in d["mjera"]["smjer"] if z["razina"] != "premalo"})
+
+
 def _potvrdeni(d):
     return [z for z in d["mjera"]["smjer"] if z["razina"] == "potvrdeno"] if d else []
 
@@ -221,7 +226,7 @@ def _potvrdeni(d):
 def _smjer(d, lang):
     """What we know of up and down: [the sentence, one more for every sign that passed]."""
     t, m = TX[lang], d["mjera"]
-    n, da = len({z["znak"] for z in m["smjer"] if z["razina"] != "premalo"}), _potvrdeni(d)
+    n, da = _poznatih(d), _potvrdeni(d)
     if not n:
         return [t["smjer"]]
     x = dict(n=n, r=_povijest(m["do"] - m["od"], lang), m=len(da),
@@ -252,13 +257,19 @@ def _parovi(xs):
     return "<ul>" + "".join(f"<li class=dv><span>{esc(a)}</span><span>{esc(b)}</span></li>" for a, b in xs) + "</ul>"
 
 
-def _brojke_projekta(d, id, rasponi, lang):
+def _recenice(rasponi, lang):
+    """Between which two prices it could be after so many days, and which day that is."""
+    return "".join(_p(TX[lang]["raspon"].format(h=h, d=trenutak(r["dan"] + h, lang), a=cijena(r["lo"], lang), b=cijena(r["hi"], lang))) for h, r in rasponi)
+
+
+def _brojke_projekta(d, id, rasponi, lang, px=cijena):
+    """px: how the price it starts from is written."""
     t, out = TX[lang], []
     for h, r in rasponi:
         m = d["mjera"]["raspon"][h]
         od100 = lambda k: t["od100"].format(k=round(k))   # noqa: E731
         out.append((_p(t["za"].format(h=h), cls="m") if rasponi[1:] else "") + _parovi(
-            [(t["pocetak"].format(d=trenutak(r["dan"], lang, True)), cijena(r["px"], lang)),
+            [(t["pocetak"].format(d=trenutak(r["dan"], lang, True)), px(r["px"], lang)),
              *((t[k], f"{cijena(r[x], lang)} ({posto(r[x] / r['px'] - 1, lang)})") for k, x in (("dolje", "lo"), ("gore", "hi")))]
             + ([(t["sam"], od100(m["coini"][id]))] if id in m["coini"] else [])
             + [(t["zajedno"], od100(m["unutar"])), (t["lani"], od100(m["zadnjih"])), (t["putem"], od100(m["putem"])), (t["razd"], _razdoblja(m["razdoblja"], h, lang))]))
@@ -282,9 +293,8 @@ def blok(id, now=None, lang="hr"):
         r = svi[id]
         return CSS + _blok(t["naslov_p"], _p(t["proslo"].format(n=KR.MJESEC, a=cijena(r["lo"], lang), b=cijena(r["hi"], lang))) + _traka([(None, r)], _kraj(svi.values()), lang)
                            + zasto + cg_credit(lang) + f'<div class=veze><a href="{PUT}">{esc(t["svi"])} →</a></div>')
-    recenice = "".join(_p(t["raspon"].format(h=h, d=trenutak(r["dan"] + h, lang), a=cijena(r["lo"], lang), b=cijena(r["hi"], lang))) for h, r in rasponi)
     kraj = _kraj(x[h] for x in svi.values() for h, _r in rasponi if h in x)
-    return CSS + _blok(t["naslov"], recenice + _traka(rasponi, kraj, lang) + _p(*(_koliko(d, h, lang) for h, _r in rasponi), smjer)
+    return CSS + _blok(t["naslov"], _recenice(rasponi, lang) + _traka(rasponi, kraj, lang) + _p(*(_koliko(d, h, lang) for h, _r in rasponi), smjer)
                        + _zatvoreno(t["brojke"], _brojke_projekta(d, id, rasponi, lang) + cg_credit(lang)) + f'<div class=veze><a href="{PUT}">{esc(t["svi"])} →</a></div>')
 
 

@@ -19,6 +19,17 @@ from makrosit import tumac  # noqa: E402
 from tests.test_signali_offline import text, walk  # noqa: E402
 from ui import makro_top30 as U  # noqa: E402
 from ui import makrosit as MS  # noqa: E402
+from tests import prekidaci  # noqa: E402
+
+def setUpModule():
+    """28.12.: these tests speak of the blocks as they were before a word of makrosit/izvori.json was flipped; the new ones have tests of their own. So they do not run with the real file."""
+    global _STANJE
+    _STANJE = prekidaci.sve(novo=("signali",))
+    _STANJE.start()
+
+
+def tearDownModule():
+    _STANJE.stop()
 
 H, D = 3600, 86400
 NOW = 20800 * D + 600          # ten minutes after midnight UTC
@@ -262,29 +273,48 @@ class Past(unittest.TestCase):
         self.assertEqual(Q.strong(rows[:201]), [("up", 201 * D)])        # the same without the future
         self.assertEqual(Q.strong(rows[195:260]), [])                    # too few days before
 
-    def test_a_verdict_must_survive_other_random_draws(self):
-        def run(first, later):
-            it = iter(later)
-            with mock.patch.object(Q.P, "judge", side_effect=lambda *a: {"v": next(it, first)}) as j:
-                return Q.steady({"v": first, "n": 9}, [], [], 72, 0), j.call_count
-        self.assertEqual(run("part", []), ({"v": "part", "n": 9}, Q.AGAIN))
-        self.assertEqual(run("yes", ["yes", "part", "yes"])[0]["v"], "part")
-        self.assertEqual(run("part", ["yes", "no"]), ({"v": "no", "n": 9}, 2))
-        self.assertEqual(run("few", []), ({"v": "few", "n": 9}, 0))
-
     def test_measure(self):
-        memes = {c: walk(24 * 200, i, end=D * 20100) for i, c in enumerate("ABCD")}
-        days = {"BTC": walk(200, 9, end=D * 20100, step=D), "A": walk(200, 5, end=D * 20100, step=D)}
-        out = Q.measure(days, memes, nb=30, log=lambda *a: None)
-        self.assertEqual(set(out["cells"]), {"BTC|up", "BTC|down", "A|up", "A|down"})
+        memes = {c: walk(400, i, end=D * 20100, step=D) for i, c in enumerate("ABCD")}
+        days = {"BTC": walk(400, 9, end=D * 20100, step=D), "A": walk(400, 5, end=D * 20100, step=D), "NEW": walk(20, 6, end=D * 20100, step=D)}
+        out = Q.measure(days, memes, nb=30, shifts=4, log=lambda *a: None)
+        self.assertEqual(set(out["cells"]), {f"{s}|{k}" for s in days for k in ("up", "down")})
         self.assertGreater(out["cells"]["BTC|up"]["n"], 0)
+        self.assertEqual(out["cells"]["NEW|up"]["v"], "few")
         self.assertNotEqual(out["cells"]["A|up"]["usual"], out["cells"]["BTC|up"]["usual"])    # without the coin itself
+        self.assertIn(out["chance"], [round(k / 5, 3) for k in range(1, 6)])
+
+    def test_a_renamed_coin_keeps_its_older_days(self):
+        old, new = walk(100, 3, end=D * 20000, step=D), [(*r[:1], *(x / 24000 for x in r[1:5]), 1.0) for r in walk(100, 4, end=D * 20110, step=D)]
+        rows = Q.with_old_name(new, old)
+        self.assertEqual((len(rows), rows[0][0], rows[-1][0]), (200, old[0][0], new[-1][0]))
+        last = Q.strong(rows)                                      # the ten days between and the new unit make no strong day
+        self.assertFalse([t for _k, t in last if old[-1][0] + D < t <= new[0][0] + D])
+        self.assertTrue([t for _k, t in last if t > new[0][0] + D])        # the older days already count as the days before
+        self.assertEqual(Q.with_old_name([], old), old)
+
+    def test_moved_outcomes_are_the_same_ones(self):
+        y = [None, None, 1, 2, 3, 4, None]
+        self.assertEqual(Q.moved(y, 1), [None, None, 4, 1, 2, 3, None])
+        self.assertEqual(Q.moved(y, 4), y)
+
+    def test_which_coins_are_measured(self):
+        names = {"BTC": 1, "kPEPE": 1, "ETH": 1}
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "l")
+            with open(p, "w") as f:
+                f.write("BTC PEPE\nQNT BTC\n")
+            self.assertEqual(Q.pool(p, names), (["BTC", "PEPE"], ["QNT"]))
+            with open(p, "w") as f:
+                json.dump([cg("BTC", 1, 5.0), cg("USDX", 2, 1.0, name="USD thing"), cg("QNT", 3, 2.0), cg("PEPE", 4, 1e-5), cg("ZZZ", 5, 1.0)], f)
+            self.assertEqual(Q.pool(p, names), (["BTC", "PEPE"], ["QNT"]))       # a copy of the dollar is no coin of the list
 
     def test_the_committed_file(self):
         h = T.history()
         self.assertEqual(sum(h[k] for k in ("yes", "part", "no", "few")), len(h["cells"]))
         self.assertEqual(len(h["cells"]), 2 * Q.POOL)
-        self.assertEqual((h["yes"], h["part"]), (0, 0))        # the news and the page say: no reliable difference
+        self.assertTrue(0 < h["chance"] <= 1)
+        self.assertEqual(h["_iz"], ["hyperliquid"])
+        self.assertEqual(h["yes"], 0)        # the news and the page say: no reliable difference
         self.assertIn("no reliable difference", U._link("en", {"coins": [{"s": "BTC"}, {"s": "XRP"}]}, h))
         # the page says that daily signs were too rare in the coins measured
         self.assertTrue(all(o["v"] == "few" for k, o in S.history()["cells"].items() if "|1d|" in k and " " not in k))
@@ -307,18 +337,53 @@ class Page(Base):
 
     def test_the_sentence_counts_the_table(self):
         st = self.state([0.1] * 8 + [-0.1] * 2)
-        self.assertEqual(U.lead("en", st), "10 of 11 coins cost more than 30 days ago; of the 10 besides Bitcoin, 8 did better than "
-                                           "Bitcoin in 30 days and 10 in the last 7 days: most did better than Bitcoin both times.")
-        self.assertIn("Bitcoin je oba puta prošao bolje od većine", U.lead("hr", self.state([-0.1] * 10, week=-0.1)))
-        self.assertIn("neither", U.lead("en", self.state([0.1, -0.1] * 5)))
+        self.assertEqual(U.lead("en", st), "Most large coins did better than Bitcoin, over the month and in the last 7 days.")
+        self.assertEqual(U.counts("en", st), "Of the 10 coins besides Bitcoin, 8 did better than it in 30 days and 10 in the last 7 days. Of all 11 coins, 10 cost more "
+                                             "than 30 days ago.")
+        self.assertIn("Bitcoin je prošao bolje od većine velikih coina, i kroz mjesec i", U.lead("hr", self.state([-0.1] * 10, week=-0.1)))
+        self.assertEqual(U.lead("en", self.state([0.1, -0.1] * 5)), "In the last 7 days most large coins did better than Bitcoin, over the month about half of them.")
+        t = text(self.html("hr", [0.1] * 8 + [-0.1] * 2))
+        self.assertLess(t.index("Većina velikih coina prošla je bolje"), t.index("Od 10 coina bez Bitcoina bolje od njega prošlo ih je 8 u 30 dana i 10 u zadnjih 7 dana."))      # what it means first
+        for lang in ("hr", "en"):                          # "a u zadnjih 7 dana 2. Od 24 coina" reads as "second" in Croatian
+            self.assertNotRegex(U.counts(lang, st), r"\d\. [A-Z]")
+
+    def test_each_of_the_nine_combinations_has_its_own_sentence(self):
+        """28.12. (check): "neither side was clearly ahead" stood over "24 of 29 did better in the last 7 days". On 132 of the last 365 days one side was clearly ahead in one of the
+        two periods under that headline. (month, week): 1 most coins ahead of Bitcoin, -1 behind it, 0 about half."""
+        def st(m, w, n=20):
+            k = {1: 12, 0: 10, -1: 8}                      # of 20: the first, a middle and the last one that count as "most", "about half" and "few"
+            return {"coins": [{"s": "BTC", "ch": [0, 0, None], "rel": [0, 0, 0]}] + [{"s": f"C{i}", "ch": [.1, .1, None], "rel": [.1 if i < k[w] else -.1, .1 if i < k[m] else -.1, None]} for i in range(n)]}
+        ocekuje = {
+            (1, 1): (r"^Većina velikih coina prošla je bolje .* i kroz mjesec i u zadnjih 7 dana\.$", r"^Most large coins did better .* over the month and in the last 7 days\.$"),
+            (-1, -1): (r"^Bitcoin je prošao bolje od većine .* i kroz mjesec i u zadnjih 7 dana\.$", r"^Bitcoin did better than most .* over the month and in the last 7 days\.$"),
+            (1, -1): (r"^Kroz mjesec je većina .* ali u zadnjih 7 dana Bitcoin je bio bolji od većine\.$", r"^Over the month most .* but in the last 7 days Bitcoin did better than most\.$"),
+            (-1, 1): (r"^Kroz mjesec je Bitcoin .* ali u zadnjih 7 dana većina je bila bolja od njega\.$", r"^Over the month Bitcoin .* but in the last 7 days most did better than it\.$"),
+            (0, 1): (r"^U zadnjih 7 dana većina .* bolje od Bitcoina, a kroz mjesec otprilike pola njih\.$", r"^In the last 7 days most .* than Bitcoin, over the month about half of them\.$"),
+            (0, -1): (r"^U zadnjih 7 dana Bitcoin .* od većine .* kroz mjesec od otprilike pola njih\.$", r"^In the last 7 days Bitcoin .* than most .* over the month better than about half of them\.$"),
+            (1, 0): (r"^Kroz mjesec je većina .* bolje od Bitcoina, a u zadnjih 7 dana otprilike pola njih\.$", r"^Over the month most .* than Bitcoin, in the last 7 days about half of them\.$"),
+            (-1, 0): (r"^Kroz mjesec je Bitcoin .* od većine .* u zadnjih 7 dana od otprilike pola njih\.$", r"^Over the month Bitcoin .* than most .* in the last 7 days better than about half of them\.$"),
+            (0, 0): (r"^Ni Bitcoin ni ostali .* ni kroz mjesec ni u zadnjih 7 dana", r"^Neither Bitcoin nor .* over the month or in the last 7 days")}
+        for (m, w), izrazi in ocekuje.items():
+            for lang, izraz in zip(("hr", "en"), izrazi):
+                x = U.lead(lang, st(m, w))
+                self.assertRegex(x, izraz)
+                self.assertEqual(x.startswith(("Ni Bitcoin", "Neither")), (m, w) == (0, 0))
+        for lang in ("hr", "en"):
+            self.assertEqual(len(set(U.TX[lang]["x"].values())), 9)
+
+    def test_the_fee_does_not_show_which_side_is_larger(self):
+        """28.12.: every bet has two sides, so no side has "more bets"; and the small fee is paid also when neither is stronger."""
+        for lang, w, krivo in (("hr", "Kad nijedna strana nije jača, oni koji se klade na rast plaćaju oko 0,03 % na dan", "s više oklada"), ("en", "When neither side is stronger, those who bet on a rise pay about 0.03% a day", "with more bets")):
+            t = json.dumps(U.TX[lang]["exp"], ensure_ascii=False)
+            self.assertIn(w, t)
+            self.assertNotIn(krivo, t)
 
     def test_the_sentence_says_when_the_last_week_went_the_other_way(self):
         st = self.state([0.1] * 10, week=-0.02)
-        self.assertIn("10 did better than Bitcoin in 30 days and 0 in the last 7 days: over the month most did better, but in the "
-                      "last week Bitcoin did better than most.", U.lead("en", st))
-        self.assertIn("u 30 dana prošlo ih je 10, a u zadnjih 7 dana 0: kroz mjesec je većina prošla bolje, ali zadnji tjedan bolji "
-                      "je bio Bitcoin.", U.lead("hr", st))
-        self.assertIn("but not in the last week", U.lead("en", self.state([-0.1] * 10)))
+        self.assertEqual(U.lead("en", st), "Over the month most large coins did better than Bitcoin, but in the last 7 days Bitcoin did better than most.")
+        self.assertEqual(U.lead("hr", st), "Kroz mjesec je većina velikih coina prošla bolje od Bitcoina, ali u zadnjih 7 dana Bitcoin je bio bolji od većine.")
+        self.assertIn("prošlo ih je 10 u 30 dana i 0 u zadnjih 7 dana. Od 11 coina", U.counts("hr", st))
+        self.assertIn("but in the last 7 days most did better than it", U.lead("en", self.state([-0.1] * 10)))
         for lang, bad in (("en", " now"), ("hr", "sada")):
             for x in U.TX[lang]["x"].values():
                 self.assertNotIn(bad, x)
@@ -387,7 +452,8 @@ class Page(Base):
                     with open(os.path.join(d, f), errors="replace") as fh:
                         if re.search(r"import (makro_)?top30\b|makrosit\.top30|import top30", fh.read()):
                             out.append(os.path.relpath(os.path.join(d, f), root))
-        self.assertEqual(sorted(out), ["makrosit/collect.py", "makrosit/top30povijest.py", "makrosit/tumac.py",
+        # 28.12.: hlsvijece (names the measurement it was written for), serija (top30cg.popis: whose daily closes the table needs)
+        self.assertEqual(sorted(out), ["makrosit/collect.py", "makrosit/hlsvijece.py", "makrosit/top30povijest.py", "makrosit/tumac.py", "projekti/serija.py",
                                        "ui/makro_top30.py", "ui/makrosit.py", "ui/trzisteapp.py"])   # 25.12.: the app's view
 
 

@@ -116,7 +116,7 @@ POD = {
     "/racun": (("/obavijesti",) if CENTAR else ()) + (("/upozorenja",) if UPZ else ()) + ("/postavke", "/novo", "/nas-token") + (() if AP_OFF else ("/autopilot",)),
 }
 # where a possible item lives while it is not one of the five (its own pages follow it there)
-DOM = {"/wallets": "/tokens", "/vodic": "/racun"}
+DOM = {"/wallets": "/tokens", "/kol": "/tokens", "/vodic": "/racun"}
 # 25.12. (vlasnik: "When I tap Tržište there should be a menu at the top"): one row per main item, its views, the open one dark;
 # at most seven, the rest behind "Još" (JOS). It replaced the pills of the pages under an item with the switch Tokeni |
 # Novčanici of 14.12. (both are in the bottom bar and in the overview), the segments of the views and the section chips.
@@ -138,6 +138,21 @@ def otvori(href):
     OTVOREN.set(href)
 
 
+# 28.12. (vlasnik: "makro tržište smjer u kojem želim ići, a ne meme coinovi"): the menu of the new screens, which only the owner sees until he says yes
+# (ui/ekran.py). A function below that takes `pet` builds either menu; what the new one has of its own stands in NOVI, under the same names
+PET_NOVI = ("/trziste", "/projekti", "/tokens", "/racun")
+
+
+def _za(pet, ime):
+    """The table `ime` (POD, POD_PREFIX, RED, PREGLED_SVEGA, IKONE, POGLEDI) of the menu `pet`."""
+    return NOVI[ime] if pet == PET_NOVI else globals()[ime]
+
+
+def _ime(href, pet=None):
+    """The name of an item in the menu `pet`."""
+    return (NOVI["IMENA"] if pet == PET_NOVI else {}).get(href) or _STR[href]["name"]
+
+
 def strana(href):
     """The menu card of a page (name, icon, description), or None."""
     return _STR.get(href) or _TIHO.get(href)
@@ -148,16 +163,16 @@ def stablo(pet=None):
     item that is not one of the five comes first under its home (DOM), followed by its own pages; a home that is not
     among the five either is followed up, and what still has no place goes under the last item (Račun)."""
     pet = tuple(pet or PET)
-    kids = {top: [] for top in pet}
-    for c in POD:
+    kids, pod = {top: [] for top in pet}, _za(pet, "POD")
+    for c in pod:
         if c in pet:
             continue
         home, seen = DOM.get(c), set()
         while home is not None and home not in pet and home not in seen:
             seen.add(home)
             home = DOM.get(home)
-        kids[home if home in pet else pet[-1]] += [c, *POD[c]]
-    return [(top, kids[top] + [h for h in POD.get(top, ()) if h not in kids[top]]) for top in pet]
+        kids[home if home in pet else pet[-1]] += [c, *pod[c]]
+    return [(top, kids[top] + [h for h in pod.get(top, ()) if h not in kids[top]]) for top in pet]
 
 
 def izravno(top, pet=None):
@@ -169,12 +184,12 @@ def izravno(top, pet=None):
     return [h for h in own if h not in inner]
 
 
-def _sections():
+def _sections(pet=None):
     """SECTIONS: Pregled (the home behind the logo), the five items each with its pages, then the two groups only an
     admin sees. The same list drives the menu, the search list (ui/search.py) and the glossary's page entries."""
-    out = [("Pregled", [_STR["/pregled"]])]
-    for top, kids in stablo():
-        out.append((_STR[top]["name"], [_STR[h] for h in (top, *kids) if h in _STR]))
+    out = [(_ime("/pregled", pet), [_STR["/pregled"]])]
+    for top, kids in stablo(pet):
+        out.append((_ime(top, pet), [_STR[h] for h in (top, *kids) if h in _STR]))
     return out + [
         (AP_GROUP, [
             _p("/pravi-trade", "💰", "Pravi trade", "Ručna kupnja vlasnika, otvorene pozicije i kill switch.",
@@ -304,7 +319,7 @@ def top_of(path, pet=None):
     for top, kids in tree:
         if href == top or href in kids:
             return top
-    for pre, top in POD_PREFIX:
+    for pre, top in _za(pet, "POD_PREFIX"):
         if path == pre or path.startswith(pre.rstrip("/") + "/"):
             for t, kids in tree:
                 if top == t or top in kids:
@@ -424,21 +439,21 @@ def bottom_item(path):
     return top_of(path)
 
 
-def _alt(top):
+def _alt(top, pet=None):
     """Where the menu item `top` leads for the basic role when its own page asks for more (league/roles.PAGES): the
     first page under it that every role may open, or None. Tržište (/trziste, friends and admins) leads the basic role
     to Launchpadi (/market), so the menu has five items for every role."""
     from league import roles
     if roles.PAGES.get(top) != "prijatelj":
         return None
-    return next((h for h in dict(stablo()).get(top, []) if roles.PAGES.get(h) is None), None)
+    return next((h for h in dict(stablo(pet)).get(top, []) if roles.PAGES.get(h) is None), None)
 
 
-def _item(top, inner, on, extra=""):
+def _item(top, inner, on, extra="", pet=None):
     """One menu item as a link: the page itself, and for an item the basic role cannot open a second link (class
     r-osn, shown only to that role) to the page _alt names."""
     cls = " ".join(x for x in ("on" if on else "", extra) if x)
-    alt = _alt(top)
+    alt = _alt(top, pet)
     out = f'<a href="{top}" class="{(cls + _role_cls(top)).strip()}">{inner}</a>'
     if alt:
         out += f'<a href="{alt}" class="{(cls + " r-osn").strip()}">{inner}</a>'
@@ -474,30 +489,36 @@ def zvono():
             + _SVG.format('<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>') + '<b></b></a>')
 
 
-def bottom_bar(path, cur=None):
+def bottom_bar(path, cur=None, pet=None):
     """Phone bar: Početna (25.12., vlasnik: "dodati dolje stavku, naslovna stranica ili pregled"; the same page as the logo
     in the top bar), then the five items of the menu (PET), the same for every role. A page lights the item it lives under
     (top_of). The dot on Račun (class nd) shows while "Što je novo" has an entry
     the user has not opened (ADMIN_JS, html.novo)."""
-    bcur = top_of(path)
-    out = [_item("/pregled", f'<span class="bi">{IKONE["/pregled"]}</span>Početna', path == "/pregled")]
-    for h, i, t in BOTTOM:
+    bcur, novi = top_of(path, pet), pet == PET_NOVI
+    out = [_item("/pregled", f'<span class="bi">{IKONE["/pregled"]}</span>{_ime("/pregled", pet) if novi else "Početna"}', path == "/pregled")]
+    for h, i, t in [(h, _za(pet, "IKONE").get(h, MORE_ICON), _ime(h, pet)) for h in pet] if novi else BOTTOM:
         nd = " nd" if h == PET[-1] else ""
-        out.append(_item(h, f'<span class="bi{nd}">{i}</span>{t}', h == bcur))
+        out.append(_item(h, f'<span class="bi{nd}">{i}</span>{t}', h == bcur, pet=pet))
     return "<nav class=bbar aria-label='Brzi izbornik'>" + "".join(out) + "</nav>"
 
 
-def _red_za(path):
+def _red_za(path, pet=None):
     """(the item whose row the page gets, the address lit in it or None, is it one of the row's own pages), (None, None, False)
     for a page without a row. A detail page (a token, a wallet, an account) gets its list's row with nothing lit; only the page of a
-    project lights Projekti, the link of the row it was opened from."""
-    for top, links in RED.items():
+    project lights Projekti, the link of the row it was opened from (in the new menu the link of the list it belongs to, when that is a view)."""
+    redovi = _za(pet, "RED")
+    for top, links in redovi.items():
         hrefs = [h for h, _n in links]
         if path == top or path in hrefs:
             o = OTVOREN.get()
-            if o not in hrefs or not o.startswith(path):
+            if pet == PET_NOVI and o in NOVI["UZ"]:
+                return top, NOVI["UZ"][o], False
+            if o not in hrefs or not (o.startswith(path) or pet == PET_NOVI):
                 o = next((h for h in hrefs if h.partition("#")[0] == path), None)
             return top, o, True
+    if pet == PET_NOVI:
+        top, lista = top_of(path, pet), next((h for pre, h in NAV_PREFIX.items() if path.startswith(pre)), None)
+        return (top, lista if lista in dict(redovi[top]) else None, False) if top in redovi else (None, None, False)
     if path in JOS:
         return "/tokens", JOS_ID, True
     for pre, top in (*NAV_PREFIX.items(), *POD_PREFIX):
@@ -506,14 +527,16 @@ def _red_za(path):
     return None, None, False
 
 
-def red(path):
+def red(path, pet=None):
     """The row of views under the top bar: on the pages of an item it stays in reach while scrolling, on a detail page it is at
     the top only. "" on Pregled, on Račun (itself a list) and the pages under it (nazad), on the search and the login."""
-    top, lit, svoja = _red_za(path)
+    top, lit, svoja = _red_za(path, pet)
     if not top:
         return ""
     a = "".join(f'<a href="{h}" class="{(("on" if h == lit else "") + (VIEW_ROLE.get(h) or _role_cls(h.partition("#")[0].partition("?")[0]))).strip()}"'
-                + (f' aria-current="{"page" if svoja else "true"}"' if h == lit else "") + f">{esc(n)}</a>" for h, n in RED[top])
+                + (f' aria-current="{"page" if svoja else "true"}"' if h == lit else "") + f">{esc(n)}</a>" for h, n in _za(pet, "RED")[top])
+    if pet == PET_NOVI:
+        return f'<nav class=ek-red aria-label="Sekcije stranice">{a}</nav>'
     if top == "/tokens":
         a += (f'<button type=button data-sve={JOS_ID} aria-haspopup=dialog{" class=on" if lit == JOS_ID else ""}>Još'
               + _SVG.format('<path d="M6 9l6 6 6-6"/>') + "</button>")
@@ -546,18 +569,38 @@ JOS_ID = "sve-vise"
 # the pages that light "Još" of the row of Tokeni, a button that opens the overview at their group
 _TOK = dict(PREGLED_SVEGA)["Tokeni koje pratimo"]
 JOS = tuple(h for h, _n in _TOK if h not in dict(RED["/tokens"]))
+# 28.12.: what the new menu (PET_NOVI) has of its own. The influencers and the wallets are views of Memecoini, the macro influencers one of Tržište
+NOVI = {
+    "IMENA": {"/pregled": "Danas", "/projekti": "Coini", "/tokens": "Memecoini"},
+    "OPIS": {"/pregled": "Kako je prošao dan: Bitcoin, veliki coini, raspon za sedam dana i što dolazi."},
+    "IKONE": {**IKONE, "/projekti": IKONE["/tokens"], "/tokens": _SVG.format('<circle cx="12" cy="12" r="8"/><path d="M8.800 14.200a4 4 0 0 0 6.400 0"/><path d="M9.300 9.800v.01M14.700 9.800v.01"/>')},
+    "POD": {**POD, "/trziste": (), "/tokens": (*POD["/tokens"], "/market")},
+    "POD_PREFIX": (("/kol-makro", "/trziste"), ("/projekti", "/projekti"), *POD_PREFIX),
+    "RED": {
+        "/trziste": (*(x for x in RED["/trziste"] if x[0] not in ("/projekti", "/trziste?v=analiza")), ("/kol#makro", "Raspoloženje"), ("/trziste?v=nauceno", "Naučeno")),
+        "/tokens": (*RED["/tokens"], ("/kol", "Influenceri"), ("/wallets", "Novčanici"), ("/provjera-ruga", "Provjera ruga"), ("/market", "Meme tržište")),
+    },
+    "UZ": {"/trziste?v=analiza": "/trziste?v=nauceno"},      # 29.12.: a view without a link in the row lights the one at whose foot it stands
+}
+NOVI["PREGLED_SVEGA"] = (
+    ("Tržište", (*NOVI["RED"]["/trziste"], ("/trziste?v=analiza", "Analiza"), ("/trziste?v=makro#g-likv", "Likvidacije"))),
+    ("Coini", (("/projekti", "30 projekata"), ("/projekti#datumi", "Datumi projekata"))),
+    ("Memecoini", (*NOVI["RED"]["/tokens"], ("/kol#pozivi", "Zadnji pozivi"), ("/wallets?v=aktivnost", "Aktivnost"), ("/wallets?v=svi", "Svi novčanici"), ("/osobe", "Osobe"),
+                   ("/ocjena-kvalitete", "Ocjena kvalitete"), ("/strategije", "Strategije"))),
+    ("Račun", ((("/obavijesti", "Obavijesti"),) if CENTAR else ()) + (("/postavke", "Postavke"), ("/vodic", "Vodič"), ("/novo", "Što je novo"))),
+)
 SVE_GUMB = ("<button type=button class=izb data-sve aria-haspopup=dialog>"
             + _SVG.format("".join(f'<rect x="{x}" y="{y}" width="6.5" height="6.5" rx="1.5"/>' for y in (4, 13.5) for x in (4, 13.5)))
             + "Izbornik</button>")
 
 
-def sve_html():
+def sve_html(pet=None):
     """The overview as a native <dialog>: Esc and "Zatvori" close it, the focus stays in it and returns to the button."""
     def link(href, name):
-        cls = _role_cls(href.partition("#")[0].partition("?")[0]).strip()
+        cls = (VIEW_ROLE.get(href) or _role_cls(href.partition("#")[0].partition("?")[0])).strip()
         return f'<li{f" class={cls}" if cls else ""}><a href="{href}">{esc(name)}</a></li>'
     groups = "".join(f"<section{f' id={JOS_ID} tabindex=-1' if links is _TOK else ''}><h3>{esc(name)}</h3>"
-                     f"<ul>{''.join(link(*x) for x in links)}</ul></section>" for name, links in PREGLED_SVEGA)
+                     f"<ul>{''.join(link(*x) for x in links)}</ul></section>" for name, links in _za(pet, "PREGLED_SVEGA"))
     return ("<dialog class=sve id=sve aria-labelledby=sve-h><div class=sve-g><h2 id=sve-h class=nosec tabindex=-1 autofocus>Izbornik</h2>"
             f"<button type=button data-sve-x>Zatvori</button></div><div class=sve-t>{groups}</div></dialog>")
 
@@ -963,14 +1006,20 @@ POGLEDI = (("Tržište", [
        "likvidacije likvidacija liquidations poluga leverage oklade posuđeni novac propale karta heatmap"),
     *([_p("/trziste?v=prihodi", "💵", "Projekti s prihodom", "Koliko stoji 1 $ prihoda na godinu i koliko ide držateljima.",
           "prihodi prihod zarada naknade revenue projekti ozbiljni otkup držatelji rang")] if PRIHODI else [])]),)
+NOVI["POGLEDI"] = (*POGLEDI, ("Tržište", [
+    _p("/trziste?v=nauceno", "📓", "Naučeno", "Koliko je često cijena završila u rasponu, što ide zajedno s Bitcoinom i dnevnik učenja.",
+       "naučeno učenje dnevnik rezultat zapis pogodci promašaji raspon veza dionice zlato dolar euro")]))
 
 
-def _pages_json():
+def _pages_json(pet=None):
     """The page part of the search box, written into every page. A page is cached once and served to every role, so
     this list holds only what every signed-in user may see listed: no group of ADMIN, none of the owner's pages
     (8.12., IZBORNIK). An admin's browser asks /api/izbornik for the rest (pages_extra)."""
     import json
-    return json.dumps(_pages([(sec, items) for sec, items in SECTIONS if sec not in ADMIN] + list(POGLEDI)),
+    secs = [(sec, items) for sec, items in (_sections(pet) if pet == PET_NOVI else SECTIONS) if sec not in ADMIN]
+    if pet == PET_NOVI:
+        secs = [(sec, [{**p, "name": _ime(p["href"], pet), "desc": NOVI["OPIS"].get(p["href"], p["desc"])} for p in items]) for sec, items in secs]
+    return json.dumps(_pages(secs + list(_za(pet, "POGLEDI"))),
                       ensure_ascii=False).replace("</", "<\\/")
 
 
@@ -1000,8 +1049,10 @@ def _role_cls(href):
 def side_order(pet=None):
     """The five items in the order of the laptop menu: the order of the home page's names (CETIRI) when
     REDOM_NASLOVNICE is on (an item sorts by the first of those names it is or holds; the rest keep the order of
-    PET), else the order of PET."""
+    PET), else the order of PET. The new menu begins with Danas and keeps its own order, the one of the phone bar."""
     pet = tuple(pet or PET)
+    if pet == PET_NOVI:
+        return ["/pregled", *pet]
     if not REDOM_NASLOVNICE:
         return list(pet)
     names = [p["href"] for p in CETIRI]
@@ -1011,7 +1062,7 @@ def side_order(pet=None):
     return sorted(pet, key=rank)
 
 
-def side_menu(cur, path=None):
+def side_menu(cur, path=None, pet=None):
     """Left menu (laptop). 8.12. (IZBORNIK): the five items of PET and nothing else above the line; Pregled is the
     logo, every other page is one tap further (the row of links on an item's page, the list on Račun) and in the
     search. Naslovna, Odjava and HR/EN stay at the bottom as before; Postavke moved to Račun. On the phone the bottom
@@ -1019,10 +1070,11 @@ def side_menu(cur, path=None):
     svg, name = logo(26)
     b = [f'<aside class=side id=side aria-label="Izbornik"><div class=side-head><a class=brand href="/pregled">{svg}<span>{esc(name)}</span></a>'
          '<button data-nav aria-label="Zatvori izbornik">✕</button></div>']
-    on = top_of(path if path is not None else (cur or ""))
-    links = "".join(_item(h, IKONE.get(h, MORE_ICON) + (f'<span class=vd>{esc(_STR[h]["name"])}</span>' if h == PET[-1]
-                                                        else esc(_STR[h]["name"])), h == on)
-                    for h in side_order())
+    path = path if path is not None else (cur or "")
+    on = top_of(path, pet) or path
+    links = "".join(_item(h, _za(pet, "IKONE").get(h, MORE_ICON) + (f'<span class=vd>{esc(_ime(h, pet))}</span>' if h == PET[-1]
+                                                                    else esc(_ime(h, pet))), h == on, pet=pet)
+                    for h in side_order(pet))
     b.append(f'<div class=sec-c>{links}</div>')
     from ui.i18n import lang
     en = lang() == "en"

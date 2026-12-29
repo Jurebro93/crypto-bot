@@ -22,6 +22,9 @@ first version took 163 facts, none wrong, and missed 8 of 169. On 273 posts of t
 no wrong number, one wrong exchange; 158 after the rules were widened, every one checked by eye. On other accounts it is weaker (6 to 14 wrong of 100: retold
 days, one exchange, one trader), so the list of accounts stays short and chosen. The refusals of retold days, forecasts and denials came after a review with made-up
 sentences: they cost 1 of the 229 amounts of December, none of 151 of the unseen ones, and on purpose the 4 levels of posts about one small group of traders.
+Younger than all of that, from a second review the same day: a total told beside its two sides ("$310M in longs and $130M in shorts, $440M in total") went to the second side, "longs
+and shorts lost $515M" to one of them, and bulls and bears were not known as sides. The real posts were gone by then; of 34,000 made-up sentences with both sides 3,424 were read wrong
+before, none now.
 """
 import html
 import re
@@ -59,11 +62,16 @@ PROZOR = _re(r"(?<![\d.:$,])\b(\d+(?:\.\d+)?|" + "|".join(sorted(_BROJ, key=len,
 _KOLIKO = r"(?:(?:reportedly|about|roughly|around|approximately|over|only|another|some|more than|nearly|almost|~)\s*)*"
 _RASTE = (r"reach(?:es|ed)?|surpass(?:es|ed)?|tops?|topped|total(?:s|ed)?|surge[sd]?|jump(?:s|ed)?|rises?|rose|climb(?:s|ed)?|cross(?:es|ed)?|near|nears|approach(?:es|ed)?")
 # the side right behind an amount ("$20M in crypto longs"), right before it ("longs took $30m", "Longs: $15M"), or in other words
-_STRANA_IZA = _re(r"^\s*(?:(?:worth|in|of|it|the|that|those|their|for|crypto|cryptocurrency|leveraged?|levered|\$?btc|bitcoin|\$?eth|ethereum|came|comes|coming|were|"
-                  r"wiped|out|from|more)\s+)*(longs?|shorts?)\b")
-_STRANA_ISPRED = _re(r"\b(longs?|shorts?)\b(?:\s+(?:positions?|traders|liquidations?|closed|took|taking|lost|losing|ate|already|still|accounted|accounting|for|made|up|hit|at|"
+_STRANA_IZA = _re(r"^\s*(?:(?:worth|in|of|it|the|that|those|their|which|for|crypto|cryptocurrency|leveraged?|levered|\$?btc|bitcoin|\$?eth|ethereum|came|comes|coming|were|"
+                  r"wiped|out|from|more)\s+)*(longs?|shorts?|bulls|bears)\b")
+_STRANA_ISPRED = _re(r"\b(longs?|shorts?|(?:bulls|bears)(?!.*,))\b(?:\s+(?:positions?|traders|liquidations?|closed|took|taking|lost|losing|ate|already|still|accounted|accounting|for|made|up|hit|at|"
                      r"just|the brunt|the bigger hit|the hit|most of it|were|to|[\d,.]+%|" + _RASTE + r"))*\s*[:,–-]?\s*" + _KOLIKO + "$")
-_BIKMEDVJED = _re(r"^\s*(?:worth of |in |of )?(bullish|bearish) (?:crypto )?(?:positions?|bets?)\b")
+# "longs and shorts lost $515M", "$515M in longs and shorts": the amount of both, not of the side that stands nearer
+_I_DRUGA_IZA = _re(r"^(?: (?:positions?|traders|bets))?\s*(?:and|&|/|or)\s*(longs?|shorts?|bulls|bears)\b")
+_I_DRUGA_ISPRED = _re(r"\b(longs?|shorts?|bulls|bears)(?: (?:positions?|traders|bets))?\s*(?:and|&|/|,|or)\s*(?:the )?$")
+_REDOM = _re(r"\b(?:longs?|bulls)(?: \w+)?\s*(?:and|&|/|,)\s*(?:shorts?|bears)\b|\b(?:shorts?|bears)(?: \w+)?\s*(?:and|&|/|,)\s*(?:longs?|bulls)\b")
+_SPOJ = _re(r"\s*(?:and|&|/|,|\|)\s*")
+_BIKMEDVJED = _re(r"^\s*(?:(?:worth|in|of|it|crypto|leveraged) )*(bullish|bearish) (?:crypto )?(?:positions?|bets?)\b")
 # the amount is one of bets that were closed: said right behind it, or right before it
 _ZATVORENO_IZA = _re(r"^(?:[^.!?;$]|\$(?=[a-z])){0,75}?\b(?:liquidated|(?:in|of) (?:\w+ )?liquidations|positions? (?:were |was )?wiped out)\b")
 _ZATVORENO_ISPRED = _re(r"\b(?:liquidations?|liquidating|liquidated)\b(?:\s+(?:in|on|24 ?h(?:rs?|ours?)?|were|was|are|at|hit|hits|just|[\d,.]+%|for|of|to|crypto|so far|now|"
@@ -190,7 +198,7 @@ def _usd(m):
 
 
 def _st(rijec):
-    return "rast" if rijec.lower().startswith("long") else "pad"
+    return "rast" if rijec.lower().startswith(("long", "bull")) else "pad"
 
 
 # ---------- amounts ----------------------------------------------------------------------------------------------------
@@ -226,13 +234,21 @@ def _raspon(s, m, i):
 def _uloge(s, lista=False, coin_prije=None):
     """[(usd, strana, coin, the period told right behind it or None)] of the amounts of closed bets in one sentence. lista: the line stands under a
     heading about liquidations; coin_prije: the coin the sentence before spoke of."""
-    if not (LIKV.search(s) or _PROPALO.search(s) or (lista and re.match(r"^(?:longs?|shorts?|total)\b|^\$", s, re.I))):
+    if not (LIKV.search(s) or _PROPALO.search(s) or (lista and re.match(r"^(?:longs?|shorts?|bulls|bears|total)\b|^\$", s, re.I))):
         return []
     m, out, trziste = list(NOVAC.finditer(s)), [], bool(re.search(r"\bcrypto", s, re.I))
+    uzeto, redom = 0, _REDOM.search(s)                      # uzeto: up to here the words belong to the amount before ("$310M in longs and $130M in shorts, $440M in total")
     for i, x in enumerate(m):
         usd = _usd(x)
         ispred, iza = s[m[i - 1].end() if i else 0:x.start()], s[x.end():m[i + 1].start() if i + 1 < len(m) else len(s)]
         ispred = re.sub(r"\s*\([^)]*\)", "", ispred)
+        prije = re.sub(r"\s*\([^)]*\)", "", s[max(uzeto, m[i - 1].end() if i else 0):x.start()])
+        a, b = _STRANA_IZA.search(iza), _STRANA_ISPRED.search(prije)
+        uzeto = x.end() + a.end() if a else 0
+        if redom and any(_SPOJ.fullmatch(s[m[j].end():m[j + 1].start()]) for j in (i - 1, i) if 0 <= j < len(m) - 1):
+            continue                                        # "longs and shorts lost $95M and $420M": two amounts for two sides, nobody says which is whose
+        y = a and _I_DRUGA_IZA.search(iza[a.end():]) or b and _I_DRUGA_ISPRED.search(prije[:b.start(1)])
+        obje = bool(y and _st(y.group(1)) != _st((a or b).group(1)) and not (a and i + 1 < len(m) and _STRANA_ISPRED.search(iza[a.end():])))
         if not MIN_USD <= usd <= MAX_USD or _NAJVECA.search(ispred) or re.match(r"^\s*liquidation event", iza, re.I) or _raspon(s, m, i):
             continue
         if _DRUGO_VRIJEME.search(iza) and not prozor(iza):
@@ -244,8 +260,8 @@ def _uloge(s, lista=False, coin_prije=None):
         if coin is None and out and re.search(r"\b(?:including|of (?:that|which|it|those)|vs|versus|against|and|with)\b", ispred, re.I):
             coin = out[-1][2]
         coin = coin or (None if trziste else coin_prije) or "sve"
-        a, b, c = _STRANA_IZA.search(iza), _STRANA_ISPRED.search(ispred), _BIKMEDVJED.search(iza)
-        strana = _st((a or b).group(1)) if a or b else ("rast" if c.group(1).lower() == "bullish" else "pad") if c else None
+        c = _BIKMEDVJED.search(iza)
+        strana = "ukupno" if obje else _st((a or b).group(1)) if a or b else ("rast" if c.group(1).lower() == "bullish" else "pad") if c else None
         if strana is None and _COIN_SAM.search(ispred):
             continue
         if strana is None and i + 1 < len(m) and _UDIO.search(iza):      # "$60M of the $90M liquidated were shorts"
@@ -307,7 +323,7 @@ def iznosi(t):
         if w:
             prije, f = w, _uloge(s, False, coin)
             if not f and _NESTALO.search(s) and LIKV.search(t):       # "$70M gone in 24 hours. 9,000 traders liquidated."
-                f = [(u, "ukupno", "sve", None) for u in map(_usd, NOVAC.finditer(s)) if MIN_USD <= u <= MAX_USD]
+                f = [x for x in _uloge(s, True, coin) if x[1] != "ukupno"] or [(u, "ukupno", "sve", None) for u in map(_usd, NOVAC.finditer(s)) if MIN_USD <= u <= MAX_USD]
             dodaj(w, f)
             st, coin = {x[1] for x in f}, f[0][2] if f else _coin(s) if LIKV.search(s) else None
             smije = ({"rast", "pad", "ukupno"} if _NASLOV_IZNOSA.search(s) or _NESTALO.search(s) else {"rast", "pad"} if "ukupno" in st else

@@ -112,6 +112,7 @@ T = {
         nf="Not financial advice. Volumes are what DefiLlama reports for Solana; a platform listed here is data, "
            "not a recommendation.", tz="Show times in", your="your time", local="Your time",
         nodata="Market data is not available yet. It is collected automatically every hour.",
+        ugaseno="We are not showing these numbers at the moment.",
         crumb="Market"),
     "hr": dict(
         nav="Tržište", nav_d="Podaci o Solana meme coin tržištu, svaki dan",
@@ -140,6 +141,7 @@ T = {
         nf="Nije financijski savjet. Volumeni su ono što DefiLlama prijavljuje za Solanu; platforma na popisu je podatak, "
            "a ne preporuka.", tz="Prikaži vrijeme za", your="tvoje vrijeme", local="Tvoje vrijeme",
         nodata="Podaci o tržištu još nisu dostupni. Skupljaju se automatski svaki sat.",
+        ugaseno="Ove brojke trenutačno ne prikazujemo.",
         crumb="Tržište"),
 }
 
@@ -182,6 +184,17 @@ def snapshot(force=False):
     with _lock:
         _cache.update(t=now, d=d)
     return d
+
+
+def smije(mjesto="javno"):
+    """28.12.: may the numbers of these pages stand there (makrosit/izvori.json; all of them come from one source)."""
+    from makrosit import izvori
+    return izvori.smije(("llama",), mjesto)
+
+
+def javno():
+    """snapshot() for the public pages and the widgets; None when its source is switched off for them."""
+    return snapshot() if smije() else None
 
 
 def _plats(con, grp, day):
@@ -323,7 +336,7 @@ def build(now=None):
     try:   # 15.11.: influencer call totals (ui/marketcalls.py) and the Kritičar's reads (ui/marketnotes.py)
         from ui import marketcalls, marketnotes
         band = {x[0]: ("hot" if x[1] >= 66 else "cold" if x[1] <= 33 else "neutral") for x in reg}
-        d["calls"] = marketcalls.stats(now, band.get)
+        d["calls"] = marketcalls.stats(now, band.get if smije() else lambda day: None)     # our own calls; only "in a hot season" stands on the volumes
         d["critic"] = marketnotes.critic(now)
     except Exception as e:  # noqa: BLE001
         print(f"marketpub: pozivi nedostupni: {type(e).__name__}: {e}", flush=True)
@@ -738,7 +751,7 @@ def _empty(key, lang):
     t = T[lang]
     en, hr = PAGES[key]
     return P._shell(lang, NAV[lang][key][0] + " | MemeSonar", NAV[lang][key][1], en, hr,
-                    f"<section class=ph1><h1>{esc(NAV[lang][key][0])}</h1><p class=lead>{t['nodata']}</p></section>")
+                    f"<section class=ph1><h1>{esc(NAV[lang][key][0])}</h1><p class=lead>{t['nodata'] if smije() else t['ugaseno']}</p></section>")
 
 
 # ---------- 14.12. (val 2, spoji-trziste): a page as a section of the hub -----------------------------------------
@@ -831,7 +844,7 @@ def _xs(days, lang):
 
 
 def market(lang):
-    d = snapshot()
+    d = javno()
     if not d:
         return _empty("market", lang)
     t, en = T[lang], lang == "en"
@@ -980,7 +993,7 @@ def market(lang):
 
 
 def launchpads(lang):
-    d = snapshot()
+    d = javno()
     if not d or not d["plats"]["launchpad"]:
         return _empty("launchpads", lang)
     t, en, day = T[lang], lang == "en", d["day"]
@@ -1161,7 +1174,7 @@ def _zbest(rated, best):
 
 
 def besttime(lang):
-    d = snapshot()
+    d = javno()
     if not d:
         return _empty("besttime", lang)
     t, en = T[lang], lang == "en"
@@ -1400,7 +1413,7 @@ def season_today(reg, day, built, lang):
 
 
 def season(lang):
-    d = snapshot()
+    d = javno()
     if not d or not d["regime"]:
         return _empty("season", lang)
     t, en = T[lang], lang == "en"
@@ -1553,7 +1566,7 @@ def season(lang):
 
 
 def dex(lang):
-    d = snapshot()
+    d = javno()
     if not d or not d["plats"]["dex"]:
         return _empty("dex", lang)
     t, en, day = T[lang], lang == "en", d["day"]
@@ -1657,7 +1670,7 @@ def dex(lang):
 
 def embed(name, lang):
     """Small standalone widget for other sites (iframe). noindex, links back to the full page."""
-    d = snapshot()
+    d = javno()
     if not d or name not in EMBEDS:
         return None
     en = lang == "en"
@@ -1716,7 +1729,7 @@ def moved(path):
     if not hit or hit[0] not in merged():
         return None
     try:
-        if snapshot() is None:
+        if javno() is None:
             return None
     except Exception:  # noqa: BLE001 - no data to show a section from
         return None
@@ -1740,6 +1753,8 @@ def nav_items(lang):
     """One menu row only (under Meme coins): the hub. The other market pages hang off the hub, the footer row and the
     sitemap, so the menu does not grow by five items."""
     lang = "en" if lang == "en" else "hr"
+    if not smije():
+        return []
     n, dsc = (("Market data", "Volume, season index, best time to trade") if lang == "en" else
               ("Podaci o tržištu", "Volumen, indeks sezone, najbolje vrijeme"))
     return [("coins", PAGES["market"][lang != "en"], n, dsc)]
@@ -1759,7 +1774,7 @@ def urls():
     """Sitemap candidates (ui/seoindex): every market page that still has its own address. A merged page answers 301
     and leaves the list; with TRZISTE_SPOJI unset the list is the six pairs as before."""
     gone = merged()
-    return [(en, hr, "0.8") for k, (en, hr) in PAGES.items() if k not in gone]
+    return [(en, hr, "0.8") for k, (en, hr) in PAGES.items() if k not in gone and (k == "calls" or smije())]       # 28.12.: a page without its numbers is no page for a search engine
 
 
 ROBOTS = tuple(p for ps in PAGES.values() for p in ps) + ("/embed/", "/hr/embed/")

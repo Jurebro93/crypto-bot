@@ -36,6 +36,17 @@ from tests import test_makrosit_offline as TM  # noqa: E402
 from tests.test_makrosit_trziste_offline import LT2  # noqa: E402
 from ui import bogatije as B  # noqa: E402
 from ui import coins, longtailpub as LT, makrosit as U, public, tokenstranica as T  # noqa: E402
+from tests import prekidaci  # noqa: E402
+
+def setUpModule():
+    """28.12.: these tests speak of the blocks as they were before a word of makrosit/izvori.json was flipped; the new ones have tests of their own. So they do not run with the real file."""
+    global _STANJE
+    _STANJE = prekidaci.sve(novo=("signali",))
+    _STANJE.start()
+
+
+def tearDownModule():
+    _STANJE.stop()
 
 D = 86400
 PHRASE = "Data by CoinGecko API"
@@ -278,7 +289,7 @@ class Macro(TM.Base):
             for k in cs:
                 if k != "dom":
                     self.assertNotIn(PHRASE, self.article(html, k), (lang, k))
-            self.assertIn("CoinGecko", U.T[lang]["src"])                        # the sources sentence is as it was
+            self.assertIn("CoinGecko", html.rpartition("Sources: " if lang == "en" else "Izvori: ")[2][:400])      # the sources sentence at the foot names it
 
     def test_fallback_cards_only_while_the_fallback_stands_in(self):
         cs = {"dom": {}, "funding": {}, "oi": {}, "ls": {}}

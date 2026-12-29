@@ -104,6 +104,45 @@ class MarketPub(unittest.TestCase):
         self.assertEqual(h["n"], 600)                       # no bot, no call younger than 24 h
         self.assertEqual(max(h["sess"], key=lambda s: h["sess"][s]["rate"]), "us")
 
+    def test_ugasen_izvor_nije_ni_na_jednoj_stranici(self):
+        """28.12. (makrosit/izvori.json): the volumes doubled in the database change nothing on any page while their source is off, and everything while it is on."""
+        import sqlite3
+        from tests import prekidaci
+        from ui import landing, market
+
+        def slika():
+            M.snapshot(force=True)
+            public._cache.clear()
+            out = {f"{k}|{l}": M.FNS[k](l) for k in M.PAGES if k != "calls" for l in ("en", "hr")}
+            out |= {f"embed {n}|{l}": M.embed(n, l) for n in M.EMBEDS for l in ("en", "hr")}
+            out["app"], out["gumbi"] = market.page({}, NOW)[1], str(landing.data_ctas("hr", 1))
+            return out
+
+        def puta(x):
+            con = sqlite3.connect(self.mdb)
+            con.execute("UPDATE daily SET volume = volume * ? WHERE slug NOT LIKE 'meta:%'", (x,))
+            con.execute("UPDATE regime SET score = 100 - score")
+            con.commit()
+            con.close()
+        self.addCleanup(lambda: (M.snapshot(force=True), public._cache.clear()))
+        a = slika()
+        with prekidaci.samo(llama={"javno": 0, "app": 0}):
+            b = slika()
+            self.assertEqual([(en, hr) for en, hr, _p in M.urls()], [M.PAGES["calls"]])          # the sitemap loses the five that would be empty
+            self.assertEqual(M.nav_items("hr"), [])
+        try:
+            puta(2.5)
+            c = slika()
+            with prekidaci.samo(llama={"javno": 0, "app": 0}):
+                d = slika()
+        finally:
+            puta(1 / 2.5)
+        self.assertEqual(b, d)
+        self.assertEqual([k for k in a if a[k] == c[k]], ["besttime|en", "besttime|hr"] if a["besttime|en"] == c["besttime|en"] else [])
+        self.assertIsNone(b["embed launchpads|en"])
+        self.assertIn("Ove brojke trenutačno ne prikazujemo.", b["season|hr"])
+        self.assertIn("We are not showing these numbers at the moment.", b["dex|en"])
+
     def test_pages_both_languages(self):
         for key, (en, hr) in M.PAGES.items():
             for path, lang in ((en, "en"), (hr, "hr")):

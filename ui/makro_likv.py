@@ -19,6 +19,7 @@ TX = {
              "year.",
         n_m3="Euro area money supply M3, monthly, seasonally adjusted (ECB). {m}: {v} trillion €, {y} in a year.",
         money_h="Money supply and Bitcoin",
+        money_sam="The amount of money {k}: {c} in a year (last reading: {m}).", money_ceka="We do not compare it with Bitcoin yet: we have {n} of the {x} months needed.",
         money="{k} and Bitcoin since {f} (n = {n} months): the month's change of {k} against Bitcoin in the same month and "
               "1 to 3 months later. {res}",
         money_none="No delay gives a reliable link: in the past, months with more money growth were not reliably "
@@ -30,11 +31,11 @@ TX = {
                    "series (from {m} months on).",
         m2_inf="Macro influencers and M2 (n = {n} months): {r}.",
         m2_inf_rel="their mood moved with the money supply ({x})", m2_inf_unrel="no reliable link",
-        col_tot0="Total market same day", col_tot3="Total market next 3 d",
-        eff_tot0=("the total crypto market value more often rises the same day",
-                  "the total crypto market value more often falls the same day"),
-        eff_tot3=("the total crypto market value more often does better over the next 3 days",
-                  "the total crypto market value more often does worse over the next 3 days"),
+        col_tot0="All coins same day", col_tot3="All coins next 3 d",
+        eff_tot0=("the total crypto market value more often rose the same day",
+                  "the total crypto market value more often fell the same day"),
+        eff_tot3=("the total crypto market value more often did better over the next 3 days",
+                  "the total crypto market value more often did worse over the next 3 days"),
     ),
     "hr": dict(
         tab_m2="M2 (SAD)", tab_m3="M3 (eurozona)",
@@ -45,6 +46,7 @@ TX = {
         n_m3="Novčana masa M3 u eurozoni, mjesečno, sezonski prilagođeno (ECB). {m}: {v} bilijuna €, {y} u godinu "
              "dana.",
         money_h="Novčana masa i Bitcoin",
+        money_sam="Količina novca {k}: {c} u godinu dana (zadnji podatak: {m}).", money_ceka="S Bitcoinom je još ne uspoređujemo: imamo {n} od potrebnih {x} mjeseci.",
         money="{k} i Bitcoin od {f} (n = {n} mj.): promjena {k} u mjesecu prema Bitcoinu u istom mjesecu i 1 do 3 "
               "mjeseca kasnije. {res}",
         money_none="Ni uz jedno kašnjenje veza nije pouzdana: u prošlosti mjeseci s većim rastom novca nisu pouzdano "
@@ -56,12 +58,12 @@ TX = {
                    "(od {m} mjeseci naviše).",
         m2_inf="Makro influenceri i M2 (n = {n} mj.): {r}.",
         m2_inf_rel="njihovo raspoloženje kretalo se s novčanom masom ({x})", m2_inf_unrel="nema pouzdane veze",
-        col_tot0="Cijelo tržište isti dan",
-        col_tot3="Cijelo tržište idućih 3 d",
-        eff_tot0=("ukupna vrijednost kripto tržišta isti dan češće raste",
-                  "ukupna vrijednost kripto tržišta isti dan češće pada"),
-        eff_tot3=("ukupna vrijednost kripto tržišta u iduća 3 dana češće ide jače",
-                  "ukupna vrijednost kripto tržišta u iduća 3 dana češće ide slabije"),
+        col_tot0="Svi coini isti dan",
+        col_tot3="Svi coini idućih 3 d",
+        eff_tot0=("ukupna vrijednost kripto tržišta isti dan češće je rasla",
+                  "ukupna vrijednost kripto tržišta isti dan češće je padala"),
+        eff_tot3=("ukupna vrijednost kripto tržišta u iduća 3 dana češće je išla jače",
+                  "ukupna vrijednost kripto tržišta u iduća 3 dana češće je išla slabije"),
     ),
 }
 MONTHS = {"en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
@@ -111,7 +113,11 @@ def money_lines(lang, M, korel=None):
     out = []
     for key, name in (("m2", "M2"), ("m3", "M3")):
         x = v.get(key)
-        if not x or not x["n"]:
+        if not x:
+            continue
+        if x["n"] < novac.MIN_MONTHS:             # 28.12.: too few months of Bitcoin's price to say anything about a link: only the official number
+            if x["yoy"] is not None:
+                out.append(t["money_sam"].format(k=name, c=pct(x["yoy"], lang, 1), m=_month(x["last"], lang)) + (" " + t["money_ceka"].format(n=x["n"], x=novac.MIN_MONTHS) if x["n"] else ""))
             continue
         lags = x["lags"]
         first = min((l.get("first") for l in lags.values() if l.get("first")), default=None)
@@ -125,7 +131,8 @@ def money_lines(lang, M, korel=None):
     if mi is not None:
         from makrosit import korelacije as K
         if mi.get("rho") is None:
-            out.append(t["m2_inf_few"].format(n=mi.get("n") or 0, m=K.M2_INF_MIN))
+            if mi.get("n"):
+                out.append(t["m2_inf_few"].format(n=mi["n"], m=K.M2_INF_MIN))
         else:
             r = t["m2_inf_rel"].format(x=num(mi["rho"], lang, 2)) if mi.get("robust") else t["m2_inf_unrel"]
             out.append(t["m2_inf"].format(n=mi["n"], r=r))

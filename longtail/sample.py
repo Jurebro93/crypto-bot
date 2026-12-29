@@ -155,6 +155,22 @@ def _day_bounds(day):
     return start, start + 86400
 
 
+def _followed(con, start, end):
+    """28.12.: which part of that day's graduations the tracker followed, for the rule line, with the time of a change on
+    the day itself; "" for a day followed in full (longtail/vlastiti.py)."""
+    from longtail import lt2
+    parts, t = [], start                       # [(until when, what)]
+    for x in lt2.uzorak(con, start, end):
+        if x["since_ts"] > t:
+            parts.append((x["since_ts"], "all of that day's"))
+        t = min(end, x.get("until_ts", end))
+        parts.append((t, f"a random sample of that day's, about {round(x['share'] * 100)} of 100"))
+    if parts and t < end:
+        parts.append((end, "all of that day's"))
+    said = [f"until {time.strftime('%H:%M', time.gmtime(b))} UTC {w}" for b, w in parts[:-1]] + [w for _b, w in parts[-1:]]
+    return f" ({'; then '.join(said)})" if said else ""
+
+
 def export_list(con, day, cap=200, now=None):
     """The list text for one UTC day: every graduation pool the tracker recorded with created_ts on that day, all three
     launchpads, oldest first, cut at `cap`. Reads only table `pools` (four columns); never a wallet or holder table."""
@@ -171,7 +187,7 @@ def export_list(con, day, cap=200, now=None):
             continue
         out.append(f'{r["pool"]}\t{r["token"]}\t{lp}\t{int(r["created_ts"])}')
     exported = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now or time.time()))
-    head = [f"# rule: every graduation the tracker recorded with created_ts on {day} (UTC), all three launchpads "
+    head = [f"# rule: every graduation the tracker recorded{_followed(con, start, end)} with created_ts on {day} (UTC), all three launchpads "
             f"({', '.join(collect.LAUNCHPADS)}), oldest first, cut at {cap}; day {day}; rows {len(out)}; "
             f"exported {exported}",
             "# columns: " + "\t".join(COLUMNS)]

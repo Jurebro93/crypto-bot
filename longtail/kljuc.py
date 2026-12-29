@@ -50,6 +50,13 @@ def settings():
     return d if isinstance(d, dict) else {}
 
 
+def uzorak():
+    """The part of the new graduations whose price is followed (config "own_key" uzorak, 0.10 = about one in ten); 1.0,
+    every one, when it is not set or makes no sense. All of them are counted either way (longtail/vlastiti.py)."""
+    v = settings().get("uzorak")
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1 else 1.0
+
+
 def own_from():
     """The unix time of the change, or None when it is switched off ("never"). An unreadable value counts as the
     built-in date: a typing error must not keep the old key in use."""

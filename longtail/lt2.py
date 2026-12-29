@@ -200,6 +200,68 @@ def _own_from(con):
         return None
 
 
+def uzorak(con, od=0, do=None):
+    """The times in which the tracker followed only a random part of the new graduations (longtail/vlastiti.py, kv
+    own:uzorak) and that touch [od, do): [{"since_ts", "share", "until_ts" (once it is over)}], [] when every one was
+    followed. A graduation created in such a time is in the numbers only when the hash of its address chose it; all of
+    them are counted. Every reader asks for its own day or period: a day followed in full is no sample, also after one."""
+    r = _rows(con, "SELECT value FROM kv WHERE key = 'own:uzorak'")
+    parts = json.loads(r[0][0]) if r else []
+    return [{"since_ts": a, "share": p, **({"until_ts": b} if b else {})}
+            for (a, p), b in zip(parts, [t for t, _p in parts[1:]] + [None])
+            if p < 1 and (do is None or a < do) and (b is None or b > od)]
+
+
+def _drawn(uz, launchpad, ts):
+    """Was this graduation drawn by its address, in one of the times `uz` of uzorak()? Then nobody was left out for having
+    died before our first look: Solana's list is whole, and every one drawn from it is read back to its start."""
+    return launchpad == "pump.fun" and any(x["since_ts"] <= (ts or 0) < x.get("until_ts", math.inf) for x in uz)
+
+
+def kada(uz, lang, fmt):
+    """Those times in words, "since 15 Jan 2027" or "from ... to ..." once over; two that touch are one. fmt(ts, lang): a
+    day as the caller writes it."""
+    rub = []
+    for x in uz:
+        if rub and rub[-1][1] == x["since_ts"]:
+            rub[-1][1] = x.get("until_ts")
+        else:
+            rub.append([x["since_ts"], x.get("until_ts")])
+    en = lang == "en"
+    return (" and " if en else " i ").join(
+        (("from " if b else "since ") if en else "od ") + fmt(a, lang) + ((" to " if en else " do ") + fmt(b, lang) if b else "")
+        for a, b in rub)
+
+
+def dio(uz, lang, fmt):
+    """Which part, as it stands after "a random sample, " / "na slučajnom uzorku, "; a later change of it with its day."""
+    en, out, prije = lang == "en", "", None
+    for x in uz:
+        k = round(x["share"] * 100)
+        if k != prije:
+            out += f", {'since' if en else 'od'} {fmt(x['since_ts'], lang)} " if out else ""
+            out += (("about one in ten" if en else "otprilike svakom desetom") if k == 10
+                    else f"about {k} of 100" if en else f"otprilike {k} od 100")
+            prije = k
+    return out
+
+
+def _outside(con, creator=None):
+    """{creator: [created_ts]} of the graduations outside that sample. They are counted from Solana and their creator is
+    read, but nobody follows their price, so fates() has no row of them. creator: of this wallet only."""
+    by, out = {}, {}
+    mine = "+n.state = 'izvan' AND n.token IN (SELECT token FROM creators WHERE creator = ?)"     # by the token's index
+    for tok, ts, *row in _rows(con, "SELECT n.token, n.created_ts, c.src, c.creator, c.pda FROM own_new n JOIN creators c "
+                               "ON c.token = n.token WHERE " + (mine if creator else "n.state = 'izvan'"),
+                               (creator,) if creator else ()):
+        by.setdefault((tok, ts), []).append(row)
+    for (_tok, ts), rows in by.items():
+        who = _pick_creator(rows)[0]
+        if who and (not creator or who == creator):
+            out.setdefault(who, []).append(ts or 0)
+    return out
+
+
 def _obs_state(row, o, own_from=None):
     """The same for a pool without candles: its live readings `o` = [(pool, ts, age_h, price, vol_h24, fdv)].
     own_from (_own_from): from there on a death is booked at the end of its clock hour, exactly as an hourly path books
@@ -264,8 +326,8 @@ def _pick_creator(rows):
     return None, None
 
 
-def _row(row, s, last_obs, crash, creator, chain, life):
-    """The public row of one graduation from its pools row, its state and the joined facts."""
+def _row(row, s, last_obs, crash, creator, chain, life, uz):
+    """The public row of one graduation from its pools row, its state and the joined facts; uz: uzorak()."""
     created = row["created_ts"]
     fnow, fts = last_obs or (None, None)
     if s["last_c_ts"] and (not fts or s["last_c_ts"] + H > fts):
@@ -280,7 +342,7 @@ def _row(row, s, last_obs, crash, creator, chain, life):
     return {"pool": row["pool"], "launchpad": _launchpad(row), "name": row["name"], "token": row["token"],
             "created_ts": created, "event": s["ev"], "last": s["last"], "peak_x": round(s["peak_h"], 2),
             "fdv0": row["fdv0"], "fdv_now": fnow, "last_ts": fts,
-            "entry_h": 0.0 if chain is not None else entry, "chain": chain is not None,
+            "entry_h": 0.0 if chain is not None or _drawn(uz, _launchpad(row), created) else entry, "chain": chain is not None,
             "ours": not (chain is not None and not chain),
             "rug": rug, "cause": "rug" if rug else ("slow" if dead and rug is False else None),
             "crash_min": crash[2] if rug else None,
@@ -295,7 +357,8 @@ def fates(con, silent_zero=None, now=None):
 
     The keys of 8 Dec (pool, launchpad, name, token, created_ts, event, last, peak_x, fdv0, fdv_now, last_ts) keep
     their meaning; `event` and `last` now reach past the first week where day candles exist. New keys:
-      entry_h      the age in hours at which we first saw the graduation (0 for the pools of a complete on-chain day)
+      entry_h      the age in hours at which we first saw the graduation (0 for the pools of a complete on-chain day, and
+                   for those drawn by their address, _drawn: counted from a late first look they would live too long)
       chain, ours  listed in the complete on-chain sample; ours = False only for a pool that sample found and we had not
       rug          True / False from the crash read of the first 6 hours, None when there is no such read
       cause        'rug', 'slow' (dead and the crash read found no rug) or None (alive, or dead without a crash read)
@@ -304,7 +367,8 @@ def fates(con, silent_zero=None, now=None):
       long         it has day points; known_h = the age to which its fate is known (the death, else the last point)
       creator, creator_src   the creator wallet and where it was read ('gt', 'curve' ...); None when unknown or a
                    program-derived address
-      prior        earlier graduations of the sample from the same creator (created strictly before); None if unknown
+      prior        earlier graduations from the same creator (created strictly before), also the ones the tracker only
+                   counts (_outside); None if unknown
       fin, alive_h, life     week read (marker), alive at the end of the hourly path, status of the day-candle read
       px           {"24", "72", "168": price against the open of the first hourly candle, or None}, or None (_px)
     Each pool's fate is computed while its rows stream past; only this small row is kept, never a path. silent_zero:
@@ -338,26 +402,26 @@ def fates(con, silent_zero=None, now=None):
     for tok, src, who, pda in _rows(con, "SELECT token, src, creator, pda FROM creators"):
         by_tok.setdefault(tok, []).append((src, who, pda))
     chain = {r[0]: r[1] for r in _rows(con, "SELECT pool, ours FROM chain_cohort")}
-    out = []
+    out, uz = [], uzorak(con)
     for pool, s in st.items():
         if s is None:
             continue
         row = pools[pool]
         cr = by_tok.get(row["token"])
         out.append(_row(row, s, last_obs.get(pool), crash.get(pool), _pick_creator(cr) if cr else None,
-                        chain.get(pool), life.get(pool)))
+                        chain.get(pool), life.get(pool), uz))
     out = A.first_per_token(out)   # one graduation per token (its earliest pool)
-    _set_prior(out)
+    _set_prior(out, _outside(con))
     return out
 
 
-def _set_prior(rows):
+def _set_prior(rows, outside):
     by = {}
     for r in rows:
         if r["creator"]:
             by.setdefault(r["creator"], []).append(r)
-    for items in by.values():
-        ts = sorted(x["created_ts"] or 0 for x in items)
+    for who, items in by.items():
+        ts = sorted([x["created_ts"] or 0 for x in items] + outside.get(who, []))
         for x in items:
             x["prior"] = bisect.bisect_left(ts, x["created_ts"] or 0)
 
@@ -437,7 +501,8 @@ def _one(con, row, sz):
     cr = _rows(con, "SELECT n_min, crash, crash_min, pre_x FROM crash WHERE pool=?", (pool,))
     ch = _rows(con, "SELECT ours FROM chain_cohort WHERE pool=?", (pool,))
     who = _creator_of(con, row["token"]) if row["token"] else None
-    return _row(row, s, (o[-1][5], o[-1][1]) if o else None, cr[0] if cr else None, who, ch[0][0] if ch else None, lf)
+    return _row(row, s, (o[-1][5], o[-1][1]) if o else None, cr[0] if cr else None, who, ch[0][0] if ch else None, lf,
+                uzorak(con))
 
 
 def fate_one(con, pool, silent_zero=None, prior=True):
@@ -457,7 +522,8 @@ def fate_one(con, pool, silent_zero=None, prior=True):
             return None
     if prior and out["creator"]:
         mine = row["created_ts"] or 0
-        out["prior"] = sum(1 for r in _creator_pools(con, out["creator"]) if (r["created_ts"] or 0) < mine)
+        out["prior"] = sum(1 for t in [r["created_ts"] or 0 for r in _creator_pools(con, out["creator"])]
+                           + _outside(con, out["creator"]).get(out["creator"], []) if t < mine)
     return out
 
 
@@ -546,7 +612,9 @@ def creator_history(con, creator, before_ts=None, limit=5, exclude_pool=None, mo
 
     Only graduations created strictly before `before_ts` (None = all) and never `exclude_pool`: for a token being
     checked this is what the wallet had launched before it, nothing later. Counts:
-      n                  graduations we tracked from this wallet
+      n                  graduations we tracked from this wallet; with "outside" (only when there are any) as the part
+                         of them that is only counted, outside the random sample (_outside): the rest of the counts
+                         knows nothing of those
       old_24h, died_24h  of them, at least a day old with a known first day, and how many died within that day
       expected_died_24h  how many of those would have died within a day at the rate of all graduations of the same
                          months (month_rates(...)); None without the rates
@@ -570,7 +638,15 @@ def creator_history(con, creator, before_ts=None, limit=5, exclude_pool=None, mo
         out["stands_out"] = False
         ts = [r["created_ts"] for r in rows if r["created_ts"]]
         out["first_ts"] = min(ts) if ts else out["first_ts"]
-    return out
+    return _with_outside(out, [t for t in _outside(con, creator).get(creator, []) if before_ts is None or t < before_ts])
+
+
+def _with_outside(h, ts):
+    """A creator's counts `h` with its graduations outside the random sample (their creation times)."""
+    if not ts:
+        return h
+    span = [t for t in (h["first_ts"], h["last_ts"], *ts) if t]
+    return dict(h, n=h["n"] + len(ts), outside=len(ts), first_ts=min(span), last_ts=max(span))
 
 
 # ---------- which wallets may be listed ------------------------------------------------------------------------------
@@ -992,6 +1068,9 @@ def _months(con, rows, now, window, month_ok):
             by.setdefault(_month(r["created_ts"]), []).append(r)
             if r["launchpad"] == "pump.fun":
                 per_day[time.strftime("%Y-%m-%d", time.gmtime(r["created_ts"]))] += 1
+    outside = Counter(time.strftime("%Y-%m-%d", time.gmtime(t)) for t, in
+                      _rows(con, "SELECT created_ts FROM own_new WHERE state = 'izvan'"))
+    per_day.update(outside)       # "found per day" and the coverage count the ones outside the random sample too
     out = []
     for m in sorted(by):
         items = by[m]
@@ -1011,7 +1090,8 @@ def _months(con, rows, now, window, month_ok):
             cov = round(ours / total, 4) if total else None
             if cov is not None:   # both counted over the same days: what the coverage sentence prints
                 migr_day, ours_day = round(total / len(counted), 1), round(ours / len(counted), 1)
-        out.append({"key": m, "n": len(items), "per_day": round(len(items) / days, 1),
+        found = len(items) + sum(k for d, k in outside.items() if d.startswith(m))
+        out.append({"key": m, "n": len(items), "per_day": round(found / days, 1),
                     "migr_per_day": migr_day, "ours_per_day": ours_day,
                     "cp": {str(cp): v["s"] for cp, v in tab["cp"].items()},
                     "ripe": {str(cp): v["ripe"] for cp, v in tab["cp"].items()},
@@ -1021,9 +1101,10 @@ def _months(con, rows, now, window, month_ok):
 
 
 def _creators(con, rows, comp, now, since, rates, show, kinds, hidden):
-    by = _creator_groups(rows)
-    n_known = sum(len(v) for v in by.values())
-    multi = {w: v for w, v in by.items() if len(v) >= REPEAT_MIN}
+    by, outside = _creator_groups(rows), _outside(con)
+    all_of = {w: len(by.get(w, ())) + len(outside.get(w, ())) for w in {**by, **outside}}
+    n_known = sum(all_of.values())
+    multi = {w: by.get(w, []) for w, n in all_of.items() if n >= REPEAT_MIN}
     known_c = [r for r in comp if r["creator"]]
     repeat_n = sum(1 for r in known_c if (r["prior"] or 0) >= 1)
     base = _table(comp, now, SHORT_CPS)
@@ -1034,21 +1115,21 @@ def _creators(con, rows, comp, now, since, rates, show, kinds, hidden):
         groups[key] = {"n": len(g), "s24": t["cp"][24]["s"], "s168": t["cp"][168]["s"],
                        "ripe24": t["cp"][24]["ripe"], "ripe168": t["cp"][168]["ripe"], "pts": _pts(t, 60)}
     top = []
-    for w, rs in sorted(multi.items(), key=lambda kv: (-len(kv[1]), -sum(1 for r in kv[1] if r["rug"]), kv[0])):
+    for w, rs in sorted(multi.items(), key=lambda kv: (-all_of[kv[0]], -sum(1 for r in kv[1] if r["rug"]), kv[0])):
         if len(top) >= TOP_N:
             break
         if not _listable(w, kinds.get(w), hidden):
             continue
-        h = _history(rs, now, 3, rates)
-        top.append({"wallet": w if show else None,
-                    "src": Counter(r["creator_src"] for r in rs).most_common(1)[0][0], "n": h["n"],
+        h = _with_outside(_history(rs, now, 3, rates), outside.get(w))
+        top.append({"wallet": w if show else None, **({"outside": h["outside"]} if "outside" in h else {}),
+                    "src": Counter([r["creator_src"] for r in rs] or ["curve"]).most_common(1)[0][0], "n": h["n"],
                     "died_24h": h["died_24h"], "old_24h": h["old_24h"],   # 9.12. (review N4): died of old_24h
                     "expected_died_24h": h["expected_died_24h"], "rugs": h["rugs"],
                     "rugs_known": h["rugs_known"], "alive_7d": h["alive_7d"], "old_7d": h["old_7d"],
                     "first_ts": h["first_ts"], "last_ts": h["last_ts"], "recent": h["items"] if show else []})
-    out = {"n_known": n_known, "n_creators": len(by),
+    out = {"n_known": n_known, "n_creators": len(all_of),
            "repeat_share": round(repeat_n / len(known_c), 4) if known_c else None, "repeat_n": repeat_n,
-           "multi_share": round(sum(len(v) for v in multi.values()) / n_known, 4) if n_known else None,
+           "multi_share": round(sum(all_of[w] for w in multi) / n_known, 4) if n_known else None,
            "multi_wallets": len(multi),
            "base": {"n": len(comp), "s24": base["cp"][24]["s"], "s168": base["cp"][168]["s"], "since_ts": since},
            "groups": groups, "top": top}
@@ -1215,6 +1296,11 @@ def compute(con, now, rows):
     cap = _capture(con)
     if cap:
         out["capture"] = cap
+    uz = uzorak(con)
+    if uz:       # 28.12.: when only a random part was followed, and of how many graduations of that time
+        mine = sum(1 for r in rows if _drawn(uz, r["launchpad"], r["created_ts"]))
+        out["sample"] = {"periods": uz, "followed": mine, "counted": mine + _rows(
+            con, "SELECT COUNT(*) FROM own_new WHERE state = 'izvan'")[0][0]}
     return out
 
 

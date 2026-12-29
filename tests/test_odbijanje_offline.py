@@ -1,10 +1,9 @@
 """When the price bounced after a fall (makrosit/odbijanje.py, ui/makro_odb.py), offline: what counts as a bounce, the
-depth of a fall, separate falls, the sources (daily candles paged and only finished days, the monthly funding files
-and a missing one, the live fundings, Fear & Greed), the money supply only from its publication day, a sign that the
+depth of a fall, separate falls, the sources (daily candles, only finished days with the exchange's own trades, the hourly
+funding page by page over several nights, Fear & Greed), the money supply only from its publication day, a sign that the
 newer part confirms against one that only the older part shows, the whole measurement on a made-up price path, and the
 page section with and without a reliable sign."""
 import calendar
-import io
 import math
 import os
 import random
@@ -13,12 +12,13 @@ import sys
 import tempfile
 import unittest
 import urllib.error
-import zipfile
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from makrosit import collect as C  # noqa: E402
+from makrosit import hlsvijece as L  # noqa: E402
 from makrosit import odbijanje as O  # noqa: E402
 from ui import makro_odb as MO  # noqa: E402
 
@@ -136,11 +136,17 @@ class SignTest(unittest.TestCase):
         self.assertFalse(r["robust"])
 
 
-def zipped(text):
-    b = io.BytesIO()
-    with zipfile.ZipFile(b, "w") as z:
-        z.writestr("f.csv", text)
-    return b.getvalue()
+H = 3600
+
+
+def hl(body, first=O.DATA_FROM - 100 * D, funding=O.DATA_FROM + 75 * D):
+    """The exchange: daily candles (without a trade of its own before DATA_FROM) and the hourly funding, 500 an answer."""
+    if body["type"] == "candleSnapshot":
+        a, b = body["req"]["startTime"] // 1000, body["req"]["endTime"] // 1000
+        return [{"t": t * 1000, "o": "100", "h": "110", "l": "90", "c": "105", "v": "7", "n": int(t >= O.DATA_FROM)}
+                for t in range(max(first, -(-a // D) * D), b + 1, D)]
+    a, b = max(funding, -(-body["startTime"] // 1000 // H) * H), body["endTime"] // 1000
+    return [{"coin": body["coin"], "time": t * 1000 + 76, "fundingRate": "0.00001", "premium": "0"} for t in range(a, b + 1, H)][:O.FUND_PAGE]
 
 
 class SourcesTest(unittest.TestCase):
@@ -150,97 +156,90 @@ class SourcesTest(unittest.TestCase):
         self.con = C.connect(os.path.join(self.tmp, "m.db"))
         self.addCleanup(self.con.close)
         O.ensure(self.con)
+        self.asked = []
 
-    def test_candles_paged_finished_days_only(self):
-        calls = []
+    def reader(self, net=hl):
+        def ask(body):
+            self.asked.append(body)
+            return net(body)
+        return L.Reader(self.tmp, gate=L.Gate(per_min=10 ** 9, gap=0), net=ask, tries=1)
 
-        def get(url):
-            calls.append(url)
-            start = int(url.rsplit("startTime=", 1)[1]) // 1000
-            days = [start + i * D for i in range(1000) if start + i * D <= NOW]
-            return [[t * 1000, "100", "110", "90", "105", "5", 0, "777", 1, "1", "1", "0"] for t in days]
-
-        self.assertEqual(O.candles(self.con, NOW, get=get), [])
+    def test_candles_only_finished_days_with_its_own_trades(self):
+        self.con.execute("INSERT INTO od_d VALUES ('ETH', 0, 1, 1, 1, 1, 1)")          # a row of the source used before
+        self.assertEqual(O.candles(self.con, NOW, self.reader()), [])
         rows = O.load_days(self.con, "ETH")
         self.assertEqual(rows[0][0], O.DATA_FROM)
         self.assertEqual(rows[-1][0], NOW // D * D - D)            # today's candle is not finished
-        self.assertEqual(rows[-1][1:], (100.0, 110.0, 90.0, 105.0, 777.0))
+        self.assertEqual(rows[-1][1:5], (100.0, 110.0, 90.0, 105.0))
+        self.assertAlmostEqual(rows[-1][5], 7 * (110 + 90 + 105) / 3)
         self.assertEqual(len(rows), (NOW // D * D - O.DATA_FROM) // D)
-        n = len(calls)
-        self.assertEqual(n, 6)                                    # 3 pages a coin
-        O.candles(self.con, NOW + D, get=get)
-        self.assertEqual(len(calls) - n, 2)                       # later: one small call a coin
-        self.assertIn(f"startTime={(NOW // D * D - 3 * D) * 1000}", calls[-1])
+        self.assertEqual(len(self.asked), 2)                      # the whole past is one answer a coin
+        O.candles(self.con, NOW + D, self.reader())
+        self.assertEqual(self.asked[-1]["req"]["startTime"], (NOW // D * D - 3 * D) * 1000)       # later: only the last days
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM od_d WHERE sym='ETH'").fetchone()[0], 1)    # kept, not read
 
     def test_candle_error_keeps_the_other_coin(self):
-        def get(url):
-            if "ETHUSDT" in url:
+        def net(body):
+            if body["req"]["coin"] == "ETH":
                 raise OSError("down")
-            return [[O.DATA_FROM * 1000, "1", "2", "0.5", "1.5", "5", 0, "9", 1, "1", "1", "0"]]
+            return hl(body)
 
-        errs = O.candles(self.con, NOW, get=get)
+        errs = O.candles(self.con, NOW, self.reader(net))
         self.assertEqual(len(errs), 1)
         self.assertIn("ETH", errs[0])
-        self.assertEqual(len(O.load_days(self.con, "BTC")), 1)
+        self.assertGreater(len(O.load_days(self.con, "BTC")), 1000)
+        self.assertEqual(O.load_days(self.con, "ETH"), [])
 
-    def test_funding_files(self):
-        self.assertEqual(O.parse_funding(zipped("calc_time,funding_interval_hours,last_funding_rate\n"
-                                                "1793491200000,8,-0.00003076\n1793520000003,8,0.00001499\n")),
-                         [(1793491200, -0.00003076), (1793520000, 0.00001499)])
-        months = O._months(NOW)
-        self.assertEqual(months[0], "2020-01")
-        self.assertEqual(months[-1], "2026-11")                    # the running month has no file
-        asked = []
+    def test_the_past_of_the_funding_comes_over_several_nights(self):
+        first, nights = O.DATA_FROM + 75 * D, 0
+        while True:
+            n = len(self.asked)
+            self.assertEqual(O.funding(self.con, NOW + nights * D, self.reader()), [])
+            self.assertLessEqual(len(self.asked) - n, O.FUND_PASS)
+            nights += 1
+            got = {c: O.load_series(self.con, f"hlfund:{c}") for c in O.COINS}
+            fund = O.features(self.con, "ETH", [], NOW + (nights - 1) * D)["fund"]
+            if got["ETH"] and got["ETH"][-1][0] >= NOW - H:
+                break
+            self.assertIsNone(fund(0, first + 9 * D))              # half a past is not judged
+            self.assertLess(nights, 9)
+        self.assertEqual(nights, 5)
+        self.assertIsNotNone(fund(0, first + 9 * D))
+        for c in O.COINS:
+            t = [x[0] for x in got[c]]
+            self.assertEqual((t[0], {b - a for a, b in zip(t, t[1:])}), (first, {H}))              # every hour once
+        n = len(self.asked)
+        O.funding(self.con, NOW + 6 * D, self.reader())
+        self.assertEqual(len(self.asked) - n, 2)                   # a usual night: one small answer a coin
 
-        def get(url):
-            asked.append(url)
-            if "2026-11" in url or "2020-03" in url:
-                raise urllib.error.HTTPError(url, 404, "nf", {}, None)
-            if "2020-05" in url:
-                raise OSError("timeout")
-            ym = url.rsplit("fundingRate-", 1)[1][:7]
-            t = calendar.timegm((int(ym[:4]), int(ym[5:]), 1, 0, 0, 0))
-            return zipped(f"calc_time,funding_interval_hours,last_funding_rate\n{t * 1000},8,0.0001\n")
+    def test_funding_error_and_fng(self):
+        def net(body):
+            if body["coin"] == "BTC":
+                raise urllib.error.HTTPError("x", 429, "busy", {}, None)
+            return hl(body)
 
-        r = O.funding_archive(self.con, NOW, get=get)
-        self.assertEqual(r["tried"], 2 * len(months))
-        st = dict(self.con.execute("SELECT name, ok FROM od_files"))
-        self.assertEqual(st["f:BTCUSDT:2020-03"], 0)               # an old missing month: never asked again
-        self.assertNotIn("f:BTCUSDT:2026-11", st)                  # last month's file may still appear
-        self.assertNotIn("f:BTCUSDT:2020-05", st)                  # a timeout is tried again
-        n = len(asked)
-        O.funding_archive(self.con, NOW, get=get)
-        self.assertEqual(len(asked) - n, 4)                        # only 2026-11 and 2020-05, both coins
-        self.assertEqual(len(O.load_series(self.con, "fund:BTC")), len(months) - 3)
-
-    def test_funding_live_and_fng(self):
-        def get(url):
-            if "alternative.me" in url:
-                return {"data": [{"value": "10", "timestamp": str(NOW // D * D)}, {"value": "x", "timestamp": "1"},
-                                 {"value": "55", "timestamp": str(NOW // D * D - D)}]}
-            if "ETHUSDT" in url:
-                raise urllib.error.HTTPError(url, 451, "blocked", {}, None)
-            return [{"symbol": "BTCUSDT", "fundingTime": (NOW - 8 * 3600) * 1000, "fundingRate": "0.0001"},
-                    {"symbol": "BTCUSDT", "fundingTime": NOW * 1000, "fundingRate": "-0.0002"}]
-
-        errs = O.funding_live(self.con, NOW, get=get)
-        self.assertEqual(errs, ["funding ETH: HTTPError 451"])
-        self.assertEqual(O.load_series(self.con, "fund:BTC")[-1], (NOW, -0.0002))
-        self.assertEqual(O.fng_history(self.con, get=get), 2)
+        self.assertEqual(O.funding(self.con, NOW, self.reader(net), most=3), ["funding BTC: HTTPError 429"])
+        self.assertEqual(len(O.load_series(self.con, "hlfund:ETH")), 2 * O.FUND_PAGE)
+        self.assertEqual(O.fng_history(self.con, get=lambda url: {"data": [
+            {"value": "10", "timestamp": str(NOW // D * D)}, {"value": "x", "timestamp": "1"},
+            {"value": "55", "timestamp": str(NOW // D * D - D)}]}), 2)
         self.assertEqual(dict(O.load_series(self.con, "fng"))[NOW // D * D], 10.0)
 
     def test_source_needs_candles(self):
-        from unittest import mock
-        with mock.patch.object(C, "_json", side_effect=OSError("down")), \
-                mock.patch.object(C, "_get", side_effect=OSError("down")):
+        with mock.patch.object(C, "_get", side_effect=OSError("down")), mock.patch.object(L, "GAP", 0), \
+                mock.patch.object(L.time, "sleep", side_effect=AssertionError("the next night is the retry")):
             with self.assertRaises(ValueError):
                 O.src_odbijanje(NOW, self.con, b=10)
 
+    def test_only_the_allowed_sources(self):
+        with open(O.__file__, encoding="utf-8") as f:
+            self.assertNotRegex(f.read().lower(), r"binance|bybit|okx|c\.bns|c\.fapi")
+
 
 def wavy(n=1500, seed=2):
-    """A price path with falls and recoveries from 2021 on: [(day, o, h, l, c, vol)]."""
+    """A price path with falls and recoveries from 2023 on: [(day, o, h, l, c, vol)]."""
     rnd = random.Random(seed)
-    t0 = calendar.timegm((2020, 10, 1, 0, 0, 0))
+    t0 = calendar.timegm((2023, 1, 1, 0, 0, 0))
     out, c = [], 30000.0
     for i in range(n):
         o = c
@@ -274,8 +273,8 @@ class AnalyseTest(unittest.TestCase):
         else:
             self.assertEqual(r["now"]["run"], 0)
 
-    def test_no_dip_days_before_2021(self):
-        days = wavy(n=80)                                         # ends in 2020
+    def test_no_dip_days_before_the_test_begins(self):
+        days = wavy(n=80)                                         # ends in March 2023
         r = O.analyse(days, {}, b=10)
         self.assertEqual(r["dip_days"], 0)
         self.assertIsNone(r["share"])

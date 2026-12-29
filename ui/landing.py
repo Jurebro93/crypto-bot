@@ -751,6 +751,8 @@ def data_ctas(lang, v):
     try:
         from ui import marketpub as M
         d = M.snapshot()
+        if d and not M.smije():             # 28.12.: only the hours, which are our own calls (makrosit/izvori.json)
+            d = {"hours": d.get("hours")}
         if d:
             if d.get("regime"):
                 sc = d["regime"][-1][1]

@@ -16,6 +16,8 @@
     smjer24, 7      the conclusion of the home page a day and a week later: "up"    how often the price goes that way: the share of the year before
                     is Bitcoin above its first hourly price after it was said
     smjer_novcic    "up tomorrow" with nothing but the usual chance p               the same: whoever claims a direction has to beat it
+    ucenje1_, 7_    "up in a day, a week" with the chance p, or "up", "down" with    how often the price goes that way: the share of the year before
+                    none, by each way of guessing of ucenje/smjer.py; unseen
     opis            the sentence about a day that is over, never judged             None
 """
 import hashlib
@@ -27,6 +29,7 @@ import sqlite3
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAZMAK_S = 600                    # a claim this little too early still starts a new day: the hourly passes are never exactly on time
 TKO = ("ai", "rules")             # who can have said a direction: how v begins
+GODINA, NAJMANJE = 365, 180       # the usual share of rises: that of the last year, from at least half of it
 STUPCI = ("kad", "vrsta", "coin", "rok", "p", "lo", "hi", "osnova", "hr", "en", "v", "vidljivo", "izvor_id")
 STALNO = "id, upisano, " + ", ".join(STUPCI)     # what never changes and what the fingerprint covers
 UPIS = f"INSERT INTO tvrdnja ({', '.join(STUPCI)}) VALUES ({', '.join(':' + s for s in STUPCI)})"
@@ -71,6 +74,12 @@ def upisi(con, *a, **k):
     return con.execute(UPIS, redak(*a, **k)).rowcount == 1
 
 
+def udio_rasta(dani, dan, h):
+    """How often (0 to 1) the price was higher than h days before, over the year that ended with the day `dan`. dani: {day number: close}."""
+    x = [dani[d] > dani[d - h] for d in range(dan - GODINA + 1, dan + 1) if d in dani and d - h in dani]
+    return round(sum(x) / len(x), 4) if len(x) >= NAJMANJE else None
+
+
 def sha(redovi):
     """The fingerprint of rows (the columns STALNO, by id): sha256 of one JSON list a line. Whoever is given the rows can work it out again."""
     h = hashlib.sha256()
@@ -95,13 +104,16 @@ def _izvan(r):
     return r["ishod"] / (r["lo"] if r["lo"] is not None and r["ishod"] < r["lo"] else r["hi"]) - 1
 
 
-def _odvojene(svi):
-    """The claims that count: of those of one coin whose days overlap only the first, so that one day is not counted four times. Which ones they are is known
-    before any result."""
-    do, out = {}, []
+def odvojene(svi):
+    """The claims that count: of those whose days overlap only the first, so that one day is not counted four times. All coins go in step: with that first one count those of the
+    other coins that end at the same moment, and a coin that missed it waits for the next (a coin on weeks of its own would make two cases of one week). Which ones they are is
+    known before any result."""
+    do, uzeti, out = 0, set(), []
     for r in svi:
-        if r["kad"] >= do.get(r["coin"], 0) - RAZMAK_S:
-            do[r["coin"]] = r["rok"]
+        if r["kad"] >= do - RAZMAK_S:
+            do, uzeti = r["rok"], set()
+        if r["rok"] == do and r["coin"] not in uzeti:
+            uzeti.add(r["coin"])
             out.append(r)
     return out
 
@@ -110,7 +122,7 @@ def _zbroji(vrste):
     from ui import zakljucci as Z          # the one rule of the app for what may be said
     out = {}
     for vrsta, svi in vrste.items():
-        broji, po = [r for r in _odvojene(svi) if r["tocno"] is not None], {}
+        broji, po = [r for r in odvojene(svi) if r["tocno"] is not None], {}
         for r in broji:
             po.setdefault(r["rok"], []).append(r["tocno"] - r["osnova"])
         n, po = len(broji), [po[k] for k in sorted(po)]
@@ -131,7 +143,7 @@ def sazetak(path=None):
     """{(kind, who, seen): {...}} for every kind that can be judged, also while nothing is judged yet; {} without a ledger. Never raises.
         who          "ai" or "rules" said the direction, "" for every other kind; seen: 1 = a reader could see the claim, 0 = nobody could. Each has numbers of its
                      own, not to be added up: what was shown keeps its number after it is no longer shown, and on one day both the AI and the rules may have spoken
-        n, tocno     the claims that count (_odvojene) and how many of them came true
+        n, tocno     the claims that count (odvojene) and how many of them came true
         kasno        how many of the n came in only after their day: for those the ledger vouches no more than the table they were copied from
         inace        the usual share, 0 to 1: how often they would have come true anyway (the mean of osnova)
         razdoblja    how many separate periods they cover

@@ -117,6 +117,14 @@ def btc_months(get, now):
     return out
 
 
+def btc_iz_serije(now, path=None):
+    """{month: the close of its last day} from the daily series of the projects (market/cijene.zatvaranja); a month without its last day is left out."""
+    from market import cijene
+    dani = cijene.zatvaranja("btc", 6000, now, path)
+    zadnji = {month0(t): c for t, c in dani if month0(t + D) != month0(t)}
+    return {m: c for m, c in zadnji.items() if m < month0(now)}
+
+
 def changes(s):
     """{month: log(v[m] / v[previous month])} of consecutive months."""
     ms = sorted(s)
@@ -212,7 +220,12 @@ def src_novac(now, con, get_text=None, get_json=None):
     except Exception as e:  # noqa: BLE001
         errs.append(f"M3 ECB: {C._err(e)}")
     try:
-        btc = btc_months(get_json, now)
+        from makrosit import izvori
+        if izvori.novo("novac"):          # 28.12.: our own daily closes: two years now, a month more every month (MIN_MONTHS decides when they say something)
+            btc = btc_iz_serije(now)
+            out["_dijelovi"] = {"btc": ["coingecko"], "test": ["sluzbeno", "coingecko"]}
+        else:
+            btc = btc_months(get_json, now) if izvori.dohvat(("bitstamp",)) else {}
         out["btc"] = sorted(btc.items())
     except Exception as e:  # noqa: BLE001
         errs.append(f"BTC Bitstamp: {C._err(e)}")
