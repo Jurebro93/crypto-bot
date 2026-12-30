@@ -1,6 +1,13 @@
 [
  {
   "datum": "2026-12-30",
+  "naslov": "Stranice memecoina: bez starih ocjena",
+  "tekst": "Stranica memecoina znala je početi ocjenom koju smo izračunali prije više tjedana. Sada ocjena i razlozi stoje samo ako je znak iz zadnjeg dana. Kad novog znaka nema, stranica počinje mjestom coina na popisu 20 najboljih, a upozorenja s provjere sigurnosti ostaju uvijek. Engleska verzija aplikacije ima manje rečenica na hrvatskom.",
+  "naslov_en": "Memecoin pages: no old scores",
+  "tekst_en": "The page of a memecoin could open with a score we had worked out weeks ago. A score and its reasons now stand there only when the sign is from the last day. When there is no new sign, the page opens with the place of the coin on the list of the 20 best, and warnings from the safety check always stay. The English version of the app has fewer sentences in Croatian."
+ },
+ {
+  "datum": "2026-12-30",
   "naslov": "Novi izgled: Danas, Coini i Naučeno",
   "tekst": "Aplikacija se sada otvara na ekranu Danas. Jedna rečenica kaže kako je prošao dan, a ispod nje su cijena Bitcoina, veliki coini kao točke i sljedeći važan datum. Ostatak starog prvog ekrana stoji pod „Prikaži sve”. Projekti se sada zovu Coini i pokazuju je li se jučer pomaknulo cijelo tržište ili samo jedan coin. Tokeni se zovu Memecoini, a influenceri i novčanici su u istoj stavci. Naučeno je novi pogled u Tržištu: u koliko je tjedana Bitcoin završio u rasponu koji smo izračunali. Strelica „Moglo bi gore” i „Moglo bi dolje” više nema: kamo će cijena, ne znamo. Nije financijski savjet.",
   "naslov_en": "A new look: Today, Coins and Lessons",

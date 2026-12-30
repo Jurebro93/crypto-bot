@@ -482,7 +482,14 @@ def _dio(code, raw, gz, pri, lang):
     from ui import admstrip
     body = (raw if raw is not None else gzip.decompress(gz)).decode("utf-8")
     for cls in ("ms-app-hr" if lang == "en" else "ms-app-en",) + (() if pri else ("pri-only",)):
-        body = admstrip.strip(body, cls)
+        dio = admstrip.strip(body, cls)
+        if cls != "pri-only" and "</main>" in body and "</main>" not in dio:
+            # 30.12.: a half that does not close took the end of the page with it (seen in the first minutes after a start, cause not found). The page stays whole: its own style
+            # shows one language. Not so for what this reader may not see, which is cut to the end
+            od = body[body.rfind("<", 0, len(os.path.commonprefix((body, dio))) + 1):body.rindex("</main>")]
+            print(f"ui: {cls} se ne zatvara ({len(body)} znakova, od njega do kraja {len(od)}, div {od.count('<div')}/{od.count('</div>')}): {od[:80]!r} … {od[-160:]!r}", flush=True)
+            continue
+        body = dio
     return code, body.encode("utf-8")
 
 

@@ -265,7 +265,7 @@ class TokenPage(unittest.TestCase):
 
     def _render(self, **kw):
         from ui import data, evidence, pages
-        sig = {"ts": NOW - 300, "token": MINT, "symbol": "GIGAFROG", "name": "Giga Frog", "score": 60, "price": 0.000412,
+        sig = {"ts": kw.get("ts", time.time() - 300), "token": MINT, "symbol": "GIGAFROG", "name": "Giga Frog", "score": 60, "price": 0.000412,
                "mcap": 412_000, "liquidity": 61_000, "features": '{"turnover": 1.0, "smart_money": 1}', "weights": "{}",
                "sources": "dex", "url": None}
         rug = {"mint": MINT, "symbol": "GIGAFROG", "verdict": kw.get("verdict", "PROLAZI"), "score": 94, "checked_at": NOW - 600,
@@ -275,7 +275,8 @@ class TokenPage(unittest.TestCase):
                 "priceUsd": "0.000412", "marketCap": 412_000, "liquidity": {"usd": 61_000}, "volume": {"h1": 41_000},
                 "txns": {"h1": {"buys": 166, "sells": 78}}, "priceChange": {"m5": 3.7, "h1": 18.4, "h6": 59.2, "h24": 142.0},
                 "pairCreatedAt": (time.time() - 11 * 3600) * 1000}
-        with mock.patch.object(data, "event_tokens", return_value=[]), \
+        with mock.patch.object(data, "event_tokens", return_value=kw.get("ev", [])), \
+                mock.patch("kvaliteta.top20.mjesta", return_value=kw.get("lista", {})), \
                 mock.patch.object(data, "hype_signals", return_value=[sig]), \
                 mock.patch.object(data, "rug_reports", return_value=[rug]), \
                 mock.patch.object(data, "paper_candidates", return_value=[]), \
@@ -285,7 +286,7 @@ class TokenPage(unittest.TestCase):
                 mock.patch.object(data, "token_tier", return_value=None), \
                 mock.patch.object(data, "q", return_value=[]), \
                 mock.patch.object(evidence, "live_pair", return_value=pair), \
-                mock.patch.object(evidence, "details", return_value=(0, {"smart_buyers": ["a", "b", "c"]})), \
+                mock.patch.object(evidence, "details", return_value=(0, {"smart_buyers": ["a", "b", "c"], **kw.get("det", {})})), \
                 mock.patch.object(evidence, "tweets", return_value=(0, [])), \
                 mock.patch.object(tokenchart, "calls", return_value=[]), \
                 mock.patch("ui.kol.token_section", return_value=""), \
@@ -321,6 +322,38 @@ class TokenPage(unittest.TestCase):
         top = html.split("Kako je dobio ocjenu")[0]
         for gone in ("Confidence", "Šansa <", "ⓘ", "💀", "🏆", "Natjecanje</h2>", "Svježa provjera"):
             self.assertNotIn(gone, top)
+
+    MJESTO = {"status": "U20", "mjesto": 4, "od": NOW - 5 * 86400, "kod": None, "promet": None, "simbol": "GIGAFROG", "oprez": None}
+
+    def test_a_signal_of_last_month_says_nothing_of_today(self):
+        """30.12., on 16 of the 20 listed memecoins: the page opened with "Umjerena šansa" and "ime je upravo trending na X-u" from a signal of November."""
+        import datetime as dt
+        from zoneinfo import ZoneInfo
+        from kvaliteta import top20
+        trend = {"det": {"x_trend": "GIGA", "copycats": 9, "search_rise": 3}, "ev": [{"role": "canonical", "event": "Izbori", "event_date": "2020-01-01", "symbol": "GIGAFROG", "url": None,
+                                                                                      "score": 9, "keyword": "x", "cto": 0, "data": {}}]}
+        staro = {"ts": time.time() - 45 * 86400, **trend}
+        rijeci = ("Umjerena šansa", "Dobra šansa", "Premalo dokaza", "Pouzdanost", "šansa za skok", "<b>Za:</b>", "trending", "Novac ulazi brzo", "Alat vidi", "Izbori“", "nadolazećeg")
+        novo = self._render(**trend)[1]
+        self.assertIn("Pouzdanost", novo)
+        self.assertNotIn("nadolazećeg", novo)                               # an event that has passed is no reason, whatever the age of the signal
+        self.assertNotIn("Pravi je token događaja", novo)
+        d = dt.datetime.fromtimestamp(staro["ts"], ZoneInfo("Europe/Zagreb"))
+        for lista in ({}, {MINT: dict(self.MJESTO, status=top20.U20)}):
+            html = self._render(lista=lista, **staro)[1]
+            for r in rijeci:
+                self.assertNotIn(r, html, (bool(lista), r))
+            self.assertEqual(html.count("ms-panel ms-verdict"), 1)
+            self.assertEqual('id=tkp-popis' in html, bool(lista))           # a listed coin opens with its place on the list
+            if not lista:
+                self.assertIn("Nema novih znakova", html)
+                self.assertRegex(html, rf"Zadnji je od (?:<span[^>]*>)?{d.day}\. ?{d.month}\.")
+        # what stops a buy stays, whatever the age of the signal
+        html = self._render(verdict="ODBAČEN", fails=["dev je izvukao likvidnost"], lista={MINT: dict(self.MJESTO, status=top20.U20)}, **staro)[1]
+        self.assertIn("Pao na provjeri ruga", html)
+        self.assertIn("Rug filter ga je odbacio: dev je izvukao likvidnost.", html)
+        self.assertNotIn("Pouzdanost", html)
+        self.assertNotIn("<b>Za:</b>", html)
 
     def test_rejected_token_is_locked_in_words(self):
         _, html = self._render(verdict="ODBAČEN", fails=["dev je izvukao likvidnost"])

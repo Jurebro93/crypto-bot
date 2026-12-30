@@ -3,6 +3,8 @@
 Every sentence is built from a stored number (no free text is invented), so the interpretation can be checked
 against the sections below it in the pop-up / token page. It is a reading of the data, not advice.
 """
+import time
+
 from ui import confidence, data, evidence
 from ui.html import esc
 from ui.labels import bez_sluzbe
@@ -48,6 +50,20 @@ def _smart(wallets, syms):
     return lines
 
 
+DAN = 86400                                  # what a signal saw is said as today's for a day (25.12. for the chance, 30.12. for all of it)
+TRAJNO = ("smart_buyers", "pumpfun")         # of its details: who bought first and how the supply is split; the rest is of that moment
+
+
+def trajno(det):
+    return {k: v for k, v in (det or {}).items() if k in TRAJNO}
+
+
+def uloga(ev, now=None):
+    """"canonical" while an event of the calendar that this token is the real one of is still to come (30.12.: one of 1 November was still a reason on 30 December)."""
+    dan = time.strftime("%Y-%m-%d", time.gmtime(now))
+    return "canonical" if any(e["role"] == "canonical" and str(e.get("event_date") or "") >= dan for e in ev or ()) else None
+
+
 def interpret(mint, view=None):
     """(headline, [paragraph html]) for the top of a token's page.
     view (8.12., zapis/): ui/tokenstranica.app_view of the page. For a token with a stored record the sentences print
@@ -62,11 +78,16 @@ def interpret(mint, view=None):
     pair = evidence.live_pair(mint)
     _, tw = evidence.tweets(mint)
     f = (data.js(sig["features"], {}) or {}) if sig else {}
+    now = time.time()
+    staro = bool(sig) and now - (sig.get("ts") or 0) > DAN
+    if staro:
+        f, det, tw = {}, trajno(det), []
+    ev = [e for e in ev if str(e.get("event_date") or "") >= time.strftime("%Y-%m-%d", time.gmtime(now))]
     mk = (rug or {}).get("data", {}).get("market") or {}
     liq = ((pair or {}).get("liquidity") or {}).get("usd") or (sig or {}).get("liquidity") or mk.get("liquidity")
     mcap = (pair or {}).get("marketCap") or (pair or {}).get("fdv") or (sig or {}).get("mcap") or mk.get("mcap")
     role = "canonical" if any(e["role"] == "canonical" for e in ev) else None
-    conf, parts = confidence.score(sig["score"] if sig else None, f, det, rug["verdict"] if rug else None, role, liq, mcap)
+    conf, parts = confidence.score(sig["score"] if sig and not staro else None, f, det, rug["verdict"] if rug else None, role, liq, mcap)
     level, _ = confidence.level(conf)
     sym = ((pair or {}).get("baseToken") or {}).get("symbol") or (sig or {}).get("symbol") or (rug or {}).get("symbol") or mint[:6]
     syms = data.symbols()
@@ -121,7 +142,7 @@ def interpret(mint, view=None):
     elif n_auth >= 5:
         pro.append(f"Na X-u ga spominje {n_auth} različitih autora ({views:,} pregleda), ali bez velikih influencera, "
                    "pa je buzz zasad organski i malen.")
-    elif sig:
+    elif sig and not staro:
         con.append("Na X-u se o njemu gotovo ne priča" + (f" ({n_auth} autora)" if n_auth else "") + ".")
     if f.get("kol_x"):
         pro.append("Praćeni KOL računi su ga objavili na X-u.")
@@ -189,6 +210,9 @@ def interpret(mint, view=None):
         head = f"Alat ne bi ulazio u {esc(sym)}: rug filter je našao tvrdi problem."
     elif crashed:
         head = f"Alat ne bi sada ulazio u {esc(sym)}: cijena se srušila u zadnjem satu, signali su od prije pada."
+    elif staro:
+        from ui.xsvjeze import datum
+        head = f"Novih znakova nema; zadnji je od {datum(sig['ts'])}"
     elif level == "visoka":
         head = (f"Alat vidi <b>dobru šansu</b> da {esc(sym)} nastavi rasti u sljedećim satima: više neovisnih izvora "
                 "se slaže.")
@@ -196,7 +220,8 @@ def interpret(mint, view=None):
         head = (f"Alat vidi <b>umjerenu šansu</b> za rast {esc(sym)}: postoje pravi signali, ali nisu svi potvrđeni.")
     else:
         head = (f"Alat zasad <b>ne vidi dovoljno dokaza</b> da će {esc(sym)} rasti: signala je malo ili su slabi.")
-    head += f" Pouzdanost {conf}/100 ({level})."   # 10.11. (prijedlog 4.3): "Confidence" → "pouzdanost" svugdje
+    if not staro:
+        head += f" Pouzdanost {conf}/100 ({level})."   # 10.11. (prijedlog 4.3): "Confidence" → "pouzdanost" svugdje
 
     out = []
     if facts:
@@ -215,8 +240,8 @@ def interpret(mint, view=None):
     if watch:
         out.append("<p class=mut><b>Što bi podiglo procjenu:</b> " + ", ".join(watch) + ". Prodaje deva ili top holdera, pad "
                    "likvidnosti ili prestanak spominjanja na X-u bi je spustili.</p>")
-    out.append("<p class=mut style='font-size:12px'>Ovo je čitanje izmjerenih podataka, ne savjet. Koliko je takva procjena "
-               "dosad bila točna vidi se u tablici „Je li confidence točan?“ na stranici Demo trading.</p>")
+    out.append("<p class=mut style='font-size:12px'>Ovo je čitanje izmjerenih podataka, ne savjet." + ("" if staro else " Koliko je takva procjena "
+               "dosad bila točna vidi se u tablici „Je li confidence točan?“ na stranici Demo trading.") + "</p>")
     return head, out
 
 

@@ -2020,15 +2020,18 @@ def token(mint, qs):
             why_bad = "Rug filter ga je odbacio: " + labels.bez_sluzbe("; ".join((rug["data"].get("hard_fails") or ["tvrdi pad"])[:2]))
 
     sig = sigs[0] if sigs else None
-    from ui import confidence, sansa
+    from ui import confidence, narrative, sansa
     _, det = evidence.details(mint)
     pc = data.paper_candidates(mint)
     cand = pc[0] if pc else None
     cs = evidence.checks(mint, sig, det, rug, ev, cand)
     role = "canonical" if any(e["role"] == "canonical" for e in ev) else None
     mk = (rug["data"].get("market") if rug else None) or {}
-    feats = (data.js(sig["features"], {}) or {}) if sig else {}
-    cargs = (sig["score"] if sig else None, feats, det, rug["verdict"] if rug else None, role,
+    # 25.12.: a chance for a jump is said only from a signal of the last day, never from an old one. 30.12.: nor is anything else the signal saw (a trend on X, who posted it, volume):
+    # 16 of the 20 listed memecoins opened with "Umjerena šansa" and "ime je upravo trending na X-u" from a signal of November
+    svjez = bool(sig and now - (sig.get("ts") or 0) <= narrative.DAN)
+    feats, sada = ((data.js(sig["features"], {}) or {}), det) if svjez else ({}, narrative.trajno(det))
+    cargs = (sig["score"] if svjez else None, feats, sada, rug["verdict"] if rug else None, narrative.uloga(ev, now),
              (sig or {}).get("liquidity") or mk.get("liquidity"), (sig or {}).get("mcap") or mk.get("mcap"))
     conf, parts = confidence.score(*cargs)
     keyed = confidence.parts_keyed(*cargs)
@@ -2045,10 +2048,9 @@ def token(mint, qs):
     h1 = ch.get("h1")
     m0 = _zone_mcap0(mint, now) if analysed else None
     zone_x = mcap_now / m0 if (mcap_now and m0) else None
-    from ui import narrative
     try:
         from ui.radar import reasons as _reasons
-        why = _reasons(feats, det) if sig else []
+        why = _reasons(feats, sada) if svjez else []
     except Exception:  # noqa: BLE001
         why = []
 
@@ -2101,8 +2103,11 @@ def token(mint, qs):
     pdd = (((tview or {}).get("pd") or (None, None, {}))[2] or {})
     pdd = {"m": pdd.get("m") or {}, "calls_s": (pdd.get("calls") or {}).get("stats")}
     # verdict panel, buttons, outside sites
+    word, kind = narrative.token_verdict(conf, mcap_now, rug["verdict"] if rug else None, locked, (top or {}).get("verdict"), h1, zone_x) if analysed else ("", "")
+    # the older analysis opens the page when it speaks of today: a fresh signal, a suggestion of today, or something that stops a buy; else the page opens as for a coin it does not know
+    govori = analysed and (svjez or zone_x is not None or kind == "bad")
     vst, vrata_kod = {}, None
-    if tracked and not analysed:   # 24.12.: a member the quality gate hides is on no list, so the page must not say it is
+    if tracked and not govori:   # 24.12.: a member the quality gate hides is on no list, so the page must not say it is
         from kvaliteta import vrata as _vr
         vst = _vr.stanje(mint)
         vrata_kod = vst["kod"] if vst["kod"] in _vr.KODOVI else None
@@ -2110,29 +2115,30 @@ def token(mint, qs):
     na_popisu, bio = (lista.get(mint) or {}).get("status") == top20.U20, bool((lista.get(mint) or {}).get("od"))
     popis = lambda uz=False: popis_panel(lista, mint, tracked or nas, vst if vrata_kod else None, uz)   # noqa: E731
     rput = raspon_citaj.put(mint)      # its range: in the file of the few tokens only the app reads, else None (raspon.db)
-    if analysed:
-        word, kind = narrative.token_verdict(conf, mcap_now, rug["verdict"] if rug else None, locked,
-                                             (top or {}).get("verdict"), h1, zone_x)
+    if govori:
+        if not (why or why_bad or zone_x is not None) and rug and rug["data"].get("flags"):
+            why = ["Provjera ruga: " + labels.bez_sluzbe("; ".join(rug["data"]["flags"][:2])) + "."]
         sentence = narrative.token_sentence(why, word, zone_x, why_bad, h1)
         za, protiv = narrative.za_protiv(keyed, parts)
         zt, pt = narrative.za_protiv_line(za, protiv, html=True)
-        # 25.12.: a chance for a jump is said only from a signal of the last day, never from an old one
-        svjez = bool(sig and now - (sig.get("ts") or 0) <= 86400)
-        lbl = R.cat(R.dot(kind) if kind in ("warn", "bad") else "", f"Pouzdanost {conf} · šansa za skok {sn}" if svjez else
-                    f"Pouzdanost {conf}")
-        # 27.11. (vlasnik, tocnost/): the scores as shown now are written down; each gets its measured accuracy line
-        from ui import tocnost as _toc
-        _toc.log("pouzdanost", [(mint, confidence.level(conf)[0], conf, mcap_now)], now)
-        _toc.log("sansa", [(mint, confidence.level(sn)[0], sn, mcap_now)], now)
-        acc = (_toc.CSS + _toc.line("pouzdanost", confidence.level(conf)[0], "Pouzdanost")
-               + (_toc.line("sansa", confidence.level(sn)[0], "Šansa za skok") if svjez else ""))
-        panel = (f'<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">{lbl}</div>{acc}<div class="ms-name">{esc(word)}</div>'
-                 f'<p>{esc(sentence)}</p><div class="tkp-go"><b>Za:</b> {zt} <b>Protiv:</b> {pt}</div></div>'
-                 + (popis(uz=True) if na_popisu or bio else ""))
+        lbl = R.cat(R.dot(kind) if kind in ("warn", "bad") else "", f"Pouzdanost {conf} · šansa za skok {sn}" if svjez else "Što znamo")
+        acc = ""
+        if svjez:
+            # 27.11. (vlasnik, tocnost/): the scores as shown now are written down; each gets its measured accuracy line
+            from ui import tocnost as _toc
+            _toc.log("pouzdanost", [(mint, confidence.level(conf)[0], conf, mcap_now)], now)
+            _toc.log("sansa", [(mint, confidence.level(sn)[0], sn, mcap_now)], now)
+            acc = _toc.CSS + _toc.line("pouzdanost", confidence.level(conf)[0], "Pouzdanost") + _toc.line("sansa", confidence.level(sn)[0], "Šansa za skok")
+        panel = (f'<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">{lbl}</div>{acc}<div class="ms-name">{esc(word)}</div><p>{esc(sentence)}</p>'
+                 + (f'<div class="tkp-go"><b>Za:</b> {zt} <b>Protiv:</b> {pt}</div>' if svjez else "") + "</div>" + (popis(uz=True) if na_popisu or bio else ""))
     elif na_popisu and vrata_kod:
         panel = vrata_panel(vst)
     elif na_popisu or bio or tracked or dlist:
         panel = popis()
+    elif analysed:
+        from ui.xsvjeze import datum as _datum
+        panel = ('<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Što znamo</div><div class="ms-name">Nema novih znakova</div><p>'
+                 + (f"Zadnji je od {_datum(sig['ts'])} " if sig else "") + "Tržište i vanjske stranice su ispod.</p></div>")
     elif small_untracked:
         panel = ('<div class="ms-panel ms-verdict tkp-v"><div class="ms-lbl">Ne pratimo</div><div class="ms-name">'
                  'Nije u analizi</div><p>Ovaj token ne pratimo: vrijedi ispod 30.000 $. '
@@ -2262,8 +2268,8 @@ def token(mint, qs):
         full.append(f'<details class="tkp-d"{" open" if opened else ""}>'
                     + _sum_row("Cijelo tumačenje", "za i protiv, svaki razlog")
                     + f'<div class="tkp-in"><p>{head_}</p>{"".join(paras)}'
-                    + (f"<p><b>Pouzdanost {conf}</b>, po dijelovima:</p><ul class=tkp-list>{pts}</ul>" if pts else "")
-                    + sansa.explain_html(sn, conf, an, pr, pa).replace("confidence", "pouzdanost") + "</div></details>")
+                    + (f"<p><b>Pouzdanost {conf}</b>, po dijelovima:</p><ul class=tkp-list>{pts}</ul>" if pts and svjez else "")
+                    + (sansa.explain_html(sn, conf, an, pr, pa).replace("confidence", "pouzdanost") if svjez else "") + "</div></details>")
     layers = _layers_html(mint, ev, sigs, rugs, pc, best, role, opened)
     full.append(f'<details class="tkp-d" id="slojevi"{" open" if opened else ""}>'
                 + _sum_row("Slojevi analize", "KOL, hype, rug, puls, walleti, X, event", f"{an} od {sansa.N}")
@@ -2280,7 +2286,7 @@ def token(mint, qs):
                            or ("kupci i prodavači u zadnjih 15 min" if live_html else "nema očitanja u zadnja 24 h"))
                 + f'<div class="tkp-in">{live_html}{_pulse_table(pl)}</div></details>')
     vise.append('<div class="ms-list">' + "".join(full) + "</div>")
-    vise.append("" if nezdrav else R.hint("Pouzdanost: koliko se neovisni izvori slažu. Šansa za skok: koliko je sličnih tokena nastavilo rasti.")
+    vise.append("" if nezdrav or not svjez else R.hint("Pouzdanost: koliko se neovisni izvori slažu. Šansa za skok: koliko je sličnih tokena nastavilo rasti.")
                 .replace("</p>", ' <a class="ms-acc" href="/pojmovnik#confidence" style="text-decoration:none">Pojmovnik</a></p>'))
     try:   # 20.11. (market/trziste.py): does this token follow the market; a compact timeline with its own jumps / drops
         from ui import trziste as _tz

@@ -25,6 +25,7 @@ import gzip
 import os
 import threading
 import time
+import zlib
 
 FRESH_S = int(os.environ.get("UI_CACHE_FRESH_S", "45"))
 STALE_S = int(os.environ.get("UI_CACHE_STALE_S", "900"))
@@ -188,6 +189,14 @@ def _same_snapshot(f, gz):
         return False
 
 
+def _cijela(raw, ime=""):
+    """Does a page have its end (30.12.: one was stored that stopped in the middle, seen after a start; cause not found). What is no page is whole. The log says where it stopped."""
+    if b"<main>" not in raw or b"</main>" in raw:
+        return True
+    print(f"pagecache: stranica {ime} bez kraja ({len(raw)} B), ne uzimam je: … {raw[-160:]!r}", flush=True)
+    return False
+
+
 def _save_snap(key, gz, ts=None):
     f = _snap_file(key)
     if not f:
@@ -218,9 +227,10 @@ def _load_snap(key, stale_ok=False):
             return None
         with open(f, "rb") as fh:
             gz = fh.read()
-    except OSError:
+        cijela = not gz or _cijela(gzip.decompress(gz), key[0] + " s diska")
+    except (OSError, EOFError, zlib.error):
         return None
-    return (mt, 200, None, gz) if gz else None
+    return (mt, 200, None, gz) if gz and cijela else None
 
 
 class _NoSlot:
@@ -250,6 +260,14 @@ def _build(key, build, light=False):
             return hit
     code, raw = res[0], res[1]
     keep = res[2] if len(res) > 2 else True   # 13.11.: an English copy still partly Croatian is served, not kept
+    if code == 200 and not _cijela(raw, key[0]):
+        _fail(key, "stranica bez kraja")
+        with _lock:
+            hit = _store.get(key)
+        hit = hit or _load_snap(key, stale_ok=True)
+        if hit:
+            return hit
+        keep = False
     entry = _pack(code, raw, t0)
     keep = keep and not isinstance(res, Old) and PRIVREMENO.encode() not in raw
     del raw, res
