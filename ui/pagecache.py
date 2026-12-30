@@ -165,10 +165,12 @@ def _snap_file(key):
     name = key[0].strip("/").replace("/", "_") or "index"
     if key[1]:
         name += "__" + "".join(c if c.isalnum() else "_" for c in key[1])
-    # 28.12.: one folder per state of the source switches, so a copy made before a source was taken off is never served after it
+    # 28.12.: one folder per state of the source switches, so a copy made before a source was taken off is never served after it. 29.12.: the same for the switch of silom/,
+    # whose numbers stand in the pages too; while it is on the name is the one from before, so no copy is lost
     try:
+        import silom
         from makrosit import izvori
-        mapa = os.path.join(SNAP_DIR, izvori.otisak())
+        mapa = os.path.join(SNAP_DIR, izvori.otisak() + ("" if silom.prikaz() else "-bez-silom"))
     except Exception:  # noqa: BLE001 - without the switches no copy from the disk
         return None
     return os.path.join(mapa, name + ".html.gz")

@@ -26,7 +26,7 @@ import urllib.error
 if __package__ in (None, ""):   # started by its path (run_sched.py)
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from silom import podaci as P, radi, s3  # noqa: E402
+from silom import podaci as P, prikaz, s3  # noqa: E402
 
 H, D = 3600, 86400
 OVDJE = os.path.dirname(os.path.abspath(__file__))
@@ -191,7 +191,7 @@ def cijene(con, now, log=print, pitaj=_pitaj, spavaj=time.sleep, **_):
 
 def prolaz(now=None, path=None, log=print, arhiva=None, **mreza):
     """One look. False only when days were due, it ended with an error and not one came. arhiva and mreza: the network of the tests."""
-    if not radi():
+    if not prikaz():
         log("oklade na silu: isključeno (silom/config.json)")
         return True
     now, kljuc, con = now or time.time(), s3.kljucevi(), sqlite3.connect(path or P.db_path(), timeout=30)
@@ -210,7 +210,7 @@ def prolaz(now=None, path=None, log=print, arhiva=None, **mreza):
 
 def stanje(log=print):
     from ui import silomstr
-    v = P.citaj(pregled=radi())
+    v = P.citaj()
     log(f"do {v['dani'][-1]['dan']}, slika oklada {(v['slika'] or {}).get('dan')}: {silomstr.recenica_pucanja('hr', v, time.time())}" if v else "oklade na silu: isključeno ili nema podataka")
 
 

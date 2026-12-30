@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -43,6 +44,18 @@ class Snap(unittest.TestCase):
         import gzip
         self.assertIn(b"v1", raw or gzip.decompress(gz))
         self.assertTrue(done.wait(5))                 # rebuilt in the background
+
+    def test_a_copy_from_before_a_switch_went_off_is_never_served(self):
+        """29.12.: the pages hold the bets closed by force (silom/); with its switch off no copy made with them comes back, and with it on nothing is thrown away."""
+        from makrosit import izvori
+        key = ("/pregled", "", None)
+        with mock.patch("silom.prikaz", return_value=True):
+            pagecache.get(key, lambda: (200, b"<p>s karticom</p>" * 300))
+            self.assertIn(os.sep + izvori.otisak() + os.sep, pagecache._snap_file(key))       # the folder every copy lies in today
+        pagecache._store.clear()
+        self.assertIsNotNone(pagecache._load_snap(key))
+        with mock.patch("silom.prikaz", return_value=False):
+            self.assertIsNone(pagecache._load_snap(key, stale_ok=True))
 
     def test_not_saved_for_query_or_other_pages(self):
         pagecache.get(("/pregled", "x=1", None), lambda: (200, b"a"))

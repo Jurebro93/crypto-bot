@@ -1554,17 +1554,26 @@ class Dnevnik(unittest.TestCase):
         self.assertEqual(en[0], "Over the week Bitcoin fell 3.1%. Of 100 parts of the movement 22 went together with US shares and gold. A part of the movement came in hours in which the gap between the "
                                 "price of the bets with borrowed money and the plain price was unusual. There were 12 such hours of 168; a usual week has about 10. Why the price moved, our measures do not say.")
         self.assertNotIn("19", hr[0] + en[0])                                     # the share of borrowed money is never told
-        self.assertEqual(hr[1], "Istog dana zajedno s Bitcoinom idu tehnološke dionice, zlato i dolar (u suprotnom smjeru). Dan poslije te veze više nema. Ovaj tjedan ništa novo.")
+        self.assertEqual(hr[1], "Inače istog dana zajedno s Bitcoinom idu tehnološke dionice, zlato i dolar (u suprotnom smjeru). Dan poslije te veze više nema. Ovaj tjedan ništa novo.")
         self.assertEqual(N.recenice(self.brojke(novo=["zlato|0", "euro|1"], stanja=self.stanja(tehno=("nema", "nema"), dolar=("nema", "nema"), euro=("nema", "potvrdeno+"))))[0][1],
-                         "Istog dana zajedno s Bitcoinom ide zlato. Dan poslije veza se vidi za: euro. Novo ovaj tjedan: zlato i euro dan poslije.")
+                         "Inače istog dana zajedno s Bitcoinom ide zlato. Dan poslije veza se vidi za: euro. Novo ovaj tjedan: zlato i euro dan poslije.")
         self.assertEqual([x[1].split("gone. ")[-1].split("nema. ")[-1] for x in N.recenice(self.brojke(prvi=True, novo=["zlato|0"]))],                        # nothing can be new where there is nothing before
-                         ["Ovo je prvi dnevnik, pa ga nemamo s čime usporediti.", "This is the first diary, so there is nothing to hold it against."])
-        self.assertEqual(hr[2], "Nismo se morali odučiti ni od čega.")
+                         ["Ovo je prvi dnevnik, pa ga nemamo s čime usporediti.", "This is the first diary, so there is nothing to compare it with yet."])
+        self.assertEqual((hr[2], en[2]), ("Ovaj tjedan ništa.", "Nothing this week."))
         self.assertEqual(en[3], "Of 93 ranges for seven days the price ended inside 79. The estimate of the next day, which nobody sees, has a result for 21 mornings. Whether it is better than guessing "
                                 "we will say only after 150.")
         self.assertIn("treba 150 jutara, nedostaje ih još 129. Za sedam dana treba 70 tjedana, nedostaje ih još 67.", hr[4])
-        self.assertTrue(hr[4].endswith("U upisniku su 4 znaka, a svih koje smo ikad gledali, i onih koji nisu o smjeru, ima 212.")                          # the page of the diary counts only those that
-                        and en[4].endswith("The register holds 4 signs, and 212 were ever looked at, also those that are not about a direction."), hr[4])      # are about up and down
+        self.assertTrue(hr[4].endswith("ih još 67.") and en[4].endswith("67 are missing."), hr[4])      # 29.12.: "4 signs, 212 ever looked at" stood under the page's own count of the other ones, 168
+
+    def test_a_week_beside_the_links_of_the_same_page(self):
+        """29.12. (a review): "it did not go together with US shares and gold" stood under "on the same day all 5 go together with Bitcoin". A week without them is the exception, where the
+        links say so; where they do not, nothing is said of what is usual."""
+        bez = {"bitcoin": 0.0, "svijet": .4, "objava": 0.0, "posudeno": 0.0, "neobjasnjeno": 99.6}
+        for k, ipak in (({}, True), ({"tehno": ("nema", "nema"), "dionice": ("potvrdeno+", "nema")}, True), ({"zlato": ("nema", "nema")}, False), ({"tehno": ("nema", "nema")}, False),
+                        ({"tehno": ("naznaka+", "nema")}, False)):
+            hr, en = N.recenice(self.brojke(udjeli=bez, broji=["svijet"], stanja=self.stanja(**k)))
+            self.assertIn(f"Taj tjedan nije išao zajedno s američkim dionicama i zlatom{', iako inače ide' * ipak}. ", hr[0])
+            self.assertIn(f"That week it did not go together with US shares and gold{', although it usually does' * ipak}. ", en[0])
 
     def test_the_unseen_estimate_is_compared_with_guessing_only_by_its_verdict(self):
         """"3 od 3 načina zasad su bolja od uobičajenog udjela" stood in four real diaries in a row, the first after six mornings, and with a coin in place of the market in 21 of 100."""
@@ -1583,9 +1592,9 @@ class Dnevnik(unittest.TestCase):
         for k, hr, en in (
                 (dict.fromkeys(nista, ("naznaka+", "nema")), "Zasad nijedna veza nije potvrđena. Samo naznaka, od 10 provjerenih veza: tehnološke dionice, velike američke dionice, zlato, euro i dolar. Ovaj",
                  "So far no link is confirmed. Only a hint, of 10 links checked: technology shares, large US shares, gold, the euro and the dollar. Nothing"),
-                ({"euro": ("naznaka+", "naznaka-")}, "Istog dana zajedno s Bitcoinom idu tehnološke dionice, zlato i dolar (u suprotnom smjeru). Dan poslije nijedna veza nije potvrđena. Samo naznaka, od 10 provjerenih "
+                ({"euro": ("naznaka+", "naznaka-")}, "Inače istog dana zajedno s Bitcoinom idu tehnološke dionice, zlato i dolar (u suprotnom smjeru). Dan poslije nijedna veza nije potvrđena. Samo naznaka, od 10 provjerenih "
                  "veza: euro i euro (u suprotnom smjeru) dan poslije. Ovaj", "The day after, no link is confirmed. Only a hint, of 10 links checked: the euro and the euro (the opposite way) the day after. Nothing"),
-                ({"euro": ("nema", "naznaka+")}, "zlato i dolar (u suprotnom smjeru). Dan poslije te veze više nema. Ovaj", "gold and the dollar (the opposite way) went together with Bitcoin. The day after, that link is gone. "
+                ({"euro": ("nema", "naznaka+")}, "zlato i dolar (u suprotnom smjeru). Dan poslije te veze više nema. Ovaj", "gold and the dollar (the opposite way) move together with Bitcoin on the same day. The day after, that link is gone. "
                  "Nothing"), ({**nista, "zlato": ("naznaka+", "nema")}, "Zasad nijedna veza nije dovoljno čvrsta da bismo je spomenuli.", "So far no link is firm enough to mention.")):
             x = N.recenice(self.brojke(stanja=self.stanja(**k)))
             self.assertIn(hr, x[0][1])

@@ -536,7 +536,7 @@ def red(path, pet=None):
     a = "".join(f'<a href="{h}" class="{(("on" if h == lit else "") + (VIEW_ROLE.get(h) or _role_cls(h.partition("#")[0].partition("?")[0]))).strip()}"'
                 + (f' aria-current="{"page" if svoja else "true"}"' if h == lit else "") + f">{esc(n)}</a>" for h, n in _za(pet, "RED")[top])
     if pet == PET_NOVI:
-        return f'<nav class=ek-red aria-label="Sekcije stranice">{a}</nav>'
+        return f'<div class="ek-r{"" if svoja else " mir"}"><nav class=ek-red aria-label="Sekcije stranice">{a}</nav></div>'
     if top == "/tokens":
         a += (f'<button type=button data-sve={JOS_ID} aria-haspopup=dialog{" class=on" if lit == JOS_ID else ""}>Još'
               + _SVG.format('<path d="M6 9l6 6 6-6"/>') + "</button>")
@@ -569,10 +569,15 @@ JOS_ID = "sve-vise"
 # the pages that light "Još" of the row of Tokeni, a button that opens the overview at their group
 _TOK = dict(PREGLED_SVEGA)["Tokeni koje pratimo"]
 JOS = tuple(h for h, _n in _TOK if h not in dict(RED["/tokens"]))
-# 28.12.: what the new menu (PET_NOVI) has of its own. The influencers and the wallets are views of Memecoini, the macro influencers one of Tržište
+# 28.12.: what the new menu (PET_NOVI) has of its own. The influencers and the wallets are views of Memecoini, the macro influencers one of Tržište. 29.12.: a page is called
+# the same wherever it is named (ui/ekran.IMENA), and the overview says whose activity and whose calls it lists
 NOVI = {
-    "IMENA": {"/pregled": "Danas", "/projekti": "Coini", "/tokens": "Memecoini"},
-    "OPIS": {"/pregled": "Kako je prošao dan: Bitcoin, veliki coini, raspon za sedam dana i što dolazi."},
+    "IMENA": {"/pregled": "Danas", "/projekti": "Coini", "/tokens": "Memecoini", "/market": "Meme tržište", "/projekti#datumi": "Datumi coina"},
+    "OPIS": {"/pregled": "Kako je prošao dan: Bitcoin, veliki coini, raspon za sedam dana i što dolazi.",
+             "/trziste": "Kako stoje Bitcoin i veliki coini, koliko daleko cijena može, važni datumi i vijesti.",
+             "/projekti": "Veliki coini: što je cijena radila jučer, što dolazi i tko stoji iza njih.",
+             "/trziste?v=prognoza": "Između kojih bi dviju cijena veliki coini mogli biti za 7 dana.",
+             "/projekti#datumi": "Što dolazi kod velikih coina: otključavanja, nadogradnje, glasanja, sudovi."},
     "IKONE": {**IKONE, "/projekti": IKONE["/tokens"], "/tokens": _SVG.format('<circle cx="12" cy="12" r="8"/><path d="M8.800 14.200a4 4 0 0 0 6.400 0"/><path d="M9.300 9.800v.01M14.700 9.800v.01"/>')},
     "POD": {**POD, "/trziste": (), "/tokens": (*POD["/tokens"], "/market")},
     "POD_PREFIX": (("/kol-makro", "/trziste"), ("/projekti", "/projekti"), *POD_PREFIX),
@@ -584,11 +589,23 @@ NOVI = {
 }
 NOVI["PREGLED_SVEGA"] = (
     ("Tržište", (*NOVI["RED"]["/trziste"], ("/trziste?v=analiza", "Analiza"), ("/trziste?v=makro#g-likv", "Likvidacije"))),
-    ("Coini", (("/projekti", "30 projekata"), ("/projekti#datumi", "Datumi projekata"))),
-    ("Memecoini", (*NOVI["RED"]["/tokens"], ("/kol#pozivi", "Zadnji pozivi"), ("/wallets?v=aktivnost", "Aktivnost"), ("/wallets?v=svi", "Svi novčanici"), ("/osobe", "Osobe"),
-                   ("/ocjena-kvalitete", "Ocjena kvalitete"), ("/strategije", "Strategije"))),
+    ("Coini", (("/projekti", "30 velikih coina"), ("/projekti#datumi", "Datumi coina"))),
+    ("Memecoini", (*NOVI["RED"]["/tokens"], ("/kol#pozivi", "Zadnji pozivi influencera"), ("/wallets?v=aktivnost", "Aktivnost novčanika"), ("/wallets?v=svi", "Svi novčanici"),
+                   ("/osobe", "Osobe iza novčanika"), ("/ocjena-kvalitete", "Ocjena kvalitete"), ("/strategije", "Strategije"))),
     ("Račun", ((("/obavijesti", "Obavijesti"),) if CENTAR else ()) + (("/postavke", "Postavke"), ("/vodic", "Vodič"), ("/novo", "Što je novo"))),
 )
+ZOVE = {n: h for h, n in NOVI["IMENA"].items() if h in PET_NOVI} | {_STR[h]["name"]: h for h in PET_NOVI if h not in NOVI["IMENA"]}      # {name of an item: its address}
+# what the glossary says more of these pages in the new look (INTRO of the old one tells of a first screen and a menu that are gone)
+NOVI["INTRO"] = {
+    "/pregled": ("Prvo što vidiš nakon prijave", "Jedna rečenica o danu, cijena Bitcoina, veliki coini kao točke, raspon za sedam dana, sljedeći važan datum i memecoini. Ostalo je pod „Prikaži sve”.",
+                 "Odavde ideš na Tržište, Coine i Memecoine."),
+    "/trziste": ("Kako stoji kripto tržište", "Stanje sada, raspon za sedam dana, 30 najvećih, makro, vijesti i datumi, raspoloženje i što smo naučili.",
+                 "Kaže što je bilo i koliko daleko cijena može; kamo će, ne znamo."),
+    "/projekti": ("Je li se pomaknulo cijelo tržište ili samo jedan coin", "Cijena i pomak zadnjeg gotovog dana, datumi koji dolaze, a na stranici svakog coina i njegova godina, raspon za sedam dana i "
+                  "tko stoji iza projekta.", "Opisuje što je bilo; kamo će cijena, iz toga se ne vidi."),
+    "/racun": ("Tvoj račun i sve oko njega", "Postavke, obavijesti, vodič, novosti i pretplata; odjava je na dnu.", "Zadnja stavka izbornika."),
+    "/novo": ("Dnevnik promjena", "Svaka nova mogućnost i popravak, s datumom.", "Kad se nešto doda, uz Račun se pojavi točkica."),
+}
 SVE_GUMB = ("<button type=button class=izb data-sve aria-haspopup=dialog>"
             + _SVG.format("".join(f'<rect x="{x}" y="{y}" width="6.5" height="6.5" rx="1.5"/>' for y in (4, 13.5) for x in (4, 13.5)))
             + "Izbornik</button>")
@@ -1007,20 +1024,32 @@ POGLEDI = (("Tržište", [
     *([_p("/trziste?v=prihodi", "💵", "Projekti s prihodom", "Koliko stoji 1 $ prihoda na godinu i koliko ide držateljima.",
           "prihodi prihod zarada naknade revenue projekti ozbiljni otkup držatelji rang")] if PRIHODI else [])]),)
 NOVI["POGLEDI"] = (*POGLEDI, ("Tržište", [
+    _p("/kol#makro", "🌡", "Raspoloženje", "Što poznati računi na X-u misle o tržištu.", "raspoloženje mood sentiment mišljenje makro influenceri rast pad optimizam"),
     _p("/trziste?v=nauceno", "📓", "Naučeno", "Koliko je često cijena završila u rasponu, što ide zajedno s Bitcoinom i dnevnik učenja.",
        "naučeno učenje dnevnik rezultat zapis pogodci promašaji raspon veza dionice zlato dolar euro")]))
 
 
+def za_trazilicu(pet=None):
+    """[(group, its cards)]: what the search may list for every signed-in user, under the names of the menu `pet` ("staro": the one a page had before); no group of ADMIN and
+    none of the owner's pages (8.12., IZBORNIK). The drop-down and the page of results read the same list. In the new menu every name of the overview finds its page: as one
+    more word of a card that is here, or as a card of its own."""
+    secs = [(sec, items) for sec, items in (_sections(pet) if pet == PET_NOVI else SECTIONS) if sec not in ADMIN] + list(_za(pet, "POGLEDI"))
+    if pet != PET_NOVI:
+        return secs
+    from ui.i18n import t
+    secs = [(sec, [{**p, "name": NOVI["IMENA"].get(p["href"], p["name"]), "desc": NOVI["OPIS"].get(p["href"], p["desc"]), "staro": p["name"], "kw": f'{p["kw"]} {p["name"]}'} for p in items])
+            for sec, items in secs]
+    ima = {p["href"]: p for _sec, items in secs for p in items}
+    for h, n in ((h, n) for _sec, veze in NOVI["PREGLED_SVEGA"] for h, n in veze if h in ima):
+        ima[h]["kw"] += f" {n} {t(n)}"
+    return secs + [(sec, [_p(h, _STR[ZOVE[sec]]["icon"], n, sec) for h, n in veze if h not in ima and not (VIEW_ROLE.get(h) or _role_cls(h))]) for sec, veze in NOVI["PREGLED_SVEGA"]]
+
+
 def _pages_json(pet=None):
-    """The page part of the search box, written into every page. A page is cached once and served to every role, so
-    this list holds only what every signed-in user may see listed: no group of ADMIN, none of the owner's pages
-    (8.12., IZBORNIK). An admin's browser asks /api/izbornik for the rest (pages_extra)."""
+    """The page part of the search box, written into every page. A page is cached once and served to every role; an admin's browser asks /api/izbornik for the rest
+    (pages_extra)."""
     import json
-    secs = [(sec, items) for sec, items in (_sections(pet) if pet == PET_NOVI else SECTIONS) if sec not in ADMIN]
-    if pet == PET_NOVI:
-        secs = [(sec, [{**p, "name": _ime(p["href"], pet), "desc": NOVI["OPIS"].get(p["href"], p["desc"])} for p in items]) for sec, items in secs]
-    return json.dumps(_pages(secs + list(_za(pet, "POGLEDI"))),
-                      ensure_ascii=False).replace("</", "<\\/")
+    return json.dumps(_pages(za_trazilicu(pet)), ensure_ascii=False).replace("</", "<\\/")
 
 
 # pages of the ADMIN groups that only the owner may open (run_ui.py checks is_owner on them)

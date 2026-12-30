@@ -276,7 +276,7 @@ class Rijeci(unittest.TestCase):
         self.assertEqual(self.kvadrati(x), [("izračunato poslije, od 28. 6. 13 od 26", "01" * 13), ("rečeno unaprijed, od 29. 11. 3 od 4", "0111.")])
         self.assertTrue(self.kaze(S._zapis, x).startswith("U 16 od 30 tjedana cijena") and "sedam dana. Unaprijed smo rekli samo 4, ostale smo izračunali poslije. izračunato" in self.kaze(S._zapis, x))
         self.assertIn("We said only 4 in advance and worked out the others afterwards. worked out", self.kaze(S._zapis, x, "en"))
-        self.assertTrue("Crtkan: tjedan još traje." in self.kaze(S._zapis, x) and "Dashed: the week still runs." in self.kaze(S._zapis, x, "en"))
+        self.assertTrue("Crtkan: tjedan još traje." in self.kaze(S._zapis, x) and "Dashed: the week is still running." in self.kaze(S._zapis, x, "en"))
         for nasi, n, unatrag in (("1" * 19, 45, True), ("1" * 20, 20, False), ("10" * 30 + ".", 60, False), ("1" * 19 + "ab" * 5, 45, True)):       # our own weeks speak alone from the twentieth
             x = d([*proslost, *red("2026-12-27", nasi, 1)])                                                                                         # on, as on the page of the forecast
             x["now"] += 7 * DAY * len(nasi)
@@ -408,13 +408,13 @@ class Rijeci(unittest.TestCase):
     def test_what_goes_together(self):
         h = S._veze(d(veze=veze()), "hr")
         t, brojke = (tekst(x) for x in h.split("<details"))
-        self.assertTrue(t.startswith("Što ide zajedno s Bitcoinom Istog dana zajedno s Bitcoinom ide svih 5. Dan poslije te veze više nema. isti dan dan poslije Tehnološke dionice potvrđeno nema veze "
+        self.assertTrue(t.startswith("Što ide zajedno s Bitcoinom Inače je istog dana s Bitcoinom povezano svih 5. Dan poslije te veze više nema. isti dan dan poslije Tehnološke dionice potvrđeno nema veze "
                                      "Velike američke dionice potvrđeno nema veze Zlato potvrđeno nema veze Euro potvrđeno nema veze Dolar u suprotnom smjeru potvrđeno nema veze Potvrđeno: vrijedilo je"), t)
         self.assertEqual((t.count("suprotnom"), re.findall(r"\d+ od \d+|[−\d],\d", t)), (1, []))     # the numbers are closed
         self.assertIn("Tehnološke dionice 314 dana, od 14. 10. 2025. do 27. 12. 54 od 63 0,47 27 od 63 −0,06 Velike američke dionice 202 dana, od 19. 3. do 27. 12. 36 od 41", brojke)
         self.assertIn("Dolar 959 dana, od 27. 2. 2023. do 27. 12. 78 od 192 −0,18 98 od 192 0,02", brojke)
         en = self.kaze(S._veze, d(veze=veze()), "en")
-        self.assertIn("On the same day all 5 go together with Bitcoin. The day after, that link is gone. same day day after Technology shares confirmed no link", en)
+        self.assertIn("Usually all 5 are linked with Bitcoin on the same day. The day after, that link is gone. same day day after Technology shares confirmed no link", en)
         self.assertIn("The dollar the opposite way confirmed no link Confirmed: it held earlier and lately. It can stop.", en)
         self.assertIn("314 days, from Oct 14, 2025 to Dec 27", en)
 
@@ -423,18 +423,18 @@ class Rijeci(unittest.TestCase):
         nema, malo, sve = ("nema", "nema"), ("premalo", "premalo"), dict.fromkeys(VEZE, ("nema", "nema"))
         hr10, en10, slabo = "Provjerili smo 10 takvih veza.", "We checked 10 such links.", ("Slabih naznaka: 1 od 10 provjera. Toliko ih da i slučajnost.", "Weak hints: 1 of 10 checks. Chance alone gives about as many.")
         for razine, hr, en, naznaka, sama in (
-                (dict(euro=nema), "zajedno s Bitcoinom idu 4 od 5. Dan poslije te veze više nema. isti dan", "On the same day 4 of 5 go together with Bitcoin. The day after, that link is gone. same", 0, 0),
+                (dict(euro=nema), "s Bitcoinom povezano 4 od 5. Dan poslije te veze više nema. isti dan", "Usually 4 of 5 are linked with Bitcoin on the same day. The day after, that link is gone. same", 0, 0),
                 (dict.fromkeys(VEZE, ("naznaka", "nema")), "Bitcoinom Zasad nijedna veza nije dovoljno čvrsta. Samo naznaku daje 5 od 10 provjerenih veza. isti dan",
                  "Bitcoin So far no link is firm enough. 5 of 10 links checked give only a hint. same day", 1, 0),
                 (dict(sve, zlato=("naznaka", "nema")), "Bitcoinom Zasad nijedna veza nije dovoljno čvrsta. isti dan", "Bitcoin So far no link is firm enough. same day", 0, 1),
-                (dict(euro=("potvrdeno", "naznaka")), "ide svih 5. Dan poslije te veze više nema. isti dan", "all 5 go together with Bitcoin. The day after, that link is gone. same day", 0, 1),
-                (dict(euro=("potvrdeno", "naznaka"), zlato=("naznaka", "nema")), "idu 4 od 5. Dan poslije nijedna veza nije potvrđena. Samo naznaku daju 2 od 10 provjerenih veza. isti dan",
-                 "4 of 5 go together with Bitcoin. The day after, no link is confirmed. 2 of 10 links checked give only a hint. same day", 1, 0),
-                (dict(euro=("potvrdeno", "potvrdeno")), "ide svih 5. Dan poslije veza se još vidi kod 1. isti dan", "The day after, a link is still seen for 1. same day", 0, 0),
+                (dict(euro=("potvrdeno", "naznaka")), "povezano svih 5. Dan poslije te veze više nema. isti dan", "all 5 are linked with Bitcoin on the same day. The day after, that link is gone. same day", 0, 1),
+                (dict(euro=("potvrdeno", "naznaka"), zlato=("naznaka", "nema")), "povezano 4 od 5. Dan poslije nijedna veza nije potvrđena. Samo naznaku daju 2 od 10 provjerenih veza. isti dan",
+                 "4 of 5 are linked with Bitcoin on the same day. The day after, no link is confirmed. 2 of 10 links checked give only a hint. same day", 1, 0),
+                (dict(euro=("potvrdeno", "potvrdeno")), "povezano svih 5. Dan poslije veza se još vidi kod 1. isti dan", "The day after, a link is still seen for 1. same day", 0, 0),
                 (dict(sve, euro=("nema", "potvrdeno")), "Bitcoinom Dan poslije veza se još vidi kod 1. isti dan", "Bitcoin The day after, a link is still seen for 1. same day", 0, 0),
                 (dict(sve, zlato=("nema", "premalo")), "Bitcoinom Zasad nijedna veza nije dovoljno čvrsta. isti dan", "Bitcoin So far no link is firm enough. same day", 0, 0),
-                ({n: ("potvrdeno", "premalo") for n in VEZE}, "ide svih 5. Za dan poslije još nemamo dovoljno podataka. isti", "all 5 go together with Bitcoin. For the day after we do not have enough data yet. same", 0, 0),
-                (dict(zlato=("potvrdeno", "premalo"), euro=malo), "idu 4 od 5. Dan poslije te veze nema kod 3 od 5, za ostale još nemamo dovoljno podataka. isti",
+                ({n: ("potvrdeno", "premalo") for n in VEZE}, "povezano svih 5. Za dan poslije još nemamo dovoljno podataka. isti", "all 5 are linked with Bitcoin on the same day. For the day after we do not have enough data yet. same", 0, 0),
+                (dict(zlato=("potvrdeno", "premalo"), euro=malo), "povezano 4 od 5. Dan poslije te veze nema kod 3 od 5, za ostale još nemamo dovoljno podataka. isti",
                  "that link is gone for 3 of 5, for the others we do not have enough data yet. same", 0, 0),
                 (dict.fromkeys(VEZE, malo), "Bitcoinom Još nemamo dovoljno podataka. isti dan", "Bitcoin We do not have enough data yet. same day", 0, 0)):
             for i, s in enumerate((hr, en)):
@@ -452,7 +452,7 @@ class Rijeci(unittest.TestCase):
         """They are measured on Mondays up to the Sunday before. In March, with a learning tool that had stopped in December, they stood in the present tense under the fresh time of the forecast."""
         for dana, stanje in ((1.3, False), (8.4, False), (10.5, True), (84, True)):
             x = {**d(veze=veze()), "now": (DAN + dana) * DAY}
-            for lang, s in (("hr", "Što ide zajedno s Bitcoinom stanje 27. 12. Istog"), ("en", "What goes together with Bitcoin as of Dec 27 On the same")):
+            for lang, s in (("hr", "Što ide zajedno s Bitcoinom stanje 27. 12. Inače"), ("en", "What goes together with Bitcoin as of Dec 27 Usually")):
                 self.assertEqual(self.kaze(S._veze, x, lang).startswith(s), stanje, dana)
 
     def test_what_cannot_be_read_is_not_called_empty(self):
@@ -483,11 +483,11 @@ class Rijeci(unittest.TestCase):
     def test_what_was_unlearned_stands_only_when_there_is_something(self):
         nista, ima = zapis("2026-12-27"), zapis("2026-12-20", **ODUCILI)
         self.assertEqual((S._oducili(d(), "hr"), S._oducili(d(dnevnici=[nista]), "hr")), ("", ""))
-        self.assertIn("Nismo se morali odučiti ni od čega.", self.kaze(S._dnevnik, d(dnevnici=[nista])))
+        self.assertIn("Ovaj tjedan ništa.", self.kaze(S._dnevnik, d(dnevnici=[nista])))
         for dnevnici in ([ima], [nista, ima]):
             x = d(dnevnici=dnevnici)
-            self.assertEqual([self.kaze(S._oducili, x, j) for j in ("hr", "en")], ["Što smo odučili tjedan do 20. 12. Naznaka od 28.11. više se ne vidi: euro i Bitcoin.",
-                                                                                   "What we unlearned week to Dec 20 The hint from 28 Nov is no longer there: the euro and Bitcoin."])
+            self.assertEqual([self.kaze(S._oducili, x, j) for j in ("hr", "en")], ["Što više ne vrijedi tjedan do 20. 12. Naznaka od 28.11. više se ne vidi: euro i Bitcoin.",
+                                                                                   "What no longer holds week to Dec 20 The hint from 28 Nov is no longer there: the euro and Bitcoin."])
         self.assertNotIn("više se ne vidi", self.kaze(S._dnevnik, d(dnevnici=[ima, nista])))        # said once: in its own block, not in the open diary beside it
         self.assertEqual(S._dnevnik(d(dnevnici=[ima]), "hr").count("<li>"), 4)
 
@@ -609,9 +609,9 @@ class Stranica(Baze):
             con.executescript(Z.SCHEMA)
         self.assertNotRegex(self.vidi(), "nije dostup|nisu dostup")
         pravi = sqlite3.connect
-        for baza, ima, nema in (("zapisnik", ("U 23 od 30", "168 načina", "Brojke trenutačno nisu dostupne.", "ide svih 5", "tjedan do 27. 12."), "od 150"),
+        for baza, ima, nema in (("zapisnik", ("U 23 od 30", "168 načina", "Brojke trenutačno nisu dostupne.", "povezano svih 5", "tjedan do 27. 12."), "od 150"),
                                 ("ucenje", ("U 23 od 30", "Bitcoinom Trenutačno nije dostupno.", "Dnevnik Trenutačno nije dostupno.", "Brojke trenutačno nisu dostupne."), "Još nije izmjereno|Prvi još nije|od 150"),
-                                ("prognoza", ("Naš zapis trenutačno nije dostupan.", "168 načina", "ide svih 5"), "tek počinje|Zadnja četiri")):
+                                ("prognoza", ("Naš zapis trenutačno nije dostupan.", "168 načina", "povezano svih 5"), "tek počinje|Zadnja četiri")):
             F._K["v"] = None, {}
             with contextlib.closing(pravi(f"{self.d}/{baza}.db", isolation_level=None)) as con, \
                     mock.patch.object(sqlite3, "connect", lambda *a, timeout=5, **k: pravi(*a, timeout=timeout / 10, **k)):                 # a tenth of every wait
@@ -626,7 +626,7 @@ class Stranica(Baze):
 
     def test_one_broken_part_takes_down_only_itself(self):
         self.nauci(dnevnici=(("2026-W52", ODUCILI),))
-        dijelovi = {"_zapis": "cijena je završila u rasponu.", "_zadnja": "Zadnja četiri", "_smjer": "Kamo ide cijena", "_veze": "Što ide zajedno", "_dnevnik": "Dnevnik", "_oducili": "Što smo odučili"}
+        dijelovi = {"_zapis": "cijena je završila u rasponu.", "_zadnja": "Zadnja četiri", "_smjer": "Kamo ide cijena", "_veze": "Što ide zajedno", "_dnevnik": "Dnevnik", "_oducili": "Što više ne vrijedi"}
         for f, s in dijelovi.items():
             with mock.patch.object(S, f, side_effect=ValueError("x"), __name__=f), contextlib.redirect_stdout(io.StringIO()):
                 t = self.vidi()
@@ -718,7 +718,7 @@ class Posluzitelj(TE.Posluzitelj):
             pagecache.clear()
             with TE.tko("pregled"):
                 prije = {} if prvi else {x: self.strana(PUT, x[0], lang=x[1]) for x in ostali}
-                for j, naslov in (("hr", "Naučeno"), ("en", "Learned")):
+                for j, naslov in (("hr", "Naučeno"), ("en", "Lessons")):
                     b = self.strana(PUT, "Jure", True, j).decode()
                     self.assertTrue(f"<title>{naslov} · " in b and f'<a href="{PUT}" class="on" aria-current="page">{naslov}</a>' in b and "class='ds nu'" in b and "Vrati stari" in b or j == "en" and "Back to the old one" in b)
                     self.assertFalse([t for t in TRAG if t in self.strana(PUT, "Jure", False, j)])       # the same man without the cookie

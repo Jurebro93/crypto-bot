@@ -183,24 +183,30 @@ def _gura(lang, M, cs):
     return tok or T[lang]["books"].get(side) or S.top_line(lang, M), S.flow_html(lang, M)
 
 
-def _likv(lang, M, cs, pregled=False):
-    """Each under its own heading: the two charts of what accounts on X write of the whole market, between them (above them on a wide screen) how many accounts write whose bets
-    failed, and at the bottom what we read ourselves of the largest bets of one exchange. No sentence speaks of two of them. The row's line comes from today's data first: the
-    charts, else the ladder, else what is older; it never names the largest day of the posts over our own count, whose days are others. pregled: silom/ speaks here also while it
-    is off for everybody else."""
+def _likv(lang, M, cs):
+    """Each under its own heading: what was measured of the bets that failed (silom/), the two charts of what accounts on X write of the whole market, between them (above them on
+    a wide screen) how many accounts write whose bets failed, and what we read ourselves of the largest bets of one exchange. No sentence speaks of two of them. The row's line
+    comes from today's data first: the charts, else the ladder, else what is older; it never names the largest day of the posts over our own count, whose days are others.
+    Where the open bets would fail is one question and gets one answer, the one of today (29.12.): while silom/'s picture is old, the ladder stands in its place beside the first
+    card; a fresh one, of all accounts, answers for Bitcoin, and the ladder keeps the other coins at the bottom, where it stands without silom/ too."""
     from ui import likvidacije as L, makro_hrpe as R, silomstr as F, xpisestr as X
-    v, (coin, x) = L.podaci_za(M), R.prvi(M)
-    red, karte = _safe("oklade na silu", lambda: F.redak(lang, F.podaci_za(M, pregled)), ("", ""))      # 28.12.: what was measured (silom/, off until its config says so) stands first
-    if karte:                                              # it says itself where the next bets fail: one question, one answer, so the ladder and its line stay out
-        x = None
+    ljestvica = lambda M: _safe("najveće oklade", lambda: R.html(lang, M, "g-hrpe", u_retku=True, uvod=False), "")   # noqa: E731
+    v, dolje = L.podaci_za(M), ljestvica(M)
+    red, karte = _safe("oklade na silu", lambda: F.redak(lang, F.podaci_za(M), danas=dolje), ("", ""))
+    if red and dolje:                                      # it has a line only while its picture is about today
+        M = {**M, "hrpe": {**M["hrpe"], "coini": {c: x for c, x in M["hrpe"]["coini"].items() if c != "BTC"}}}
+        dolje = ljestvica(M)
+    elif dolje in karte:
+        dolje = ""
+    coin, x = R.prvi(M)
     pise, blok = _safe("što pišu na X-u", lambda: (X.redak(lang)[0], X.blok(lang, iznos=False, fondovi=False, naslov=True)), ("", ""))
     nase = "<h3 class=zns-h>" in karte                     # our own count of the days stands there (it waits for a price)
     objave, lj, ima = L.red(lang, v, najveci=not nase), R.zakljucak(lang, coin, x) if x else "", L.kaze(v)
     red = red or (objave if ima and not v["staro"] else "") or lj or (objave if ima else "") or pise or objave
     grafovi = L.html(lang, v, cije=blok, nase=nase)        # begins with what a failed bet is
-    if not grafovi and (blok or x):
+    if not grafovi and (blok or dolje):
         grafovi = f"<p class=gp>{esc(L.TX[lang]['sto_je'])}</p>{blok}"
-    return red, karte + grafovi + (R.html(lang, M, "g-hrpe", u_retku=True, uvod=False) if x else "")
+    return red, karte + grafovi + dolje
 
 
 def _odb(lang, M, cs):
@@ -251,14 +257,6 @@ def _redak(lang, key, anchor, fn, M, cs):
             + f"</summary><div class=mk-b>{block}</div></details>")
 
 
-def likv_pregled(lang, px=None):
-    """29.12.: the row about failed bets with the cards of silom/, for the one reader of the preview (ui/danas.py puts it into his copy of the finished page); "" while silom/ has
-    nothing. px: Bitcoin's price now."""
-    from ui import makrosit as U
-    red = _redak(lang, "likv", "g-likv", lambda lang, M, cs: _likv(lang, M, cs, True), {"mjesto": "app", "btc": {"price": px}}, {})
-    return U.bez_izvora(red, lang) if "<section class=zns>" in red else ""
-
-
 def makro(data=None):
     """data: as for ui/makrosit.page (tests pass their own)."""
     from makrosit import tumac
@@ -267,9 +265,10 @@ def makro(data=None):
     M, out = d.get("M") or {}, {}
     for lang in ("hr", "en"):
         t, (cs, sm) = T[lang], d.get(lang) or ({}, None)
-        out[lang] = ("<p class=mk-u>" + (f"{esc(t['now'])} <b>{esc(sm['label'])}</b>. " if sm else "") + f"{esc(t['tap'])}</p>"
-                     + "".join(_redak(lang, k, a, fn, M, cs) for k, a, fn in REDOVI)
+        redovi = "".join(_redak(lang, k, a, fn, M, cs) for k, a, fn in REDOVI)
+        out[lang] = ("<p class=mk-u>" + (f"{esc(t['now'])} <b>{esc(sm['label'])}</b>. " if sm else "") + f"{esc(t['tap'])}</p>" + redovi
                      # the explanations and the questions stay on the public page on purpose
-                     + f"<p class=sd-a><a href={U.PAGE[lang]}#g-edu>{esc(t['more'])} →</a></p>" + _safe("potpis", lambda: silomstr.potpis(lang, silomstr.podaci_za(M))))
+                     + f"<p class=sd-a><a href={U.PAGE[lang]}#g-edu>{esc(t['more'])} →</a></p>" 
+                     + (_safe("potpis", lambda: silomstr.potpis(lang, silomstr.podaci_za(M))) if "<section class=zns>" in redovi else ""))     # the credit goes with the cards
     from ui import xpisestr
     return U.app_frame(out) + f"<style>{CSS}{xpisestr.CSS}</style><script>{JS}</script>"

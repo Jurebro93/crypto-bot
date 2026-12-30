@@ -537,6 +537,83 @@ class Card(unittest.TestCase):
                     self.assertIn("<h2 id=g-btc>" + name, p)      # ui/secnav makes its chip from the h2
 
 
+class NoviIzgled(unittest.TestCase):
+    """29.12. (three reviews; ui/ekran.py): the card under the sentence of the day. On 4 December the sentence said "Jučer je padao uglavnom Bitcoin", and the card under it asked "Jesu li s
+    ovim skokom stigle nove oklade". Of 4,208 real hours the two spoke of opposite moves in 157, on 37 days."""
+    @staticmethod
+    def rijeci(html):
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html)).strip()
+
+    def test_the_question_names_the_move_it_is_about(self):
+        for znak, hr, en in ((1, "Bitcoin je skočio 8,1 %. Jesu li s tim skokom stigle nove oklade s posuđenim novcem?", "Bitcoin jumped 8.1%. Did new bets with borrowed money come with that jump?"),
+                             (-1, "Bitcoin je pao 8,0 %. Jesu li s tim padom stigle nove oklade s posuđenim novcem?", "Bitcoin fell 8.0%. Did new bets with borrowed money come with that fall?")):
+            d = rep(candles(znak), pts=oi(.03))
+            a, b = d["mv"]["t0"], d["mv"]["t1"] + H
+            self.assertEqual((U._local(a, "hr").day, U._local(b, "hr").day, U._local(b, "en").day), (22, 23, 22))      # over midnight in Zagreb the end has its date too
+            for lang, s, sati in (("hr", hr, f"Od {U.when(a, 'hr')} do {U.when(b, 'hr')} "), ("en", en, f"From {U.when(a, 'en').removesuffix(' UTC')} to {U.when(b, 'en', day=False)} ")):
+                for h in (U.spot_html(lang, d, NOW, True), U.card(lang, d, NOW, kratko=True, novi=True)):
+                    self.assertIn(sati + s, self.rijeci(h).replace("\u00a0", " "))
+                stara = self.rijeci(U.spot_html(lang, d, NOW))
+                self.assertIn(U.T[lang]["q"][znak < 0], stara)
+                self.assertNotIn(sati, stara)
+        self.assertIn("Jesu li u zadnja 24 sata stigle", U.spot_html("hr", rep(candles(), pts=oi()), NOW, True))     # without a move there is nothing to name
+
+    def test_a_move_the_other_way_than_the_day(self):
+        d = {**rep(candles(1, hold=.01), pts=oi()), "chg24": -.101}
+        self.assertEqual((d["mv"]["sign"], d["mv"]["kept"] <= .02), (1, True))
+        x = U.pct(-d["chg24"], "hr", 1, signed=False).replace(" ", "\u00a0")
+        kada = U.daypart(d["mv"]["t0"], NOW, U.T["hr"], "hr")
+        h = U.card("hr", d, NOW, kratko=True, novi=True)
+        self.assertIn(f"<p class=bm-v>{kada} je Bitcoin skočio, pa sve vratio.</p><p class=bm-v2>U zadnja 24 sata pao je {x}.</p>", h)      # in sight, not under "Više"
+        self.assertRegex(U.card("en", d, NOW, kratko=True, novi=True), r"<p class=bm-v>[A-Z][a-z ,]+ Bitcoin jumped, then gave it all back\.</p><p class=bm-v2>Over the last 24 hours it fell \d+\.\d%\.</p>")
+        self.assertIn("<p class=bm-v>Bitcoin je skočio, pa sve vratio.</p><div", U.card("hr", d, NOW, kratko=True))
+        self.assertNotIn("zadnja 24 sata pao", U.card("hr", {**d, "chg24": .001}, NOW, kratko=True, novi=True))
+        for lang, w in (("hr", "U zadnja 24 sata porastao je 2,0"), ("en", "Over the last 24 hours it rose 2.0")):      # a fall that held, on a day that is still higher
+            self.assertIn(w, self.rijeci(U.card(lang, {**rep(candles(-1), pts=oi(.03)), "chg24": .02}, NOW, kratko=True, novi=True)))
+
+    def test_what_is_not_known_is_not_there(self):
+        """No grey box with a question mark, no "Ovaj podatak nemamo, pa ga ne pogađamo", no "oklade: ne znamo" beside every day."""
+        d = {**CASES["nodata"](), "ma200": None}
+        for lang in ("hr", "en"):
+            t = U.T[lang]
+            self.assertIn(U.esc(t["bd"]["nodata"][0]), U.spot_html(lang, d, NOW))
+            self.assertEqual(U.spot_html(lang, d, NOW, True), "")
+            stara, nova = (U.card(lang, d, NOW, kratko=True, novi=n) for n in (False, True))
+            for x in (t["bd"]["nodata"][1], t["miss"], t["miss_d"], t["dw"]["nodata"][0]):
+                self.assertEqual((U.esc(x) in stara, U.esc(x) in nova), (True, False), x)
+            self.assertIn("<ul class=bm-d>", nova)
+        self.assertEqual(len(U.signs(d, U.T["hr"], "hr")), len(U.signs(d, U.T["hr"], "hr", novi=True)) + 2)
+
+    def test_a_finished_page_gets_the_card_of_its_reader(self):
+        """The stored page holds the card of the old look in both languages, made an hour ago; the reader gets one, from the newest report. A page without the card stays as it is."""
+        d, stari = rep(candles(1), pts=oi(.03)), rep(candles(-1), pts=oi(-.04))
+        with mock.patch.object(B, "load", return_value=d):
+            pregled = f"<main><p>prije</p>{U.app_html(stari, NOW, {})}<p>poslije</p></main>"
+            sada = f"<main><section class='bm sd-s'>{U.spot_html('hr', stari, NOW)}</section><a>red</a></main>"
+            for lang, s in (("hr", "skočio 8,1"), ("en", "jumped 8.1")):
+                h = U.novi_html(pregled, lang, NOW)
+                self.assertEqual((h.count("<section class="), h.count(f'<section class="bm bm-{lang}" lang={lang} translate=no>'), s in h), (1, 1, True))
+                self.assertTrue(h.startswith("<main><p>prije</p><section") and h.endswith("<p>poslije</p></main>"))
+                h = U.novi_html(sada, lang, NOW)
+                self.assertEqual((h.count("<section class='bm sd-s'>"), s in h, h.endswith("</section><a>red</a></main>")), (1, True, True))
+            self.assertEqual(U.novi_html("<main><section class=x>nešto</section></main>", "hr", NOW), "<main><section class=x>nešto</section></main>")
+        with mock.patch.object(B, "load", return_value={**d, "scope": "all"}):                          # the licence credit once on a page
+            cg = MS.cg_credit("hr")
+            self.assertEqual([U.novi_html(sada + x, "hr", NOW).count(cg) for x in ("", cg)], [1, 1])
+        with mock.patch.object(B, "load", return_value=CASES["nodata"]()):
+            self.assertEqual(U.novi_html(sada, "hr", NOW), "<main><a>red</a></main>")
+        with mock.patch.object(B, "load", return_value=None):
+            self.assertEqual(U.novi_html(pregled, "hr", NOW).count("<section"), 0)
+
+    def test_the_words_of_the_old_look_are_the_old_ones(self):
+        """Without `novi` nothing of it shows, on the public page above all."""
+        for ime, f in CASES.items():
+            for lang in ("hr", "en"):
+                h = U.public_html(lang, f(), NOW) + U.app_html(f(), NOW) + U.spot_html(lang, f(), NOW)
+                for x in ("s tim skokom", "with that jump", "s tim padom", "with that fall"):
+                    self.assertNotIn(x, h, ime)
+
+
 class Collect(unittest.TestCase):
     def setUp(self):
         self.path = os.path.join(tempfile.mkdtemp(), "m.db")

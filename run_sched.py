@@ -43,7 +43,7 @@ process that ends and gives its memory back; this process only keeps the clock. 
   likvidacije likvidacije/posao.py prolaz  every 2 h a look, one pass a day from 08:00 Zagreb (a second only when Bitcoin moved 4 %): what
                                 big accounts on X wrote about liquidations, about 2 cents a pass from the X budget; light
   silom   silom/posao.py prolaz      every 3 h a look, one day's files from 12:00 UTC on: bets the exchange closed by force; light;
-                                only while silom/config.json is on (off as shipped) or the owner has the preview of the new look
+                                only while silom/config.json is on (since 29.12.)
   ocjena  kvaliteta/ocjena.py prolaz  once a day at 06:20 Zagreb (first right after a start): the quality score; light
   tkotrguje kvaliteta/tkotrguje.py prolaz  once a day at 06:40 Zagreb (first right after a start): who trades a token; light
   lanac   lanac/posao.py prolaz      once a day at 10:25 Zagreb (first right after a start, never 01-06): projects on the chain; light
@@ -601,14 +601,13 @@ VAL2 = [
 
 
 def _ugasen(name):
-    """28.12.: two packages have a switch of their own, off as shipped (prihodi/config.json, silom/config.json): off = no job at all. 29.12.: the second one works also for the
-    preview of the new look (ui/ekran.json)."""
+    """28.12.: two packages have a switch of their own (prihodi/config.json, off as shipped; silom/config.json, on since 29.12.): off = no job at all."""
     if name == "prihodi":
         import prihodi
         return not prihodi.ukljuceno()
     if name == "silom":
         import silom
-        return not silom.radi()
+        return not silom.prikaz()
     return False
 
 

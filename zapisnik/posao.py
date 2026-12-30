@@ -46,7 +46,8 @@ NULTI = dt.date(1970, 1, 1).toordinal()
 BTC = serija.BTC["id"]
 SMJER = {"smjer24": 1, "smjer7": 7}      # days until it is judged
 SMJER_OD = 1797984000                    # 23.12.2026., the day the conclusion was first stored; an older row could only be a replay
-SMJER_VIDLJIV_DO = None                  # the moment (UTC, in seconds) from which the home page shows no direction any more; None: it shows one until ui/ekran.json says "svi"
+SMJER_VIDLJIV_DO = 1798618500            # the moment (UTC, in seconds) from which no page shows a direction any more: 30.12.2026. at 8:15, the end of the deploy that gives everybody
+#                                          the new look (ui/ekran.json "svi"); a row says for good whether readers still saw the arrow
 NOVCIC_OD = 1798761600                   # 1.1.2027.
 RUPA = 2 * 3600                          # an hourly close later than this is not the price of the moment
 

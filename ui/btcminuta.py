@@ -12,6 +12,7 @@ Open: the verdict, the price line, one line per sign and one line about the past
 """
 import datetime as dt
 import math
+import re
 import time
 
 from makrosit.tumac import num, pct, price
@@ -308,6 +309,18 @@ T = {
   "nfa": "Not financial advice."},
 }
 
+# 29.12.: in the new look (ui/ekran.py) this card stands under the sentence of the day, which tells of yesterday or of the last 24 hours. The two can speak of opposite moves,
+# so here the card says which one it means, and what the 24 hours were when they went the other way
+NOVI = {
+ "hr": {"q": ("Od {a} do {b} Bitcoin je skočio {x}. Jesu li s tim skokom stigle nove oklade s posuđenim novcem?", "Od {a} do {b} Bitcoin je pao {x}. Jesu li s tim padom stigle nove oklade s posuđenim novcem?"),
+        "gone": ("{w} je Bitcoin skočio, pa sve vratio.", "{w} je Bitcoin pao, pa sve nadoknadio."),
+        "nearly": ("{w} je Bitcoin skočio, pa gotovo sve vratio.", "{w} je Bitcoin pao, pa gotovo sve nadoknadio."),
+        "ipak": (" U zadnja 24 sata pao je {x}.", " U zadnja 24 sata porastao je {x}.")},
+ "en": {"q": ("From {a} to {b} Bitcoin jumped {x}. Did new bets with borrowed money come with that jump?", "From {a} to {b} Bitcoin fell {x}. Did new bets with borrowed money come with that fall?"),
+        "gone": ("{w} Bitcoin jumped, then gave it all back.", "{w} Bitcoin fell, then made it all back."),
+        "nearly": ("{w} Bitcoin jumped, then gave almost all of it back.", "{w} Bitcoin fell, then made almost all of it back."),
+        "ipak": (" Over the last 24 hours it fell {x}.", " Over the last 24 hours it rose {x}.")}}
+
 
 def _local(ts, lang):
     d = dt.datetime.fromtimestamp(ts, dt.timezone.utc)
@@ -431,8 +444,8 @@ def _debt(b, fu, t, lang, i, late, scope="one"):
     return tone, t["debt"], word, say + (t["debt_fee"][scope].format(f=t["fund"][f]) if f else "")
 
 
-def signs(d, t, lang, late=False):
-    """[(tone, label, word, sentence)], tone g / y / r / n (no data)."""
+def signs(d, t, lang, late=False, novi=False):
+    """[(tone, label, word, sentence)], tone g / y / r / n (no data); novi: only what there is."""
     mv = d.get("mv")
     i = 2 if not mv else 0 if mv["sign"] > 0 else 1
     out = [_debt(d["bets"], d.get("fund"), t, lang, i, late, d.get("scope") or "one") if d.get("bets") else ("n", t["debt"], t["miss"], t["miss_d"])]
@@ -447,7 +460,7 @@ def signs(d, t, lang, late=False):
         out.append(("g" if up else "r", t["trend"], x[0], x[1].format(m=price(m, lang))))
     else:
         out.append(("n", t["trend"], t["miss"], t["miss_d"]))
-    return out
+    return [r for r in out if r[3] != t["miss_d"]] if novi else out
 
 
 def _bar(label, k, n, usual, t, lang):
@@ -478,8 +491,15 @@ def _vrsta(r, d):
     return r["kind"] if r["kind"] == "calm" or r["kind"] in TON and "bets" in d else "nodata"
 
 
-def label_html(d, t, lang):
-    """The answer to "did new bets with borrowed money come with it?": the badge (icon + word) and the five steps with the marker."""
+def _odjek(mv, d, lang):
+    """The hours of a sudden move, as the card writes them: ("3.12. u 14:00", "18:00") / ("Dec 3, 13:00", "17:00 UTC"); the end has its date when that is another day."""
+    end = min(mv["t1"] + 3600, d["ts"])
+    return when(mv["t0"], lang).removesuffix(" UTC"), when(end, lang, day=_local(mv["t0"], lang).date() != _local(end, lang).date())
+
+
+def label_html(d, t, lang, novi=False):
+    """The answer to "did new bets with borrowed money come with it?": the badge (icon + word) and the five steps with the marker. novi: with the move it is about, and ""
+    while nothing is known of the bets."""
     from makrosit import btcminuta as B
     g, mv, b = B.sign_of(d), d.get("mv"), d.get("bets") or {}
     i = 2 if not mv else 0 if g > 0 else 1
@@ -494,8 +514,14 @@ def label_html(d, t, lang):
     alt = t["scale"].format(x=t["at"].format(n=step) if step else t["at0"])
     (a, a2), (z, z2) = t["ends"]
     counted = word != "nodata"              # without a count there is nothing the line could speak about
+    if novi and not counted:
+        return ""
+    q = t["q"][i]
+    if novi and mv:
+        a0, b0 = _odjek(mv, d, lang)
+        q = NOVI[lang]["q"][i].format(a=a0, b=b0, x=pct(abs(mv["pct"]), lang, 1, signed=False))
     foot = " ".join(([t["scope"][d.get("scope") or "one"]] if counted else []) + ([t["spot_no"]] if counted and g else []))
-    return (f"<div class='bm-q k-{TON.get(word, 'n')}'><div><p class=q>{esc(t['q'][i])}</p><p class=bd><svg viewBox='0 0 24 24' aria-hidden=true>{_SVG[ZNAK.get(word, 'n')]}</svg>"
+    return (f"<div class='bm-q k-{TON.get(word, 'n')}'><div><p class=q>{esc(q)}</p><p class=bd><svg viewBox='0 0 24 24' aria-hidden=true>{_SVG[ZNAK.get(word, 'n')]}</svg>"
             f"<span>{esc(head)}<small>{esc(sub)}</small></span></p></div>"
             f"<div class=bm-sc role=img aria-label='{esc(alt)}'><div class=st>" + "".join(f"<i{' class=on' if n == step else ''}></i>" for n in range(1, 6))
             + f"</div><div class=en><span><b>{esc(a)}</b>{esc(a2)}</span><span><b>{esc(z)}</b>{esc(z2)}</span></div></div>"
@@ -539,8 +565,8 @@ def next_html(d, t, lang):
                  + (f"<p>{esc(t['b24'])}: {esc(t[s24])}</p>" if s24 != s7 else "") + "</details>")
 
 
-def days_html(d, t, lang, now):
-    """The last week day by day: the change and what carried it. "" for a report from before 24.12."""
+def days_html(d, t, lang, now, novi=False):
+    """The last week day by day: the change and what carried it (novi: nothing where that is not known). "" for a report from before 24.12."""
     if not d.get("days"):
         return ""
     li = ""
@@ -551,7 +577,8 @@ def days_html(d, t, lang, now):
         tone = TON.get(k, "n")
         day = _utc_day(r["t"], lang)
         li += (f"<li class=k-{tone}><span class=d>{esc(t['today'] if r['part'] and now // 86400 == r['t'] // 86400 else day)}</span>"
-               f"<b class={'up' if r['sign'] > 0 else 'dn' if r['sign'] < 0 else 'ca'}>{esc(pct(c, lang, 1))}</b><span class=w>{esc(w)}</span></li>")
+               f"<b class={'up' if r['sign'] > 0 else 'dn' if r['sign'] < 0 else 'ca'}>{esc(pct(c, lang, 1))}</b>"
+               + ("" if novi and k == "nodata" else f"<span class=w>{esc(w)}</span>") + "</li>")
     note = t["days_n"].format(h=when(d["days"][0]["t"], lang, day=False))
     return f"<h3>{t['days']}</h3><ul class=bm-d>{li}</ul><p class=bm-m>{esc(note)}</p>"
 
@@ -570,7 +597,7 @@ def how_html(t, app=False, scope="one"):
             + ("" if app else f"<p class=bm-m>{esc(t['src'][scope])}</p>") + "</details>")
 
 
-def head_text(d, t, lang, now):
+def head_text(d, t, lang, now, novi=False):
     from makrosit import btcminuta as B
     mv, kind = d.get("mv"), B.scale(d)[1]          # the same reading as in the box above it
     if not mv:
@@ -578,17 +605,20 @@ def head_text(d, t, lang, now):
         if not g:
             return t["head"]["calm"].format(x=f" ({pct(dy['chg'], lang, 1)})" if dy else "")
         return t["dhead"][kind][0 if g > 0 else 1].format(x=pct(abs(dy["chg"]), lang, 1, signed=False))
-    i = 0 if mv["sign"] > 0 else 1
+    i, w = 0 if mv["sign"] > 0 else 1, daypart(mv["t0"], now, t, lang)
+    x = pct(abs(d.get("chg24") or 0), lang, 1, signed=False)
+    ipak = NOVI[lang]["ipak"][i].format(x=x) if novi and (d.get("chg24") or 0) * mv["sign"] < 0 and x != pct(0, lang, 1, signed=False) else ""
     if mv["kept"] <= B.GONE:           # the present first: the move is no longer there
-        return t["head"]["gone" if mv["kept"] <= .02 else "nearly"][i]
-    return t["head"][kind][i].format(w=daypart(mv["t0"], now, t, lang))
+        k = "gone" if mv["kept"] <= .02 else "nearly"
+        return (NOVI[lang][k][i].format(w=w) if novi else t["head"][k][i]) + ipak
+    return t["head"][kind][i].format(w=w) + ipak
 
 
-def card(lang, d, now=None, hid="", after="", kratko=False):
+def card(lang, d, now=None, hid="", after="", kratko=False, novi=False):
     """The card in one language, "" without a report. hid: attributes of its heading (id on the public page); after: ready
     HTML under the answer to "spot or leverage?" (the app's conclusion), left out with the verdict when the data is too old.
     kratko (25.12., /pregled): open are the answer, the conclusion, one sentence and the chart; all the rest of the same card
-    is folded behind "Više". The public page keeps the whole card open."""
+    is folded behind "Više". The public page keeps the whole card open. novi: as novi_html() wants it."""
     if not d or not d.get("ts"):
         return ""
     now = now or time.time()
@@ -613,14 +643,15 @@ def card(lang, d, now=None, hid="", after="", kratko=False):
         line = (t["dline"].format(n=t["now_p"][late].format(t=clock), p=p, p0=price(dy["p0"], lang)) if dy else
                 t["calm"][late].format(p=p, t=clock))
     rows = "".join(f"<li><details><summary><span class='i {c}' aria-hidden=true>{ICON[c]}</span><span class=t><span>{esc(lb)}</span>"
-                   f"<b>{esc(w)}</b></span></summary><p>{esc(x)}</p></details></li>" for c, lb, w, x in signs(d, t, lang, late))
-    v, dot, v2 = head_text(d, t, lang, now).partition(". ")      # the reason big, what helped it smaller
+                   f"<b>{esc(w)}</b></span></summary><p>{esc(x)}</p></details></li>" for c, lb, w, x in signs(d, t, lang, late, novi))
+    v, dot, v2 = head_text(d, t, lang, now, novi).partition(". ")      # the reason big, what helped it smaller
     v += dot.strip()
     past, fold = next_html(d, t, lang)
     if kratko:
-        return (top + (f"<p class=bm-late>{esc(t['late'].format(t=at))}</p>" if late else "") + label_html(d, t, lang) + after
-                + f"<p class=bm-v>{esc(v)}</p>{chart(d, t, lang, late)}<details class=bm-vise><summary>{esc(VISE[lang])}</summary>"
-                + (f"<p class=bm-v2>{esc(v2)}</p>" if v2 else "") + f"<p>{esc(line)}</p>{days_html(d, t, lang, now)}{market_line(d, t, lang)}"
+        uz = f"<p class=bm-v2>{esc(v2)}</p>" if v2 else ""
+        return (top + (f"<p class=bm-late>{esc(t['late'].format(t=at))}</p>" if late else "") + label_html(d, t, lang, novi) + after
+                + f"<p class=bm-v>{esc(v)}</p>{uz if novi else ''}{chart(d, t, lang, late)}<details class=bm-vise><summary>{esc(VISE[lang])}</summary>"
+                + ("" if novi else uz) + f"<p>{esc(line)}</p>{days_html(d, t, lang, now, novi)}{market_line(d, t, lang)}"
                   f"<div class=bm-w><div><ul class=bm-s>{rows}</ul><p class='bm-m bm-key'>{esc(t['key'])}</p></div>"
                   f"<div>{past}<div class=bm-f>{fold}{how_html(t, True)}</div></div></div></details><p class=bm-m>{t['nfa']}</p>"
                 ).replace(" %", "\u00a0%").replace(" $", "\u00a0$")
@@ -640,7 +671,7 @@ def _oznaka(d, lang):
     return cg_credit(lang)
 
 
-def spot_html(lang, d, now=None):
+def spot_html(lang, d, now=None, novi=False):
     """Only the answer to "did new bets come with it?" (/trziste); "" without a report or once it is too old for a verdict."""
     now = now or time.time()
     if not d or not d.get("ts") or now - d["ts"] > HIDE:
@@ -648,7 +679,26 @@ def spot_html(lang, d, now=None):
     t = T[lang]
     late = f"<p class=bm-late>{esc(t['late'].format(t=when(d['ts'], lang)))}</p>" if now - d["ts"] > LATE else ""
     # the credit stands here too: whether another block of the page brings one depends on the words of izvori.json, and ui/makrosit.bez_izvora leaves one of two
-    return (late + label_html(d, t, lang) + _oznaka(d, lang)).replace(" %", "\u00a0%").replace(" $", "\u00a0$")
+    odgovor = label_html(d, t, lang, novi)
+    return (late + odgovor + _oznaka(d, lang)).replace(" %", "\u00a0%").replace(" $", "\u00a0$") if odgovor else ""
+
+
+KARTICE = re.compile(r"""<section class=(?:"bm bm-(?:hr|en)"|'bm sd-s').*?</section>""", re.S)
+
+
+def novi_html(html, lang, now=None):
+    """29.12.: the finished page of a reader of the new look (ui/ekran.py) with this card drawn again for him, from the newest report, in the words of NOVI: on /pregled the
+    whole card, on Sada the answer alone. A page without the card stays as it is."""
+    m = KARTICE.search(html)
+    if not m:
+        return html
+    from makrosit import btcminuta as B
+    d, sada = B.load(mjesto="app"), m[0].startswith("<section class='")
+    x = spot_html(lang, d, now, True) if sada else card(lang, d, now, " class=nosec", kratko=True, novi=True)
+    if x and sada and (cg := _oznaka(d, lang)) and cg in KARTICE.sub("", html):       # another block of the page has the credit already, and it stands once
+        x = x.replace(cg, "")
+    nova = iter([(f"<section class='bm sd-s'>{x}</section>" if sada else f'<section class="bm bm-{lang}" lang={lang} translate=no>{x}</section>') if x else ""])
+    return KARTICE.sub(lambda _m: next(nova, ""), html)                                # the copy of the other language goes
 
 
 def public_html(lang, d=None, now=None):

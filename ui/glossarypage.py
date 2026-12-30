@@ -83,6 +83,27 @@ def fragment(k, label="", here="", full=True):
     return "".join(b)
 
 
+def _clanak(t):
+    # 27.11.: internal key names (smart_sell_eksplozija, trade_ok) still find the term, but are not shown
+    al = [a for a in t["alias"] if G.norm(a) != G.norm(t["name"]) and "_" not in a]
+    return (f'<article class="gl-term{" adm-only" if _admin_only(t) else ""}" id="{t["k"]}" data-s="{esc(G.norm(" ".join([t["name"], t["short"], *al])))}">'
+            f'<h3>{esc(t["name"])}<a class=gl-a href="#{t["k"]}" aria-label="Poveznica">#</a></h3>'
+            + (f'<div class="mut gl-al">Zove se i: {esc(", ".join(al[:6]))}</div>' if al else "")
+            + f'<p class=gl-short>{esc(t["short"])}</p>' + _body(t, None) + _links(t, None) + "</article>")
+
+
+def novi(html, lang):
+    """29.12.: a finished /pojmovnik or /vodic for a reader of the new look (ui/ekran.py): the entries of the pages under the names of its menu, everything else as it is."""
+    from ui import i18n, vodic
+    clanak, oznaka = (vodic.kartica, ' href="/pojmovnik#{}"') if "<div id=vdlist>" in html else (_clanak, ' id="{}"')
+    with i18n.jezik(lang):
+        for t in G.novi():
+            i = html.find(oznaka.format(t["k"]))
+            if i >= 0:
+                html = html[:html.rindex("<article ", 0, i)] + i18n.translate(clanak(t)) + html[html.index("</article>", i) + len("</article>"):]
+    return html
+
+
 def page(qs):
     terms = G.all_terms()
     by = {}
@@ -105,13 +126,7 @@ def page(qs):
             items = sorted(items, key=lambda t: G.norm(t["name"]))
         b.append(f'<section class="gl-sec{" adm-only" if k in ADMIN_CATS else ""}" id="k-{k}"><h2>{esc(n)}</h2>'
                  f'<p class=tdesc>{esc(d)}</p>')
-        for t in items:
-            # 27.11.: internal key names (smart_sell_eksplozija, trade_ok) still find the term, but are not shown
-            al = [a for a in t["alias"] if G.norm(a) != G.norm(t["name"]) and "_" not in a]
-            b.append(f'<article class="gl-term{" adm-only" if _admin_only(t) else ""}" id="{t["k"]}" data-s="{esc(G.norm(" ".join([t["name"], t["short"], *al])))}">'
-                     f'<h3>{esc(t["name"])}<a class=gl-a href="#{t["k"]}" aria-label="Poveznica">#</a></h3>'
-                     + (f'<div class="mut gl-al">Zove se i: {esc(", ".join(al[:6]))}</div>' if al else "")
-                     + f'<p class=gl-short>{esc(t["short"])}</p>' + _body(t, None) + _links(t, None) + "</article>")
+        b += map(_clanak, items)
         b.append("</section>")
     b.append("""<script>(()=>{const q=document.getElementById('glq'),c=document.getElementById('glcount'),
 arts=[...document.querySelectorAll('.gl-term')],secs=[...document.querySelectorAll('.gl-sec')];

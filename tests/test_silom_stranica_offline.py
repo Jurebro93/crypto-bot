@@ -321,6 +321,32 @@ class Redak(Strana):
             self.assertEqual(rijeci(red[red.index("<small>"):red.index("</summary>")]).strip(), self.red(lang)[0])       # the row answers with what was measured, and only with that
             self.assertEqual(strana.count("id=g-likv"), 1)
 
+    def test_today_s_largest_bets_stay_while_the_picture_is_old(self):
+        """29.12.: one question, one answer, and the answer of today: a picture that is about its own day only does not push out the ladder that is read every hour. A fresh one
+        answers for Bitcoin, of all accounts; the other two coins it does not know."""
+        from tests.test_likvidacije_stranice_offline import hrpe
+        from ui import makro_hrpe as R
+        btc = hrpe()["coini"]["BTC"]
+        for coini, cijena, kartica, gumbi in ((("BTC", "ETH", "SOL"), 40000.0, 1, ["BTC", "ETH", "SOL"]), (("BTC", "ETH", "SOL"), 46400.0, 2, ["ETH", "SOL"]), (("BTC",), 46400.0, 2, []),
+                                              ((), 40000.0, 2, []), ((), 46400.0, 2, [])):
+            self.M.update(btc={"price": cijena, "chg24": -.01}, hrpe={"ts": NOW - H, "coini": {c: btc for c in coini}})
+            for lang, strana in zip(("hr", "en"), re.split(r'(?=<div class="ms ms-app-en")', self.makro())):
+                red = strana[strana.index("<details class=mk-z id=g-likv>"):strana.index("id=g-lev")]
+                kaze = (lang, coini, cijena)
+                self.assertEqual((red.count("<section class=zns>"), re.findall(r"<button type=button data-c=(\w+)", red)), (kartica, gumbi), kaze)
+                self.assertEqual(red.count(R.TX[lang]["h2"]), bool(gumbi), kaze)
+                self.assertEqual({"hr": "Gdje bi oklade propale 20.", "en": "Where bets would have failed on"}[lang] in red, cijena == 40000.0 and not coini, kaze)
+                posta = red.index("Koliko je oklada propalo na cijelom" if lang == "hr" else "How many bets failed across")
+                self.assertLess(red.index("<section class=zns>"), posta, kaze)
+                if gumbi:                                                                                  # today's answer beside the card, in place of the old picture; what is only left over at the bottom
+                    self.assertEqual(("<div class=zns-d>" in red, red.index("id=g-hrpe") < posta, red.count("id=g-hrpe")), (cijena == 40000.0,) * 2 + (1,), kaze)
+                if gumbi:
+                    self.assertEqual((re.findall(r"<div class=hrp-c data-c=(\w+)>", red), red.count("aria-pressed=true>")), (gumbi[:1], 1), kaze)                      # the first one that is left is open
+                    self.assertIn(L.TX[lang]["sto_je"], red)                                               # what a failed bet is stands above it
+        self.M["hrpe"] = {"ts": NOW - H, "coini": {c: btc for c in ("BTC", "ETH", "SOL")}}
+        self.makro()
+        self.assertEqual(sorted(self.M["hrpe"]["coini"]), ["BTC", "ETH", "SOL"])                           # the reading itself is not touched
+
     def test_the_closed_row_never_shows_old_numbers(self):
         """With the picture no longer about today the row keeps the line it has without this lane; the cards stay, with their dates."""
         ime = trzisteapp.T["hr"]["rows"]["likv"]
@@ -364,6 +390,20 @@ class Redak(Strana):
                       '<a href="https://creativecommons.org/licenses/by/4.0/" rel="nofollow noopener" target=_blank>CC BY 4.0</a>'):
                 self.assertIn(x, potpis)
         self.assertEqual(S.potpis("hr", {}), "")
+
+    def test_no_card_no_credit(self):
+        """29.12.: before the first price of Bitcoin (or after a mistake) the ladder stands alone, and the credit would speak for the numbers of others."""
+        from tests.test_likvidacije_stranice_offline import hrpe
+        self.M.update(btc={"price": 40000.0, "chg24": -.01}, hrpe=hrpe())
+        self.assertEqual(self.makro().count("Hydromancer"), 2)                                             # once in each language
+        with mock.patch.object(S, "_graf_sati", side_effect=KeyError("x")), mock.patch("builtins.print"):
+            slomljeno = self.makro()
+        with sqlite3.connect(self.db) as con:
+            con.execute("UPDATE sila_h SET px=NULL")
+        con.close()
+        for html in (slomljeno, self.makro()):
+            self.assertEqual((html.count("<section class=zns>"), html.count("Hydromancer"), html.count("id=g-hrpe")), (0, 0, 2))
+            self.assertLess(html.index("Koliko je oklada propalo na cijelom"), html.index("id=g-hrpe"))    # where it stands without us
 
     def test_a_mistake_here_leaves_the_posts_alone(self):
         with mock.patch.object(S, "_graf_sati", side_effect=KeyError("x")), mock.patch("builtins.print"):

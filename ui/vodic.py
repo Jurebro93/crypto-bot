@@ -64,6 +64,15 @@ def _admin_cat(k):
         return True
 
 
+def kartica(t):
+    """A term as a hidden one-line card."""
+    al = [a for a in t["alias"] if G.norm(a) != G.norm(t["name"]) and "_" not in a]
+    cls = "gl-term" + (" adm-only" if _admin_only(t) else "") + (" own-only" if _owner_only(t) else "")
+    return (f'<article class="{cls}" data-c="{t["cat"]}" data-s="{esc(G.norm(" ".join([t["name"], t["short"], *al])))}" hidden>'
+            f'<h3>{esc(t["name"])}<a class=gl-a href="/pojmovnik#{t["k"]}" aria-label="Poveznica">#</a></h3>'
+            f'<p class=gl-short>{esc(t["short"])}</p></article>')
+
+
 def _terms():
     """The glossary as hidden one-line cards (the browser shows the ones that match the search box) and the row of
     categories that leads into /pojmovnik."""
@@ -78,13 +87,7 @@ def _terms():
         items = by.get(k) or []
         if k != "stranice":
             items = sorted(items, key=lambda t: G.norm(t["name"]))
-        for t in items:
-            al = [a for a in t["alias"] if G.norm(a) != G.norm(t["name"]) and "_" not in a]
-            cls = "gl-term" + (" adm-only" if _admin_only(t) else "") + (" own-only" if _owner_only(t) else "")
-            cards.append(f'<article class="{cls}" data-c="{k}" '
-                         f'data-s="{esc(G.norm(" ".join([t["name"], t["short"], *al])))}" hidden>'
-                         f'<h3>{esc(t["name"])}<a class=gl-a href="/pojmovnik#{t["k"]}" aria-label="Poveznica">#</a></h3>'
-                         f'<p class=gl-short>{esc(t["short"])}</p></article>')
+        cards += map(kartica, items)
     return cats, "".join(cards)
 
 

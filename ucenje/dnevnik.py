@@ -1,6 +1,6 @@
 """The diary of learning, every Monday (28.12.2026.): the same five parts every week, plain sentences filled with numbers, both languages written here. No AI. ui/nauceno.py shows them.
 
-    1  what the week of Bitcoin was made of    2  what was learned    3  what was unlearned    4  our own record    5  how long until the next verdict
+    1  what the week of Bitcoin was made of    2  what was learned    3  what no longer holds    4  our own record    5  how long until the next verdict
 
 Never a cause, never where a price goes, never advice. The part of the bets with borrowed money gets no share: that would read as "so much of the fall was leverage", and the number depends on the
 definition (uzrok.py). Told is only that a part of the movement came in those hours, when it counts, and in how many hours the gap was unusual, beside a usual week. Nothing here can be taken back,
@@ -89,7 +89,10 @@ def _tjedan(b, i):
         return " ".join(out)
     s, o, oklade = (round(u.get(k, 0)) if k in broji else None for k in ("svijet", "objava", "posudeno"))
     if s is not None:
-        out.append((("Nije išao zajedno s američkim dionicama i zlatom.", "It did not go together with US shares and gold.") if s < 1 else
+        razine = _razine(b["stanja"])                  # beside the links of the same page, a week without them is the exception, and says so
+        ipak = all(any(razine.get(f"{n}|0") == "potvrdeno" for n in koji) for koji in (("tehno", "dionice"), ("zlato",)))
+        out.append(((f"Taj tjedan nije išao zajedno s američkim dionicama i zlatom{', iako inače ide' * ipak}.",
+                     f"That week it did not go together with US shares and gold{', although it usually does' * ipak}.") if s < 1 else
                     ("Gotovo sve kretanje išlo je zajedno s američkim dionicama i zlatom.", "Nearly all of the movement went together with US shares and gold.") if s >= GOTOVO_SVE else
                     (f"Od 100 dijelova kretanja {s} {mnozina(s, 'je išao', 'su išla', 'je išlo')} zajedno s američkim dionicama i zlatom.", f"Of 100 parts of the movement {s} went together with US shares and gold."))[i])
     if (o or 0) >= 1:
@@ -127,19 +130,19 @@ def _naucili(b, i):
     popis = lambda kljucevi: _popis([_imena([k], s, i) + (" dan poslije", " the day after")[i] * k.endswith("|1") for k in kljucevi], i)   # noqa: E731
     glagol, out = "ide" if len(isti) == 1 and isti[0] in ("zlato|0", "euro|0", "dolar|0") else "idu", []
     if isti:
-        out.append((f"Istog dana zajedno s Bitcoinom {glagol} {_imena(isti, s, 0)}.", f"On the same day {_imena(isti, s, 1)} went together with Bitcoin.")[i])
+        out.append((f"Inače istog dana zajedno s Bitcoinom {glagol} {_imena(isti, s, 0)}.", f"Usually {_imena(isti, s, 1)} {'move' if glagol == 'idu' else 'moves'} together with Bitcoin on the same day.")[i])
     out.append((f"Dan poslije veza se vidi za: {_imena(dalje, s, 0)}.", f"The day after a link is seen for: {_imena(dalje, s, 1)}.")[i] if dalje else sutra(razine, i) if isti else
                ("Zasad nijedna veza nije potvrđena.", "So far no link is confirmed.")[i])
     if naznake:
         out.append((f"Samo naznaka, od {len(razine)} provjerenih veza: {popis(naznake)}.", f"Only a hint, of {len(razine)} links checked: {popis(naznake)}.")[i])
-    out.append(("Ovo je prvi dnevnik, pa ga nemamo s čime usporediti.", "This is the first diary, so there is nothing to hold it against.")[i] if b["prvi"] else
+    out.append(("Ovo je prvi dnevnik, pa ga nemamo s čime usporediti.", "This is the first diary, so there is nothing to compare it with yet.")[i] if b["prvi"] else
                (f"Novo ovaj tjedan: {popis(b['novo'])}.", f"New this week: {popis(b['novo'])}.")[i] if b["novo"] else ("Ovaj tjedan ništa novo.", "Nothing new this week.")[i])
     return " ".join(out)
 
 
 def _oducili(b, i):
     if not b["nestalo"]:
-        return ("Nismo se morali odučiti ni od čega.", "There was nothing to unlearn.")[i]
+        return ("Ovaj tjedan ništa.", "Nothing this week.")[i]
     return " ".join((f"Naznaka od {datum(od)[0]} više se ne vidi: {_imena([k], b['stanja'], 0)} i Bitcoin.", f"The hint from {datum(od)[1]} is no longer there: {_imena([k], b['stanja'], 1)} and Bitcoin.")[i]
                     for k, od in b["nestalo"])
 
@@ -159,12 +162,10 @@ def _zapisnik(b, i):
 
 
 def _sud(b, i):
-    (j, t), (j7, t7), (n, m) = b["sudovi"]["1"], b["sudovi"]["7"], b["pitanja"]
+    (j, t), (j7, t7) = b["sudovi"]["1"], b["sudovi"]["7"]
     a, c = max(0, t - j), max(0, t7 - j7)
-    return (f"Za prvi sud o procjeni idućeg dana treba {t} jutara, nedostaje ih još {a}. Za sedam dana treba {t7} tjedana, nedostaje ih još {c}. U upisniku {mnozina(n, 'je', 'su', 'je')} {n} "
-            f"{mnozina(n, 'znak', 'znaka', 'znakova')}, a svih koje smo ikad gledali, i onih koji nisu o smjeru, ima {m}.",
-            f"The first verdict on the estimate of the next day needs {t} mornings, {a} are missing. For seven days it needs {t7} weeks, {c} are missing. The register holds {n} "
-            f"{'sign' if n == 1 else 'signs'}, and {m} were ever looked at, also those that are not about a direction.")[i]
+    return (f"Za prvi sud o procjeni idućeg dana treba {t} jutara, nedostaje ih još {a}. Za sedam dana treba {t7} tjedana, nedostaje ih još {c}.",
+            f"The first verdict on the estimate of the next day needs {t} mornings, {a} are missing. For seven days it needs {t7} weeks, {c} are missing.")[i]
 
 
 def recenice(b):

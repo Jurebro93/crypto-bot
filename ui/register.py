@@ -30,7 +30,8 @@ def link(tok):
     return f"{_base()}/registracija?k={quote(tok)}"
 
 
-def page_html(qs, err=""):
+def page_html(qs, err="", novi=False):
+    """novi (29.12.): the first words tell of the new look (ui/ekran.py), which is what he will open."""
     k = qs.get("k", "")
     try:
         con = members.connect()
@@ -45,8 +46,9 @@ def page_html(qs, err=""):
                 "Možda je zamijenjen novim ili je već iskorišten. Zatraži novi link od onoga tko te pozvao.</div>"
                 "<p>Već imaš račun? <a href=/prijava>Prijavi se</a>.</p>")
         return page("Registracija", body, "/registracija")
-    body = ("<h1>Napravi račun</h1><p class=lead>Pristup MemeSonaru: novčanici koji kupuju prije pumpe, midcap "
-            "tokeni koje alat prati i influenceri. Bez pravog novca i bez povezivanja novčanika.</p>"
+    sto = ("kako je prošao dan na kripto tržištu, 30 velikih coina, 20 memecoina, influenceri i novčanici" if novi else
+           "novčanici koji kupuju prije pumpe, midcap tokeni koje alat prati i influenceri")
+    body = (f"<h1>Napravi račun</h1><p class=lead>Pristup MemeSonaru: {sto}. Bez pravog novca i bez povezivanja novčanika.</p>"
             "<form method=post action=/registracija class=card style='max-width:380px'>"
             f"<input type=hidden name=k value=\"{esc(k)}\">"
             "<p><label>Tvoje korisničko ime<br><input name=name autocomplete=username required maxlength=20 "

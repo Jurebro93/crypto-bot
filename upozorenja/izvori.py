@@ -187,9 +187,18 @@ def zak_zig():
     return _jedan("SELECT MAX(ts) FROM zk", (), _ms())
 
 
+def _bez_smjera():
+    """29.12.: the new look (ui/ekran.py) says nowhere where the price goes, until our own record has earned it. So no notice may say it either, and one that still stands is
+    taken off (an empty "zivi")."""
+    from ui import ekran
+    return ekran.nacin() == "svi"
+
+
 def zak(now):
     """Our Bitcoin conclusion. The candidate is the current direction, said clearly (sure enough, or twice in a row);
-    centar.py drops it while the direction is the one it already knows."""
+    centar.py drops it while the direction is the one it already knows. Nothing in the new look (_bez_smjera)."""
+    if _bez_smjera():
+        return {"kand": [], "zivi": {"zak:": ()}}
     con = _ro(_ms())
     if con is None:
         return None
@@ -473,11 +482,12 @@ def _smjer(t, sign):
 
 def korel(now):
     """A link the nightly test marked as reliable, NOCI nights in a row with the same direction. About 60 pairs are tested
-    each night, so one lucky night is expected and says nothing."""
+    each night, so one lucky night is expected and says nothing. In the new look not the ones with the days to come ("contra", ..._f3)."""
     rows = _snap("korel", NOCI)
     if len(rows) < NOCI:
         return None
-    noci = [{(c["key"], c["sign"]) for c in d.get("concl") or []} for _t, d in rows]
+    bez = _bez_smjera()
+    noci = [{(c["key"], c["sign"]) for c in d.get("concl") or [] if not (bez and (c["key"] == "contra" or c["key"].endswith("_f3")))} for _t, d in rows]
     out = []
     for key, sign in sorted(set.intersection(*noci)):
         if key == "contra":
@@ -504,7 +514,10 @@ ZNAK = {"fund": ("kad je naknada za oklade na rast viša", "when the fee for bet
 
 
 def odbijanje(now):
-    """A sign that passed the bounce test (older years, then newer ones that had no say in finding it), NOCI nights in a row."""
+    """A sign that passed the bounce test (older years, then newer ones that had no say in finding it), NOCI nights in a row. It says what comes after a fall, so nothing
+    in the new look."""
+    if _bez_smjera():
+        return {"kand": [], "zivi": {"nal:odb:": ()}}
     rows = _snap("odbijanje", NOCI)
     if len(rows) < NOCI:
         return None

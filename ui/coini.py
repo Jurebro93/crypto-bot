@@ -43,19 +43,23 @@ TX = {
         po={"": ("Najveći pomaci", "{Kad}, mjereno prema tome koliko se koji coin inače miče.", "Po vrijednosti", "?v=vrijednost#svi"),
             "vrijednost": ("Po vrijednosti", "Vrijednost svih tokena i pomak {kad}.", "Po pomaku", "#svi")},
         zajedno="zajedno ", usporedba="za usporedbu", malo="premalo podataka za usporedbu", bez="još nema cijene", bez_pomaka="pomak nije poznat", samo_px="Cijena jučer na kraju dana.",
+        kraj_dana="Cijena na kraju dana {kad}", cijene="Cijene su s kraja tog dana.", top30=("Ovih {n} pratimo pobliže. Najveći po vrijednosti su u ", "Top 30"),
+        rijec=danstr.TX["hr"]["rijec"],
         dolazi="Što dolazi", svi="Svi datumi", veliki="Veliki coini"),
     "en": dict(
         naslov="Coins", pomak=("rose", "fell"),
         dan=dict(trziste="The price {pomak} together with {s_kim}.", oboje="The price {pomak} with {kratko}, but {koliko} than usual.", drugi="The price {pomak} like most of the big coins.",
                  podijeljeni="The price did not follow Bitcoin.", obican="It was an ordinary day.", sam="The price went its own way.", premalo="We do not know yet whether it follows Bitcoin."),
-        ili="The market or alone?", s="Together with Bitcoin", svoje="{i} alone", razlika="The difference", kao="had it followed it as usual", obicno="as much as on an ordinary day",
+        ili="With the market or on its own?", s="Together with Bitcoin", svoje="{i} alone", razlika="The difference", kao="if it had followed Bitcoin as usual", obicno="as much as on an ordinary day",
         dakle=("It {pomak} {x}, so almost all of it went together with {s_kim}.", "It {pomak} {x}, so more than that.", "It {pomak} {x}, so less than that."),
         prije=("The day before it did not follow Bitcoin", "The day before it went with Bitcoin"), isto="{btc}, {i} {samo}{x}.", drugo="{btc} while this price {pomak} {x}.",
         nista="{btc} while this price hardly moved.", godina=("The price beside Bitcoin", "The last year"), cijena=("It", "The price"), kao_btc="had it moved like Bitcoin",
         opis="{i} {a}, Bitcoin {b}.", sam="About the project",
         po={"": ("Largest moves", "{Kad}, measured against how much each coin usually moves.", "By value", "?v=vrijednost#svi"),
-            "vrijednost": ("By value", "The value of all tokens and how they moved {kad}.", "By move", "#svi")},
+            "vrijednost": ("By value", "The value of all tokens and how they moved {kad}.", "By size of move", "#svi")},
         zajedno="together ", usporedba="for comparison", malo="too little data to compare", bez="no price yet", bez_pomaka="change not known", samo_px="The price at the end of yesterday.",
+        kraj_dana="The price at the end of {kad}.", cijene="The prices are from the end of that day.", top30=("These are the {n} we follow closely. The largest by value are in ", "Top 30"),
+        rijec=dict(obican="ordinary day", trziste="with {s_kim}", oboje="with {s_kim}, but {koliko}", drugi="like the others", podijeljeni="unlike Bitcoin", sam="its own way"),
         dolazi="What comes next", svi="All dates", veliki="Big coins"),
 }
 
@@ -66,7 +70,7 @@ CSS = """<style>
 .co-l small{color:var(--mut);font-size:14px;line-height:20px}.co-l b small{margin-left:3px;font-weight:400}.co-l a>small{grid-area:2/1}.co-l .co-s{grid-area:2/1/3/3}
 .co-l span{grid-area:1/2;text-align:right;white-space:nowrap}.co-l i{grid-area:2/2;text-align:right;white-space:nowrap;font-style:normal;font-weight:600;font-size:14px;line-height:20px}
 .co-l .ds-up{color:var(--good-t)}.co-l .ds-d{color:var(--dolje)}.co-l svg{grid-area:1/3/3/4;align-self:center;width:18px;height:18px;fill:none;stroke:var(--acc);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.co-ime{margin:4px 0 -4px!important}.co-ime span{color:var(--mut)}
+.co-v p a{padding:14px 4px;margin:0 -4px}.co-ime{margin:4px 0 -4px!important}.co-ime span{color:var(--mut)}
 .co-r{list-style:none;margin:8px 0 0;padding:0}.co-r li{display:flex;gap:12px;padding:11px 0;border-top:1px solid var(--line)}.co-r li:first-child{border-top:0}.co-r li>span{flex:1;min-width:0}
 .co-r small{display:block;color:var(--mut);font-size:14px;line-height:20px}.co-r b{white-space:nowrap}.co-r i{flex:none;width:12px;height:12px;margin-top:6px;border-radius:3px;background:var(--fg)}.co-r .co-p{background:var(--pale)}
 .co-m{margin-top:12px;padding:14px 16px;border-radius:12px;background:var(--soft)}.co-m p{margin-top:4px!important;font-size:14px;line-height:20px}
@@ -77,7 +81,7 @@ CSS = """<style>
 .co-b{margin-top:8px}.co-b>summary{justify-content:flex-start;gap:4px;min-height:44px}.co-b>.pj{padding:2px 0 12px}
 :is(.co,.co~.ms) .pj :is(p,li,h3),.co~.ms .pj .pj-l :is(b,span),.co~.ms .pj .veze>a,.co~.ms .pj summary{font-size:16px}.co~.ms .pj h2{font-size:16px;line-height:24px;font-weight:600}
 :is(.co,.co~.ms) .pj :is(.m,b.d,.gf-note,.lt-src),.co~.ms .pj .pj-l h3{font-size:14px}.co~.ms .lt-src{font-size:14px!important}.co~.ms .lt-src a{display:inline-flex;align-items:center;min-height:44px}
-@media(max-width:1000px){main:has(>.co){padding-top:4px}}@media(max-width:700px){main:has(>.co){padding-left:20px;padding-right:20px}body:has(.co) header.top{padding-left:20px}}
+@media(max-width:1000px){main:has(>.co){padding-top:4px}}
 @media(min-width:1001px){.co-v{display:grid;grid-template:auto 1fr/minmax(0,1fr) minmax(0,1fr);column-gap:72px}.co-v>:nth-child(2){grid-area:1/2/3/3}.co-v>:nth-child(2) .ds-h{margin-top:12px}
  .co-j a{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 130px 90px 18px;align-items:center;min-height:48px}.co-j.co-d a{grid-template-columns:minmax(0,1fr) minmax(0,2fr) 130px 18px}
  .co-j a>:is(small,.co-s,span,i){grid-area:auto}.co-j a>svg{grid-area:1/-2}.co-j i{font-size:16px}}
@@ -91,6 +95,17 @@ def zakljucak(x, lang):
     t = danstr.TX[lang]
     s = TX[lang]["dan"][danstr.vrsta_dana(x)].format(pomak=TX[lang]["pomak"][x["px"] < 0], kratko=danstr._s_kim(x, t, "rijec_s")["s_kim"], **danstr._s_kim(x, t, "s_kim"))
     return re.sub(" ([is]) ", rf" \1{N}", s)          # no line ends in a word of one letter
+
+
+def _uz(x, lang):
+    """The same in a few words, for its row on the list, "" while too few days are known. English has words of its own here: those of ui/danstr.py stand on pages of the old
+    look too."""
+    return "" if x["vrsta"] == "premalo" else TX[lang]["rijec"][danstr.vrsta_dana(x)].format(**danstr._s_kim(x, danstr.TX[lang], "rijec_s"))
+
+
+def _kraj_dana(dan, d, lang):
+    """The price of a coin is that of a finished day, beside Danas and its price of now: said wherever one stands."""
+    return TX[lang]["samo_px"] if dan == danas._jucer(d["now"]) else TX[lang]["kraj_dana"].format(kad=danas._kad(dan, d, lang))
 
 
 def _bivsi(k, lang):
@@ -166,7 +181,7 @@ def _svi(d, v, lang):
         if id not in svi:
             pod, neobicno = t["bez_pomaka" if id in px else "bez"] if x else projektistr._vrsta(k, lang), -1
         else:
-            pod = c and danstr.rijec(c, lang) or t["malo"]
+            pod = c and _uz(c, lang) or t["malo"]
             if c and c["vrsta"] in ("trziste", "oboje") and not ispred:
                 pod = t["zajedno"] + pod
             if c and c["obicno"]:
@@ -179,10 +194,10 @@ def _svi(d, v, lang):
     red = "".join(_red(href, imena[id], simbol, _cijena(px[id], lang) if id in px else "", pod, f"<i class={_znak(svi[id])}>{danstr._z(svi[id], lang)}</i>" if id in svi else "")
                   for _n, href, id, simbol, pod in red)
     if not x:
-        cega = f"<p class='ds-s ds-m'>{esc(t['samo_px'])}</p>" if px else ""
+        cega = f"<p class='ds-s ds-m'>{esc(t['samo_px'])}</p>" if px else ""      # of yesterday (popis), and there is no change beside it
         return f"<section id=svi>{danas._naslov(t['veliki'])}{cega}{_lista(t['veliki'], red, ' co-j')}</section>"
     (naslov, kako, drugo, put), kad = t["po"][v], danas._kad(x["dan"], d, lang)
-    return (f"<section id=svi>{danas._naslov(naslov, drugo, PUT + put)}<p class='ds-s ds-m'>{esc(kako.format(kad=kad, Kad=kad[:1].upper() + kad[1:]))}</p>"
+    return (f"<section id=svi>{danas._naslov(naslov, drugo, PUT + put)}<p class='ds-s ds-m'>{esc(kako.format(kad=kad, Kad=kad[:1].upper() + kad[1:]))} {esc(t['cijene'])}</p>"
             f"{_lista(naslov, red, ' co-j')}</section>")
 
 
@@ -198,7 +213,10 @@ def popis(v, lang, now):
     if x and dan == danas._jucer(now):
         d["stanje"] = _safe(ST.gotov, d["T"], dan, {j: prognozastr._imena(j) for j in TX})
     glava = danas.recenica(d, lang) or f"<h1>{t['naslov']}</h1>" + ("" if d["px"] else f"<p class=ds-m>{esc(danas.TX[lang]['ceka'])}</p>")
-    polja = "".join(f"<div>{p}</div>" for p in (glava, _safe(danas._coini, d, lang, VELIKA, ""), _safe(_datumi, d, lang)) if p)
+    slika, (koji, veza) = _safe(danas._coini, d, lang, VELIKA, ""), t["top30"]
+    if slika and d["m"]:                               # the 30 of Top 30 are others: ours have a page of their own
+        slika += f"<p class='ds-s ds-m'>{esc(koji.format(n=len(projektistr.po_vrijednosti(d['m']))))}<a href=\"/trziste?v=top30\">{esc(veza)}</a>.</p>"
+    polja = "".join(f"<div>{p}</div>" for p in (glava, slika, _safe(_datumi, d, lang)) if p)
     return f"<div class=co-v>{polja}</div>" + (_safe(_svi, d, v, lang) or ""), d["px"] and dan
 
 
@@ -322,13 +340,14 @@ def coin(id, lang, now):
     if dan:
         kad = danas._kad(dan, c, lang)
         pomak = f"<i class={_znak(x['px'])}>{danstr._z(x['px'], lang)} {esc(kad)}</i>" if x else f"<span>{esc(kad)}</span>"
-        glava += f"<p class=ds-c><b>{esc(_cijena(c['px'], lang))}</b>{pomak}</p>"
+        glava += f"<p class=ds-c><b>{esc(_cijena(c['px'], lang))}</b>{pomak}</p><p class='ds-s ds-m'>{esc(_kraj_dana(dan, c, lang))}</p>"
     return f"<div class=ds-2><div>{glava}{dijelovi[0]}</div><div>{dijelovi[1]}{dijelovi[2]}</div></div>", zamijenjeno, dan
 
 
 # ---------- the page ------------------------------------------------------------------------------------------------------------
 
-def stranica(html, path, upit, lang, now=None):
+def stranica(html, path, upit, lang, now=None, napomena=""):
+    """napomena: how old the stored page is (run_ui.age_note). Of the page of a coin only what stands under "O projektu" comes from it, so there the line stands."""
     from ui.makrosit import cg_credit
     now, id, v = now or time.time(), path[len(PUT) + 1:], (parse_qs(upit).get("v") or [""])[0]
     i = html.index('<div class="ms ms-app-')
@@ -340,7 +359,7 @@ def stranica(html, path, upit, lang, now=None):
         staro = staro[staro.index("</h1>") + len("</h1>"):]
         for n in zamijenjeno:
             staro = re.sub(rf'(?s)<section><h2 data-sec="">{re.escape(esc(n))}</h2>.*?</section>', "", staro, count=1)
-        novo = f'<a class=ms-nat href="{PUT}">{TX[lang]["naslov"]}</a>{vrh}{danas._naslov(TX[lang]["sam"])}'
+        novo = f'<a class=ms-nat href="{PUT}">{TX[lang]["naslov"]}</a>{vrh}{danas._naslov(TX[lang]["sam"])}{napomena}'
         if "<figure" in vrh and "<figure" not in html:
             js = graf.assets(events=True)
     else:

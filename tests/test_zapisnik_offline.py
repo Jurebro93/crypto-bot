@@ -440,12 +440,17 @@ class Smjer(Baza):
         self.assertTrue(J.SMJER_VIDLJIV_DO is None or NOW < J.SMJER_VIDLJIV_DO < 2 * NOW, "a moment in seconds, not a switch")
         from makrosit import btcminuta as BM
         from tests.test_zakljucak_offline import CASES
-        from ui import pocetna
+        from ui import danas, ekran, html as H, pocetna
         f = {"id": "x", "hr": "Činjenica.", "en": "A fact.", "c_hr": "je tako", "c_en": "it is so"}
         for lean, znak in (("up", "Moglo bi gore"), ("down", "Moglo bi dolje")):
             z = {"ts": NOW, "src": "rules", **Z.text(lean, "weak", [f], [f], (1, 1))}
             with mock.patch.object(BM, "load", return_value={**CASES["leverage"](), "ts": NOW}), mock.patch.object(Z, "load", return_value=z), mock.patch("builtins.print"):
-                self.assertEqual(J.SMJER_VIDLJIV_DO is None, znak in pocetna.page({}, now=NOW)[1],
+                stranica = H.page(*pocetna.page({}, now=NOW), "/pregled")
+                self.assertIn(znak, stranica)                                    # the old page is still made, for its fold; what a reader gets of it is the point
+                with open(ekran.FILE, encoding="utf-8") as x:
+                    if json.load(x)["tko"] == "svi":
+                        stranica = danas.stranica(stranica, "hr", NOW)[0]
+                self.assertEqual(J.SMJER_VIDLJIV_DO is None, znak in stranica,
                                  "the change that takes the direction off the home page gives zapisnik/posao.SMJER_VIDLJIV_DO the moment it goes live")
 
     def test_what_people_saw_stays_seen_however_late_it_comes_in(self):

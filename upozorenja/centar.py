@@ -208,7 +208,7 @@ def pripremi(con, now, rok=None):
             plan.append(("novi", red))
         for pre, zivi in (r.get("zivi") or {}).items():    # a finding that no longer passes leaves the page quietly
             plan += [("kraj", i, now) for i, kl in con.execute("SELECT id, kljuc FROM upoz_vijest WHERE user='' AND istek > ? AND "
-                                                          "vrsta='nalaz'", (now,)) if kl.startswith(pre) and kl not in zivi]
+                                                          "vrsta IN ('nalaz', 'zak')", (now,)) if kl.startswith(pre) and kl not in zivi]
         if "niz" in r and r["niz"] != store.kv_get(con, NIZ):
             plan.append(("kv", NIZ, r["niz"]))
         if prvi and not ceka:

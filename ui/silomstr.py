@@ -2,13 +2,13 @@
 in the row `likv`, above the two charts made of posts on X: what was measured stands first, and no sentence mixes the two.
 
     redak(lang, v)      (the line of the closed row, two cards: how many failed, with the price of the three days above it, and where the open ones would);
-                        v = podaci_za(). The line is "" once the picture of the open bets is no longer about today: the row then has a line of the posts under us
+                        v = podaci_za(). The line is "" once the picture of the open bets is no longer about today: the row then has a line of the posts under us.
+                        danas=HTML: what answers the same question for today (the largest bets, read every hour: ui/makro_hrpe.py) then stands in its place
     potpis(lang, v)     the credit the licence asks for, once at the foot of the page
     danas(lang, v, dan) the sentences for the first screen of the new look (ui/danas.py) after a day with a large hour and no fewer failed bets than usual,
                         else ""; that page carries potpis() too
 
-While the switch is off (silom/config.json) podaci_za() is {} and every one of them is empty, but for the one reader of the preview (podaci_za(M, True), asked by
-ui/danas.py alone). The conclusion first, the numbers closed under it. Real numbers of one exchange, which the app does not name: "na jednoj velikoj burzi". A bet that
+While the switch is off (silom/config.json) podaci_za() is {} and every one of them is empty. The conclusion first, the numbers closed under it. Real numbers of one exchange, which the app does not name: "na jednoj velikoj burzi". A bet that
 was closed is a failed one, "propala oklada"; "na silu" stands once, as the explanation. The words never say what moved the price, which came first or where the price
 goes. What is said of one hour is said of silom/podaci.vrh(), the one with the most dollars; no sentence calls it the worst, because another hour can have a larger part of
 its trading. A picture that is no longer about today (_proslo) is told in the past tense with its date, and so are its numbers. The two colours are the page's own
@@ -158,10 +158,10 @@ def recenica_pucanja(lang, v, now):
     return t.format(d=datum(v["slika"]["dan"], lang), a=_iznos(P.do(v["slika"], -5)[0], lang), b=_iznos(P.do(v["slika"], 5)[0], lang)).replace("5 %", f"5{N}%")
 
 
-def podaci_za(M, pregled=False):
+def podaci_za(M):
     """What the cards show, {} while the switch is off, or the numbers of that exchange are off the app (makrosit/izvori.json). M: the macro reading, with today's price on the
-    same exchange ("sada"). pregled: for the one reader of the preview, also while the switch is off for everybody else."""
-    v = P.citaj(pregled=pregled) if izvori.smije(("hyperliquid",), "app") else {}
+    same exchange ("sada")."""
+    v = P.citaj() if izvori.smije(("hyperliquid",), "app") else {}
     return v and {**v, "sada": (M.get("btc") or {}).get("price")}
 
 
@@ -298,14 +298,17 @@ def _pucanja(lang, v, now):
 
 # ---------- the block -----------------------------------------------------------------------------------------------------
 
-def redak(lang, v, now=None):
+def redak(lang, v, now=None, danas=""):
     """The line of the closed row, "" when it would not be about today, and both cards with their styles. The row is the heading, so the <h2> is cut off there
     (ui/trzisteapp)."""
     now = now or time.time()
-    karte = _zatvoreno(lang, v, now) + _pucanja(lang, v, now) if v else ""
+    svjeza = bool(v and v["slika"]) and not _proslo(v, now)
+    karte = _zatvoreno(lang, v, now) + (_pucanja(lang, v, now) if svjeza or not danas else "") if v else ""
     if not karte:
         return "", ""
-    return ("" if not v["slika"] or _proslo(v, now) else recenica_pucanja(lang, v, now),
+    if danas and not svjeza:
+        karte += f"<div class=zns-d>{danas}</div>"
+    return (recenica_pucanja(lang, v, now) if svjeza else "",
             f"<h2 class=s>{esc(TX[lang]['h_a'])}</h2><div class=zns-2>{karte}</div><style>{CSS}</style><script>{JS}</script>")
 
 
@@ -320,6 +323,7 @@ def potpis(lang, v):
 CSS = """
 .zns-2{display:grid;grid-template-columns:minmax(0,1fr);gap:36px;margin:4px 0 32px}.ms .zns-2~h2.s{font-size:18px;line-height:24px;border-top:1px solid var(--line);padding-top:24px;margin:0 0 8px}
 .ms .zns h3{font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.01em;color:var(--fg);margin:0 0 8px;text-wrap:balance}.ms .zns .zns-g~h3{margin-top:28px}.ms .zns .zns-g+p{margin-top:10px}
+.ms .zns-d .hrp{margin-top:0}.ms .zns-d .hrp h3{font-size:18px;line-height:24px;font-weight:600}
 .ms .zns .zns-h{font:600 28px/34px "Inter Display",Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:-.018em;margin:8px 0}
 .ms .zns p{font-size:16px;line-height:24px;color:var(--mut);margin:0 0 10px;max-width:none;text-wrap:pretty}.ms .zns .zns-1{color:var(--fg)}.zns b{font-weight:600}.ms .zns .zns-s{font-size:14px;line-height:20px}
 .zns-g{margin:14px 0 0;touch-action:pan-y}.zns-g>svg{display:block;overflow:visible;cursor:pointer}.zns-g:focus-visible{outline:2px solid var(--acc,#4f46e5);outline-offset:4px;border-radius:6px}
@@ -338,7 +342,7 @@ CSS = """
 .ms .zns table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}.ms .zns th,.ms .zns td{padding:8px 0;font-size:14px;line-height:20px;border-bottom:1px solid var(--line);text-align:left;font-weight:400;color:var(--fg);background:none;white-space:nowrap}
 .ms .zns th{font-size:12px;color:var(--mut);text-transform:none;letter-spacing:0}.ms .zns .n{text-align:right;padding-left:8px}.ms .zns .zns-b p{margin:10px 0 0}
 .zns-c{font-size:14px;line-height:20px;color:var(--mut);margin:18px 0 0}.zns-c a{padding:14px 0;color:var(--acc)}
-@media(min-width:900px){.zns-2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:start}.ms .zns+.zns>h3{margin-top:12px}}
+@media(min-width:900px){.zns-2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:72px;align-items:start}.ms .zns+.zns>h3,.ms .zns+.zns-d .hrp h3{margin-top:12px}}
 """
 
 # One bar is chosen at a time: a tap, the mouse over the chart, a finger drawn sideways or the arrow keys. A finger that only scrolls changes nothing.

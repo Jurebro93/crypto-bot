@@ -176,14 +176,17 @@
   smjer makne s početne, ista izmjena upisuje trenutak (SMJER_VIDLJIV_DO). Ništa što trguje ili obavještava ne čita zapisnik.
 - Propale oklade s jedne burze (28.12., silom/): izmjerene brojke, u aplikaciji „na jednoj velikoj burzi”, bez imena; nikad kao udio
   pada, uzrok ili smjer; staro uvijek s datumom; zahvala (Hydromancer Reservoir, CC BY 4.0, s poveznicom) jednom na dnu stranice; samo u
-  aplikaciji, ne u API-ju ni B2B bez pisanog pristanka; u repozitoriju samo zbrojevi, bez adresa i bez cijena burze. Isključeno
-  (silom/config.json) dok vlasnik ne odluči o zahvali i Amazon računu.
-  Dok je novi izgled u pregledu, vidi ih samo vlasnik; „svi” ih ne uključuje. Rečenica o jednom satu govori o satu s najviše dolara
+  aplikaciji, ne u API-ju ni B2B bez pisanog pristanka; u repozitoriju samo zbrojevi, bez adresa i bez cijena burze. Od 30.12.
+  (vlasnik 29.12.: „Pokaži”) vide ih svi u aplikaciji; prekidač je silom/config.json. Svježe brojke svaki dan čekaju Amazon račun, dotad piše datum.
+  Na „gdje bi propale otvorene” odgovara današnje: dok je slika stara, na njezinu mjestu stoji ljestvica najvećih oklada; bez ljestvice
+  stara slika smije stajati, u prošlom vremenu i s datumom. Bez kartice nema ni zahvale.
+  Rečenica o jednom satu govori o satu s najviše dolara
   (silom/podaci.vrh) i ne zove ga najgorim. Stara slika govori u prošlom vremenu. Na Danas samo nakon dana s velikim satom i barem
   običnim iznosom.
 - Novi izgled (29.12., ui/ekran.py, ui/danas.py, makrosit/stanje.py): tko ga vidi piše jednom riječju u ui/ekran.json: „nitko”, „pregled” (samo
-  administrator koji je otvorio /pregled?novi=1) ili „svi”; „svi” tek na vlasnikov „da”. Spremaju se samo današnje stranice, a novi izgled se umeće u
-  gotovu stranicu za jednog čitatelja. Rečenicu o tržištu piše samo makrosit/stanje.py: što se dogodilo, nikad zašto ni kamo. Mirna riječ
+  administrator koji je otvorio /pregled?novi=1) ili „svi”; od 30.12. je „svi” (vlasnik 29.12.: „Da”), a „nitko” svima vraća stari izgled. Spremaju se
+  samo stranice starog izgleda, a novi se umeće u gotovu stranicu za jednog čitatelja (njegove riječi: ui/ekranrijeci.py).
+  Rečenicu o tržištu piše samo makrosit/stanje.py: što se dogodilo, nikad zašto ni kamo. Mirna riječ
   („miran”, „miruje”, „blago”) stoji samo uz pomake ispod 3 %, i na putu. Tko mijenja pravilo, ponovno čita sve rečenice zadnje godine uz
   brojke. Na ekranu Danas najviše 160 riječi i 6 veličina slova, jedno vrijeme podatka, bez strelice. Veliki coini su samo Bitcoin i projekti
   s kartonom.
@@ -193,12 +196,12 @@
   zaredom jači od svoje kontrole; ispričan dan se više ne mijenja. Novi znak ulazi u upisnik sa smjerom prije mjerenja, najviše 4 mjesečno;
   ako radi obrnuto, ne vrijedi. Smjer se samo zapisuje, nevidljivo, do suda (150 jutara, 70 tjedana). Udio posuđenog novca nikad ne ide u
   rečenicu. Ništa što trguje, ocjenjuje tokene ili obavještava to ne čita; od stranica samo Naučeno i izgledi
-  tržišta za odluku o kamati (Danas, Vijesti), sve u pregledu novog izgleda.
-- Coini (29.12., ui/coini.py, samo u pregledu): popis i stranica coina govore o zadnjem gotovom danu, riječima projekti/dan.py i
+  tržišta za odluku o kamati (Danas, Vijesti), samo u novom izgledu.
+- Coini (29.12., ui/coini.py, vide ih svi): popis i stranica coina govore o zadnjem gotovom danu, riječima projekti/dan.py i
   makrosit/stanje.py, bez druge formule. Danas i Coini čitaju jučerašnji dan iz iste tablice (ui/danas._tablica), pa ga nikad ne pričaju na
   dva načina; mirna riječ traži i miran put. Naslov, riječ na popisu, okvir o danu prije i brojke ispod ne smiju si proturječiti. Tko
   mijenja riječi, ponovno ih čita na stvarnim danima uz brojke.
-- Naučeno (29.12., ui/nauceno.py, samo u pregledu): piše „završila u rasponu”, nikad „držao”. Izračunato poslije, rečeno unaprijed i
+- Naučeno (29.12., ui/nauceno.py, vide ga svi): piše „završila u rasponu”, nikad „držao”. Izračunato poslije, rečeno unaprijed i
   nepokazano uvijek stoje odvojeno, a skriven ili prazan tjedan zadržava mjesto. Naznaka se ne broji kao veza, a usamljena se ne prikazuje.
   Smjer se ne pokazuje i ne uspoređuje dok vlastiti zapis ne prođe sud. Stranica ništa ne računa sama.
 - Datumi (29.12., makrosit/kalendar.json): odluka Feda, inflacija i zaposlenost u SAD-u; isti dani i u ucenje/objave.json. Izglede tržišta za

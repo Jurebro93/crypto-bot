@@ -2,7 +2,9 @@
 // screen, how many sizes of letters, what is smaller than a finger, the weakest contrast, boxes in boxes, names that cover each other or a dot, lines through a name
 // or through somebody else's dot, what sticks out. On the first file also what a finger opens on Bitcoin's dot and on the names.
 //   node tests/ekran_playwright.js <file.html> ...
-//   node tests/ekran_playwright.js red <file.html#...> ...     the row of views on a phone: is it one line, is the open view in sight, the title and the line under it
+//   node tests/ekran_playwright.js red <file.html#...> ...     the frame around a page: is the row of views one line, is the open view in sight, does the row stay there while the reader
+//                                                              scrolls, does a place that a link leads to stand clear of it, the title and the line under it, where the logo, the
+//                                                              search box and the title begin
 //   node tests/ekran_playwright.js dio <selector> <file.html> ...     the same limits on one part of an older page, with its boxes open
 const { chromium } = require('playwright');
 
@@ -34,12 +36,14 @@ const mjeri = sel => {
   [...document.querySelectorAll('.ds-t line')].slice(1).map(e => e.getBoundingClientRect()).forEach((l, k) => {
     for (const [a, r] of T) if (l.left > r.left + 1 && l.left < r.right - 1 && l.top < r.bottom - 5 && l.bottom > r.top + 5) crte.push('crta ' + k + ' kroz ' + a);
     if (k) for (const [b, c] of C) if (!b.startsWith('Bitcoin') && Math.abs(l.left - (c.left + c.right) / 2) < 4.5 && l.top < c.top + 3 && l.bottom > c.bottom - 3) crte.push('crta ' + k + ' kroz ' + b) });
-  return { sirina: innerWidth, crte, vuce: document.documentElement.scrollWidth, prvi, rijeci, velicine: Object.keys(velicine), kontrast, sudari,
+  const os = [...document.querySelectorAll('.rp-l h3')].flatMap(h => { const o = [...h.querySelectorAll('small')].filter(vidi).map(e => e.getBoundingClientRect()); return o.slice(1).map((r, i) => r.left - o[i].right) });
+  return { sirina: innerWidth, crte, os, vuce: document.documentElement.scrollWidth, prvi, rijeci, velicine: Object.keys(velicine), kontrast, sudari,
     mali: [...document.querySelectorAll('a,button,summary,input')].filter(e => vidi(e) && moj(e) && !e.closest('svg') && e.getBoundingClientRect().height < 43.9).map(e => (e.innerText || e.id || e.className) + ' ' + e.getBoundingClientRect().height),
     van: [...document.querySelectorAll('main *')].filter(e => vidi(e) && moj(e) && !e.closest('svg,.ek-red') && (e.getBoundingClientRect().right > innerWidth + 1 || e.getBoundingClientRect().left < -1
       || !sel && getComputedStyle(e).overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1)).map(e => e.tagName + '.' + e.className + ' ' + e.scrollWidth + '/' + e.clientWidth),      // beyond the window, or cut inside of it (a wide table in its own frame)
     crtice: [...document.querySelectorAll('main *')].filter(e => vidi(e) && [...e.childNodes].some(q => q.nodeType === 3 && /\p{L}-\p{L}/u.test(q.data)) && getComputedStyle(e).fontVariantNumeric.includes('tabular')).map(e => e.textContent.slice(0, 40)),       // Inter: "SAD - u"
     okviri: [...document.querySelectorAll('.ds *')].filter(e => vidi(e) && e.getBoundingClientRect().height > 30 && okvir(e) && iznad(e).some(okvir)).map(e => e.className),
+    // os: the air between every two numbers of the forecast's axis
     tekst: [...document.querySelectorAll('.ds')].map(e => e.innerText).join('\n') };
 };
 
@@ -62,17 +66,24 @@ const zalijepljeni = sel => {
     return (e.closest(sel) || o[i].closest(sel)) && odlomak(e) && odlomak(o[i]) && Math.abs(slova(e) - slova(o[i])) <= 1 && a.left < b.right && b.left < a.right && Math.abs(b.top - a.bottom) < 6 }).map(e => e.innerText.slice(0, 50));
 };
 
-const red = () => {
-  const r = [...document.querySelectorAll('.ek-red')].filter(e => e.checkVisibility()), o = r[0].querySelector('.on'), q = o.getBoundingClientRect(), t = r[0].getBoundingClientRect();
-  return { sirina: innerWidth, vuce: document.documentElement.scrollWidth, redova: r.length, visina: r[0].offsetHeight, otvoren: o.textContent, vidi: q.left >= t.left - 1 && q.right <= innerWidth - 24,
-    naslov: document.querySelector('main h1').textContent, pod: document.querySelector('main .ms-sub').textContent, traka: [...document.querySelectorAll('.bbar .on')].map(e => e.textContent) };
+const red = async () => {
+  const cilj = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+  const vidi = s => [...document.querySelectorAll(s)].filter(e => e.checkVisibility());
+  const r = vidi('.ek-red'), o = r[0] && r[0].querySelector('.on'), q = o && o.getBoundingClientRect(), t = r[0] && r[0].getBoundingClientRect(), h1 = vidi('main h1')[0], s = getComputedStyle(h1);
+  const out = { sirina: innerWidth, vuce: document.documentElement.scrollWidth, redova: r.length, visina: r[0] && r[0].offsetHeight, otvoren: o && o.textContent, vidi: !!o && q.left >= t.left - 1 && q.right <= innerWidth - 24,
+    naslov: h1.textContent, pod: vidi('main .ms-sub')[0].textContent, traka: vidi('.bbar .on,.side a.on:not([href^="/jezik"])').map(e => e.textContent), kartica: document.title, jezik: [...document.querySelectorAll('a[href^="/jezik?l=en"]')].map(a => a.getAttribute('href')),
+    sidro: cilj && t && Math.round(cilj.getBoundingClientRect().top - t.bottom), vrh: t && Math.round(t.top), rub: [vidi('header .brand svg')[0], vidi('form.srch')[0], h1].map(e => Math.round(e.getBoundingClientRect().left)).concat(s.fontSize, s.fontWeight) };
+  scrollTo(0, 900); await new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)));                                             // does the row stay under the top bar, over what slides beneath it
+  const k = r[0] && r[0].getBoundingClientRect(), z = document.querySelector('header.top').getBoundingClientRect(), d = vidi('.ek-r~.ms-red')[0];
+  if (d) out.drugi = [d.getBoundingClientRect().bottom > z.bottom, getComputedStyle(d.querySelector('.on')).backgroundColor, getComputedStyle(d).backgroundColor];      // the row of the page's own views: in sight still, is it a dark pill in a box
+  return { ...out, ostaje: !!k && Math.abs(k.top - z.bottom) < 1.5 && [1, innerWidth / 2, innerWidth - 2].every(x => (e => e && (e.closest('.ek-r') || !e.closest('.tijelo')))(document.elementFromPoint(x, k.top + 20))) };
 };
 
 (async () => {
   const b = await chromium.launch({ args: ['--allow-file-access-from-files'] }), out = [];
   if (process.argv[2] === 'red') {
-    for (const f of process.argv.slice(3)) for (const w of [320, 390]) {
-      const c = await b.newContext({ viewport: { width: w, height: 844 }, isMobile: true, hasTouch: true }), p = await c.newPage(), greske = [];
+    for (const f of process.argv.slice(3)) for (const w of [320, 390, 1280]) {
+      const c = await b.newContext({ viewport: { width: w, height: 844 }, isMobile: w < 700, hasTouch: w < 700 }), p = await c.newPage(), greske = [];
       p.on('pageerror', e => greske.push(String(e).slice(0, 200)));
       await p.goto('file://' + f); await p.evaluate(() => document.fonts.ready);
       out.push({ f, greske, ...await p.evaluate(red) });
