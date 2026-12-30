@@ -238,6 +238,16 @@ class Izbornik(unittest.TestCase):
             q.assert_not_called()
         self.assertEqual(i18n.lang(), "hr")
 
+    def test_what_is_only_for_a_reader_without_scripts_stays_so(self):
+        """30.12., seen on the live server: the styles of a view of Tržište go to its front, and those inside <noscript> went with them. Then they held for everybody: the buttons
+        Bitcoin, Ethereum, Solana were gone, and all the coins and all the days stood one under the other."""
+        bez = "<noscript><style>.hrp-b{display:none}.hrp-c[hidden]{display:block}</style></noscript>"
+        stara = H.page("Makro", f"<h1>Makro</h1><p>prvo</p><style>.a{{color:red}}</style>{bez}<style>.b{{color:red}}</style>", "/trziste")
+        nova = ekran.okvir(stara, "/trziste", "hr")
+        self.assertEqual((nova.count(bez), nova.count(".hrp-b{display:none}")), (1, 1))
+        self.assertLess(nova.index("<style>.a{color:red}</style><style>.b{color:red}</style>"), nova.index("<h1"))         # the others still come first
+        self.assertEqual((nova.count(".a{color:red}"), nova.count(".b{color:red}")), (1, 1))
+
     def test_the_news_tell_of_the_menu(self):
         """29.12. (three reviews): two items leave the phone bar and two change their name for everybody, and nothing in the app said so. The entry calls them what the menu calls them, in both
         languages, and the bell brings it by itself."""
