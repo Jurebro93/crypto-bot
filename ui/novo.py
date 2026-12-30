@@ -3,6 +3,7 @@ one-line notice ("✨ Novo: <title> · Pogledaj što je novo") until the user op
 import datetime as dt
 import json
 import os
+import re
 
 from ui.html import esc
 
@@ -43,6 +44,16 @@ def _day(d):
     except (TypeError, ValueError):
         return esc(d or "")
     return f"{x.day}. {MONTHS[x.month - 1]} {x.year}."
+
+
+def engleski(html):
+    """29.12.: the finished English page with our own words in place of the translator's for every entry that has them (the bell shows those too)."""
+    svi, li = iter(items()), re.compile(r"(?s)<li><b>.*?</b><br><span class=mut>.*?</span></li>")
+
+    def red(m):
+        x = next(svi)
+        return f"<li><b>{esc(x['naslov_en'])}</b><br><span class=mut>{esc(x['tekst_en'])}</span></li>" if x.get("naslov_en") and x.get("tekst_en") else m[0]
+    return li.sub(red, html) if len(li.findall(html)) == len(items()) else html      # a copy from before the last entry has other rows
 
 
 def page(qs):

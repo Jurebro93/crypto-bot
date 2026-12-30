@@ -48,7 +48,7 @@ class Schedule(unittest.TestCase):
         for (name, args, need), got in zip(NEW, run_sched.VAL2[2:]):
             self.assertEqual(got, (name, run_sched.daily_local, args, need))
             self.assertIs(got[2][2], True)                                 # light: never holds a heavy lane itself
-        names, sila = [j[0] for j in run_sched.JOBS], ["silom"] * silom.radi()               # 29.12.: it works also while the owner has the preview of the new look (ui/ekran.json)
+        names, sila = [j[0] for j in run_sched.JOBS], ["silom"] * silom.prikaz()             # 29.12.: its switch is on as shipped
         self.assertEqual(names[-19 - len(sila):], ["dubina", "popis", "paket", "svjedodzba7", "tjedno", "cekanje", "rotacija",
                                                    "ocjena", "tkotrguje", "lanac", "objave", "projekti", "projekti_serija", "prognoza", "zapisnik", "ucenje", "top20", "likvidacije",
                                                    *sila, "prijekupnje"])                    # "prihodi" is switched off as shipped

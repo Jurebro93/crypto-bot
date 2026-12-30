@@ -204,10 +204,12 @@ class Naslov(unittest.TestCase):
     def test_it_agrees_with_the_word_of_the_list(self):
         """The same kind and the same company: "s tržištem, jače" on the list is "s tržištem, ali jače nego inače" on the page. On a day the others were split (5 December: 13 up,
         15 down) nobody went "like the others": those that rose and those that fell stood under that word, and the page of each said that it did not follow Bitcoin."""
-        isto = {"podijeljeni": ("drukčije od Bitcoina", "unlike Bitcoin"), "drugi": ("kao i drugi", "like the others"), "sam": ("svojim putem", "its own way"), "obican": ("običan dan", "usual day"), "premalo": ("", "")}
+        isto = {"podijeljeni": ("drukčije od Bitcoina", "unlike Bitcoin"), "drugi": ("kao i drugi", "like the others"), "sam": ("svojim putem", "its own way"), "obican": ("običan dan", "ordinary day"), "premalo": ("", "")}
         for x, hr, en in self.SVI:
             for n, (j, s) in enumerate((("hr", hr), ("en", en))):
-                rijec, vrsta = danstr.rijec(x, j), danstr.vrsta_dana(x)
+                rijec, vrsta = S._uz(x, j), danstr.vrsta_dana(x)
+                if j == "hr" or vrsta not in ("obican", "oboje"):                                # 29.12.: "usual day" and "with the market, more" are the English of the old look's Top 30
+                    self.assertEqual(rijec, danstr.rijec(x, j))
                 if vrsta == "oboje":
                     self.assertEqual([w in s for w in rijec.split(", ")], [True, True])
                 elif vrsta == "trziste":
@@ -225,14 +227,23 @@ class Naslov(unittest.TestCase):
 # ---------- the list ----------------------------------------------------------------------------------------------------------
 
 class Popis(Baza):
+    def test_whose_thirty(self):
+        """29.12. (a review): "30 velikih coina" here and "30 najvećih valuta" on Top 30 share 20 names, and nothing said why. One line under the dots does, with the way there."""
+        self.upisi(hod(zadnje={"btc": [-.12], **ostali(-.13)}), True)
+        for j, s in (("hr", "Ovih 30 pratimo pobliže. Najveći po vrijednosti su u Top 30."), ("en", "These are the 30 we follow closely. The largest by value are in Top 30.")):
+            h = self.nova(lang=j)
+            self.assertIn(s, re.sub("<[^>]+>", "", h))
+            self.assertIn('<a href="/trziste?v=top30">Top 30</a>', h)
+            self.assertNotIn(s, re.sub("<[^>]+>", "", danas._coini(danas.podaci(NOW), j)))                                # on Danas the dots lead here
+
     def test_from_top_to_bottom(self):
         self.upisi(hod(zadnje={"btc": [-.12], **ostali(-.13), "zec": [.226], "near": [.111]}), True)
         dva = projektistr.datumi(P.dan_zg(NOW), P.trziste(NOW))[:2]
         for j, red in (("hr", ["Jučer je naglo palo cijelo tržište. Bitcoin −12,0 %, srednji od 30 velikih coina", "Bitcoin i 30 velikih coina jučer", "Svaka točka je jedan coin", "Što dolazi Svi datumi",
-                               *(IMENA["hr"][k["id"]] for k, _e in dva), "Najveći pomaci Po vrijednosti", "Jučer, mjereno prema tome koliko se koji coin inače miče.",
+                               *(IMENA["hr"][k["id"]] for k, _e in dva), "Najveći pomaci Po vrijednosti", "Jučer, mjereno prema tome koliko se koji coin inače miče. Cijene su s kraja tog dana.",
                                "Bitcoin BTC za usporedbu", "−12,0 %", "Dan se broji od ponoći do ponoći", "Data by CoinGecko API"]),
                        ("en", ["The whole market fell sharply yesterday. Bitcoin −12.0%", "Bitcoin and 30 big coins yesterday", "What comes next All dates", *(tekst(S.esc(e["kratko"]["en"])) for _k, e in dva),
-                               "Largest moves By value", "Yesterday, measured against how much each coin usually moves.", "Bitcoin BTC for comparison"])):
+                               "Largest moves By value", "Yesterday, measured against how much each coin usually moves. The prices are from the end of that day.", "Bitcoin BTC for comparison"])):
             h = self.nova(lang=j)
             t, i = tekst(self.dio(h)), 0
             for s in red:
@@ -441,16 +452,16 @@ class Coin(Baza):
         h = self.nova("/projekti/eth")
         t = tekst(self.dio(h))
         self.assertTrue(t.startswith("Coini Ethereum ETH Cijena je pala kao i većina velikih coina. "), t[:120])
-        self.assertRegex(t, r"\$ −1,9 % jučer Tržište ili sam\? Bitcoin je istog dana pao 10,3 %\. Zajedno s Bitcoinom da je išla za njim kao inače −1\d,\d % Razlika inače oko \d,\d % \+\d+,\d %")
+        self.assertRegex(t, r"\$ −1,9 % jučer Cijena jučer na kraju dana\. Tržište ili sam\? Bitcoin je istog dana pao 10,3 %\. Zajedno s Bitcoinom da je išla za njim kao inače −1\d,\d % Razlika inače oko \d,\d % \+\d+,\d %")
         self.assertNotIn("Samo Ethereum", t)                                                                    # most of the others had such a part too
         t = self.vrh("/projekti/near")
-        self.assertRegex(t, r"^Coini NEAR Cijena je išla svojim putem\. [\d.,]+ \$ \+11,1 % jučer Tržište ili sam\? Porasla je 11,1 %, a Bitcoin je pao 10,3 %\. Većina velikih coina istog je dana pala\.")
+        self.assertRegex(t, r"^Coini NEAR Cijena je išla svojim putem\. [\d.,]+ \$ \+11,1 % jučer Cijena jučer na kraju dana\. Tržište ili sam\? Porasla je 11,1 %, a Bitcoin je pao 10,3 %\. Većina velikih coina istog je dana pala\.")
         self.assertRegex(t, r"Samo NEAR inače oko \d,\d % \+\d+,\d %")
         self.upisi(prosinac(2))
         h = self.nova("/projekti/eth")
         t = tekst(self.dio(h))
         self.assertTrue(t.startswith("Coini Ethereum ETH Cijena je pala zajedno s cijelim tržištem. "), t[:120])
-        self.assertRegex(t, r"\$ −12,4 % jučer Tržište ili sam\? Da je išla za Bitcoinom kao zadnjih mjeseci, pala bi oko 1\d,\d %\. Pala je 12,4 %, dakle [^.]+\. Zajedno s Bitcoinom −1\d,\d % Samo Ethereum")
+        self.assertRegex(t, r"\$ −12,4 % jučer Cijena jučer na kraju dana\. Tržište ili sam\? Da je išla za Bitcoinom kao zadnjih mjeseci, pala bi oko 1\d,\d %\. Pala je 12,4 %, dakle [^.]+\. Zajedno s Bitcoinom −1\d,\d % Samo Ethereum")
         self.assertIn("Dan prije cijena nije išla za Bitcoinom Bitcoin je pao 10,3 %, a Ethereum samo 1,9 %.", t)
         self.assertNotIn("Dan prije", self.vrh("/projekti/zec"))                                               # alone on both days
         self.assertIn("The day before it did not follow Bitcoin Bitcoin fell 10.3%, Ethereum only 1.9%.", self.vrh("/projekti/eth", "en"))
@@ -587,7 +598,7 @@ class Coin(Baza):
         self.raspon()
         h = self.nova("/projekti/aave")
         t = tekst(self.dio(h))
-        self.assertRegex(t, r"^Coini Aave Još ne znamo ide li cijena za Bitcoinom\. [\d.,]+ \$ −5,\d % jučer Tržište ili sam\? Cijena je jučer pala 5,\d %, a Bitcoin 5,0 %\.")
+        self.assertRegex(t, r"^Coini Aave Još ne znamo ide li cijena za Bitcoinom\. [\d.,]+ \$ −5,\d % jučer Cijena jučer na kraju dana\. Tržište ili sam\? Cijena je jučer pala 5,\d %, a Bitcoin 5,0 %\.")
         self.assertIn("Ovu cijenu pratimo tek od 18.11.2026.", t)
         self.assertEqual((self.dvoje(h), "co-g" in self.dio(h), "Koliko daleko" in t), ([], False, False))
         dolje = tekst(h[h.index('<div class="ms ms-app-hr"'):])
@@ -600,13 +611,14 @@ class Coin(Baza):
         n["eth"] = n["eth"][:-1]
         self.upisi(n)
         t = self.vrh("/projekti/eth")
-        self.assertRegex(t, r"^Coini Ethereum ETH Cijena je pala zajedno s cijelim tržištem\. [\d.,]+ \$ −13,0 % 26\. 12\. ")
+        self.assertRegex(t, r"^Coini Ethereum ETH Cijena je pala zajedno s cijelim tržištem\. [\d.,]+ \$ −13,0 % 26\. 12\. Cijena na kraju dana 26\. 12\. Tržište")
         self.assertNotIn("učer", t.partition("Koliko daleko")[0].partition("Prikaži brojke")[0])
         self.assertIn("Tržište ili sam? Da je išla za Bitcoinom kao zadnjih mjeseci, pala bi oko", t)
         self.assertEqual(self.kad, ("podaci su od 27.\u00a012. u 1:00", True))
+        self.assertIn("Dec 26 The price at the end of Dec 26. With", self.vrh("/projekti/eth", "en").replace("\u00a0", " "))
         self.sql("DELETE FROM serija WHERE id='eth' AND dan>?", iso(4))                                        # the last day is five days old: its price with its date, no word about it
         t = self.vrh("/projekti/eth")
-        self.assertRegex(t, r"^Coini Ethereum [\d.,]+ \$ 23\. 12\. Zadnjih godinu dana")
+        self.assertRegex(t, r"^Coini Ethereum [\d.,]+ \$ 23\. 12\. Cijena na kraju dana 23\. 12\. Zadnjih godinu dana")
         self.assertNotIn("Tržište ili sam", t)
         self.sql("DELETE FROM serija WHERE id='eth'")
         self.assertRegex(self.vrh("/projekti/eth"), "^Coini Ethereum O projektu$")
@@ -651,9 +663,9 @@ class Coin(Baza):
 
     def test_a_calm_day_and_a_day_of_twenty_percent(self):
         self.upisi(hod(zadnje={"btc": [.001], **ostali(.003), "sol": [.21], "eth": [.0002]}))
-        self.assertRegex(self.vrh("/projekti/eth"), r"^Coini Ethereum ETH Bio je to običan dan\. [\d.,]+ \$ 0,0 % jučer Tržište ili sam\? Cijena se jučer gotovo nije pomaknula")
+        self.assertRegex(self.vrh("/projekti/eth"), r"^Coini Ethereum ETH Bio je to običan dan\. [\d.,]+ \$ 0,0 % jučer Cijena jučer na kraju dana\. Tržište ili sam\? Cijena se jučer gotovo nije pomaknula")
         self.assertIn("<i class=ds-u>0,0\u00a0% jučer</i>", self.nova("/projekti/eth"))                         # neither green nor red
-        self.assertRegex(self.vrh("/projekti/sol"), r"^Coini Solana SOL Cijena je išla svojim putem\. [\d.,]+ \$ \+21,0 % jučer Tržište ili sam\? Porasla je 21,0 %, a Bitcoin samo 0,1 %\.")
+        self.assertRegex(self.vrh("/projekti/sol"), r"^Coini Solana SOL Cijena je išla svojim putem\. [\d.,]+ \$ \+21,0 % jučer Cijena jučer na kraju dana\. Tržište ili sam\? Porasla je 21,0 %, a Bitcoin samo 0,1 %\.")
 
     def test_the_range(self):
         """The same picture and the same sentence as on Danas, for this coin; hidden when the forecast hides it, and then today's block says why."""
@@ -799,7 +811,7 @@ class JedanOdgovor(Baza):
                     h, x, red = self.nova(f"/projekti/{i}", j), D.coin(T, i), redci[f"/projekti/{i}"]
                     self.assertIn(f"<h1>{S.esc(S.zakljucak(x, j))}</h1>", h)
                     self.assertEqual(tekst(re.search("<p class=ds-c>.*?</p>", h)[0]), f"{red[3]} {red[4]} {'jučer' if j == 'hr' else 'yesterday'}")
-                    self.assertTrue(red[2].endswith(danstr.rijec(x, j)), red)
+                    self.assertTrue(red[2].endswith(S._uz(x, j)), red)
                     neobican = i in ST.gotov(T, iso(0), IMENA)["neobicni"]
                     self.assertTrue(not neobican or x["vrsta"] == "sam", i)
                 self.assertTrue(tekst(self.dio(popis)).startswith(tekst(ST.gotov(T, iso(0), IMENA)[j][0])))
@@ -845,8 +857,8 @@ class JedanOdgovor(Baza):
                     self.assertIn("1.410\u00a0$" if j == "hr" else "$1,410", self.stara(f"/projekti/{i}", j))
                     lo, hi = (prognozastr.cijena(prognozastr.P.citaj(NOW)["rasponi"][i][7][k], j) for k in ("lo", "hi"))
                     self.assertTrue(h.count(lo) > 1 and h.count(hi) > 1)
-                self.assertRegex(t, rf"{re.escape(px)} −5,\d % jučer Tržište.*{re.escape(IMENA[j][i])} jučer na kraju dana: {re.escape(px)}" if j == "hr" else
-                                 rf"{re.escape(px)} −5\.\d% yesterday The market.*{re.escape(IMENA[j][i])} at the end of yesterday: {re.escape(px)}")
+                self.assertRegex(t, rf"{re.escape(px)} −5,\d % jučer Cijena jučer na kraju dana\. Tržište.*{re.escape(IMENA[j][i])} jučer na kraju dana: {re.escape(px)}" if j == "hr" else
+                                 rf"{re.escape(px)} −5\.\d% yesterday The price at the end of yesterday\. With the market.*{re.escape(IMENA[j][i])} at the end of yesterday: {re.escape(px)}")
 
     def test_the_larger_dots_cover_nothing(self):
         """The picture of Danas with larger dots: no two of them touch, no name lies on a dot, on a line or on another name, nothing leaves the picture (the geometry of

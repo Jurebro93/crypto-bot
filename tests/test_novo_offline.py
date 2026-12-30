@@ -84,6 +84,21 @@ class NovoEnglish(unittest.TestCase):
             out = self._en(novo.page({})[1])
         self.assertIn("No news recorded yet.", out)
 
+    def test_our_own_english_words_win(self):
+        """29.12. (ui/ekran.py, the new look): an entry with naslov_en and tekst_en is told in those words, as in the bell; before, they were never shown and a reader of English
+        met the Croatian ones until the translator had come by."""
+        it = [{"datum": "2026-12-29", "naslov": "Novi <izgled>", "tekst": "prvi tekst.", "naslov_en": "A <new> look", "tekst_en": "The first text."},
+              {"datum": "2026-12-28", "naslov": "Stara novost", "tekst": "Drugi tekst."}, {"datum": "2026-12-28", "naslov": "Pola", "tekst": "Treći tekst.", "naslov_en": "Half"}]
+        with mock.patch.object(novo, "items", return_value=it):
+            body = novo.page({})[1]
+            out = novo.engleski(self._en(body))
+            self.assertIn("<li><b>A &lt;new&gt; look</b><br><span class=mut>The first text.</span></li></ul>", out)
+            for x in ("Stara novost", "Drugi tekst.", "Pola", "Treći tekst.", "cb_novo="):
+                self.assertIn(x, out)
+            self.assertNotIn("Novi", out)
+        with mock.patch.object(novo, "items", return_value=it[1:]):          # the stored page has another number of entries: whose text is whose is not known
+            self.assertEqual(novo.engleski(body), body)
+
     def test_notice_says_new_in_english(self):
         page = html.page("Tokeni", "<h1>x</h1>", "/tokens")
         self.assertIn("(h.lang==='en'?'new':'novo')", page)               # the "N new" next to "What's new"

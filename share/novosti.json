@@ -1,5 +1,19 @@
 [
  {
+  "datum": "2026-12-30",
+  "naslov": "Novi izgled: Danas, Coini i Naučeno",
+  "tekst": "Aplikacija se sada otvara na ekranu Danas. Jedna rečenica kaže kako je prošao dan, a ispod nje su cijena Bitcoina, veliki coini kao točke i sljedeći važan datum. Ostatak starog prvog ekrana stoji pod „Prikaži sve”. Projekti se sada zovu Coini i pokazuju je li se jučer pomaknulo cijelo tržište ili samo jedan coin. Tokeni se zovu Memecoini, a influenceri i novčanici su u istoj stavci. Naučeno je novi pogled u Tržištu: u koliko je tjedana Bitcoin završio u rasponu koji smo izračunali. Strelica „Moglo bi gore” i „Moglo bi dolje” više nema: kamo će cijena, ne znamo. Nije financijski savjet.",
+  "naslov_en": "A new look: Today, Coins and Lessons",
+  "tekst_en": "The app now opens on Today. One sentence says how the day went, and below it are the price of Bitcoin, the big coins as dots and the next important date. The rest of the old first screen is behind “Show all”. Projects are now called Coins and show whether the whole market moved yesterday or only one coin. Tokens are called Memecoins, and influencers and wallets are under the same item. Lessons is a new view under Market: in how many weeks Bitcoin ended inside the range we had worked out. The arrow “It could go up” or “It could go down” is gone: we do not know where the price will go. Not financial advice."
+ },
+ {
+  "datum": "2026-12-30",
+  "naslov": "Koliko je oklada s posuđenim novcem propalo",
+  "tekst": "Na Tržištu, pod Makro, u retku „Gdje bi propale posuđene oklade” stoji nova kartica. Pokazuje koliko je oklada na rast i na pad Bitcoina burza zatvorila na silu: sat po sat za tri dana s najviše propalih oklada (od 3. do 5. prosinca), a po danima do 20. prosinca. Uz svaki sat piše i koliko je to bilo od 100 dolara trgovanja, pa možeš usporediti dva jednaka pada. Odmah do nje stoji koliko bi velikih oklada propalo ako cijena danas padne ili naraste. Brojke su izmjerene na jednoj velikoj burzi. One pokazuju tko je izložen, a ne kamo ide cijena. Nije financijski savjet.",
+  "naslov_en": "How many bets with borrowed money failed",
+  "tekst_en": "In Market, under Macro, the row about bets with borrowed money has a new card. It shows how many bets on a rise and on a fall of Bitcoin the exchange closed by force: hour by hour for the three days with the most failed bets (3 to 5 December), and by day up to 20 December. Every hour also says how much that was of 100 dollars traded, so you can compare two equal falls. Right next to it you see how many large bets would fail if the price fell or rose today. The numbers were measured on one large exchange. They show who is exposed, not where the price goes. Not financial advice."
+ },
+ {
   "datum": "2026-12-29",
   "naslov": "Makro: oklade s posuđenim novcem na jednom mjestu",
   "tekst": "„Bitcoin u minuti” sada kaže jesu li uz skok ili pad cijene stigle nove oklade s posuđenim novcem ili su se zatvarale. Zasad ih brojimo na jednoj velikoj burzi. Stranica Makro pokazuje koliko bi velikih oklada ondje propalo da cijena padne ili naraste 5, 10 ili 20 %, što o propalim okladama pišu računi na X-u, koliko naloga čeka blizu cijene i koliko se Bitcoin obično pomakne u danu. Više ne tvrdimo je li cijenu gurala obična kupnja: provjerili smo i iz dostupnih brojki to se ne vidi pouzdano. Prošlost znakova na grafu izbrojili smo ponovno. Ispravili smo i jednu grešku: na jednoj burzi svaku smo okladu brojili dvaput, pa su neki iznosi sada upola manji. Ništa od toga ne govori kamo ide cijena. Nije financijski savjet.",

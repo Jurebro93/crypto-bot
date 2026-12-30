@@ -790,17 +790,28 @@ def _merge_help():
         idx[norm(label)] = k
 
 
+def _stranica(p, sec, intro):
+    """The entry of one page: its card in the menu (name, description) and its intro box."""
+    k = "str-" + slug(p["href"]) if p["href"] != "/" else "str-pregled"
+    long = (f"{intro[0]}. {intro[1]}\n\nUloga u cjelini: {intro[2]}" if intro else "")
+    return {"k": k, "name": f"Stranica: {p['name']}", "cat": "stranice", "short": p["desc"], "long": long, "primjer": "", "vidi": [], "gdje": [(p["href"], f"Otvori {p['name']}")], "alias": [],
+            "href": p["href"], "section": sec}
+
+
 def _merge_pages():
     """One entry per page from the menu + its intro box."""
     from ui import html as H
     for sec, items in H.SECTIONS:
         for p in items:
-            intro = H.INTRO.get(p["href"])
-            k = "str-" + slug(p["href"]) if p["href"] != "/" else "str-pregled"
-            long = (f"{intro[0]}. {intro[1]}\n\nUloga u cjelini: {intro[2]}" if intro else "")
-            TERMS[k] = {"k": k, "name": f"Stranica: {p['name']}", "cat": "stranice", "short": p["desc"], "long": long,
-                        "primjer": "", "vidi": [], "gdje": [(p["href"], f"Otvori {p['name']}")], "alias": [],
-                        "href": p["href"], "section": sec}
+            t = _stranica(p, sec, H.INTRO.get(p["href"]))
+            TERMS[t["k"]] = t
+
+
+def novi():
+    """29.12.: the entries of the pages that the new look (ui/ekran.py) calls by another name or tells of in other words."""
+    from ui import html as H
+    svoje = {**H.NOVI["IMENA"], **H.NOVI["OPIS"], **H.NOVI["INTRO"]}
+    return [_stranica(p, sec, H.NOVI["INTRO"].get(p["href"]) or H.INTRO.get(p["href"])) for sec, items in H.za_trazilicu(H.PET_NOVI) for p in items if p["href"] in svoje]
 
 
 _IDX = None

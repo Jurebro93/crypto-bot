@@ -19,7 +19,8 @@ The rule, written down on 28.12.2026. before its sentences were read on real day
   2  Two things are known: the last 24 hours of Bitcoin, and the last finished day of the whole market (projekti/dan.trziste), which counts only while it is
      yesterday. A calm day of the market has the size 0, one that was calm only by its closes that of the way inside it, any other the larger one of Bitcoin's
      and of the middle coin's; the last two at least 1.
-  3  The larger one is told. Of two alike the one most of the last 24 hours belong to: yesterday until noon (UTC), then the last 24 hours.
+  3  The larger one is told. Of two alike the one most of the last 24 hours belong to: yesterday until noon (UTC), then the last 24 hours. A change larger than on every day of
+     that year is not called one that comes a few times a year (29.12.).
   4  Yesterday is told by who moved: the whole market, mostly Bitcoin, mostly the others. The last 24 hours are told of Bitcoin alone: what the others did in
      them we do not know.
   5  "Mostly Bitcoin" is not said when most of the others went the other way: then both ways are told.
@@ -51,12 +52,13 @@ TX = {
         miran="Miran dan. Nema se što objašnjavati.", neobican="Miran dan, ali neobičan za {tko}.",
         sada={0: ("Bitcoin zadnja 24 sata miruje.",) * 2, 1: ("Bitcoin je u zadnja 24 sata {kako}porastao.", "Bitcoin je u zadnja 24 sata {kako}pao."),
               2: ("Bitcoin je porastao jače nego u 9 od 10 dana.", "Bitcoin je pao jače nego u 9 od 10 dana."),
-              3: ("Nagli rast Bitcoina kakav dođe nekoliko puta godišnje.", "Nagli pad Bitcoina kakav dođe nekoliko puta godišnje.")},
+              3: ("Nagli rast Bitcoina kakav dođe nekoliko puta godišnje.", "Nagli pad Bitcoina kakav dođe nekoliko puta godišnje."),
+              4: ("Bitcoin nije ovako porastao u zadnjih {n} dana.", "Bitcoin nije ovako pao u zadnjih {n} dana.")},
         natrag=("Bitcoin je {kako}porastao, ali je blizu jučerašnje cijene.", "Bitcoin je {kako}pao, ali je blizu jučerašnje cijene."),
         coina=("velikog coina", "velika coina", "velikih coina"), svi="Bitcoin {b}, srednji od {n} {coina} {m}.", jucer="Jučer: ", za=("coin", "coina", "coina"),
         nemiran="Bitcoin se jučer dosta micao, a završio blizu početka.", izmedu="Bio je između {a} i {b}, a na kraju dana {x}.",
         jos=" i još {k}", neobicni="{c}{jos}, a Bitcoin {b}.", pomak=("Porastao je {x}, od {a} do {b}.", "Pao je {x}, od {a} do {b}."),
-        toliko="Toliko ili više pomaknuo se u {k} od zadnjih {n} dana.", nijednom="U zadnjih {n} dana nijednom se nije toliko pomaknuo.",
+        toliko="Toliko ili više pomaknuo se u {k} od zadnjih {n} dana.", nijednom="Prije toga najveći je pomak u jednom danu bio {x}.",
         gotov=dict(miran="Jučer je bio miran dan.", neobican="Jučer je bio miran dan, ali neobičan za {tko}.", jucer="")),
     "en": dict(
         kako=(" a little", "", " sharply"), cijelo=("The whole market rose{kako} yesterday.", "The whole market fell{kako} yesterday."),
@@ -66,12 +68,13 @@ TX = {
         miran="A quiet day. Nothing to explain.", neobican="A quiet day, but unusual for {tko}.",
         sada={0: ("Bitcoin has been calm for the last 24 hours.",) * 2, 1: ("Bitcoin rose{kako} in the last 24 hours.", "Bitcoin fell{kako} in the last 24 hours."),
               2: ("Bitcoin rose more than on 9 of 10 days.", "Bitcoin fell more than on 9 of 10 days."),
-              3: ("A sudden rise of Bitcoin, seen a few times a year.", "A sudden fall of Bitcoin, seen a few times a year.")},
+              3: ("A sudden rise of Bitcoin, seen a few times a year.", "A sudden fall of Bitcoin, seen a few times a year."),
+              4: ("Bitcoin has not risen like this in the last {n} days.", "Bitcoin has not fallen like this in the last {n} days.")},
         natrag=("Bitcoin rose{kako}, yet it is near yesterday's price.", "Bitcoin fell{kako}, yet it is near yesterday's price."),
         coina=("big coins",) * 3, svi="Bitcoin {b}, the middle one of {n} {coina} {m}.", jucer="Yesterday: ", za=("coin", "coins", "coins"),
         nemiran="Bitcoin swung yesterday but ended near its start.", izmedu="It was between {a} and {b}, and {x} at the end of the day.",
         jos=" and {k} more", neobicni="{c}{jos}; Bitcoin {b}.", pomak=("It rose {x}, from {a} to {b}.", "It fell {x}, from {a} to {b}."),
-        toliko="It moved this much or more on {k} of the last {n} days.", nijednom="It has not moved this much in the last {n} days.",
+        toliko="It moved this much or more on {k} of the last {n} days.", nijednom="Before that, its largest move in one day was {x}.",
         gotov=dict(miran="Yesterday was a quiet day.", neobican="Yesterday was quiet, but unusual for {tko}.", jucer="")),
 }
 
@@ -121,19 +124,18 @@ def stanje(r, T, jucer=None, sat=0, imena=None, put=None, rijeci=None):
         kod, s, glasno = ("natrag", pomak, True) if natrag else ("sada", r, not tiho(put))
     else:
         kod, s, glasno = "neobican" if neobicni else "miran", 0, False
-    v, n = max(dan, sada), len(neobicni)
+    v, n, vise = max(dan, sada), len(neobicni), sum(q >= abs(r) for q in btc)
     out = {"kod": kod, "smjer": (s > 0) - (s < 0), "velicina": v, "neobicni": neobicni}
     kako = 1 + put[2] if kod == "natrag" else max(v - 1, int(glasno))
     for lang, t in TX.items():
         t = {**t, **t.get(rijeci, {})}
         ime = lambda k: (imena or {}).get(lang, {}).get(k, k)   # noqa: E731
-        k, coini = t[kod][v] if kod == "sada" else t[kod], [f"{ime(i)} {_p(x['svi'][i], lang)}" for i in neobicni[:2]]
+        k, coini = t[kod][v if vise else 4] if kod == "sada" else t[kod], [f"{ime(i)} {_p(x['svi'][i], lang)}" for i in neobicni[:2]]
         tko = ime(neobicni[0]) if n == 1 else f"{n} {mnozina(n, *t['za'])}"
         tko = tko[:-1] + "u" if n == 1 and lang == "hr" and tko.endswith("a") else tko           # neobičan za Solanu
-        recenica = (k if isinstance(k, str) else k[s < 0]).format(kako=t["kako"][kako], tko=tko)
+        recenica = (k if isinstance(k, str) else k[s < 0]).format(kako=t["kako"][kako], tko=tko, n=len(btc))
         if kod == "sada":
-            vise = sum(q >= abs(r) for q in btc)
-            red = t["toliko" if vise else "nijednom"].format(k=vise, n=len(btc))
+            red = t["toliko" if vise else "nijednom"].format(k=vise, n=len(btc), x=pct(max(btc), lang, signed=False).replace(" ", N))
         elif kod == "natrag":
             a, b = (price(q, lang).replace(" ", N) for q in put[:2])
             red = t["pomak"][s < 0].format(x=pct(abs(pomak), lang, signed=False).replace(" ", N), a=a, b=b)

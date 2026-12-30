@@ -49,21 +49,21 @@ TX = {
         tek="Pokazat ćemo je tek ako kroz {n} {j} bude bolja od pogađanja.", tek0="Pokazat ćemo je tek ako bude bolja od pogađanja.",
         jutro={1: ("jutro", "jutra", "jutara"), 7: ("tjedan", "tjedna", "tjedana")}, sud="sud najranije {d}", ocjena="čeka ocjenu", stanje="stanje {d}",
         presudeno="Načini procjene: presuđeno {n}, prošlo {k}.", bez_brojki="Brojke trenutačno nisu dostupne.",
-        veze="Što ide zajedno s Bitcoinom", nema="Još nije izmjereno.", malo="Još nemamo dovoljno podataka.", isti="Istog dana zajedno s Bitcoinom {ide} {k}.", ide=("ide", "idu", "ide"), svih="svih {n}",
+        veze="Što ide zajedno s Bitcoinom", nema="Još nije izmjereno.", malo="Još nemamo dovoljno podataka.", isti="Inače je istog dana s Bitcoinom povezano {k}.", ide=("",) * 3, svih="svih {n}",
         isti0="Zasad nijedna veza nije dovoljno čvrsta.", sutra="Dan poslije veza se još vidi kod {m}.", samo_n="Samo naznaku {daju} {k} od {n} provjerenih veza.", takvih=("takvu vezu", "takve veze", "takvih veza"),
         dani=("isti dan", "dan poslije"), dana="{n} dana, od {a} do {b}",
         razina=dict(potvrdeno="potvrđeno", naznaka="naznaka", nema="nema veze", premalo="premalo podataka"),
         brojke_v="Prvi broj: na koliko je od dana s najvećim pomakom Bitcoin išao na istu stranu. Kad veze nema, to je oko pola. Drugi broj: jačina veze, od −1 do 1. Gledamo samo radne dane.",
-        dnevnik="Dnevnik", tjedan="tjedan do {d}", prazan="Prvi još nije napisan.", stariji="Stariji dnevnici", oducili="Što smo odučili",
-        dijelovi=("Tjedan", "Što smo naučili", "Što smo odučili", "Naš zapis, svi coini zajedno", "Do prvog suda"),
+        dnevnik="Dnevnik", tjedan="tjedan do {d}", prazan="Prvi još nije napisan.", stariji="Stariji dnevnici", oducili="Što više ne vrijedi",
+        dijelovi=("Tjedan", "Što smo naučili", "Što više ne vrijedi", "Naš zapis, svi coini zajedno", "Do prvog suda"),
         analiza="Analiza: prate li memecoini tržište", utc="Tjedan ide od kraja jednog dana do kraja istog dana u idućem tjednu, po svjetskom vremenu (UTC). Mjerenje, nije savjet."),
     "en": dict(
-        naslov="Learned", h1="In {k} of {n} {t} the price ended inside the range.", h1_0="Our record is only beginning.", h1_ne="Our record is not available right now.", nije="Not available right now.",
+        naslov="Lessons", h1="In {k} of {n} {t} the price ended inside the range.", h1_0="Our record is only beginning.", h1_ne="Our record is not available right now.", nije="Not available right now.",
         t=("week", "weeks", "weeks"), sto="The range is two prices between which Bitcoin could be after seven days.",
         poslije="We worked these weeks out afterwards.", neke="We said only {k} in advance and worked out the others afterwards.", sve="We said each of them in advance.",
         vrsta=dict(poslije="worked out afterwards", unaprijed="said in advance", skriven="range not shown", nema="no data"), odkad="{v}, from {d}", od="{k} of {n}", traje="runs until {d}",
         promasaj="Worst miss: the week from {d}, range {r}, at the end {c}.", skriveni="We did not show that range.",
-        putem="In at least {k} of those {n} {t} it was also outside on the way.", crtkan="Dashed: the week still runs.",
+        putem="In at least {k} of those {n} {t} it was also outside on the way.", crtkan="Dashed: the week is still running.",
         crtica="Dash: {x}.", bez="range not shown", bi=", it would have missed {k} of {n} times", rupa="no data for {n} {t}", znalo="Worked out afterwards: only from the prices known at the time.",
         peti="The range is meant to miss about one week in five.",
         zadnja="The last four weeks", prognoza="Forecast", stupci=("Week from", "Range", "At the end"), do="{a} to {b}", kvadrat=dict(da="inside", ne="miss", nt="no data"), brojke="Show the numbers",
@@ -74,13 +74,13 @@ TX = {
         tek="We will show it only if it does better than guessing over {n} {j}.", tek0="We will show it only if it does better than guessing.",
         jutro={1: ("morning", "mornings", "mornings"), 7: ("week", "weeks", "weeks")}, sud="earliest verdict {d}", ocjena="waiting for the verdict", stanje="as of {d}",
         presudeno="Ways of guessing: {n} judged, {k} passed.", bez_brojki="The numbers are not available right now.",
-        veze="What goes together with Bitcoin", nema="Not measured yet.", malo="We do not have enough data yet.", isti="On the same day {k} {ide} together with Bitcoin.", ide=("goes", "go", "go"), svih="all {n}",
+        veze="What goes together with Bitcoin", nema="Not measured yet.", malo="We do not have enough data yet.", isti="Usually {k} {ide} linked with Bitcoin on the same day.", ide=("is", "are", "are"), svih="all {n}",
         isti0="So far no link is firm enough.", sutra="The day after, a link is still seen for {m}.", samo_n="{k} of {n} links checked {daju} only a hint.", takvih=("link", "links", "links"),
         dani=("same day", "day after"), dana="{n} days, from {a} to {b}",
         razina=dict(potvrdeno="confirmed", naznaka="hint", nema="no link", premalo="too little data"),
         brojke_v="First number: on how many of the days with the largest moves Bitcoin went the same way. Without a link it is about half. Second number: how strong the link is, from −1 to 1. Working days only.",
-        dnevnik="Diary", tjedan="week to {d}", prazan="The first one is not written yet.", stariji="Older diaries", oducili="What we unlearned",
-        dijelovi=("The week", "What we learned", "What we unlearned", "Our record, all coins together", "Until the first verdict"),
+        dnevnik="Diary", tjedan="week to {d}", prazan="The first one is not written yet.", stariji="Older diaries", oducili="What no longer holds",
+        dijelovi=("The week", "What we learned", "What no longer holds", "Our record, all coins together", "Until the first verdict"),
         analiza="Analysis: do memecoins follow the market", utc="A week runs from the end of one day to the end of the same day a week later, world time (UTC). A measurement, not advice."),
 }
 
@@ -96,7 +96,6 @@ CSS = """<style>
 .nu .nu-v{margin:14px 0 8px}.nu-v td{vertical-align:baseline}.nu .nu-v td:first-child{font-size:16px;line-height:24px}.nu .nu-v .n{padding-left:12px;text-align:left}.nu .nu-v .n:has(.premalo){padding-left:30px;text-indent:-18px;white-space:normal}
 .nu-z{display:inline-block;width:12px;height:12px;margin-right:6px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--fg);vertical-align:-1px}.nu-z.potvrdeno{background:var(--fg)}.nu-z.naznaka{background:linear-gradient(90deg,var(--fg) 50%,transparent 50%)}
 .nu-z.nema,.nu-z.premalo{box-shadow:inset 0 0 0 1.5px var(--blijedo)}.nu-z.premalo{background:repeating-linear-gradient(135deg,var(--blijedo) 0 1.3px,transparent 1.3px 4px)}
-@media(max-width:700px){main:has(>.nu)>.ek-red{margin-right:-20px;padding-right:40px}}
 @media(max-width:340px){.nu .nu-v td:first-child{font-size:14px;line-height:20px}}
 .nu ul{list-style:none;margin:0;padding:0}.nu li{margin:0;padding:12px 0;border-top:1px solid var(--line)}.nu li:first-child{padding-top:0;border:0}.nu li span{display:block}.nu h3{margin:20px 0 6px;font-size:16px;line-height:24px;font-weight:600}
 @media(min-width:1001px){.nu .ds-2>:only-child{grid-column:1/-1}.nu .ds-2>:only-child ul{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:72px}.nu .ds-2>:only-child li:nth-child(2){padding-top:0;border:0}}

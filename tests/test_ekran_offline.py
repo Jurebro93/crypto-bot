@@ -35,7 +35,7 @@ from veliki import midcap  # noqa: E402
 from tests.test_bez_izvora_offline import nalazi  # noqa: E402
 from tests.test_boje_teksta_offline import contrast  # noqa: E402
 from tests.test_dan_offline import KARTE, NOW, TMP, hod, iso, tekst  # noqa: E402
-from ui import danas, danstr, ekran, html as H, i18n, pagecache, prognozastr  # noqa: E402
+from ui import danas, danstr, ekran, ekranrijeci, html as H, i18n, novo, pagecache, pocetna, prognozastr, search  # noqa: E402
 
 DAY = 86400
 JUCER = iso(0)                       # the last finished day, 27 December 2026; NOW is 28 December at 09:30 in Zagreb
@@ -79,7 +79,8 @@ class Recenica(unittest.TestCase):
                 ("Bitcoin fell, most of the others rose", .001, svi(-.02, .015), 7.5, JUCER, ("suprotno", -1, 1, "Jučer je Bitcoin padao, a drugi coini rasli.")),
                 ("a calm day, then a move", -.012, mirno, 7.5, JUCER, ("sada", -1, 1, "Bitcoin je u zadnja 24 sata blago pao.")),
                 ("a calm day, then a large one", .033, mirno, 7.5, JUCER, ("sada", 1, 2, "Bitcoin je porastao jače nego u 9 od 10 dana.")),
-                ("a calm day, then a very large one", .09, mirno, 7.5, JUCER, ("sada", 1, 3, "Nagli rast Bitcoina kakav dođe nekoliko puta godišnje.")),
+                ("a calm day, then a very large one", .0436, mirno, 7.5, JUCER, ("sada", 1, 3, "Nagli rast Bitcoina kakav dođe nekoliko puta godišnje.")),
+                ("larger than on any day of the year", .09, mirno, 7.5, JUCER, ("sada", 1, 3, "Bitcoin nije ovako porastao u zadnjih 365 dana.")),
                 ("both alike, in the morning yesterday", -.09, svi(-.12, -.13), 11.9, JUCER, ("cijelo", -1, 3, "Jučer je naglo palo cijelo tržište.")),
                 ("both alike, in the afternoon the last 24 hours", -.09, svi(-.12, -.13), 12, JUCER, ("sada", -1, 3, "Nagli pad Bitcoina kakav dođe nekoliko puta godišnje.")),
                 ("the smaller one waits also in the afternoon", -.029, svi(-.12, -.13), 20, JUCER, ("cijelo", -1, 3, "Jučer je naglo palo cijelo tržište.")),
@@ -147,7 +148,12 @@ class Recenica(unittest.TestCase):
         T = D.racun(svi(.001, .001))
         x, god = ST.stanje(.02, T, JUCER, 7.5), [abs(v) for v in T["r"]["btc"][-365:]]
         self.assertEqual(x["hr"][1], f"Toliko ili više pomaknuo se u {sum(v >= .02 for v in god)} od zadnjih 365 dana.")
-        self.assertEqual(ST.stanje(.9, T, JUCER, 7.5)["en"][1], "It has not moved this much in the last 365 days.")
+        # 29.12. (a review, 5 December): "seen a few times a year" stood over "has not moved this much in the last 365 days"
+        naj = f"{100 * max(god):.1f}"
+        self.assertEqual(ST.stanje(-.9, T, JUCER, 7.5)["en"], ("Bitcoin has not fallen like this in the last 365 days.", f"Before that, its largest move in one day was {naj}%."))
+        self.assertEqual(ST.stanje(.9, T, JUCER, 7.5)["hr"], ("Bitcoin nije ovako porastao u zadnjih 365 dana.", f"Prije toga najveći je pomak u jednom danu bio {naj.replace('.', ',')}\u00a0%."))
+        for r in (sorted(god)[-2] - 1e-6, max(god)):                                 # one or two days were as large: it does come
+            self.assertRegex(" ".join(ST.stanje(r, T, JUCER, 7.5)["hr"]), r"nekoliko puta godišnje\. Toliko ili više pomaknuo se u [12] od")
 
     def test_for_whom_the_day_was_unusual(self):
         """One coin beside Bitcoin and the middle one; of more the two farthest and how many more there are, the same two the picture names."""
@@ -164,8 +170,8 @@ class Recenica(unittest.TestCase):
         """At most 60 letters, also with the longest name of a coin; never why, never what comes next, never what to do."""
         for j, t in ST.TX.items():
             predlosci = [*t["cijelo"], *t["natrag"], *(s for par in t["sada"].values() for s in par), *t["bitcoin"], *t["suprotno"], *t["ostali"], t["miran"], t["neobican"]]
-            sve = {s.format(kako=k, tko=i) for s in predlosci for k in t["kako"] for i in (max(IMENA[j].values(), key=len), f"30 {t['za'][2]}")}
-            self.assertEqual(len(sve), 6 + 6 + 1 + 6 + 4 + 2 + 2 + 2 + 1 + 2)
+            sve = {s.format(kako=k, tko=i, n=365) for s in predlosci for k in t["kako"] for i in (max(IMENA[j].values(), key=len), f"30 {t['za'][2]}")}
+            self.assertEqual(len(sve), 6 + 6 + 1 + 6 + 4 + 2 + 2 + 2 + 2 + 1 + 2)
             for s in sve:
                 self.assertLessEqual(len(s), ST.NAJVISE, s)
                 self.assertRegex(s, r"^[A-Z].*\.$")
@@ -224,12 +230,55 @@ class Izbornik(unittest.TestCase):
     def test_in_english_without_the_translator(self):
         with mock.patch.object(i18n, "_queue") as q:
             for p in ("/pregled", "/trziste", "/projekti", "/tokens", "/kol", "/racun"):
-                lijevo, red, dolje, svega, popis, danas_ = ekran._izbornik(p, "en", None)
+                lijevo, red, dolje, svega, popis, imena = ekran._izbornik(p, "en", None)
                 self.assertEqual(re.findall(r"</span>([^<]+)</a>", dolje), ["Today", "Market", "Coins", "Memecoins", "Account"])
-                self.assertEqual((danas_, [x["name"] for x in json.loads(popis)][:4]), ("Today", ["Today", "Market", "Coins", "Memecoins"]))
-                self.assertNotRegex(tekst(lijevo + red + dolje + svega), "[čćžšđ]")
+                self.assertEqual([x["name"] for x in json.loads(popis)][:4], ["Today", "Market", "Coins", "Memecoins"])
+                self.assertEqual(imena, {"/": "Today", "/projekti": "Coins", "/tokens": "Memecoins", "#makro": "Mood"})
+                self.assertNotRegex(tekst(lijevo + red + dolje + svega) + " ".join(x["name"] + x["desc"] for x in json.loads(popis)), "[čćžšđ]")
             q.assert_not_called()
         self.assertEqual(i18n.lang(), "hr")
+
+    def test_the_news_tell_of_the_menu(self):
+        """29.12. (three reviews): two items leave the phone bar and two change their name for everybody, and nothing in the app said so. The entry calls them what the menu calls them, in both
+        languages, and the bell brings it by itself."""
+        x = next(x for x in novo.items() if x["naslov"].startswith("Novi izgled"))
+        imena = [H._ime(h, P5) for h in ("/pregled", "/projekti", "/tokens")] + ["Naučeno"]
+        with i18n.jezik("en"):
+            for n in imena:
+                self.assertIn(n, x["tekst"])
+                self.assertRegex(x["tekst_en"], rf"\b{i18n.t(n)}\b")
+            self.assertTrue("Tržištu" in x["tekst"] and i18n.t("Tržište") in x["tekst_en"])
+        self.assertEqual((x["datum"], [k for k in ("Projekti", "Tokeni", "nfluenceri", "ovčanici", "Prikaži sve") if k not in x["tekst"]]), ("2026-12-30", []))
+
+    def test_a_page_has_one_name(self):
+        """29.12.: its heading, the tab of the browser and every link to it say what the menu says, also on the small pages of run_ui (no such page, not for your account, still being
+        made), whose links lead to a name that is gone. Other words of the same letters stay."""
+        nav = '<script>const W={pg:\'Stranice\',pr:\'Projekti\',tk:\'Tokeni\',kc:\'x\'};let P=["staro"];</script>'
+        for lang, staro, novo in (("hr", ("Launchpadi", "Launchpadi u brojkama", "Tokeni", "Makro influenceri", "Projekti"), ("Meme tržište", "Danas", "Memecoini", "Raspoloženje", "Coini")),
+                                  ("en", ("Launchpads", "Launchpads in numbers", "Tokens", "Macro influencers", "Projects"), ("Meme market", "Today", "Memecoins", "Mood", "Coins"))):
+            stara = STARA.replace("<title>Pregled", f"<title>{staro[0]}").replace('<script>let P=["staro"];</script>', nav)
+            h = ekran.okvir(stara.replace("<h1>Pregled</h1>", f'<h1>{staro[1]}</h1><h2>{staro[2]}</h2><a href="/market">{staro[0]}</a><a href="/tokens?t=skok">{staro[2]}</a><a class="kl-back" href="/kol#makro">{staro[3]}</a>'
+                                            f'<a class=ms-nat href="/projekti">{staro[4]}</a><a href="/kol">{staro[2]}</a><p><a href=/tokens>← Na tokene</a> <a href=/>Na pregled</a> <a href=/>← Na početnu</a></p>'), "/market", lang)
+            t = h[h.index("<main>"):]
+            self.assertIn(f"<title>{novo[0]} · MemeSonar", h)
+            self.assertIn(f'<h1>{novo[0]}</h1><h2>{staro[2]}</h2><a href="/market">{novo[0]}</a><a href="/tokens?t=skok">{novo[2]}</a><a class="kl-back" href="/kol#makro">{novo[3]}</a>'
+                          f'<a class=ms-nat href="/projekti">{novo[4]}</a><a href="/kol">{staro[2]}</a><p><a href=/tokens>← {novo[2]}</a> <a href=/>{novo[1]}</a> <a href=/>← {novo[1]}</a></p>', t)
+            self.assertIn(f"pr:'{novo[4]}',tk:'{novo[2]}',kc:'x'", h)
+
+    def test_the_words_of_the_old_look_are_still_the_ones_of_the_pages(self):
+        """Every word that is changed for the new look stands in a file that writes a page: a page that says it otherwise one day would silently keep the old one."""
+        kod = ""
+        for d in ("ui", "makrosit", "league"):
+            for f in sorted(os.listdir(os.path.join(ROOT, d))):
+                if f.endswith(".py") and f != "ekranrijeci.py":
+                    with open(os.path.join(ROOT, d, f), encoding="utf-8") as x:
+                        kod += re.sub(r'"\s*\n\s*f?"', "", x.read())
+        with open(os.path.join(ROOT, "run_ui.py"), encoding="utf-8") as x:
+            kod += re.sub(r'"\s*\n\s*f?"', "", x.read())
+        slozeno = r"<[^>]+>|[↑↓→]|: trend | trend \w+,|^>|20 s\."                                 # put together from pieces: looked for on the drawn page (test_the_words_on_the_pages)
+        for x in [a for _p, po in ekranrijeci.RIJECI for parovi in po.values() for a, _b in parovi] + [r[0] for _p, redovi in ekranrijeci.PREVEDENO for r in redovi]:
+            if not re.search(slozeno, x):
+                self.assertIn(x, kod)
 
 
 # ---------- the switch --------------------------------------------------------------------------------------------------------
@@ -347,8 +396,8 @@ class Danas(Podaci):
         x = prognozastr.P.citaj(NOW)["rasponi"]["btc"][7]
         lo, hi = (prognozastr.cijena(x[k], "hr").replace("\u00a0", " ") for k in ("lo", "hi"))
         red = ["Jučer je naglo palo cijelo tržište. Bitcoin −12,0 %, srednji od 30 velikih coina −12,9 %.", "Bitcoin 49.260 $ −2,0 % u 24 sata", "jučer u 9:28", "sada", "Bitcoin i 30 velikih coina jučer Svi", "0",
-               "Bitcoin −12,0 %", "Zcash +22,6 %", "NEAR +11,1 %", "Svaka točka je jedan coin: lijevo pad, desno rast.", "Koliko daleko može za sedam dana", "Bitcoin jučer na kraju dana: 49.260 $", lo, hi,
-               "Kamo će cijena, gore ili dolje, ne znamo.", "Što dolazi Kalendar", "8. 1. petak Objava o zaposlenosti u SAD-u u 14:30, za 11 dana", "Jučer je poraslo 7 od 20 memecoina s našeg popisa."]
+               "Bitcoin −12,0 %", "Zcash +22,6 %", "NEAR +11,1 %", "Svaka točka je jedan coin: lijevo pad, desno rast. Dodirni je za više. Srednji: pola je prošlo bolje, pola lošije.", "Koliko daleko može za sedam dana", "Bitcoin jučer na kraju dana: 49.260 $", lo, hi,
+               "Kamo će cijena, gore ili dolje, ne znamo.", "Što dolazi Kalendar", "8. 1. petak Objava o zaposlenosti u SAD-u u 14:30, za 11 dana", "Jučer je poraslo 7 od 20 memecoina koje smo izmjerili."]
         i = 0
         for s in red:
             self.assertIn(s, t[i:])
@@ -356,9 +405,25 @@ class Danas(Podaci):
         self.assertEqual(self.kad, ("ponedjeljak 28.\u00a012. u 9:28", False))
         en = self.vrh("en")
         for s in ("The whole market fell sharply yesterday. Bitcoin −12.0%, the middle one of 30 big coins −12.9%.", "Bitcoin $49,260 −2.0% in 24 hours", "Bitcoin and 30 big coins yesterday All", "Zcash +22.6%",
-                  "Bitcoin at the end of yesterday: $49,260", "Jan 8 Friday US jobs report at 13:30 UTC, in 11 days", "7 of 20 memecoins on our list rose yesterday."):
+                  "Bitcoin at the end of yesterday: $49,260", "Jan 8 Friday US jobs report at 13:30 UTC, in 11 days", "7 of the 20 memecoins we measured rose yesterday."):
             self.assertIn(s, en)
         self.assertEqual(self.kad, ("Monday, Dec\u00a028, 8:28 UTC", False))
+
+    def test_the_card_of_bitcoin_is_drawn_for_this_visit(self):
+        """29.12.: the stored page brings the card of the old look, which can speak of another move than the sentence above it (ui/btcminuta.novi_html, its own tests). On Danas it stands in the
+        fold, on Sada under the sentence; a card that cannot be drawn leaves the stored one."""
+        sada = '<main><section class=ms-sum>x</section><section class="bm bm-hr">Kartica o okladama</section></main>'
+        with mock.patch.object(danas, "kartica", side_effect=lambda h, lang, now: h.replace("Kartica o okladama", f"NOVA {lang} {now}")):
+            for lang in ("hr", "en"):
+                h = self.ekran(lang)
+                self.assertIn(f"NOVA {lang} {NOW}", h[h.index("<details class=ds-sve"):])
+                h = danas.trziste(sada, lang, NOW)
+                self.assertLess(h.index("<h2>"), h.index(f"NOVA {lang} {NOW}"))
+        def pukne(html, lang, now):
+            raise KeyError("range")
+        with mock.patch.object(danas, "kartica", pukne), contextlib.redirect_stdout(io.StringIO()):
+            self.assertIn("Kartica o okladama", self.ekran())
+            self.assertIn("Kartica o okladama", danas.trziste(sada, "hr", NOW))
 
     def test_one_voice(self):
         """Never a direction, a cause, an advice, a source or a promise of data; the licence credit once, at the foot; both languages without a letter of the other."""
@@ -765,39 +830,108 @@ class Preglednik(Podaci):
         self.assertEqual([x for x in dodir if x[0] != x[1]], [])
 
 
-    @unittest.skipUnless(shutil.which("node"), "node")
-    def test_the_row_of_views_on_a_phone(self):
-        """One line that a finger moves inside itself, with the open view in sight. /kol#makro is a view of Tržište: its title, the line under it and the bar say so."""
-        tijelo = '<div class="ms-top"><h1 class="ms-h1">Influenceri</h1></div><p class="ms-sub">Ishod svakog poziva, nakon troška</p>'
-        putevi = []
-        with tko("pregled"):
-            for ime, put, o in (("kol", "/kol", None), ("vijesti", "/trziste", "/trziste?v=vijesti"), ("market", "/market", None), ("sada", "/trziste", "/trziste")):
+    def okviri(self, stranice):
+        """The browser's answer for [(name, path, view that is open)] in both languages, by "name_lang"; a name with #... is opened there."""
+        tijelo = ('<div class="ms-top"><h1 class="ms-h1">Influenceri</h1></div><p class="ms-sub">Ishod svakog poziva, nakon troška</p><div class=tijelo style="height:1400px">x</div>'
+                  '<h2 id=mjesto>Mjesto</h2><div class=tijelo style="height:1200px">x</div>')
+        putevi = {}
+        with tko("svi"):
+            for ime, put, o in stranice:
                 H.otvori(o)
                 try:
-                    h = H.page("x", tijelo, put)
+                    h = H.page("Influenceri", tijelo.join((f"{danas.CSS}<div class=ds><div class=ds-2>", "</div></div>")) if ime == "nauceno" else H.red(put) * ime.endswith("_dva") + tijelo, put.partition("?")[0])
                 finally:
                     H.otvori(None)
                 for j in ("hr", "en"):
-                    putevi.append(os.path.join(self.d, f"red_{ime}_{j}.html"))
-                    with open(putevi[-1], "w", encoding="utf-8") as f:
-                        f.write(ekran.okvir(h, put, j).replace("/static/font/", f"file://{ROOT}/ui/static/fonts/"))
-        p = subprocess.run(["node", os.path.join(ROOT, "tests", "ekran_playwright.js"), "red", *putevi, *(f"{x}#makro" for x in putevi[:2])], capture_output=True, text=True, timeout=300, cwd=ROOT)
+                    f = os.path.join(self.d, f"red_{ime.partition('#')[0]}_{j}.html")
+                    with open(f, "w", encoding="utf-8") as x:
+                        x.write(ekran.okvir(h, put, j).replace("/static/font/", f"file://{ROOT}/ui/static/fonts/"))
+                    putevi[f + "".join(ime.partition("#")[1:])] = f"{ime}_{j}"
+        p = subprocess.run(["node", os.path.join(ROOT, "tests", "ekran_playwright.js"), "red", *putevi], capture_output=True, text=True, timeout=300, cwd=ROOT)
         if p.returncode and ("Cannot find module" in p.stderr or "Executable doesn't exist" in p.stderr):
             self.skipTest("playwright")
         self.assertEqual(p.returncode, 0, p.stderr[-800:])
-        out = json.loads(p.stdout.strip().splitlines()[-1])
+        out = [(putevi[r["f"]], r) for r in json.loads(p.stdout.strip().splitlines()[-1])]
+        self.assertEqual(len(out), 3 * len(putevi))
+        for ime, r in out:
+            self.assertEqual((r["greske"], r["vuce"]), ([], r["sirina"]), (ime, r["sirina"]))
+        return out
+
+    @unittest.skipUnless(shutil.which("node"), "node")
+    def test_the_row_of_views(self):
+        """One line that a finger moves inside itself, with the open view in sight. /kol#makro is a view of Tržište: its title, the line under it, the bar, the tab of the browser and the way
+        back after a change of the language say so. The row stays under the top bar while the reader scrolls (vlasnik, 25.12.), on a page of details it does not, as before."""
         ishod = "Ishod svakog poziva, nakon troška"
-        ocekivano = {"kol_hr.html": ("Influenceri", "Influenceri", ishod, "Memecoini"), "kol_en.html": ("Influencers", "Influenceri", ishod, "Memecoins"), "vijesti_hr.html": ("Vijesti", "Influenceri", ishod, "Tržište"),
-                     "market_hr.html": ("Meme tržište", "Influenceri", ishod, "Memecoini"), "sada_hr.html": ("Sada", "Influenceri", ishod, "Tržište"),
-                     "kol_hr.html#makro": ("Raspoloženje", "Raspoloženje", ekran.RASPOLOZENJE["hr"], "Tržište"), "kol_en.html#makro": ("Mood", "Mood", ekran.RASPOLOZENJE["en"], "Market")}
-        self.assertEqual(len(out), 2 * 10)
-        for r in out:
-            f = os.path.basename(r["f"]).removeprefix("red_")
-            with self.subTest(f, sirina=r["sirina"]):
-                self.assertEqual((r["greske"], r["vuce"], r["redova"], r["vidi"]), ([], r["sirina"], 1, True))
+        ocekivano = {"kol_hr": ("Influenceri", "Influenceri", ishod, "Memecoini"), "kol_en": ("Influencers", "Influenceri", ishod, "Memecoins"), "vijesti_hr": ("Vijesti", "Influenceri", ishod, "Tržište"),
+                     "market_hr": ("Meme tržište", "Influenceri", ishod, "Memecoini"), "sada_hr": ("Sada", "Influenceri", ishod, "Tržište"),
+                     "kol#makro_hr": ("Raspoloženje", "Raspoloženje", ekran.RASPOLOZENJE["hr"], "Tržište"), "kol#makro_en": ("Mood", "Mood", ekran.RASPOLOZENJE["en"], "Market")}
+        for ime, r in self.okviri([("kol", "/kol", None), ("vijesti", "/trziste", "/trziste?v=vijesti"), ("market", "/market", None), ("sada", "/trziste", "/trziste"), ("kol#makro", "/kol", None), ("token", "/token/x", None)]):
+            with self.subTest(ime, sirina=r["sirina"]):
+                self.assertEqual((r["redova"], r["ostaje"]), (1, not ime.startswith("token")))
                 self.assertLess(r["visina"], 50)
-                if f in ocekivano:
-                    self.assertEqual((r["otvoren"], r["naslov"], r["pod"], *r["traka"]), ocekivano[f])
+                makro = "#makro" in ime
+                self.assertEqual(set(r["jezik"]), {"/jezik?l=en" + "&next=/kol%23makro" * makro})
+                self.assertEqual(r["kartica"], f"{r['naslov'] if makro else 'Influenceri'} · MemeSonar")
+                if ime in ocekivano:
+                    self.assertEqual((r["otvoren"], r["vidi"], r["naslov"], r["pod"], *set(r["traka"])), (ocekivano[ime][0], True, *ocekivano[ime][1:]))
+
+    @unittest.skipUnless(shutil.which("node"), "node")
+    def test_the_second_row_is_the_quiet_one(self):
+        """The wallets and the influencers have views of their own: a black pill in a box, under a thin line, was louder than the row above it, and stayed while that one went."""
+        for ime, r in self.okviri([("wallets_dva", "/wallets", "/wallets"), ("kol_dva", "/kol", "/kol")]):
+            self.assertEqual((r["ostaje"], r["drugi"]), (True, [False, "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]), (ime, r["sirina"]))
+
+    @unittest.skipUnless(shutil.which("node"), "node")
+    def test_a_link_to_a_place_does_not_end_under_the_row(self):
+        for ime, r in self.okviri([("sada#mjesto", "/trziste", "/trziste"), ("wallets#mjesto", "/wallets", None)]):
+            self.assertTrue(0 <= r["sidro"] < 100, (ime, r["sirina"], r["sidro"]))
+
+    @unittest.skipUnless(shutil.which("node"), "node")
+    def test_what_was_pale_or_too_narrow(self):
+        """29.12. (a review of every page): white letters on the white button of /osobe, pale green words and numbers of the wallets and of Raspoloženje, two numbers of the forecast's axis that
+        touched on the narrowest phone."""
+        from makroinf import appviews
+        from ui import osobe
+        r = lambda lo, hi: {"px": 100, "lo": lo, "hi": hi, "dan": 20000}   # noqa: E731
+        graf = prognozastr._graf([("btc", "Bitcoin", r(93, 107)), *((f"c{i}", f"Coin{i}", r(90 - i, 110 + i)) for i in range(13))], "hr", "Raspon", "{i}: {x} do {y}")
+        h = H.page("x", f"<h1>x</h1><style>{osobe.CSS}{appviews.CSS}</style>{prognozastr.CSS}<div class=proba><div class=os><form><button>Traži</button></form></div><b class=mi-up>↑ gore</b>"
+                        f"<table class=mi-t><tr><td class=good>67 %</td></tr></table><div class=mi-ep><div class=r><span class=good>+2,6</span></div></div><div class=pj>{graf}</div></div>", "/osobe")
+        f = os.path.join(self.d, "blijedo.html")
+        with tko("svi"), open(f, "w", encoding="utf-8") as x:
+            x.write(ekran.okvir(h, "/osobe", "hr").replace("/static/font/", f"file://{ROOT}/ui/static/fonts/"))
+        p = subprocess.run(["node", os.path.join(ROOT, "tests", "ekran_playwright.js"), "dio", ".proba", f], capture_output=True, text=True, timeout=300, cwd=ROOT)
+        if p.returncode and ("Cannot find module" in p.stderr or "Executable doesn't exist" in p.stderr):
+            self.skipTest("playwright")
+        for x in json.loads(p.stdout.strip().splitlines()[-1]):
+            self.assertGreaterEqual(x["kontrast"], 4.5, x["sirina"])
+            self.assertGreaterEqual(len(x["os"]), 2 * 4)                                        # four groups, each with at least three numbers
+            self.assertGreaterEqual(min(x["os"]), 2, x["sirina"])
+
+    @unittest.skipUnless(shutil.which("node"), "node")
+    def test_nothing_jumps_between_two_items(self):
+        """29.12.: the logo, the search box and the title begin at the same place on every page, and a title has one size; before, they stood 10 px or (the search box on a laptop, beside a
+        page with a date) 170 px apart and had three sizes."""
+        out = self.okviri([("tokeni", "/tokens", None), ("racun", "/racun", None), ("coini", "/projekti", None), ("sada", "/trziste", "/trziste"), ("wallets", "/wallets", None), ("nauceno", ekran.NAUCENO, ekran.NAUCENO)])
+        for w, ocekivano in ((320, [20, None, 20, "28px", "600"]), (390, [20, None, 20, "28px", "600"]), (1280, [18, 246, 260, "28px", "600"])):
+            self.assertEqual({r["vrh"] for _i, r in out if r["sirina"] == w and r["redova"]}, {56 if w < 700 else 80})      # the row of views too, also over a page in the frame of Danas
+            rubovi = {json.dumps(r["rub"]) for _i, r in out if r["sirina"] == w}
+            self.assertEqual(len(rubovi), 1, rubovi)
+            self.assertEqual([a for a, b in zip(json.loads(*rubovi), ocekivano) if b is not None], [b for b in ocekivano if b is not None])
+        with tko("svi"):
+            s = H.page("x", "<h1>x</h1>", "/racun")
+            bez, s_datumom = (ekran.okvir(s, "/racun", "hr", k) for k in (None, ("ponedjeljak 28. 12. u 9:28", False)))
+        self.assertEqual(s_datumom.replace("ponedjeljak 28. 12. u 9:28", ""), bez)                       # the date only fills its own place, which on a laptop stands after the search box
+        self.assertRegex(ekran.CSS, r"@media\(min-width:701px\)\{\.ek-k\{order:1\}")
+
+    def test_the_mood_is_told_before_anything_is_drawn(self):
+        """/kol#makro opened as "Influenceri" and changed under the reader's eyes. The mark is set in the head, and the page carries both titles."""
+        for put, ima in (("/kol", True), ("/kol/ime", False), ("/tokens", False)):
+            h = ekran.okvir(H.page("Influenceri", '<div class="ms-top"><h1 class="ms-h1">Influenceri</h1></div><p class="ms-sub">Ishod</p>', put), put, "hr")
+            glava = h[:h.index("</head>")]
+            self.assertEqual((ekran.OZNAKA_JS in glava, '<h1 class="ms-h1 ek-inf">Influenceri</h1><h1 class="ms-h1 ek-ras">Raspoloženje</h1>' in h), (ima, ima), put)
+            self.assertEqual(len(re.findall(r"(?s)<nav class=bbar.*?</nav><script>ekMk\(\)</script>", h)), ima, put)      # the lit item of the phone bar, in the moment it is there
+        self.assertIn("html:not(.ek-mk) .ek-ras{display:none}", ekran.CSS)
+        self.assertRegex(ekran.CSS, r"html\.ek-mk \.kl>:is\(\.zk-hr,\.zk-en,\.zk-b\)")                       # the sentence about calls for memecoins is no answer to what accounts think of the market
 
 
 # ---------- the server --------------------------------------------------------------------------------------------------------
@@ -924,8 +1058,9 @@ class Posluzitelj(unittest.TestCase):
                 self.assertIn(">Memecoini</a>", n)
                 self.assertNotIn("Vrati stari", n)
                 if p == "/pregled":                                                              # his own copy of today's page, already without what his role may not see
-                    self.assertIn(danas.ostatak(s.decode()), n, u)
-                    self.assertGreater(len(danas.ostatak(s.decode())), 500)
+                    ostalo = ekran.preimenuj(danas.ostatak(s.decode()))
+                    self.assertIn(ostalo, n, u)
+                    self.assertGreater(len(ostalo), 500)
             self.assertEqual({p: self.strana(p) for p in javno}, javno)                          # the site and the login stay as they are
             for u, skrivene in (("Ana", "r-pri|r-adm"), ("Ivan", "r-adm|r-osn")):                # every link of the new menu his role sees opens
                 n = self.strana("/trziste", u).decode()
@@ -944,12 +1079,17 @@ class Posluzitelj(unittest.TestCase):
             self.assertEqual({v: self.zovi(v, "Ana")[0] for v in veze if self.zovi(v, "Ana")[0] not in (200, 503)}, {})
 
     def test_the_assistant_looks_with_the_parameter(self):
+        """Who checks the live app with the assistant's key sees what everybody sees; a preview only where he asks for it."""
         k = {"Authorization": f"Bearer {KLJUC}"}
         with tko("pregled"):
             self.strana("/pregled", "Jure")
             for put, novi in (("/pregled", False), ("/pregled?novi=1", True), ("/tokens?t=skok&novi=1", True), ("/pregled?novi=0", False)):
                 code, h, b = self.zovi(put, **k)
                 self.assertEqual((code, b"ek-red" in b or b"class=ds" in b, h["Set-Cookie"]), (200, novi, None), put)
+        with tko("svi"):
+            for put in ("/pregled", "/pregled?novi=1", "/tokens?t=skok"):
+                b = self.zovi(put, **k)[2]
+                self.assertTrue(b"ek-red" in b or b"class=ds" in b, put)
         with tko("nitko"):
             self.assertNotIn(b"class=ds", self.zovi("/pregled?novi=1", **k)[2])
 
@@ -969,6 +1109,14 @@ class Posluzitelj(unittest.TestCase):
             code, h, b = self.zovi("/pregled", "Jure", True)
             self.assertEqual((code, h["Retry-After"], b"http-equiv" in b, "Stranica se trenutno slaže".encode() in b), (200, None, False, False))
             self.assertIn("Podaci o tržištu još se skupljaju.".encode(), b)
+            self.assertIn('Ostatak stranice se slaže: <a href="/pregled" onclick="location.reload();return false">učitaj ponovno</a> za koji trenutak.'.encode(), b)      # not simply missing
+            self.assertIn(b"The rest of the page is being prepared", self.zovi("/pregled", "Jure", True, "en")[2])
+            for _ in range(200):
+                if pagecache.failing(("/pregled", "", None)):
+                    break
+                time.sleep(.02)
+            b = self.zovi("/pregled", "Jure", True)[2]                                             # and once it could not be made, nothing is promised
+            self.assertEqual(["Ostatak stranice trenutačno nije dostupan.".encode() in b, "se slaže".encode() in b], [True, False])
 
     def test_what_breaks_shows_todays_page(self):
         with tko("pregled"):
@@ -980,15 +1128,123 @@ class Posluzitelj(unittest.TestCase):
                 self.assertEqual(self.strana("/pregled", "Jure", True), stara)
 
     def test_an_old_copy_says_from_when_it_is(self):
-        self.strana("/tokens", "Jure")
-        self.strana("/tokens", "Marko")
-        ts = time.time() - 3 * 3600
-        with pagecache._lock:
-            pagecache._store.update({k: (ts, *v[1:]) for k, v in pagecache._store.items() if k[0] == "/tokens"})
-        with tko("pregled"), mock.patch.object(pagecache, "_before_change", return_value=False), mock.patch.object(pagecache, "_start"):       # no new copy behind the old one
-            novi, stari = self.strana("/tokens", "Jure", True).decode(), self.strana("/tokens", "Marko").decode()
-        self.assertIn(f"<span class='ek-k ek-st'>{danas.od(ts, 'hr')}</span>", novi)
-        self.assertEqual(["id=pc-age" in x for x in (novi, stari)], [False, True])
+        """29.12.: a stored page says its age from ten minutes on, in the new look with the same line as in the old one, whose link loads the newer page. Once: the top bar has the
+        time only of what was worked out at the visit. That is the whole of Danas but its fold, and the page of a coin down to "O projektu", so there the line stands on top of those."""
+        with tko("nitko"):                                                                         # there an answer means that the copy is made
+            for p in ("/tokens", "/pregled", "/projekti/eth"):
+                self.strana(p, "Jure")
+                self.strana(p, "Marko")
+        for minuta, kaze in ((9, False), (11, True), (55, True), (300, True)):
+            ts = time.time() - 60 * minuta
+            with pagecache._lock:
+                pagecache._store.update({k: (ts, *v[1:]) for k, v in pagecache._store.items() if k[0] in ("/tokens", "/pregled", "/projekti/eth")})
+            with tko("pregled"), mock.patch.object(pagecache, "_before_change", return_value=False), mock.patch.object(pagecache, "_start"):       # no new copy behind the old one
+                (novi, stari), prva = (self.strana("/tokens", u, u == "Jure").decode() for u in ("Jure", "Marko")), self.strana("/pregled", "Jure", True).decode()
+                self.assertIn("reload</a> in a moment." if kaze else "Memecoins", self.strana("/pregled", "Jure", True, "en").decode())
+                coin = self.strana("/projekti/eth", "Jure", True).decode()
+            red = re.findall(r"<p id=pc-age.*?</p>", stari)
+            self.assertEqual((len(red), re.findall(r"<p id=pc-age.*?</p>", novi)), (kaze, red), minuta)
+            self.assertIn("<span class='ek-k'></span>", novi)
+            self.assertEqual("učitaj ponovno</a> za koji trenutak." in novi, kaze)
+            self.assertEqual((prva.count("id=pc-age"), "<div class=\"ms-page pg\"><p id=pc-age" in prva[prva.index("<details class=ds-sve"):]), (kaze, kaze), minuta)
+            self.assertEqual((coin.count("id=pc-age"), ">O projektu</h2></div><p id=pc-age" in coin), (minuta == 11,) * 2, minuta)      # an older one is made anew before it is answered
+
+    def test_the_line_of_the_open_real_money_is_the_owners(self):
+        """29.12.: it stands above everything on the first screen, and a tap on it leads to a page that is only his. In the old look all see it, as before."""
+        with mock.patch.object(pocetna, "open_real", return_value=(2, .2)):
+            for n, vide in (("svi", ["Jure"]), ("nitko", ["Ana", "Ivan", "Marko", "Jure"])):
+                with tko(n):
+                    self.assertEqual([u for u in ("Ana", "Ivan", "Marko", "Jure") if "Otvoreno pravim novcem".encode() in self.strana("/pregled", u)], vide, n)
+
+    def test_the_search_finds_what_the_menu_names(self):
+        """Every name of the bar and of the overview that every reader sees, in his language, among the first five of the drop-down and on the page of results; an old name still finds its
+        page there. Nothing English is sent to the translator as if it were Croatian."""
+        stari = {"pregled": "/pregled", "tokeni": "/tokens", "projekti": "/projekti", "launchpadi": "/market"}
+        with mock.patch.object(i18n, "_queue") as q, tko("svi"):
+            for lang in ("hr", "en"):
+                with i18n.jezik(lang):
+                    imena = {i18n.t(n): h for _g, veze in H.NOVI["PREGLED_SVEGA"] for h, n in veze if h not in H.VIEW_ROLE} | {i18n.t(H._ime(h, P5)): h for h in ("/pregled", *P5)}
+                self.assertGreater(len(imena), 25)
+                for n, h in {**imena, **stari}.items():
+                    b = self.strana("/trazi?q=" + urllib.parse.quote(n), "Ana", lang=lang).decode()
+                    rezultati = re.findall(r'<a class=mapcard href="([^"]+)"><span class=mi>[^<]+</span><b translate=no>([^<]+)</b>', b)
+                    self.assertIn(h, [x for x, _n in rezultati], (n, lang))
+                    popis = json.loads(re.search(r"let P=(\[.*?\]);", b, re.S)[1])
+                    self.assertLessEqual(set(rezultati), {(x["href"], H.esc(x["name"])) for x in popis}, (n, lang))
+                    if n in imena:
+                        self.assertIn(h, [x["href"] for x in popis if all(w in search.fold(" ".join((x["name"], x["desc"], x["kw"], x["sec"]))) for w in search.fold(n).split())][:5], (n, lang))
+            engleski = set(i18n._load()[0].values())
+            self.assertEqual([c.args[0] for c in q.call_args_list if c.args[0] in engleski], [])
+        with tko("nitko"):
+            self.assertIn("Ništa nije pronađeno".encode(), self.strana("/trazi?q=memecoini", "Ana"))
+
+    def test_an_invitation_says_what_it_opens(self):
+        """29.12. (a review): the first words a newcomer read promised a demo account that is no more, left out that an e-mail is asked for, greeted him "Bok !" and told of the old app."""
+        from league import members
+        from ui import landing
+        landing._con().close()                                                                      # its table, where the names of the invited stand
+        with contextlib.closing(members.connect()) as con:
+            tok = members.single(con)
+            con.commit()
+        nova = "Bok! Evo tvoje pozivnice za MemeSonar: "
+        for n, ima in (("svi", True), ("nitko", False)):
+            with tko(n):
+                b = self.strana("/zahtjevi", "Marko").decode()
+                self.assertIn(tok, b)
+                poruke = [urllib.parse.unquote(x) for x in re.findall(r'href="https://wa\.me/[^"]*\?text=([^"]+)"', b)] + re.findall(r'data-t="(Bok[^"]+)"', b)
+                self.assertEqual(len(poruke), 2)
+                for x in poruke:
+                    self.assertEqual((x.startswith(nova), x.endswith("Otvori link, upiši korisničko ime, e-mail i lozinku i ulaziš u aplikaciju."), "demo račun" in x), (ima, ima, not ima), x)
+                for lang, novo, staro in (("hr", "Pristup MemeSonaru: kako je prošao dan na kripto tržištu, 30 velikih coina, 20 memecoina, influenceri i novčanici. Bez pravog novca", "midcap tokeni koje alat prati"),
+                                          ("en", "Access to MemeSonar: how the day went on the crypto market, 30 big coins, 20 memecoins, influencers and wallets. No real money", "the midcap tokens the tool tracks")):
+                    for b in (self.zovi(f"/registracija?k={tok}", lang=lang)[2], self.zovi("/registracija", lang=lang, tijelo=urllib.parse.urlencode({"k": tok, "name": "Petra", "email": "nije"}))[2]):
+                        t = b.decode()
+                        self.assertEqual((novo in t, staro in t, "name=email" in t), (ima, not ima, True), (n, lang))
+        self.assertEqual(landing._invite_text({"name": "Petra"}, "L", True).split("!")[0], "Bok Petra")
+
+    def test_no_notice_is_promised_that_nobody_sends(self):
+        for n, hr, en in (("svi", "Nagli skok ili pad Bitcoina.", "A sudden jump or fall of Bitcoin."),
+                          ("nitko", "Nagli skok ili pad Bitcoina i kad se promijeni naš zaključak.", "A sudden Bitcoin jump or fall, and when our conclusion changes.")):
+            with tko(n):
+                self.assertEqual((hr.encode() in self.strana("/obavijesti", "Ana"), en.encode() in self.strana("/obavijesti", "Ana", lang="en")), (True, True), n)
+
+    def test_the_news_in_english_are_our_own_words(self):
+        x = next(x for x in novo.items() if x.get("naslov_en"))
+        for n, ima in (("svi", True), ("nitko", False)):
+            with tko(n):
+                self.assertEqual(f"<li><b>{H.esc(x['naslov_en'])}</b><br><span class=mut>{H.esc(x['tekst_en'])}</span></li>".encode() in self.strana("/novo", "Ana", lang="en"), ima, n)
+                self.assertIn(f"<b>{H.esc(x['naslov'])}</b>".encode(), self.strana("/novo", "Ana"))
+
+    def test_small_pages_and_the_glossary_name_the_new_menu(self):
+        with tko("svi"):
+            for lang, imena, uloga, nema in (("hr", ("Danas", "Memecoini"), "Vidi Danas, Tržište, Coine, Memecoine i Račun.", "Nema te stranice"),
+                                             ("en", ("Today", "Memecoins"), "Sees Today, Market, Coins, Memecoins and Account.", "There is no such page")):
+                code, _h, b = self.zovi("/nema-takve", "Ana", lang=lang)
+                self.assertEqual((code, f"<h1>{nema}</h1><p><a href=/>{imena[0]}</a></p>" in b.decode()), (404, True), lang)
+                code, _h, b = self.zovi("/strategije", "Ana", lang=lang)
+                self.assertEqual((code, f"<a href=/tokens>← {imena[1]}</a>" in b.decode(), uloga in b.decode()), (403, True, True), lang)
+            pagecache.clear()
+            self.addCleanup(pagecache._failed.clear)
+            self.addCleanup(time.sleep, .6)
+            with mock.patch.object(run_ui, "build_in_child", side_effect=lambda v: time.sleep(.5) or (503, b"")):
+                b = self.zovi("/kol", "Ana")[2].decode()
+                self.assertIn("<a href=/wallets>Novčanici</a> · <a href=/tokens>Memecoini</a> · <a href=/>Danas</a>", b)
+                self.assertIn("The server is busy with another job", self.zovi("/kol", "Ana", lang="en")[2].decode())
+            for p in ("/pojmovnik", "/vodic"):
+                for lang, novo, staro in (("hr", ("Stranica: Danas", "Stranica: Coini", "Stranica: Memecoini", "Stranica: Meme tržište"), ("Stranica: Pregled", "Stranica: Projekti", "Stranica: Tokeni", "Stranica: Launchpadi")),
+                                          ("en", ("Page: Today", "Page: Coins", "Page: Memecoins", "Page: Meme market"), ("Page: Overview", "Page: Tokens", "Page: Launchpads"))):
+                    b = self.strana(p, "Ana", lang=lang).decode()
+                    for x in novo:
+                        self.assertEqual(b.count(f"<h3>{x}<a"), 1, (p, x))
+                    for x in (*staro, "Peta stavka izbornika", "The fifth menu item", "na vrhu aplikacije se pojavi", "Što alat sada radi"):
+                        self.assertNotIn(x, b, p)
+            b = self.strana("/pojmovnik", "Ana").decode()
+            self.assertIn('data-s="stranica danas kako je prošao dan', b.replace("stranica: ", "stranica "))      # what the page's own search looks through
+            self.assertIn('<a href="/tokens">Otvori Memecoini</a>', b)
+            self.assertEqual([x in b for x in ('<a href="/">Danas</a>', '<a href="/">Pregled</a>')], [True, False])                # where a term is seen
+        with tko("nitko"):
+            for p, x in (("/pojmovnik", "<h3>Stranica: Tokeni<a"), ("/vodic", "<h3>Stranica: Pregled<a"), ("/strategije", "← Na tokene"), ("/strategije", "Gleda influencere"), ("/nema-takve", ">Na pregled</a>")):
+                self.assertIn(x, self.zovi(p, "Ana")[2].decode())
 
 
 # ---------- the rest of the app -----------------------------------------------------------------------------------------------
@@ -1001,7 +1257,7 @@ class Odvojeno(unittest.TestCase):
         z.setUp()
         self.addCleanup(z.doCleanups)
         for k, (n, vidljivo) in enumerate((("nitko", 1), ("pregled", 1), ("svi", 0))):
-            with mock.patch.object(ekran, "nacin", return_value=n):
+            with mock.patch.object(ekran, "nacin", return_value=n), mock.patch.object(Z.J, "SMJER_VIDLJIV_DO", None):
                 z.zakljucak(Z.NOW - (3 - k) * Z.D)
                 z.prolaz()
             self.assertEqual(z.redovi("smjer24", "vidljivo")[-1], (vidljivo,), n)
@@ -1011,7 +1267,7 @@ class Odvojeno(unittest.TestCase):
         self.assertEqual(z.redovi("smjer24", "vidljivo")[-1], (1,))
 
     def test_who_reads_it(self):
-        """The web server alone, and the word also the ledger and silom/ (29.12.: its job works while there is a preview). Nothing that trades, scores or notifies."""
+        """The web server alone, and the word also the ledger and the notices, which with it say no direction any more. Nothing that trades or scores."""
         citac, tko_cita = re.compile(r"(?m)^\s*from (?:ui|makrosit) import ([^\n]+)"), {}
         for d, dirs, fs in os.walk(ROOT):
             dirs[:] = [x for x in dirs if not x.startswith(".") and x not in ("node_modules", "__pycache__", "output", "tests")]
@@ -1020,7 +1276,7 @@ class Odvojeno(unittest.TestCase):
                     with open(os.path.join(d, f), encoding="utf-8", errors="ignore") as x:
                         for ime in re.findall(r"\b(danas|ekran|nauceno|coini|stanje as ST)\b", " ".join(citac.findall(x.read()))):
                             tko_cita.setdefault(ime, set()).add(os.path.relpath(os.path.join(d, f), ROOT))
-        self.assertEqual(tko_cita, {"danas": {"run_ui.py", "ui/coini.py", "ui/nauceno.py"}, "ekran": {"run_ui.py", "ui/danas.py", "ui/nauceno.py", "zapisnik/posao.py", "silom/__init__.py"}, "nauceno": {"run_ui.py"}, "coini": {"run_ui.py"},
+        self.assertEqual(tko_cita, {"danas": {"run_ui.py", "ui/coini.py", "ui/nauceno.py"}, "ekran": {"run_ui.py", "ui/danas.py", "ui/nauceno.py", "zapisnik/posao.py", "upozorenja/izvori.py"}, "nauceno": {"run_ui.py"}, "coini": {"run_ui.py"},
                                     "stanje as ST": {"ui/danas.py", "ui/coini.py"}})
 
     def test_no_network_and_nothing_is_written(self):

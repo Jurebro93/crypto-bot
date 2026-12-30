@@ -1,5 +1,5 @@
 """silom.db as the pages read it, and what they say of it. No network, never raises, opens the file read-only; posao.py is the only writer. Sums only: no account and
-no address, anywhere. While the switch is off (config.json) the reader answers as if nothing were stored, but to who asks for the preview of the new look.
+no address, anywhere. While the switch is off (config.json) the reader answers as if nothing were stored.
 
     sila_h   one row a coin and hour (sat = its start, UTC): $ of the bets on a rise (rast) and on a fall (pad) the exchange closed by force, closings, accounts;
              promet = all trading of that hour in $ and px = its last price, both from the exchange's own hourly candles. Those go back 5,000 hours, so before 3 June
@@ -129,10 +129,10 @@ def _procitaj(path):
         con.close()
 
 
-def citaj(path=None, pregled=False):
-    """slozi() of Bitcoin's last DANA days that are stored and "slika", the newest picture of the open bets ({"dan", "px", "koraci"}) or None. {} while the switch is off (pregled:
-    for the preview's one reader it is on) or nothing is stored. Do not change what comes back: one copy serves every page until the file changes."""
-    if not (pregled or prikaz()):
+def citaj(path=None):
+    """slozi() of Bitcoin's last DANA days that are stored and "slika", the newest picture of the open bets ({"dan", "px", "koraci"}) or None. {} while the switch is off or
+    nothing is stored. Do not change what comes back: one copy serves every page until the file changes."""
+    if not prikaz():
         return {}
     path, stanje = path or db_path(), []
     for f in (path, path + "-wal"):

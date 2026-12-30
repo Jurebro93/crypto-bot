@@ -4,13 +4,13 @@ far the price may go, the next date with the market's odds of a decision on the 
 sve", as it is.
 
     stranica(html, lang)    today's finished /pregled of this reader (his role, his language) -> (the new page, when its data is from)
-    trziste(html, lang)     a finished view of /trziste with the same sentence in place of its own, the bets closed by force in Makro and the odds in Vijesti
+    trziste(html, lang)     a finished view of /trziste with the same sentence in place of its own and the odds in Vijesti
     podaci(now)             everything the screen reads, each part on its own: a part without data is None and its block is missing
 
 Stored rows only. It is worked out on every visit and needs no stored copy: the long rows of prices are kept by danstr and prognoza/ until their files change,
 the rest is a few small reads. The conclusion of makrosit/zakljucak.py ("could go up", "could go down") is written on as before and stands nowhere here.
 Both languages are written here. The numbers of the exchange carry no name, the licence credits stand once, at the foot.
-29.12.: the bets closed by force (silom/) wait for the owner's yes and are here for the preview's one reader only; the odds are the one thing this file reads of ucenje/."""
+29.12.: the bets closed by force (silom/) are for everybody; the odds are the one thing this file reads of ucenje/."""
 import collections
 import datetime as dt
 import itertools
@@ -21,7 +21,7 @@ from makrosit import stanje as ST
 from makrosit.tumac import price, usd
 from projekti import dan as D, podaci as P
 from ui import admstrip, danstr, ekran, prognozastr, silomstr
-from ui.btcminuta import _local, plural
+from ui.btcminuta import _local, novi_html as kartica, plural
 from ui.html import esc
 from ui.zakljucci import mnozina
 
@@ -41,26 +41,28 @@ TX = {
         naslov="Danas", ceka="Podaci o tržištu još se skupljaju.", nema="Cijene Bitcoina trenutačno nema.", u24="{x} u 24 sata", dani=("danas", "jučer"), u="{d} u {t}", oko="{d} oko {t}",
         sada="sada", dno="najniže {x}", vrh="najviše {x}",
         raspon_g="raspon grafa {x}, inače 6" + N + "%", opis="Bitcoin u zadnja 24 sata: od {a} do {b}, najniže {c}, najviše {d}.",
-        coini="Bitcoin i {n} {c} {kad}", c=("veliki coin", "velika coina", "velikih coina"), svi="Svi", tocke="Svaka točka je jedan coin: lijevo pad, desno rast. Dodirni je za više.",
+        coini="Bitcoin i {n} {c} {kad}", c=("veliki coin", "velika coina", "velikih coina"), svi="Svi", tocke="Svaka točka je jedan coin: lijevo pad, desno rast. Dodirni je za više.", sredina=("srednji od", "Srednji: pola je prošlo bolje, pola lošije."),
         sedam="Koliko daleko može za sedam dana", kraj="{i} {kad} na kraju dana: {x}", opis_r="Raspon za sedam dana: od {a} do {b}.",
         izvan=("Cijena je već iznad tog raspona. Novi računamo svako jutro.", "Cijena je već ispod tog raspona. Novi računamo svako jutro."),
         dolazi="Što dolazi", kalendar="Kalendar", fed="Odluka o kamati u SAD-u", cpi="Inflacija u SAD-u", posao="Objava o zaposlenosti u\u00a0SAD-u", kada="u {t}, {za}", za="za {n} {d}", sutra="sutra", isti="danas", d=("dan", "dana", "dana"),
-        meme=("Jučer {g} {k} od {n} memecoina s našeg popisa.", ("je porastao", "su porasla", "je poraslo")), meme0="Jučer nije porastao nijedan od {n} memecoina s našeg popisa.",
+        meme=("Jučer {g} {k} od {n} memecoina koje smo izmjerili.", ("je porastao", "su porasla", "je poraslo")), meme0="Jučer nije porastao nijedan od {n} memecoina koje smo izmjerili.",
         silom="Oklade zatvorene na silu", otvori="Otvori", trziste="Tržište daje <b>{n} od 100</b> da će kamata {sto}.", sto=dict(rast="porasti", isto="ostati ista", pad="pasti"), rub=("manje od 1", "više od 99"),
         brojke="Prikaži brojke", izgledi="To je cijena oklada, ne naša procjena. Da će porasti: {rast} od 100, da će ostati ista: {isto}, da će pasti: {pad}. U zadnja 24 sata tim se okladama trgovalo za {v}.",
-        sve="Prikaži sve", dan="Dan se broji od ponoći do ponoći po svjetskom vremenu (UTC). Mjerenje, nije savjet.", od="podaci su od {t}"),
+        sve="Prikaži sve", slaze='Ostatak stranice se slaže: <a href="/pregled" onclick="location.reload();return false">učitaj ponovno</a> za koji trenutak.', pada="Ostatak stranice trenutačno nije dostupan.",
+        dan="Dan se broji od ponoći do ponoći po svjetskom vremenu (UTC). Mjerenje, nije savjet.", od="podaci su od {t}"),
     "en": dict(
         naslov="Today", ceka="Market data is still being collected.", nema="There is no price of Bitcoin right now.", u24="{x} in 24 hours", dani=("today", "yesterday"), u="{d} {t}", oko="{d} ~{t}",
         sada="now", dno="lowest {x}", vrh="highest {x}",
         raspon_g="the chart spans {x}, usually 6%", opis="Bitcoin in the last 24 hours: from {a} to {b}, lowest {c}, highest {d}.",
-        coini="Bitcoin and {n} {c} {kad}", c=("big coin", "big coins", "big coins"), svi="All", tocke="Each dot is one coin: left fell, right rose. Tap it for more.",
+        coini="Bitcoin and {n} {c} {kad}", c=("big coin", "big coins", "big coins"), svi="All", tocke="Each dot is a coin: fallers left, risers right. Tap for more.", sredina=("the middle one", "The middle one: half better, half worse."),
         sedam="How far it can go in seven days", kraj="{i} at the end of {kad}: {x}", opis_r="The range for seven days: from {a} to {b}.",
         izvan=("The price is already above that range. We work out a new one every morning.", "The price is already below that range. We work out a new one every morning."),
         dolazi="What comes next", kalendar="Calendar", fed="US interest rate decision", cpi="US inflation", posao="US jobs report", kada="at {t}, {za}", za="in {n} {d}", sutra="tomorrow", isti="today", d=("day", "days", "days"),
-        meme=("{k} of {n} memecoins on our list rose yesterday.", ("",) * 3), meme0="None of the {n} memecoins on our list rose yesterday.",
+        meme=("{k} of the {n} memecoins we measured rose yesterday.", ("",) * 3), meme0="None of the {n} memecoins we measured rose yesterday.",
         silom="Bets closed by force", otvori="Open", trziste="The market sees <b>{n} chances in 100</b> that the rate will {sto}.", sto=dict(rast="rise", isto="stay the same", pad="fall"), rub=("less than 1", "over 99"),
         brojke="Show the numbers", izgledi="This is the price of bets, not our estimate. That it will rise: {rast} in 100, stay the same: {isto}, fall: {pad}. {v} of these bets were traded in the last 24 hours.",
-        sve="Show all", dan="A day runs from midnight to midnight, world time (UTC). A measurement, not advice.", od="data from {t}"),
+        sve="Show all", slaze='The rest of the page is being prepared: <a href="/pregled" onclick="location.reload();return false">reload</a> in a moment.', pada="The rest of the page is not available right now.",
+        dan="A day runs from midnight to midnight, world time (UTC). A measurement, not advice.", od="data from {t}"),
 }
 DALJE = '<svg viewBox="0 0 24 24" aria-hidden=true><path d="M9.500 5.500l6.500 6.500-6.500 6.500"/></svg>'
 
@@ -93,7 +95,7 @@ main>.ds-sve{margin:30px 0 0;padding:0;border:solid var(--line);border-width:1px
 .ds-f{margin-top:24px!important}.ds .lt-src{font-size:14px!important;line-height:20px;margin:0!important}.ds .lt-src a{display:inline-flex;align-items:center;min-height:44px}
 .ds .zns-c{margin-top:4px;color:var(--mut);font-size:14px;line-height:20px}.ds .zns-c a{padding:14px 0}.ds .pg-open{font-size:16px;line-height:22px;margin:4px 0 14px}
 .ds a:focus-visible,.ds-sve>summary:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:6px}
-@media(max-width:1000px){main:has(>.ds>.ds-2){padding-top:4px}}@media(max-width:700px){main:has(>.ds>.ds-2){padding-left:20px;padding-right:20px}body:has(.ds-2) header.top{padding-left:20px}}@media(prefers-reduced-motion:reduce){.ds-sve>summary svg{transition:none}}
+@media(max-width:1000px){main:has(>.ds>.ds-2){padding-top:4px}}@media(prefers-reduced-motion:reduce){.ds-sve>summary svg{transition:none}}
 @media(min-width:1001px){.ds,.ds-sve{max-width:1080px}.ds-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:72px}.ds-2 .ds-h{margin-top:12px}.ds-2+.ds-2{margin-top:36px}}
 </style>"""
 # a finger on the day's chart: the price and the time of that moment stand in place of today's, in a row that keeps its height; lifted, they come back. A tap beside the
@@ -194,8 +196,8 @@ def _izgledi(now):
 
 
 def _silom(btc):
-    """What is stored of the bets closed by force: while silom/config.json keeps them off, for the preview's one reader only."""
-    return silomstr.podaci_za({"btc": {"price": btc and btc["px"]}}, pregled=ekran.nacin() == "pregled")
+    """What is stored of the bets closed by force, {} while silom/config.json keeps them off."""
+    return silomstr.podaci_za({"btc": {"price": btc and btc["px"]}})
 
 
 def podaci(now=None):
@@ -380,9 +382,11 @@ def _coini(d, lang, r=danstr.TOCKA, svi_na="/projekti"):
     out += '<g fill="var(--blijedo)">' + "".join(tocka(i) for i in (*(i for i in ostali if i not in ime), D.BTC, *ime)) + "</g>"
     n = x["n"]
     naslov = t["coini"].format(n=n, c=mnozina(n, *t["c"]), kad=_kad(x["dan"], d, lang))
+    rijec, sto_je = t["sredina"]                       # said where the line under the sentence of the day has used the word
+    pod = t["tocke"] + (f" {sto_je}" if rijec in (d["stanje"] or {}).get(lang, ("", ""))[1] else "")
     opis = "; ".join(f"{imena.get(i, i)} {danstr._z(svi[i], lang)}" for i in (D.BTC, *ime))
     return (_naslov(naslov, svi_na and t["svi"], svi_na) + f'<svg class=ds-t width="100%" height="{vrh + 46:.0f}" role=img aria-label="{esc(naslov)}: {esc(opis)}">{out}</svg>'
-            f"<p class='ds-s ds-m'>{esc(t['tocke'])}</p>")
+            f"<p class='ds-s ds-m'>{esc(pod)}</p>")
 
 
 def _daleko(d, lang, ime="Bitcoin", px_=_usd):
@@ -473,13 +477,18 @@ def ostatak(html):
     return re.sub(r"<p class=lt-src\b.*?</p>", "", s, flags=re.S)
 
 
-def stranica(html, lang, now=None):
+def stranica(html, lang, now=None, napomena="", pada=False):
+    """napomena: how old the stored page is whose rest stands under "Prikaži sve" (run_ui.age_note), "" while it is new. Without such a page one line stands in place of the
+    fold; pada: it could not be made."""
     from ui import pocetna
     from ui.makrosit import cg_credit
     d, t, m = podaci(now), TX[lang], OTVORENO.search(html)
     sve = ostatak(html)
     if sve:                                            # it brings its own closing tag of the page's frame
-        sve = f'<details class=ds-sve><summary>{t["sve"]}{DALJE}</summary><div class="ms-page pg">{sve}</details>'
+        sve = _safe(kartica, sve, lang, now) or sve
+        sve = f'<details class=ds-sve><summary>{t["sve"]}{DALJE}</summary><div class="ms-page pg">{napomena}{sve}</details>'
+    else:
+        sve = f"<div class=ds><p class='ds-m ds-n'>{t['pada' if pada else 'slaze']}</p></div>"
     b, gore = d["btc"], vrh(d, lang)
     zahvale = (cg_credit(lang) if d["dan"] or d["raspon"] else "") + (silomstr.potpis(lang, d["silom"]) if t["silom"] in gore else "")
     tijelo = (f"{pocetna.PG_CSS}{CSS}<div class=ds>{m[0] if m else ''}{gore}</div>{sve}"
@@ -491,19 +500,16 @@ def stranica(html, lang, now=None):
     return html, b and ((od if b["staro"] else _trenutak)(b["ts"], lang), b["staro"])
 
 
-REDAK = re.compile(r"<(?:details|div) class=mk-z id=g-likv>.*?(?=<(?:details|div) class=mk-z id=)", re.S)
-
-
 def trziste(html, lang, now=None):
     """The views of /trziste: the one sentence where they had one of their own (none, when there is none), with the licence credit of the daily prices it is counted from
-    at the foot, unless the view has one; in Makro the row about failed bets with the ones closed by force; in Vijesti the odds under the next decision on the rate; and no
-    word about an opinion on the first screen."""
-    from ui import trzisteapp, vijestistr
+    at the foot, unless the view has one in sight; in Vijesti the odds under the next decision on the rate; and no word about an opinion on the first screen."""
+    from ui import vijestistr
     from ui.makrosit import cg_credit
     for t in prognozastr.TX.values():
         html = html.replace(" " + t["pocetna"], "")
     now = now or time.time()
     d = _safe(podaci, now) or {}
+    html = _safe(kartica, html, lang, now) or html
     s, x, zahvale = d.get("stanje"), d.get("izgledi"), ""
     i, k = html.find("<section class=ms-sum"), html.find("<p class=mk-u>")
     if i >= 0:
@@ -512,15 +518,11 @@ def trziste(html, lang, now=None):
     elif k >= 0:                                       # "Tržište sada: <b>...</b>. Dodirni redak ..."
         j = html.index("</p>", k)
         html = html[:k] + "<p class=mk-u>" + (f"<b>{esc(s[lang][0])}</b> " if s else "") + html[k:j].rpartition("</b>. ")[2].removeprefix("<p class=mk-u>") + html[j:]
-    cg, cijene = cg_credit(lang), s and (i >= 0 or k >= 0)
-    if d.get("silom") and "<section class=zns>" not in html and REDAK.search(html):
-        red = _safe(trzisteapp.likv_pregled, lang, d["btc"] and d["btc"]["px"])
-        if red:
-            html, zahvale = REDAK.sub(lambda _m: red, html, count=1), silomstr.potpis(lang, d["silom"])
-            if cg in red:                              # the price beside the posts on X brings it into the row: it stands once, at the foot
-                html, cijene = html.replace(cg, ""), True
-    if cijene and "<p class=lt-src" not in html:
-        zahvale = cg + zahvale
+    cg = cg_credit(lang)
+    if s and k >= 0:                                   # the one credit of Makro may stand in a closed row
+        html = html.replace(cg, "")
+    if s and (i >= 0 or k >= 0) and "<p class=lt-src" not in html:
+        zahvale = cg
     for kada in (vijestistr.full_when(x["kad"], lang), vijestistr._date_words(x["kad"], now, lang)) if x else ():       # by its date, else "danas": the page can be some minutes old
         i = html.find(f"<li><b>{esc(vijestistr.T[lang]['fed'])}</b><p class=vj-w>{esc(kada)}")
         if i >= 0:

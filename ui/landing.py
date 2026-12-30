@@ -1002,15 +1002,19 @@ STATUS = {"novi": ("novi", "warn"), "pozvan": ("pozvan", "good"), "odbijen": ("o
           "registriran": ("registriran", "good")}
 
 
-def _invite_text(row, url):
+def _invite_text(row, url, nov=False):
+    """nov: in the new look (29.12., ui/ekran.py), what the link really asks for and opens; the older words promise a demo account that is no more."""
+    if nov:
+        return (f"Bok{' ' * bool(row['name'])}{row['name']}! Evo tvoje pozivnice za MemeSonar: {url}\n"
+                "Otvori link, upiši korisničko ime, e-mail i lozinku i ulaziš u aplikaciju.")
     return (f"Bok {row['name']}! Evo tvoje pozivnice za MemeSonar: {url}\n"
             "Otvori link, upiši ime i lozinku i dobiješ demo račun od $1.000.")
 
 
-def _share(row, url):
+def _share(row, url, nov=False):
     """Buttons to send the invite: WhatsApp (to the number when we have one), e-mail (to the address when we have one),
     Telegram share, and the phone's own share sheet when the browser has one."""
-    text = _invite_text(row, url)
+    text = _invite_text(row, url, nov)
     c = (row["contact"] or "").strip()
     digits = re.sub(r"[^\d+]", "", c)
     if re.fullmatch(r"\+?\d{8,15}", digits) and "@" not in c:
@@ -1046,7 +1050,7 @@ text-decoration:none!important;background:none;cursor:pointer;font-family:inheri
 </style>"""
 
 
-def _invites_html(con, user):
+def _invites_html(con, user, nov=False):
     """Pozivnice: every invite link with copy, small share links and Obriši; active first, used/deleted collapsed."""
     from league import members
     from ui.register import link
@@ -1082,7 +1086,7 @@ def _invites_html(con, user):
                 "onclick='this.select()' aria-label='Link pozivnice'>"
                 "<button type=button class=cp onclick=\"var i=this.previousElementSibling;i.select();"
                 "navigator.clipboard&&navigator.clipboard.writeText(i.value);this.textContent='✅ Kopirano'\">Kopiraj</button></div>"
-                f"<div class=ac><span class=mt>Pošalji:</span>{_share(row, url)}{delete}</div></div>")
+                f"<div class=ac><span class=mt>Pošalji:</span>{_share(row, url, nov)}{delete}</div></div>")
 
     act = [i for i in invs if i["active"]]
     old = [i for i in invs if not i["active"]]
@@ -1101,7 +1105,7 @@ def _invites_html(con, user):
             + "<script>if(navigator.share)document.querySelectorAll('.sh.ns').forEach(function(b){b.hidden=false})</script>")
 
 
-def admin_page(qs, user, admin=False):
+def admin_page(qs, user, admin=False, nov=False):
     """/zahtjevi: who asked for access, with one-click single-use invites. admin=True: the caller already knows it is
     an admin's view (the assistant, ui/asistent, has no player name)."""
     from ui import register
@@ -1177,7 +1181,7 @@ def admin_page(qs, user, admin=False):
     try:
         con = _con()
         try:
-            b.append(_invites_html(con, user))
+            b.append(_invites_html(con, user, nov))
         finally:
             con.close()
     except sqlite3.Error:

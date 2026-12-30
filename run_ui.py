@@ -727,14 +727,13 @@ def without_staged(raw, gz, ts, disk=False):
         return raw, gz
 
 
-def with_age(raw, gz, ts, before, lang="hr", href="", now=None, failed=False):
-    """(raw, gz) of a stored page, with a line on top saying from when its data is, when that is more than AGE_NOTE_S
-    ago or before the last change made in the app (25.12.). A page inside the limit is returned untouched. failed: the
+def age_note(ts, before, lang="hr", href="", now=None, failed=False):
+    """The line that says from when the data of a stored page is, "" while that is less than AGE_NOTE_S ago and after the last change made in the app (25.12.). failed: the
     last build of it did not succeed, so no new one is promised."""
     now = now or time.time()
     age = max(0, now - ts)
     if age < AGE_NOTE_S and not before:
-        return raw, gz
+        return ""
     from ui import redak
     en = lang == "en"
     t = redak.zg(ts)
@@ -752,7 +751,14 @@ def with_age(raw, gz, ts, before, lang="hr", href="", now=None, failed=False):
     if failed:
         tail = ("The last attempt to prepare a newer page failed; the app keeps trying." if en else
                 "Zadnji pokušaj da se složi novija stranica nije uspio; aplikacija pokušava ponovno.")
-    note = (f'<p id=pc-age translate=no style="margin:0 0 12px;font-size:14px;color:var(--mut)">{txt} {tail}</p>').encode()
+    return f'<p id=pc-age translate=no style="margin:0 0 12px;font-size:14px;color:var(--mut)">{txt} {tail}</p>'
+
+
+def with_age(raw, gz, ts, before, lang="hr", href="", now=None, failed=False):
+    """(raw, gz) of a stored page with that line on top (age_note); a page inside the limit is returned untouched."""
+    note = age_note(ts, before, lang, href, now, failed).encode()
+    if not note:
+        return raw, gz
     body = raw if raw is not None else gzip.decompress(gz)
     i = body.find(b"<main>")
     if i < 0:   # no place for it: still never silently old
@@ -917,9 +923,9 @@ class Handler(BaseHTTPRequestHandler):
 
     @property
     def novi(self):
-        """28.12.: does this reader get the new look (ui/ekran.py). The assistant, who has no cookie, sees it where he asks for it (?novi=1)."""
+        """28.12.: does this reader get the new look (ui/ekran.py). The assistant, who has no cookie, sees what everybody sees; a preview where he asks for it (?novi=1)."""
         if self.asistent:
-            return ekran.nacin() != "nitko" and "novi=1" in urlsplit(self.path).query.split("&")
+            return ekran.nacin() == "svi" or ekran.nacin() == "pregled" and "novi=1" in urlsplit(self.path).query.split("&")
         return ekran.vidi(self.role, self.headers.get("Cookie"))
 
     def _asistent_gate(self):
@@ -1176,7 +1182,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._login(qs)
         if path == "/registracija":
             from ui import register
-            return self._send(200, register.page_html(qs).encode("utf-8"))
+            return self._send(200, register.page_html(qs, novi=self.novi).encode("utf-8"))
         if path in NEW_PUBLIC or path in NEW_ALIASES:   # 28.11.: prices, the free check, the methodology
             return self._new_public(path, qs)
         if path == "/graduation-survival/sample.tsv":   # 8.12. (HK-LISTA): the judges' sample list, plain text
@@ -1299,7 +1305,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/zahtjevi":
             from ui import landing
             try:
-                html = page(*landing.admin_page(qs, self.user, admin=self.asistent), path)
+                html = page(*landing.admin_page(qs, self.user, admin=self.asistent, nov=self.novi), path)
             except Exception:
                 html = page("Greška", _error_html(), path)
             return self._send(200, html.encode("utf-8"))
@@ -1748,34 +1754,46 @@ class Handler(BaseHTTPRequestHandler):
                                              lambda c=code, r=raw, g=gz: _no_free(c, r, g))
         novi = self.novi                   # 28.12. (ui/ekran.py): below this line the page is this reader's own, nothing of it is stored
         pogled = ekran.NAUCENO if path == "/trziste" and ("v", "nauceno") in parse_qsl(u.query) else path
-        svjeza = novi and pogled in ("/pregled", ekran.NAUCENO)      # worked out at this visit, the stored page gives it only the frame
+        # worked out at this visit: the stored page gives it only the frame, and what it folds or puts at the end
+        svjeza = novi and (pogled in ("/pregled", ekran.NAUCENO) or (path + "/").startswith("/projekti/"))
+        napomena = ""
         if code == 200 or svjeza:
             ts, before = pagecache.served()
             if not keeps_staged(path):   # every other page too: its copy can be hours old as well
                 raw, gz = without_staged(raw, gz, ts, disk)
-            if path == "/pregled":
+            if path == "/pregled" and novi and AUTH and not self.asistent and not _owner(self.user):
+                raw, gz = with_open_real(raw, gz, "")   # 29.12.: there the line stands above everything, and what it tells and opens is the owner's
+            elif path == "/pregled":
                 raw, gz = with_open_real(raw, gz)
-            if not novi or before and not svjeza:
+            if svjeza:
+                napomena = age_note(ts, before, self.lang, self.path, failed=failed)
+            else:
                 raw, gz = with_age(raw, gz, ts, before, lang=self.lang, href=self.path, failed=failed)
         if novi:
-            code, raw, gz = self._novi_ekran(code, raw, gz, pogled, ts)
+            code, raw, gz = self._novi_ekran(code, raw, gz, pogled, napomena, failed)
         self._send(code, raw, gz=gz, translated=True)
 
-    def _novi_ekran(self, code, raw, gz, path, ts):
-        """28.12. (ui/danas.py, 29.12.: ui/coini.py, ui/nauceno.py): the pages that say something else in the new look; the menu around every page is _send's."""
-        from ui import coini, danas, nauceno
+    def _novi_ekran(self, code, raw, gz, path, napomena, failed):
+        """28.12. (ui/danas.py, 29.12.: ui/coini.py, ui/nauceno.py): the pages that say something else in the new look; the menu around every page is _send's. napomena: how
+        old the stored copy is, whose rest the first screen folds; failed: no new one could be made."""
+        from ui import coini, danas, glossarypage, nauceno, novo, search
+        html = lambda: (raw if raw is not None else gzip.decompress(gz)).decode("utf-8")   # noqa: E731
         try:
             if path in ("/pregled", ekran.NAUCENO):      # neither needs a copy of today's page: without one only the fold of /pregled is missing
-                html, self._kad = (danas if path == "/pregled" else nauceno).stranica((raw if raw is not None else gzip.decompress(gz)).decode("utf-8"), self.lang)
+                html, self._kad = danas.stranica(html(), self.lang, napomena=napomena, pada=failed) if path == "/pregled" else nauceno.stranica(html(), self.lang)
                 return 200, html.encode("utf-8"), None
-            if time.time() - ts >= ekran.STARO_S:
-                self._kad = (danas.od(ts, self.lang), True)
             if path == "/trziste" and code == 200:
-                html = danas.trziste((raw if raw is not None else gzip.decompress(gz)).decode("utf-8"), self.lang)
-                return code, html.encode("utf-8"), None
+                return code, danas.trziste(html(), self.lang).encode("utf-8"), None
             if (path + "/").startswith("/projekti/") and code == 200:
-                html, self._kad = coini.stranica((raw if raw is not None else gzip.decompress(gz)).decode("utf-8"), path, urlsplit(self.path).query, self.lang)
+                html, self._kad = coini.stranica(html(), path, urlsplit(self.path).query, self.lang, napomena=napomena)
                 return code, html.encode("utf-8"), None
+            if path == "/trazi" and code == 200:         # the answers of the search are kept a minute, so the page is only put together again
+                with i18n.jezik(self.lang):
+                    return code, ekran.umjesto(html(), i18n.translate(search.page(dict(parse_qsl(urlsplit(self.path).query)), True)[1])).encode("utf-8"), None
+            if path in ("/pojmovnik", "/vodic") and code == 200:
+                return code, glossarypage.novi(html(), self.lang).encode("utf-8"), None
+            if path == "/novo" and code == 200 and self.lang == "en":
+                return code, novo.engleski(html()).encode("utf-8"), None
         except Exception:  # noqa: BLE001 - today's page is answered, in the new menu
             _error_html()
         return code, raw, gz
@@ -2378,7 +2396,7 @@ class Handler(BaseHTTPRequestHandler):
         if err:
             time.sleep(1)   # slows down guessing invite links
             return self._send(400, register.page_html({"k": form.get("k", ""), "name": form.get("name", ""),
-                                                          "email": form.get("email", "")}, err)
+                                                          "email": form.get("email", "")}, err, self.novi)
                               .encode("utf-8"))
         if self.lang == "en":   # and keeps it on every device
             try:

@@ -49,7 +49,8 @@ class Baza(unittest.TestCase):
                   mock.patch.object(lstore, "DB", p("league.db")), mock.patch.object(collect, "DB", p("makro_sit.db")),
                   mock.patch.object(kstore, "DB", p("kol.db")), mock.patch.object(I, "_mi", lambda: p("makroinf.db")),
                   mock.patch.object(novo_ui, "FILE", self.novosti), mock.patch.object(I, "najbolji", lambda: frozenset(self.top)),
-                  mock.patch.object(I, "smiju_van", lambda ms: set(ms) - self.losi)):
+                  mock.patch.object(I, "smiju_van", lambda ms: set(ms) - self.losi),
+                  mock.patch("ui.ekran.nacin", return_value="nitko")):      # 29.12.: with the new look there is no notice of our conclusion any more (its own test)
             m.start()
             self.addCleanup(m.stop)
         os.environ.pop("OBAVIJESTI_CENTAR", None)
@@ -242,6 +243,22 @@ class Trziste(Baza):
             self.assertEqual(self.prolaz(t + 600), [])                       # waiting writes nothing
         self.prolaz(t + 1200)
         self.assertIn("prema gore", self.vidi(now=t + 1200)[0]["hr"])
+
+    def test_the_new_look_says_no_direction_and_takes_off_the_row_that_does(self):
+        """29.12.: the first screen shows no direction until our own record has earned it, so no notice may."""
+        self.znam("up")
+        self.zk(NOW, "down", "medium")
+        self.prolaz()
+        self.assertIn("prema dolje", self.vidi()[0]["hr"])
+        with mock.patch("ui.ekran.nacin", return_value="svi"):
+            self.zk(NOW + 6 * H, "up", "medium")
+            self.prolaz(NOW + 6 * H)
+            self.assertEqual(self.vidi(now=NOW + 6 * H + 1), [])
+            self.zk(NOW + 12 * H, "down", "medium")
+            self.prolaz(NOW + 12 * H)
+            self.assertEqual(self.vidi(now=NOW + 12 * H + 1), [])
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui", "ekran.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"tko": "svi"})                      # as shipped: whoever takes the word back brings the notice back too
 
     def test_a_move_given_back_says_so_and_a_slow_one_is_not_sudden(self):
         self.btc(NOW, 0.05)
@@ -660,6 +677,27 @@ class Nalazi(Baza):
             self.prolaz(NOW + i)
         self.assertEqual(ids(self.vidi()), ["Novi provjereni nalaz: nakon većeg pada Bitcoin se rjeđe odbije prema gore kad je naknada za "
                                             "oklade na rast viša."])
+
+    def test_the_new_look_says_nothing_of_the_days_to_come(self):
+        """29.12.: "Bitcoin more often does better over the next 3 days" is a direction like the one of our conclusion. A link with the same day or the days before stays, a row that
+        still stands goes."""
+        z = [("contra", 1), ("fng|btc_f3", 1), ("exvol|memevol_f3", 1), ("inf|btc_p3", 1)]
+        odb = {"coins": {"BTC": {"feats": {"fund": {"robust": True, "rho": -0.2}}}}}
+        for i in range(8):
+            self.snap("odbijanje", NOW + i * D, odb)
+            prije = self.noc(i, *z)
+        self.assertEqual(len(prije), 5)
+        proslo = "Novi provjereni nalaz: kad su makro influenceri optimističniji, Bitcoin je u 3 dana prije toga češće rastao."
+        self.assertIn(proslo, prije)
+        with mock.patch("ui.ekran.nacin", return_value="svi"):
+            for i in range(8, 12):
+                self.snap("odbijanje", NOW + i * D, odb)
+                self.assertEqual(self.noc(i, *z), [proslo])
+            self.con.execute("DELETE FROM upoz_vijest")                              # and from the start only that one
+            for i in range(12, 16):
+                self.snap("odbijanje", NOW + i * D, odb)
+                self.noc(i, *z)
+            self.assertNotRegex(" ".join(self.noc(16, *z)), "iduć|odbije")
 
     def test_an_influencer_three_runs_in_a_row(self):
         S.kv_put(self.con, C.NIZ, {"ts": 1, "n": {}})

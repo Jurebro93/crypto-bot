@@ -13,8 +13,8 @@ import time
 import unicodedata
 from urllib.parse import quote
 
-from ui import data
-from ui.html import ADMIN, POGLEDI, SECTIONS, badge, esc, ext_icons
+from ui import data, i18n
+from ui.html import PET_NOVI, badge, esc, ext_icons, za_trazilicu
 
 HERE = data.HERE
 ADDR = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{32,44}$")
@@ -51,20 +51,21 @@ def _db(name, env=None):
 
 # ---------- pages ----------
 
-def pages(q):
+def pages(q, pet=None):
+    """The pages whose name, description or words hold every word of the query. 9.12.: the result is cached per query and served to every role, so no group of the admin's.
+    pet: the menu whose names they have (29.12.: the new look reads the list of its own drop-down, in the language of the reader; an old name still finds its page)."""
     f = fold(q)
     words = f.split()
     out = []
-    for sec, items in (*SECTIONS, *POGLEDI):
-        if sec in ADMIN:   # 9.12.: the result is cached per query and served to every role, like _pages_json
-            continue
+    t = i18n.t if pet else str
+    for sec, items in za_trazilicu(pet):
         for p in items:
-            hay = fold(" ".join([p["name"], p["desc"], p.get("kw", ""), sec]))
-            name = fold(p["name"])
+            ime, opis = t(p["name"]), t(p["desc"])
+            name, hay = fold(ime), fold(" ".join([ime, opis, p.get("kw", ""), t(sec)]))
             if not all(w in hay for w in words):
                 continue
-            rank = 0 if name.startswith(f) else 1 if f in name else 2
-            out.append((rank, {"name": p["name"], "href": p["href"], "icon": p["icon"], "desc": p["desc"], "sec": sec}))
+            rank = 0 if name.startswith(f) or fold(p.get("staro")).startswith(f) else 1 if f in name else 2
+            out.append((rank, {"name": ime, "href": p["href"], "icon": p["icon"], "desc": opis, "sec": sec}))
     return [p for _, p in sorted(out, key=lambda x: x[0])][:8]
 
 
@@ -297,24 +298,28 @@ def api(q):
 NIJE = " " + badge("nije prošao provjeru", "warn")
 
 
-def page(qs):
+def page(qs, novi=False):
+    """novi: in the words of the new look (ui/ekran.py)."""
     q = (qs.get("q") or "").strip()
     form = (f'<form action=/trazi class="sform card"><input name=q value="{esc(q)}" placeholder="Token, adresa, KOL, '
             'novčanik ili stranica…" autofocus><button type=submit>Traži</button></form>')
     if not q:
         return "Traži", ("<h1>Traži</h1>" + form + "<p class=mut>Upiši ime ili ticker tokena (npr. Fartcoin), adresu tokena "
-                         "ili novčanika, ime KOL-a ili ime stranice (npr. tokeni).</p>")
+                         f"ili novčanika, ime KOL-a ili ime stranice (npr. {'coini' if novi else 'tokeni'}).</p>")
     r = search(q)
+    svoj = " translate=no" if novi else ""         # these come in the language of the reader
+    if novi:
+        r = {**r, "pages": pages(q, PET_NOVI)}
     b = ["<h1>Traži</h1>", form]
     n = 0
     if r["pages"]:
         n += len(r["pages"])
         b.append("<h2>Stranice</h2><div class=mapgrid>" + "".join(
-            f'<a class=mapcard href="{p["href"]}"><span class=mi>{p["icon"]}</span><b>{esc(p["name"])}</b>'
-            f'<span class=mut>{esc(p["desc"])}</span></a>' for p in r["pages"]) + "</div>")
+            f'<a class=mapcard href="{p["href"]}"><span class=mi>{p["icon"]}</span><b{svoj}>{esc(p["name"])}</b>'
+            f'<span class=mut{svoj}>{esc(p["desc"])}</span></a>' for p in r["pages"]) + "</div>")
     if r["projekti"]:   # 27.12.: the pages of the serious projects, above the tokens of the same name
         n += len(r["projekti"])
-        b.append("<h2>Projekti</h2><ul class=sres>" + "".join(
+        b.append(f"<h2>{'Coini' if novi else 'Projekti'}</h2><ul class=sres>" + "".join(
             f'<li><a href="{p["href"]}"><b{" translate=no" if "(" not in p["ime"] else ""}>{esc(p["ime"])}</b></a> <span class=mut translate=no>{esc(p["simbol"])}</span><div class=mut style="font-size:12px">'
             f'{esc(p["vrsta"])}</div></li>' for p in r["projekti"]) + "</ul>")
     if r["tokens"]:
@@ -325,7 +330,7 @@ def page(qs):
             + f'{NIJE if t["oprez"] else ""} {ext_icons(t["mint"], t["url"])}<div class=mut style="font-size:12px">'
             + (f'<span translate=no>{esc(t["name"])}</span> · ' if t["name"] and fold(t["name"]) != fold(t["sym"]) else "")
             + f'<code>{esc(t["mint"])}</code></div></li>' for t in r["tokens"])
-        b.append(f"<h2>Tokeni</h2><ul class=sres>{rows}</ul>")
+        b.append(f"<h2>{'Memecoini' if novi else 'Tokeni'}</h2><ul class=sres>{rows}</ul>")
     if r["kols"]:
         n += len(r["kols"])
         rows = "".join(f'<li><a href="/kol/{quote(k["handle"])}"><b>{esc(k["label"])}</b></a> <span class=mut>'

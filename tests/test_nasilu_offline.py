@@ -1,5 +1,5 @@
-"""The third round of the new look, lane S (29.12.): the bets closed by force and the market's odds of the next decision on the rate, for the one reader of the preview, and the US
-jobs report in the calendar, for everybody. Offline: made-up numbers and the past that silom/ keeps; the cards themselves: tests/test_silom_stranica_offline.py."""
+"""The third round of the new look, lane S (29.12.): the bets closed by force, the market's odds of the next decision on the rate and the US jobs report in the calendar, for
+everybody. Offline: made-up numbers and the past that silom/ keeps; the cards themselves: tests/test_silom_stranica_offline.py."""
 import contextlib
 import datetime as dt
 import gzip
@@ -55,7 +55,7 @@ def izgledi(put, ts, rast=.89, isto=.1, pad=.01, dan="2027-01-27", jaz=.01, prom
 
 
 class Podaci(E.Podaci):
-    """The first screen's own made-up market, and beside it the databases of this lane. The switch of silom/ is off, as shipped; the word in ui/ekran.json is "pregled"."""
+    """The first screen's own made-up market, and beside it the databases of this lane. The switch of silom/ is on and the word in ui/ekran.json is "svi", as shipped."""
 
     @classmethod
     def setUpClass(cls):
@@ -65,8 +65,8 @@ class Podaci(E.Podaci):
 
     def setUp(self):
         super().setUp()
-        self.prekidac(False)
-        self.enterContext(E.tko("pregled"))
+        self.prekidac(True)
+        self.enterContext(E.tko("svi"))
         self.addCleanup(lambda: os.path.exists(f"{self.d}/ucenje.db") and os.remove(f"{self.d}/ucenje.db"))
 
     def prekidac(self, da):
@@ -97,13 +97,14 @@ class Danas(Podaci):
             self.assertNotRegex(t, r"(?i)hyperliquid|\bzbog\b|because|due to|% pada|of the fall")
             self.assertLessEqual(len(t.split()), 200)
 
-    def test_only_the_reader_of_the_preview(self):
-        """The credit waits for the owner's word: when everybody gets the new screens and the switch of silom/ is still off, nobody sees this, he neither."""
-        for rijec, da, ima in (("pregled", False, True), ("svi", False, False), ("svi", True, True)):
-            self.prekidac(da)
-            with E.tko(rijec):
-                h = self.ekran().split("</style>")[-1]
-            self.assertEqual(("Oklade zatvorene na silu" in h, "Hydromancer" in h), (ima,) * 2, (rijec, da))
+    def test_the_switch_and_not_the_look_decides(self):
+        """Whoever has the new screens: with the switch of silom/ off nobody sees this, with it on everybody does."""
+        for rijec in ("pregled", "svi"):
+            for da in (False, True):
+                self.prekidac(da)
+                with E.tko(rijec):
+                    h = self.ekran().split("</style>")[-1]
+                self.assertEqual(("Oklade zatvorene na silu" in h, "Hydromancer" in h), (da,) * 2, (rijec, da))
 
     def test_no_such_day_no_section_and_no_credit(self):
         def nema(now=NOW):
@@ -122,108 +123,72 @@ class Danas(Podaci):
 # ---------- the row of Makro --------------------------------------------------------------------------------------------------
 
 class Makro(Z.Baza):
-    """The row about failed bets in the owner's copy of the finished page: with the real past, and what the accounts on X wrote under it."""
+    """What the new look does with a finished Makro that has the cards of the bets closed by force, with the real past and what the accounts on X wrote under them."""
 
     def setUp(self):
         from tests import test_silom_stranica_offline as S
+        from tests.test_likvidacije_stranice_offline import hrpe
         super().setUp()
         SJ.prolaz(Z.dan(21, 9), log=Z.TIHO, pitaj=Z.burza, spavaj=Z.TIHO)
-        self.x = S.objave_x(S.LP.cinjenice(path="/nema"), S.MIR, S.LP.citano([]))
-        self.M = {"now": S.NOW, "status": {}, "fng": [], "likvidacije": self.x, "hrpe": self.hrpe(), "mjesto": "app"}
-        for p in (mock.patch.object(silomstr.time, "time", return_value=Z.dan(28, 9)), mock.patch.object(S.LP, "ucitaj", return_value=self.x), mock.patch("makroinf.xpise.load", return_value=None)):
+        self.M = {"now": S.NOW, "status": {}, "fng": [], "likvidacije": S.objave_x(S.LP.cinjenice(path="/nema"), S.MIR, S.LP.citano([])), "hrpe": hrpe(), "mjesto": "app"}
+        for p in (mock.patch.object(silomstr.time, "time", return_value=Z.dan(28, 9)), mock.patch("makroinf.xpise.load", return_value=None)):
             p.start()
             self.addCleanup(p.stop)
 
-    @staticmethod
-    def hrpe():
-        from tests.test_likvidacije_stranice_offline import hrpe
-        return hrpe()
-
-    def spremljena(self, da, lang="hr"):
+    def spremljena(self, lang="hr"):
         """The stored page as one reader gets it, his language alone (run_ui._dio)."""
-        with open(self.prekidac, "w", encoding="utf-8") as f:
-            json.dump({"prikaz": da}, f)
         h = f"<main>{trzisteapp.makro({'M': self.M, 'hr': ({}, None), 'en': ({}, None)})}</main>"
         return run_ui._dio(200, h.encode(), None, True, lang)[1].decode()
 
-    def pregled(self, h, lang="hr", rijec="pregled", **jos):
-        d = {"stanje": None, "btc": {"px": 48000}, "silom": {}, "izgledi": None, **jos}
-        with mock.patch("ui.ekran.nacin", return_value=rijec):
-            with mock.patch.object(danas, "podaci", return_value={**d, "silom": danas._silom(d["btc"])}, __name__="podaci"):
-                return danas.trziste(h, lang)
+    def novi(self, h, lang="hr", stanje=None):
+        d = {"stanje": stanje, "btc": {"px": 48000}, "silom": {}, "izgledi": None}
+        with mock.patch.object(danas, "podaci", return_value=d, __name__="podaci"):
+            return danas.trziste(h, lang)
 
-    @staticmethod
-    def red(h):
-        return danas.REDAK.search(h)[0]
-
-    def test_the_row_is_the_one_everybody_would_see(self):
-        """The same row, letter for letter, as with the switch on, but for the credit of the price beside the posts, which goes to the foot; the rest of the page as it was."""
-        for lang, prva in (("hr", "Da je Bitcoin 20. prosinca pao 5 %, na jednoj velikoj burzi propale bi oklade na rast"), ("en", "Had Bitcoin fallen 5% on December 20, bets on a rise worth")):
-            stara, sve = self.spremljena(False, lang), self.spremljena(True, lang)
-            self.assertNotRegex(stara, "zns|Hydromancer")
-            nova = self.pregled(stara, lang)
-            self.assertEqual(self.red(nova), self.red(sve).replace(makrosit.cg_credit(lang), ""))
-            i, j = stara.index(self.red(stara)), nova.index(self.red(nova))
-            self.assertEqual((stara[:i], stara[i + len(self.red(stara)):-len("</main>")]), (nova[:j].replace(danas.CSS, ""), nova[j + len(self.red(nova)):nova.rindex("<div class=ds>")]))
-            t = tekst(re.sub("</?b>", "", self.red(nova)))
-            self.assertIn(prva, t)                                                                                 # the first line of the picture says its day
-            self.assertIn({"hr": "Gdje bi oklade propale 20. prosinca", "en": "Where bets would have failed on December 20"}[lang], t)
-            self.assertNotIn("g-hrpe", nova)                                                                      # one question, one answer: the ladder leaves, as with the switch on
-            self.assertIn("g-hrpe", stara)
-            self.assertEqual([nova.count(x) for x in ("Hydromancer", *ZAHVALA)], [1, 1, 1])
-            self.assertGreater(nova.index("Hydromancer"), nova.rindex("</details>"))
-            self.assertIn(L.red(lang, self.x).replace("\u00a0", " ")[:60], t)                                       # the closed row speaks of today: its line stays that of the posts
+    def test_the_stored_page_has_the_cards_and_the_new_look_leaves_them_alone(self):
+        for lang in ("hr", "en"):
+            h = self.spremljena(lang)
+            self.assertEqual([h.count(x) for x in ("<section class=zns>", "id=g-hrpe", "Hydromancer", *ZAHVALA)], [1, 1, 1, 1, 1])      # the picture is eight days old: today's ladder answers
+            self.assertGreater(h.index("Hydromancer"), h.rindex("</details>"))
+            self.assertEqual(self.novi(h, lang), h)
 
     def test_the_credit_of_the_price_stands_once_at_the_foot(self):
-        """29.12.: with a present price the row brings its own, and the stored page has one at its foot already when another row needs it too: that made two."""
+        """29.12.: with a present price the row brings its own, and the page has one at its foot already when another row needs it too. The sentence on top is counted from their
+        prices: then it stands in sight, not in a closed row."""
+        cg = makrosit.cg_credit("hr")
+        self.assertIn("Data by CoinGecko API", cg)
         for jos in ("", "<p>x</p>"):                                                                               # another row without and with a number of theirs
             redovi = [(k, a, (lambda lang, M, cs: ("Rečenica.", jos + makrosit.cg_credit(lang))) if k == "mood" and jos else fn) for k, a, fn in trzisteapp.REDOVI]
             with mock.patch.object(trzisteapp, "REDOVI", redovi):
-                stara = self.spremljena(False)
-            cg = makrosit.cg_credit("hr")
-            self.assertIn("Data by CoinGecko API", cg)
-            self.assertEqual((stara.count(cg), cg in self.red(stara)), (1, not jos))
-            for stanje in (None, {"hr": ("Mirno je.", ""), "en": ("It is calm.", "")}):                            # the sentence on top is counted from their prices too
-                nova = self.pregled(stara, stanje=stanje)
-                self.assertEqual((nova.count(cg), cg in self.red(nova), nova.index(cg) > nova.rindex("</details>"), nova.count("Hydromancer")), (1, False, True, 1), (jos, stanje))
+                stara = self.spremljena()
+            self.assertEqual((stara.count(cg), stara.index(cg) < stara.rindex("</details>")), (1, not jos))
+            nova = self.novi(stara, stanje={"hr": ("Mirno je.", ""), "en": ("It is calm.", "")})
+            self.assertIn("<b>Mirno je.</b>", nova)
+            self.assertEqual((nova.count(cg), nova.index(cg) > nova.rindex("</details>"), nova.count("Hydromancer"), nova.count("<section class=zns>")), (1, True, 1, 1), jos)
         self.M["likvidacije"] = None
-        with mock.patch("likvidacije.podaci.ucitaj", return_value=None):                                           # no posts, no price beside them: no credit
-            nova = self.pregled(self.spremljena(False))
+        with mock.patch("likvidacije.podaci.ucitaj", return_value=None):                                           # no posts, no price beside them, no sentence: no credit
+            nova = self.novi(self.spremljena())
         self.assertIn("<section class=zns>", nova)
         self.assertNotIn("CoinGecko", nova)
 
-    def test_who_gets_nothing(self):
-        stara = self.spremljena(False)
-        self.assertEqual(self.pregled(stara, rijec="svi"), stara)                                                  # everybody has the new screens, the switch is off
-        sve = self.spremljena(True)
-        self.assertEqual(self.pregled(sve, rijec="svi"), sve)                                                      # it is on: the stored page has the cards and the credit already
-        os.remove(self.db)
-        self.spremljena(False)
-        self.assertEqual(self.pregled(stara), stara)                                                               # before the job's first look
-
-    def test_a_mistake_leaves_the_page_as_it_was(self):
-        stara = self.spremljena(False)
-        with mock.patch.object(trzisteapp, "likv_pregled", side_effect=ValueError("x"), __name__="likv_pregled"), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(self.pregled(stara), stara)
-
 
 class Posao(Z.Baza):
-    def test_the_job_works_for_the_preview_and_nobody_else_sees_it(self):
-        """With the switch off as shipped: one request for Bitcoin's prices, the past poured in; whoever does not ask for the preview reads nothing."""
+    def test_off_is_off(self):
+        """No job, no request, no file, and nothing for a page."""
         with open(self.prekidac, "w", encoding="utf-8") as f:
             f.write('{"prikaz": false}')
-        for rijec in ("nitko", "svi"):
-            red = []
+        red = []
+        for rijec in ("nitko", "pregled", "svi"):
             with mock.patch("ui.ekran.nacin", return_value=rijec):
-                self.assertFalse(silom.radi())
                 self.assertTrue(SJ.prolaz(Z.dan(21, 9), log=red.append))                                          # no network in it: Baza would raise
-            self.assertEqual((red, os.path.exists(self.db)), (["oklade na silu: isključeno (silom/config.json)"], False))
-        pitano = []
-        with mock.patch("ui.ekran.nacin", return_value="pregled"):
-            self.assertTrue(silom.radi())
-            self.assertTrue(SJ.prolaz(Z.dan(21, 9), log=Z.TIHO, pitaj=lambda b: pitano.append(b["req"]["coin"]) or Z.burza(b), spavaj=Z.TIHO))
-        self.assertEqual((pitano, SP.citaj(), silomstr.podaci_za({})), (["BTC"], {}, {}))
-        self.assertEqual((SP.citaj(pregled=True)["dani"][-1]["dan"], silomstr.podaci_za({}, True)["slika"]["dan"]), ("2026-12-20",) * 2)
+        self.assertEqual((red, os.path.exists(self.db)), (["oklade na silu: isključeno (silom/config.json)"] * 3, False))
+        with open(self.prekidac, "w", encoding="utf-8") as f:
+            f.write('{"prikaz": true}')
+        SJ.prolaz(Z.dan(21, 9), log=Z.TIHO, pitaj=Z.burza, spavaj=Z.TIHO)
+        self.assertEqual(silomstr.podaci_za({})["slika"]["dan"], "2026-12-20")
+        with open(self.prekidac, "w", encoding="utf-8") as f:
+            f.write('{"prikaz": false}')
+        self.assertEqual((SP.citaj(), silomstr.podaci_za({})), ({}, {}))
 
 
 # ---------- the market's odds -------------------------------------------------------------------------------------------------
@@ -393,7 +358,9 @@ class Kopije(E.Posluzitelj):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.enterClassContext(mock.patch.dict(os.environ, {"SILOM_DB": f"{cls.d}/silom.db", "UCENJE_DB": f"{cls.d}/ucenje.db"}))
+        with open(f"{cls.d}/silom.json", "w") as f:                                                                # the pages are built in processes of their own: a file reaches them
+            json.dump({"prikaz": False}, f)
+        cls.enterClassContext(mock.patch.dict(os.environ, {"SILOM_DB": f"{cls.d}/silom.db", "UCENJE_DB": f"{cls.d}/ucenje.db", "SILOM_CONFIG": f"{cls.d}/silom.json"}))
         danas_zg = dt.datetime.fromisoformat(PP.dan_zg(time.time()) + "T00:00:00+00:00")
         cls.slika = (danas_zg - dt.timedelta(days=8)).date().isoformat()
         sila(f"{cls.d}/silom.db", danas_zg.timestamp(), slika=cls.slika)
@@ -401,9 +368,10 @@ class Kopije(E.Posluzitelj):
         if cls.fed:
             izgledi(f"{cls.d}/ucenje.db", time.time() - 60, dan=time.strftime("%Y-%m-%d", time.gmtime(cls.fed)))
 
-    def test_the_owner_alone(self):
+    def test_a_preview_stays_with_its_reader(self):
+        """The odds in a preview of the new look, with the switch of silom/ off: the owner's copies and those of all the others never mix, and nobody gets the cards."""
         makro, vijesti, ostali = "/trziste?v=makro", "/trziste?v=vijesti", [(u, j) for u in ("", "Ana", "Ivan", "Marko") for j in ("hr", "en")]
-        self.assertFalse(silom.prikaz())                                                                           # as shipped
+        self.assertFalse(silom.prikaz())
         for prvi in (True, False):
             pagecache.clear()
             with E.tko("pregled"):
@@ -411,12 +379,8 @@ class Kopije(E.Posluzitelj):
                     prije = {} if prvi else {x: self.strana(p, x[0], lang=x[1]) for x in ostali}
                     for j in ("hr", "en"):
                         n = self.strana(p, "Jure", True, j)
-                        if p == makro:
-                            self.assertEqual((n.count(b"<section class=zns>"), n.count(b"Hydromancer")), (2, 1))
-                            self.assertIn(({"hr": "Gdje bi oklade propale ", "en": "Where bets would have failed on "}[j] + L.datum(self.slika, j)).encode(), n)
-                        elif p == "/pregled":
-                            self.assertEqual((n.count({"hr": "Oklade zatvorene na silu", "en": "Bets closed by force"}[j].encode()), n.count(b"Hydromancer")), (1, 1))
-                        elif p == vijesti and self.fed:
+                        self.assertFalse([t for t in (b"class=zns", b"Hydromancer") if t in n], (p, j))
+                        if p == vijesti and self.fed:
                             self.assertEqual(n.count({"hr": "Tržište daje", "en": "The market sees"}[j].encode()), 1)
                         stara = self.strana(p, "Jure", False, j)                                                   # the same man without the cookie
                         self.assertFalse([t for t in TRAG if t in stara], (p, j))
@@ -428,8 +392,31 @@ class Kopije(E.Posluzitelj):
             for k, v in pagecache._store.items():
                 self.assertFalse([t for t in TRAG if t in gzip.decompress(v[3])], k)
 
+    def test_everybody_with_the_credit_once_and_nobody_outside_the_app(self):
+        """29.12. (vlasnik: "Pokaži"), together with the new look for everybody."""
+        with open(f"{self.d}/silom.json", "w") as f:
+            json.dump({"prikaz": True}, f)
+        self.addCleanup(lambda: (pagecache.clear(), open(f"{self.d}/silom.json", "w").write('{"prikaz": false}')))
+        pagecache.clear()
+        with E.tko("svi"):
+            for u in ("Ana", "Ivan", "Marko", "Jure"):
+                for j in ("hr", "en"):
+                    m, d = self.strana("/trziste?v=makro", u, lang=j), self.strana("/pregled", u, lang=j)
+                    self.assertEqual((m.count(b"<section class=zns>"), m.count(b"Hydromancer"), m.count(b"creativecommons.org")), (2, 1, 1), (u, j))
+                    self.assertIn(({"hr": "Gdje bi oklade propale ", "en": "Where bets would have failed on "}[j] + L.datum(self.slika, j)).encode(), m)       # old, and it says so
+                    self.assertEqual((d.count({"hr": "Oklade zatvorene na silu", "en": "Bets closed by force"}[j].encode()), d.count(b"Hydromancer")), (1, 1), (u, j))
+                    for p in ("/trziste", "/trziste?v=vijesti", "/projekti", "/tokens"):
+                        self.assertNotIn(b"Hydromancer", self.strana(p, u, lang=j), (p, u, j))
+            for p in ("/", "/hr/makro-situacija", "/macro-situation", "/pregled", "/trziste?v=makro"):                                                       # a guest, and the public site
+                b = self.zovi(p)[2]
+                self.assertFalse([t for t in TRAG if t in b], p)
+
     def test_the_first_screen_leads_to_the_open_row(self):
-        with E.tko("pregled"):
+        with open(f"{self.d}/silom.json", "w") as f:
+            json.dump({"prikaz": True}, f)
+        self.addCleanup(lambda: (pagecache.clear(), open(f"{self.d}/silom.json", "w").write('{"prikaz": false}')))
+        pagecache.clear()
+        with E.tko("svi"):
             n = self.strana("/pregled", "Jure", True).decode()
             self.assertIn('<a href="/trziste?v=makro#g-likv">Otvori', n)
             m = self.strana("/trziste?v=makro", "Jure", True).decode()

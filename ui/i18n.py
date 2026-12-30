@@ -27,6 +27,7 @@ How it works
         arrives later is stored for the next view. last_missing() tells run_ui not to cache a partial English copy.
 Croatian stays the default and costs nothing: with lang 'hr' nothing here runs.
 """
+import contextlib
 import contextvars
 import json
 import os
@@ -122,6 +123,12 @@ def t(text):
         _queue(key)
         return text
     return _fill(v, nums) or text
+
+
+def kako_pise(text):
+    """How an English page has this Croatian text: its translation, or the text itself while there is none. Asks for no translation."""
+    key, nums, v = _find(text)
+    return v is not None and _fill(v, nums) or text
 
 
 def _template(text, names=None):
@@ -255,6 +262,16 @@ def translate(page, wait=0.0, call=None):
         return out
     finally:
         _NAMES.reset(names)
+
+
+@contextlib.contextmanager
+def jezik(lang):
+    """The language of what is done inside, whatever this context has."""
+    tok = LANG.set(lang)
+    try:
+        yield
+    finally:
+        LANG.reset(tok)
 
 
 def last_missing():
