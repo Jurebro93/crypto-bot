@@ -106,7 +106,7 @@ IMENA = {"Projekti": "Coini", "Projects": "Coins", "Tokeni": "Memecoini", "Token
 IME = re.compile(rf'>(?=[LMPT])({"|".join(IMENA)})(?: u brojkama| in numbers)?(?=</| ·)')
 IZA = re.compile(r'<(?:title|h1[^>]*|a\b[^>]*href="/(?:projekti|market|kol#makro|tokens(?:\?t=\w+)?)"[^>]*)>')      # the tag before it, where it is the name of a page
 MALE = re.compile(r"(<a href=(/|/tokens)>)(← )?[^<]*(?=</a>)")      # the small pages of run_ui.py: no such page, not for your account, still being made
-STIL = re.compile(r"<style>.*?</style>", re.S)
+STIL = re.compile(r"<noscript>.*?</noscript>|(<style>.*?</style>)", re.S)      # what stands inside <noscript> is for a reader without scripts: it stays there
 STARI_RED = re.compile(r'<nav class="ms-red.*?</nav>', re.S)
 
 
@@ -177,7 +177,7 @@ def okvir(html, path, lang, kad=None):
     red += f"<script>{js}</script>" if red else ""
     tijelo = tijelo.replace(stari, red, 1) if stari else red + tijelo
     if path == "/trziste":                             # the styles of its views stand behind them: on a slow line a view came bare, with an icon as wide as the screen, and then jumped
-        tijelo = "".join(STIL.findall(tijelo)) + STIL.sub("", tijelo)
+        tijelo = "".join(STIL.findall(tijelo)) + STIL.sub(lambda m: "" if m[1] else m[0], tijelo)
     a, b = LINIJA[lang]
     glava = _umetni(glava, (
         (r"<aside class=side .*?</aside>", lijevo), (r"(?=</head>)", f"<style>{CSS}</style>" + (f"<script>{OZNAKA_JS}</script>" if path == "/kol" else "")),

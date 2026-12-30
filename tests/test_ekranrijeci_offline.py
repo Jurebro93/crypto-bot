@@ -106,6 +106,10 @@ class Trziste(TS.MakroData):
         _data, st = self.stranice()
         for ime, sadrzaj in st.items():
             stara, nova = (tijelo(x) for x in oba("x", sadrzaj, "/trziste", "hr"))
+            bez = [re.findall(r"(?s)<noscript>.*?</noscript>", x) for x in (stara, nova)]
+            self.assertEqual(bez[0], bez[1], ime)                           # 30.12.: what is for a reader without scripts stays where it was, and whole
+            self.assertEqual(bool(bez[0]), ime == "makro")
+            stara, nova = (re.sub(r"(?s)<noscript>.*?</noscript>", "", x) for x in (stara, nova))
             stilovi = [re.findall(r"(?s)<style>.*?</style>", x) for x in (stara, nova)]
             self.assertEqual(stilovi[0], stilovi[1], ime)
             self.assertGreater(len(stilovi[0]), 0)
