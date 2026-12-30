@@ -132,15 +132,15 @@ def fragment(mint):
 
     # confidence first: the one number, with every point explained
     from ui import confidence
-    role = "canonical" if any(e["role"] == "canonical" for e in ev) else None
+    svjez = bool(sig) and time.time() - (sig.get("ts") or 0) <= narrative.DAN      # 30.12.: no score from a signal of last month
     mk = (rug or {}).get("data", {}).get("market") or {}
     conf, parts = confidence.score(sig["score"] if sig else None, (data.js(sig["features"], {}) or {}) if sig else {}, det,
-                                   rug["verdict"] if rug else None, role,
+                                   rug["verdict"] if rug else None, narrative.uloga(ev),
                                    (sig or {}).get("liquidity") or mk.get("liquidity"), (sig or {}).get("mcap") or mk.get("mcap"))
     from ui import sansa
     sn, an, pr, pa = sansa.score(conf, cs)
-    b.append("<div class=card>" + sansa.explain_html(sn, conf, an, pr, pa) + sansa.dots_html(cs)
-             + confidence.explain_html(conf, parts) + "</div>")
+    b.append("<div class=card>" + (sansa.explain_html(sn, conf, an, pr, pa) if svjez else "") + sansa.dots_html(cs)
+             + (confidence.explain_html(conf, parts) if svjez else "") + "</div>")
 
     # verdict in one place
     passed = sum(1 for _, ok, _ in cs if ok)

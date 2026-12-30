@@ -57,6 +57,27 @@ class Snap(unittest.TestCase):
         with mock.patch("silom.prikaz", return_value=False):
             self.assertIsNone(pagecache._load_snap(key, stale_ok=True))
 
+    def test_a_page_without_its_end_is_neither_kept_nor_served(self):
+        """30.12., seen on the live server after a start: a stored page that stopped in the middle. The last whole one is answered instead, and the log says where it stopped."""
+        import contextlib
+        import gzip
+        import io
+        cijela, pola = b"<main>" + b"<p>a</p>" * 300 + b"</main></html>", b"<main>" + b"<p>b</p>" * 300
+        key, citaj = ("/pregled", "", None), lambda r: r[1] or gzip.decompress(r[2])   # noqa: E731
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(citaj(pagecache.get(key, lambda: (200, cijela))), cijela)
+            self.assertEqual(gzip.decompress(pagecache._build(key, lambda: (200, pola))[3]), cijela)       # the old copy goes on
+            self.assertEqual(gzip.decompress(pagecache._load_snap(key)[3]), cijela)
+            self.assertIn("stranica /pregled bez kraja", log.getvalue())
+            with open(pagecache._snap_file(key), "wb") as f:                                               # one that lies on the disk from before
+                f.write(gzip.compress(pola))
+            pagecache._store.clear()
+            self.assertIsNone(pagecache._load_snap(key))
+            self.assertEqual(citaj(pagecache.get(key, lambda: (200, pola))), pola)                          # nothing else there: better half a page than none, but it is not kept
+            self.assertEqual((pagecache._store.get(key), pagecache._load_snap(key)), (None, None))
+        for bez in (b"{}", b"<p>dio</p>", b"<h1>x</h1>"):                                                  # an answer that is no page has no end to miss
+            self.assertTrue(pagecache._cijela(bez))
+
     def test_not_saved_for_query_or_other_pages(self):
         pagecache.get(("/pregled", "x=1", None), lambda: (200, b"a"))
         pagecache.get(("/kol", "", None), lambda: (200, b"a"))

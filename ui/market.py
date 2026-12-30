@@ -26,7 +26,7 @@ D = 86400
 TITLE = "Launchpadi"
 H1 = "Launchpadi u brojkama"
 EMPTY = '<div class=empty>Još nema podataka o tržištu. Bot ih skuplja sam svaki sat.</div>'
-PUBLIC = ("<p class=mut>🌐 Javne stranice iz ovih podataka (za Google i prijatelje): <a href=/hr/solana-trziste>Tržište danas</a> · "
+PUBLIC = ("<p class=mut>Javne stranice: <a href=/hr/solana-trziste>Tržište danas</a> · "
           "<a href=/hr/indeks-sezone-meme-coina>Indeks sezone</a> · <a href=/hr/solana-launchpadi>Launchpadi</a> · "
           "<a href=/hr/solana-dex-volumen>DEX volumen</a> · <a href=/hr/najbolje-vrijeme-za-trgovanje-kriptom>Najbolje vrijeme</a></p>")
 SOURCE = "Brojke su za pune UTC dane i osvježavaju se jednom dnevno."

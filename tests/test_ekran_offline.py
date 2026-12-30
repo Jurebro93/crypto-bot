@@ -238,6 +238,22 @@ class Izbornik(unittest.TestCase):
             q.assert_not_called()
         self.assertEqual(i18n.lang(), "hr")
 
+    def test_a_language_that_cannot_be_cut_out_never_takes_the_page_with_it(self):
+        """30.12., seen on the live server in the first minutes after a start: the English half of Tržište did not close, so the step that takes it out for a Croatian reader took all
+        that stood behind it too, the end of the page and the phone bar. Now such a page stays whole (its style shows one language), and the log says what was found."""
+        import run_ui
+        strana = lambda en: H.page("Tržište", f'<div class="ms ms-app-hr" lang=hr>hrvatski</div><div class="ms ms-app-en" lang=en>english{en}</div><p>dalje</p>', "/trziste").encode()   # noqa: E731
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            cisto = run_ui._dio(200, strana("<div>a</div>"), None, True, "hr")[1].decode()
+            self.assertEqual(("english" in cisto, "dalje" in cisto, cisto.count("</main>"), log.getvalue()), (False, True, 1, ""))
+            krivo = run_ui._dio(200, strana("<div>a"), None, True, "hr")[1].decode()
+        self.assertEqual(("hrvatski" in krivo, "dalje" in krivo, krivo.count("</main>")), (True, True, 1))
+        self.assertIn("nav class=bbar", ekran.okvir(krivo, "/trziste", "hr"))
+        self.assertRegex(log.getvalue(), r"ui: ms-app-en se ne zatvara \(\d+ znakova, od njega do kraja \d+, div 2/1\): .*ms-app-en.*dalje</p>")
+        with contextlib.redirect_stdout(io.StringIO()):                                 # what is not for this reader is cut to the end, as before: a page too short is better than a leak
+            tajno = run_ui._dio(200, H.page("x", '<div class="pri-only"><div>tajna</div><p>dalje</p>', "/trziste").encode(), None, False, "hr")[1].decode()
+        self.assertNotIn("tajna", tajno)
+
     def test_what_is_only_for_a_reader_without_scripts_stays_so(self):
         """30.12., seen on the live server: the styles of a view of Tržište go to its front, and those inside <noscript> went with them. Then they held for everybody: the buttons
         Bitcoin, Ethereum, Solana were gone, and all the coins and all the days stood one under the other."""
